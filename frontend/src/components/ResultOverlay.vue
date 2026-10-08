@@ -57,8 +57,7 @@ const score = computed(() => {
 </script>
 
 <template>
-  <Transition name="pop" :duration="160">
-    <div v-if="outcome && visible" class="overlay">
+  <div v-if="outcome && visible" class="overlay pop-in">
       <div class="box panel" :class="tone">
         <h2>{{ title }}</h2>
         <div class="score num">{{ score }}</div>
@@ -66,8 +65,7 @@ const score = computed(() => {
         <button class="primary" autofocus @click="$emit('leave')">Zur Lobby</button>
         <div v-if="!game.closed" class="saving muted">Ergebnis wird gespeichert…</div>
       </div>
-    </div>
-  </Transition>
+  </div>
 </template>
 
 <style scoped>
@@ -116,19 +114,5 @@ button {
 }
 .saving {
   font-size: 0.78rem;
-}
-.pop-enter-active,
-.pop-leave-active {
-  transition: opacity 160ms var(--ease);
-}
-.pop-enter-active .box {
-  transition: transform 160ms var(--ease);
-}
-.pop-enter-from,
-.pop-leave-to {
-  opacity: 0;
-}
-.pop-enter-from .box {
-  transform: scale(0.96);
 }
 </style>

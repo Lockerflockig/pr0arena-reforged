@@ -29,6 +29,8 @@
   /* Form */
   --radius: 12px;
   --radius-sm: 8px;
+  /* Buttons eckig (0) – an einer Stelle änderbar */
+  --btn-radius: 0px;
   --gap: 16px;
 
   /* Tempo: kurz und knackig */
@@ -156,7 +158,7 @@ a.button {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--btn-radius);
   padding: 8px 14px;
   cursor: pointer;
   text-decoration: none;
@@ -233,7 +235,7 @@ button.link:hover:not(:disabled) {
 
 /* Schalter-Chips (z.B. Fähigkeiten, Mensch/KI) */
 .chip {
-  border-radius: 999px;
+  border-radius: var(--btn-radius);
   padding: 6px 12px;
   font-size: 0.85rem;
 }
@@ -269,6 +271,16 @@ select:hover {
 
 select option {
   background: #0c0e16;
+}
+
+/* Einblenden: nur rein, nie raus – blockiert nichts, auch nicht in Hintergrund-Tabs */
+.pop-in {
+  animation: pop-in 140ms var(--ease) backwards;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Bewegung reduzieren */

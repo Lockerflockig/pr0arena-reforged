@@ -150,8 +150,7 @@ function formatDate(s?: string) {
       </aside>
     </main>
 
-    <Transition name="fade" :duration="140">
-      <div v-if="showHistory" class="modal" @click.self="showHistory = false">
+    <div v-if="showHistory" class="modal pop-in" @click.self="showHistory = false">
         <div class="box panel">
           <div class="box-head">
             <h2>Historie</h2>
@@ -182,8 +181,7 @@ function formatDate(s?: string) {
             </tbody>
           </table>
         </div>
-      </div>
-    </Transition>
+    </div>
   </div>
 </template>
 
@@ -245,7 +243,6 @@ main {
   padding: 22px 12px;
   font-size: 1.1rem;
   font-weight: 600;
-  border-radius: var(--radius);
 }
 .mode.on {
   border-color: var(--accent);
@@ -276,7 +273,6 @@ select {
 .big {
   font-size: 1.15rem;
   padding: 14px 44px;
-  border-radius: var(--radius);
 }
 .searching {
   display: flex;
@@ -366,14 +362,6 @@ td {
 }
 .bad {
   color: var(--bad);
-}
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 140ms var(--ease);
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
 }
 @media (max-width: 820px) {
   main {

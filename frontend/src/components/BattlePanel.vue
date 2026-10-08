@@ -88,18 +88,16 @@ onUnmounted(() => timer && clearTimeout(timer))
       </template>
     </aside>
 
-    <Transition name="drop" :duration="160">
-      <div
+    <div
         v-if="battle && banner"
-        class="banner panel"
+        class="banner panel pop-in"
         :class="tone(battle.winner, battle.blocked)"
         @click="banner = false"
       >
         <span class="muted">{{ battle.stat }}</span>
         <span class="num">{{ battle.values[order[0]] }} : {{ battle.values[order[1]] }}</span>
         <strong>{{ verdict(battle.winner, battle.blocked) }}</strong>
-      </div>
-    </Transition>
+    </div>
   </div>
 </template>
 
@@ -255,17 +253,6 @@ onUnmounted(() => timer && clearTimeout(timer))
 }
 .banner.bad {
   border-color: rgba(255, 93, 115, 0.6);
-}
-.drop-enter-active,
-.drop-leave-active {
-  transition:
-    opacity 160ms var(--ease),
-    transform 160ms var(--ease);
-}
-.drop-enter-from,
-.drop-leave-to {
-  opacity: 0;
-  transform: translate(-50%, -8px);
 }
 
 /* Anzeige je nach Spieler-Einstellung */

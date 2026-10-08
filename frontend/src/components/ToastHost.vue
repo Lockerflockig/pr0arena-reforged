@@ -6,11 +6,9 @@ const session = useSessionStore()
 
 <template>
   <div class="toasts" aria-live="polite">
-    <TransitionGroup name="toast" :duration="160">
-      <div v-for="t in session.toasts" :key="t.id" class="toast panel" :class="t.kind" @click="session.dismiss(t.id)">
-        {{ t.text }}
-      </div>
-    </TransitionGroup>
+    <div v-for="t in session.toasts" :key="t.id" class="toast panel pop-in" :class="t.kind" @click="session.dismiss(t.id)">
+      {{ t.text }}
+    </div>
   </div>
 </template>
 
@@ -37,16 +35,5 @@ const session = useSessionStore()
 .toast.error {
   border-color: rgba(255, 93, 115, 0.6);
   color: #ffc2cb;
-}
-.toast-enter-active,
-.toast-leave-active {
-  transition:
-    opacity 160ms var(--ease),
-    transform 160ms var(--ease);
-}
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateY(8px);
 }
 </style>

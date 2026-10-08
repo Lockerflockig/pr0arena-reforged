@@ -98,7 +98,6 @@ const list: Ability[] = ['scan', 'overload', 'shield']
   align-items: center;
   gap: 8px;
   padding: 6px 10px 6px 8px;
-  border-radius: var(--radius-sm);
   border: 1px solid rgba(166, 139, 255, 0.35);
   background: var(--ability-soft);
   min-width: 150px;

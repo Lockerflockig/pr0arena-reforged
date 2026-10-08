@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Einstellungen mit Übernehmen/Verwerfen, eckige Buttons, Einblenden ohne Hänger
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/SettingsDialog.vue` | Entwurf statt sofortiger Änderung: **Übernehmen** speichert (nur aktiv, wenn sich etwas geändert hat), **Verwerfen**, Esc oder Klick daneben stellen den alten Stand wieder her. Lautstärken wirken beim Schieben vorläufig zum Vorhören. |
+| `frontend/src/style.css` | Neue Variable `--btn-radius` (0 = eckig) für alle Buttons und Chips. Globale Einblend-Animation `.pop-in`. |
+| `frontend/src/views/LobbyView.vue`, `components/AbilityBar.vue` | Eckige Modus-Kacheln, Spielen-Button, Fähigkeiten. |
+| `frontend/src/components/ResultOverlay.vue`, `BattlePanel.vue`, `ToastHost.vue`, `SettingsDialog.vue`, `views/LobbyView.vue` | Aus-Animationen entfernt, nur noch Einblenden per CSS. Geschlossenes verschwindet sofort; nichts bleibt in Hintergrund-Tabs hängen (gleiche Fehlerklasse wie beim Bildschirmwechsel). |
+
+---
+
 ## Chaos: Fähigkeiten-Leiste und sichtbare Wirkung
 
 | Datei | Änderung |
