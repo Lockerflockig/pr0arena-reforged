@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Dummy-pr0data – NUR für lokale Entwicklung, nie in Produktion deployen.
+
+FROM rust:1-slim-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock* ./
+COPY seed.sql ./
+COPY src ./src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release && cp target/release/pr0arena_devapi /devapi
+
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=build /devapi /devapi
+ENV PORT=8090
+EXPOSE 8090
+USER nonroot
+ENTRYPOINT ["/devapi"]

@@ -70,13 +70,13 @@ impl SettingsStore {
     }
 
     /// Holt die Einstellungen von pr0data und ersetzt den aktuellen Stand.
-    /// Bei Fehlern bleibt der bisherige Stand aktiv.
-    pub async fn refresh(&self, data: &dyn DataSource) {
+    /// Bei Fehlern bleibt der bisherige Stand aktiv. Gibt zurück, ob neu geladen wurde.
+    pub async fn refresh(&self, data: &dyn DataSource) -> bool {
         let api = match data.settings().await {
             Ok(v) => v,
             Err(e) => {
                 tracing::warn!("Einstellungen von pr0data nicht ladbar ({e}) – behalte aktuellen Stand");
-                return;
+                return false;
             }
         };
         match build(&self.file, Some(&api), "pr0data") {
@@ -88,8 +88,12 @@ impl SettingsStore {
                     snapshot.bots_enabled
                 );
                 *self.current.write().expect("settings lock") = Arc::new(snapshot);
+                true
             }
-            Err(e) => tracing::error!("Einstellungen von pr0data ungültig ({e}) – behalte aktuellen Stand"),
+            Err(e) => {
+                tracing::error!("Einstellungen von pr0data ungültig ({e}) – behalte aktuellen Stand");
+                false
+            }
         }
     }
 }

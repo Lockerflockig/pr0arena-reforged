@@ -5,6 +5,29 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Phase 4 + 5 – Docker, Swarm Secrets, Deployment
+
+**Ergebnis:** Der Dev-Stack startet mit `docker compose` (devapi + Backend + Frontend). Ein komplettes Supertrumpf-Spiel lief durch den Stack: nginx-Proxy, Origin-Prüfung, Backend, devapi. Der Produktions-Stack für Swarm ist geprüft (`docker stack config`), Swarm selbst wurde lokal nicht aktiviert.
+Phase 4 (Supertrumpf + KI) war schon mit Phase 1/3 erledigt.
+
+| Datei | Änderung |
+|---|---|
+| `backend/Dockerfile` | **Neu:** Rust-Build → distroless, non-root, Healthcheck. Secrets nur als `/run/secrets/*`. |
+| `backend/.dockerignore`, `devapi/.dockerignore`, `frontend/.dockerignore` | **Neu:** Build-Artefakte und `.env` bleiben aus den Images. |
+| `backend/src/main.rs` | Unterbefehl `healthcheck` für Docker (Image hat kein curl). Erstes Laden der Einstellungen mit 5 Versuchen (pr0data/devapi evtl. noch nicht bereit). |
+| `backend/src/settings.rs` | `refresh` gibt zurück, ob neu geladen wurde. |
+| `devapi/Dockerfile` | **Neu:** nur für Entwicklung. |
+| `frontend/Dockerfile` | **Neu:** Vite-Build → nginx (non-root). |
+| `frontend/nginx.conf.template` | **Neu:** Auslieferung, `/ws`-Proxy zum Backend (gleiche Origin, kein CORS), Sicherheits-Header (`Referrer-Policy: no-referrer` gegen Token-Leck über die URL, CSP, nosniff, Frame-Schutz). `/admin` wird nicht weitergeleitet. |
+| `deploy/docker-compose.dev.yml` | **Neu:** Dev-Stack mit Datei-Secrets aus `deploy/dev-secrets/`. |
+| `deploy/stack.yml` | **Neu:** Produktions-Stack für Swarm: externe Secrets, `settings.toml` als Config, Backend genau 1 Instanz, Pflichtvariable `PUBLIC_ORIGIN`. |
+| `deploy/dev-setup.sh` | **Neu:** erzeugt zufällige Dev-Secrets. |
+| `deploy/create-secrets.sh` | **Neu:** legt Swarm-Secrets an bzw. rotiert sie; die Werte werden verdeckt abgefragt (nicht in der Shell-History). |
+| `deploy/build.sh` | **Neu:** baut die Images mit dem Git-Commit als Tag. |
+| `deploy/README.md` | **Neu:** Anleitung für Dev, Swarm (inkl. Autolock), Rotation, Admin, Einstellungen. |
+
+---
+
 ## Phase 3 – Server über WebSocket spielbar
 
 **Ergebnis:** Classic und Supertrumpf sind über das Netzwerk spielbar, gegen Menschen und gegen die KI. Getestet mit 7 Integrationstests (echte WebSocket-Clients) und einem Ende-zu-Ende-Spiel gegen die devapi.

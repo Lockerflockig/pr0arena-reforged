@@ -1,0 +1,71 @@
+# Deployment
+
+## Lokale Entwicklung (Docker Compose + devapi)
+
+```bash
+./deploy/dev-setup.sh                                        # einmalig: zufällige Dev-Secrets
+docker compose -f deploy/docker-compose.dev.yml up --build
+```
+
+| Dienst | URL | Zweck |
+|---|---|---|
+| devapi | http://localhost:8090 | Dummy-pr0data: Testspieler wählen → Login |
+| Frontend | http://localhost:8081 | Spiel (nginx, leitet `/ws` an das Backend weiter) |
+| Backend | nur intern | erreichbar über `/ws` des Frontends |
+
+Dummy-Daten ändern: `devapi/seed.sql`, danach `docker compose … up --build devapi`.
+
+Ohne Docker (schneller beim Entwickeln):
+```bash
+cd devapi  && JWT_SECRET_FILE=../deploy/dev-secrets/jwt_secret ARENA_KEY_FILE=../deploy/dev-secrets/pr0data_api_key cargo run
+cd backend && cp .env.example .env   # API_BASE_URL=http://localhost:8090, *_FILE auf ../deploy/dev-secrets/…
+cargo run
+cd frontend && npm install && npm run dev
+```
+
+## Produktion (Docker Swarm)
+
+### Warum Swarm Secrets
+- Secrets liegen **verschlüsselt** im Swarm (Raft-Log) – nicht als Datei auf der Platte, nicht im Image, nicht in `stack.yml`.
+- Im Container erscheinen sie nur im RAM (tmpfs) unter `/run/secrets/<name>`.
+- Der Server liest Secrets ausschließlich aus diesen Dateien und startet ohne sie nicht.
+- **Empfohlen: Autolock.** Dann sind auch die Swarm-Schlüssel selbst verschlüsselt. Nach jedem Docker-Neustart muss der Swarm einmal mit `docker swarm unlock` und dem Unlock-Key entsperrt werden. Den Key sicher aufbewahren, z.B. im Passwort-Manager.
+
+### Einmalig einrichten
+```bash
+docker swarm init --autolock          # Unlock-Key sicher aufbewahren!
+./deploy/create-secrets.sh            # fragt die 3 Secrets verdeckt ab
+```
+
+| Swarm-Secret | Inhalt |
+|---|---|
+| `pr0arena_pr0data_api_key` | Server-Key für pr0data (`X-ARENA-KEY`) |
+| `pr0arena_jwt_secret` | Secret, mit dem pr0data die Login-JWTs signiert |
+| `pr0arena_admin_token` | Token für `/admin/*` (leer lassen = zufällig) |
+
+### Bauen und deployen
+```bash
+./deploy/build.sh                     # Images mit Git-Commit als Tag
+PUBLIC_ORIGIN=https://arena.example.org TAG=<commit> docker stack deploy -c deploy/stack.yml pr0arena
+```
+
+- `PUBLIC_ORIGIN` ist die öffentliche Adresse des Frontends. Nur diese Origin darf sich per WebSocket verbinden.
+- Vor das Frontend gehört ein Reverse-Proxy mit TLS (Caddy, Traefik, nginx), damit die Verbindung über `wss://` läuft.
+- Das Backend läuft mit **genau einer Instanz**, weil der Spielzustand im Speicher liegt. Ein Neustart beendet laufende Spiele.
+
+### Secrets rotieren
+```bash
+docker stack rm pr0arena
+./deploy/create-secrets.sh --rotate
+PUBLIC_ORIGIN=… TAG=… docker stack deploy -c deploy/stack.yml pr0arena
+```
+
+### Admin
+`/admin` ist von außen nicht erreichbar, weil nginx es nicht weiterleitet. Aufruf auf dem Server:
+```bash
+docker exec $(docker ps -qf name=pr0arena_frontend) wget -qO- \
+  --header "Authorization: Bearer <ADMIN_TOKEN>" http://backend:8080/admin/status
+```
+
+### Spieleinstellungen
+Sie kommen von pr0data (`/api/getsettings`) und werden alle 5 Minuten neu geladen. `backend/settings.toml` ist der Fallback für fehlende Felder und für den Fall, dass pr0data nicht erreichbar ist. Im Stack wird die Datei als Docker-Config eingebunden.

@@ -14,8 +14,29 @@ fn fail(msg: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+/// `pr0_arena healthcheck` – für Docker-HEALTHCHECK (das Image hat kein curl).
+async fn healthcheck() -> ! {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let port = std::env::var("PORT").unwrap_or_else(|_| "8080".into());
+    let check = async {
+        let mut s = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}")).await.ok()?;
+        s.write_all(b"GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n").await.ok()?;
+        let mut buf = [0u8; 32];
+        let n = s.read(&mut buf).await.ok()?;
+        String::from_utf8_lossy(&buf[..n]).contains(" 200 ").then_some(())
+    };
+    match tokio::time::timeout(Duration::from_secs(3), check).await {
+        Ok(Some(())) => std::process::exit(0),
+        _ => std::process::exit(1),
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        healthcheck().await;
+    }
+
     // .env nur für nicht geheime Werte und *_FILE-Pfade (lokale Entwicklung)
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt()
@@ -29,7 +50,17 @@ async fn main() {
 
     let data: Arc<dyn DataSource> =
         Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
-    settings.refresh(data.as_ref()).await;
+    // Beim Start kann pr0data (bzw. devapi) noch nicht bereit sein → ein paar Versuche
+    for attempt in 1..=5 {
+        if settings.refresh(data.as_ref()).await {
+            break;
+        }
+        if attempt == 5 {
+            tracing::warn!("Starte mit Einstellungen aus {settings_file} – nächster Versuch beim regelmäßigen Neuladen");
+        } else {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
 
     let hub = Hub::new(data.clone(), settings.clone(), cfg.clone());
 

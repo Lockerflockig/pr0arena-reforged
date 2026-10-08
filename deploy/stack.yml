@@ -1,0 +1,62 @@
+# Produktion: Docker Swarm Stack.
+# Secrets liegen verschlüsselt im Swarm (Raft-Log) und werden nur im RAM (tmpfs)
+# unter /run/secrets/ in den Container gemountet. Anleitung: deploy/README.md
+#
+#   PUBLIC_ORIGIN=https://arena.example.org TAG=abc123 docker stack deploy -c deploy/stack.yml pr0arena
+
+version: "3.8"
+
+services:
+  backend:
+    image: ${REGISTRY:-}pr0arena-backend:${TAG:-latest}
+    environment:
+      API_BASE_URL: https://tcg.pr0data.com
+      ALLOWED_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN setzen, z.B. https://arena.example.org}
+      RUST_LOG: info
+    secrets:
+      - source: pr0arena_pr0data_api_key
+        target: pr0data_api_key
+      - source: pr0arena_jwt_secret
+        target: jwt_secret
+      - source: pr0arena_admin_token
+        target: admin_token
+    configs:
+      - source: pr0arena_settings
+        target: /app/settings.toml
+    networks: [internal]
+    deploy:
+      # Spielzustand liegt im Speicher → genau eine Instanz
+      replicas: 1
+      restart_policy:
+        condition: any
+      update_config:
+        order: stop-first
+
+  frontend:
+    image: ${REGISTRY:-}pr0arena-frontend:${TAG:-latest}
+    environment:
+      BACKEND_URL: http://backend:8080
+    # Davor gehört ein Reverse-Proxy mit TLS (wss://). /admin ist von außen nicht erreichbar.
+    ports:
+      - "${PUBLIC_PORT:-8081}:8080"
+    networks: [internal]
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+
+networks:
+  internal:
+    driver: overlay
+
+secrets:
+  pr0arena_pr0data_api_key:
+    external: true
+  pr0arena_jwt_secret:
+    external: true
+  pr0arena_admin_token:
+    external: true
+
+configs:
+  pr0arena_settings:
+    file: ../backend/settings.toml
