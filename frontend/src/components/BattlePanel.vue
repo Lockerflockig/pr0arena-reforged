@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Ergebnis der letzten Runde + Rundenverlauf. Blockiert nie das Spiel:
-// Desktop = festes Seitenpanel, schmale Bildschirme = kurz eingeblendete Leiste.
+// Panel am rechten Rand oder kurz eingeblendete Leiste (Spieler-Einstellung).
 import { computed, onUnmounted, ref, watch } from 'vue'
 import type { Seat } from '../protocol'
 import { useGameStore } from '../stores/game'
 import { useSettingsStore } from '../stores/settings'
 import GameCard from './GameCard.vue'
 
-const BANNER_MS = 3000
+const BANNER_MS = 2600
 
 const game = useGameStore()
 const settings = useSettingsStore()
@@ -17,26 +17,26 @@ const names = computed(() => game.players?.map((p) => p.name) ?? ['', ''])
 /** Links Gegner, rechts man selbst (Zuschauer: Platz 1 / Platz 0) */
 const order = computed<[Seat, Seat]>(() => [game.opp, game.me])
 
-function verdict(winner: Seat | null): string {
+function verdict(winner: Seat | null, blocked?: boolean): string {
   if (winner === null) return 'Unentschieden'
+  if (blocked) return 'Geblockt'
   if (game.isSpectator) return `${names.value[winner]} gewinnt`
   return winner === game.me ? 'Gewonnen' : 'Verloren'
 }
 
-function tone(winner: Seat | null): string {
-  if (winner === null || game.isSpectator) return ''
+function tone(winner: Seat | null, blocked?: boolean): string {
+  if (winner === null || blocked) return 'neutral'
+  if (game.isSpectator) return ''
   return winner === game.me ? 'good' : 'bad'
 }
 
-// Aufleuchten bei neuer Runde; auf schmalen Bildschirmen kurz als Leiste zeigen
-const flash = ref(false)
+const flash = ref(0)
 const banner = ref(false)
 let timer: ReturnType<typeof setTimeout> | null = null
 watch(
   () => game.battleSeq,
-  () => {
-    flash.value = false
-    requestAnimationFrame(() => (flash.value = true))
+  (n) => {
+    flash.value = n
     banner.value = true
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => (banner.value = false), BANNER_MS)
@@ -47,70 +47,66 @@ onUnmounted(() => timer && clearTimeout(timer))
 
 <template>
   <div class="battle" :class="`mode-${settings.battleDisplay}`">
-  <!-- Seitenpanel -->
-  <aside class="panel">
-    <h3>Letzte Runde</h3>
-    <div v-if="battle" class="last" :class="{ flash }">
-      <div class="stat">{{ battle.stat }}</div>
-      <div class="duel">
-        <div v-for="seat in order" :key="seat" class="side" :class="{ win: battle.winner === seat }">
-          <GameCard :card="battle.cards[seat]" small :highlighted-stat="battle.stat" />
-          <div class="value">{{ battle.values[seat] }}</div>
-          <div class="who">{{ names[seat] }}</div>
+    <aside class="side panel">
+      <div class="label">Letzte Runde</div>
+      <div v-if="battle" :key="flash" class="last flash">
+        <div class="stat">{{ battle.stat }}</div>
+        <div class="duel">
+          <div v-for="seat in order" :key="seat" class="fighter" :class="{ win: battle.winner === seat }">
+            <GameCard :card="battle.cards[seat]" small />
+            <div class="value num">{{ battle.values[seat] }}</div>
+            <div class="who">{{ names[seat] }}</div>
+          </div>
+        </div>
+        <div class="verdict" :class="tone(battle.winner, battle.blocked)">
+          {{ verdict(battle.winner, battle.blocked) }}
         </div>
       </div>
-      <div class="verdict" :class="tone(battle.winner)">{{ verdict(battle.winner) }}</div>
-    </div>
-    <p v-else class="empty">Noch keine Runde gespielt.</p>
+      <p v-else class="muted empty">noch keine Runde</p>
 
-    <template v-if="log.length">
-      <h3>Verlauf</h3>
-      <ol class="log">
-        <li v-for="r in log" :key="r.round" :class="tone(r.winner)">
-          <span class="round">{{ r.round }}</span>
-          <span class="what">{{ r.stat }}</span>
-          <span class="vals">{{ r.values[order[0]] }} : {{ r.values[order[1]] }}</span>
-        </li>
-      </ol>
-    </template>
-  </aside>
+      <template v-if="log.length">
+        <div class="label">Verlauf</div>
+        <ol class="log">
+          <li v-for="r in log" :key="r.round" :class="tone(r.winner, r.blocked)">
+            <span class="r num">{{ r.round }}</span>
+            <span class="s">{{ r.stat }}<template v-if="r.blocked"> ⛉</template></span>
+            <span class="v num">{{ r.values[order[0]] }}:{{ r.values[order[1]] }}</span>
+          </li>
+        </ol>
+      </template>
+    </aside>
 
-  <!-- Kurze, nicht blockierende Leiste -->
-  <Transition name="slide" :duration="200">
-    <div v-if="battle && banner" class="banner" :class="tone(battle.winner)" @click="banner = false">
-      <span class="stat">{{ battle.stat }}</span>
-      <span class="vals">{{ battle.values[order[0]] }} : {{ battle.values[order[1]] }}</span>
-      <strong>{{ verdict(battle.winner) }}</strong>
-    </div>
-  </Transition>
+    <Transition name="drop" :duration="160">
+      <div
+        v-if="battle && banner"
+        class="banner panel"
+        :class="tone(battle.winner, battle.blocked)"
+        @click="banner = false"
+      >
+        <span class="muted">{{ battle.stat }}</span>
+        <span class="num">{{ battle.values[order[0]] }} : {{ battle.values[order[1]] }}</span>
+        <strong>{{ verdict(battle.winner, battle.blocked) }}</strong>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
-.panel {
+.side {
   position: fixed;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  width: 280px;
+  top: 14px;
+  right: 14px;
+  bottom: 14px;
+  width: 290px;
   overflow-y: auto;
-  background: rgba(10, 10, 21, 0.82);
-  border: 1px solid #2a2a3e;
-  border-radius: 14px;
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   z-index: 5;
-}
-h3 {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
+  background: rgba(8, 10, 18, 0.78);
 }
 .empty {
-  color: var(--muted);
   font-size: 0.85rem;
 }
 .last {
@@ -118,96 +114,106 @@ h3 {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 8px;
-  border-radius: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
 }
-.last.flash {
-  animation: flash 0.9s ease-out;
+.flash {
+  animation: flash 700ms var(--ease);
 }
 @keyframes flash {
   from {
-    background: rgba(238, 77, 46, 0.35);
+    background: var(--accent-soft);
   }
   to {
     background: transparent;
   }
 }
 .stat {
-  color: var(--accent);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 600;
+  color: var(--accent);
 }
 .duel {
   display: flex;
-  gap: 10px;
+  gap: 12px;
 }
-.side {
+.fighter {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  opacity: 0.7;
+  opacity: 0.55;
+  transition: opacity var(--med);
 }
-.side.win {
+.fighter.win {
   opacity: 1;
 }
-.duel :deep(.card.small) {
-  width: 104px;
+.fighter :deep(.card) {
+  --w: 100px;
 }
 .value {
   font-size: 1.5rem;
-  font-weight: bold;
+  font-weight: 600;
 }
-.side.win .value {
-  color: #6fe36f;
+.fighter.win .value {
+  color: var(--good);
 }
 .who {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--muted);
-  max-width: 104px;
+  max-width: 100px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .verdict {
-  font-size: 1.2rem;
-  font-weight: bold;
+  font-weight: 600;
+  font-size: 1.05rem;
 }
 .good {
-  color: #6fe36f;
+  color: var(--good);
 }
 .bad {
-  color: #ff6b6b;
+  color: var(--bad);
+}
+.neutral {
+  color: var(--muted);
 }
 .log {
   list-style: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
 }
 .log li {
   display: grid;
-  grid-template-columns: 24px 1fr auto;
-  gap: 6px;
-  padding: 3px 6px;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
-}
-.log li.good .vals {
-  color: #6fe36f;
-}
-.log li.bad .vals {
-  color: #ff6b6b;
-}
-.round {
   color: var(--muted);
+}
+.log li:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.025);
+}
+.log li.good .v {
+  color: var(--good);
+}
+.log li.bad .v {
+  color: var(--bad);
+}
+.log .r {
+  color: var(--faint);
+}
+.log .s {
+  color: var(--text);
 }
 
 .banner {
   position: fixed;
-  top: 10px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 20;
@@ -216,37 +222,35 @@ h3 {
   align-items: center;
   padding: 8px 16px;
   border-radius: 999px;
-  background: rgba(10, 10, 21, 0.92);
-  border: 1px solid #44445c;
   white-space: nowrap;
   cursor: pointer;
+  background: rgba(8, 10, 18, 0.92);
 }
 .banner.good {
-  border-color: #6fe36f;
+  border-color: rgba(93, 252, 155, 0.6);
 }
 .banner.bad {
-  border-color: #ff6b6b;
+  border-color: rgba(255, 93, 115, 0.6);
 }
-.banner .stat {
-  font-size: 0.85rem;
+.drop-enter-active,
+.drop-leave-active {
+  transition:
+    opacity 160ms var(--ease),
+    transform 160ms var(--ease);
 }
-.slide-enter-active,
-.slide-leave-active {
-  transition: opacity 0.2s, transform 0.2s;
-}
-.slide-enter-from,
-.slide-leave-to {
+.drop-enter-from,
+.drop-leave-to {
   opacity: 0;
-  transform: translate(-50%, -10px);
+  transform: translate(-50%, -8px);
 }
 
 /* Anzeige je nach Spieler-Einstellung */
 .mode-panel .banner,
-.mode-banner .panel {
+.mode-banner .side {
   display: none;
 }
 @media (max-width: 1100px) {
-  .mode-auto .panel {
+  .mode-auto .side {
     display: none;
   }
 }

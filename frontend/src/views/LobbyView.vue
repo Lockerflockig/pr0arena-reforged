@@ -4,7 +4,7 @@ import { send, logout } from '../services/connection'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { useSettingsStore } from '../stores/settings'
-import { playSound } from '../utils/sounds'
+import { playSfx } from '../utils/audio'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -17,22 +17,19 @@ const modeName = (id: string) => session.modes.find((m) => m.id === id)?.name ??
 /** Historie: KI-Spiele heißen bei pr0data „ai“ (Classic) bzw. „<modus>_ai“ */
 const historyMode = (id: string) => modeName(id === 'ai' ? 'classic' : id.replace(/_ai$/, ''))
 const selectedMode = computed(() => session.modes.find((m) => m.id === session.modeId) ?? null)
-const canPlay = computed(() => !!session.modeId && session.deckId !== null && !lobby.queuedMode && !lobby.startingGame)
-const waitingInMyMode = computed(() => lobby.queue.filter((q) => q.mode === session.modeId && q.name !== session.user?.name))
+const busy = computed(() => !!lobby.queuedMode || lobby.startingGame)
+const canPlay = computed(() => !!session.modeId && session.deckId !== null && !busy.value)
+const waitingInMyMode = computed(() =>
+  lobby.queue.filter((q) => q.mode === session.modeId && q.name !== session.user?.name),
+)
 
 function play() {
   if (!session.modeId || session.deckId === null) return
-  playSound('click')
-  const ok = send({ type: 'queue_join', mode: session.modeId, deck_id: session.deckId, vs_bot: vsBot.value && session.botsEnabled })
-  if (ok && vsBot.value) lobby.startingGame = true
-}
-
-function cancel() {
-  send({ type: 'queue_leave' })
-}
-
-function spectate(gameId: string) {
-  send({ type: 'spectate', game_id: gameId })
+  playSfx('click')
+  const vs = vsBot.value && session.botsEnabled
+  if (send({ type: 'queue_join', mode: session.modeId, deck_id: session.deckId, vs_bot: vs }) && vs) {
+    lobby.startingGame = true
+  }
 }
 
 function openHistory() {
@@ -51,51 +48,55 @@ function formatDate(s?: string) {
 <template>
   <div class="lobby">
     <header>
-      <h1>pr0game Arena</h1>
-      <div class="user">
-        <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
-        <span>{{ session.user?.name }}</span>
-        <button class="link" :disabled="!!lobby.queuedMode" @click="lobby.page = 'decks'">Decks</button>
-        <button class="link" @click="openHistory">Historie</button>
-        <button class="link" @click="settings.open = true">Einstellungen</button>
-        <button class="link" @click="logout">Abmelden</button>
-      </div>
+      <h1>pr0game <span class="accent">Arena</span></h1>
+      <nav>
+        <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">Decks</button>
+        <button class="ghost" @click="openHistory">Historie</button>
+        <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
+        <span class="user">
+          <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
+          {{ session.user?.name }}
+        </span>
+        <button class="ghost" title="Abmelden" aria-label="Abmelden" @click="logout">⏻</button>
+      </nav>
     </header>
 
     <main>
-      <section class="play">
-        <h2>1. Modus wählen</h2>
+      <section class="play panel">
+        <div class="label">Modus</div>
         <div class="modes">
           <button
             v-for="m in session.modes"
             :key="m.id"
             class="mode"
-            :class="{ active: m.id === session.modeId }"
-            :disabled="!!lobby.queuedMode"
+            :class="{ on: m.id === session.modeId }"
+            :disabled="busy"
             @click="session.selectMode(m.id)"
           >
-            <strong>{{ m.name }}</strong>
+            {{ m.name }}
           </button>
         </div>
 
-        <h2>2. Deck &amp; Gegner</h2>
-        <div v-if="session.decks.length === 0" class="hint">
-          Du hast noch kein Deck.
-          <button class="link" @click="lobby.page = 'decks'">Jetzt eins erstellen</button>
+        <div class="label">Deck</div>
+        <div v-if="session.decks.length === 0" class="muted">
+          Noch kein Deck.
+          <button class="ghost link-accent" @click="lobby.page = 'decks'">Jetzt erstellen →</button>
         </div>
         <div v-else class="row">
           <select
             :value="session.deckId ?? undefined"
-            :disabled="!!lobby.queuedMode"
+            :disabled="busy"
+            aria-label="Deck"
             @change="session.selectDeck(Number(($event.target as HTMLSelectElement).value))"
           >
             <option v-for="d in session.decks" :key="d.id" :value="d.id">{{ d.name }}</option>
           </select>
-          <div class="toggle" :class="{ disabled: !!lobby.queuedMode }">
-            <button :class="{ on: !vsBot }" :disabled="!!lobby.queuedMode" @click="vsBot = false">Mensch</button>
+          <div class="seg">
+            <button class="chip" :class="{ on: !vsBot }" :disabled="busy" @click="vsBot = false">Mensch</button>
             <button
+              class="chip"
               :class="{ on: vsBot }"
-              :disabled="!session.botsEnabled || !!lobby.queuedMode"
+              :disabled="!session.botsEnabled || busy"
               :title="session.botsEnabled ? '' : 'KI-Spiele sind gerade deaktiviert'"
               @click="vsBot = true"
             >
@@ -106,76 +107,83 @@ function formatDate(s?: string) {
 
         <div class="cta">
           <template v-if="lobby.queuedMode">
-            <div class="searching">
-              <span class="spinner" /> Suche Gegner für {{ modeName(lobby.queuedMode) }}…
-            </div>
-            <button @click="cancel">Abbrechen</button>
+            <div class="searching"><span class="spinner" /> Suche Gegner · {{ modeName(lobby.queuedMode) }}</div>
+            <button class="ghost" @click="send({ type: 'queue_leave' })">Abbrechen</button>
           </template>
-          <template v-else-if="lobby.startingGame">
-            <div class="searching"><span class="spinner" /> Spiel wird vorbereitet…</div>
-          </template>
+          <div v-else-if="lobby.startingGame" class="searching"><span class="spinner" /> Starte…</div>
           <template v-else>
             <button class="primary big" :disabled="!canPlay" @click="play">
               {{ selectedMode ? `${selectedMode.name} spielen` : 'Spielen' }}
             </button>
-            <div v-if="!vsBot && waitingInMyMode.length" class="hint">
-              {{ waitingInMyMode.map((q) => q.name).join(', ') }} wartet bereits – sofortiges Spiel!
+            <div v-if="!vsBot && waitingInMyMode.length" class="muted small">
+              {{ waitingInMyMode.map((q) => q.name).join(', ') }} wartet – sofort los
             </div>
           </template>
         </div>
       </section>
 
       <aside>
-        <section>
-          <h3>Laufende Spiele</h3>
-          <p v-if="lobby.games.length === 0" class="hint">leer</p>
+        <section class="panel list">
+          <div class="label">Laufende Spiele</div>
+          <p v-if="lobby.games.length === 0" class="muted">leer</p>
           <ul>
-            <li v-for="g in lobby.games" :key="g.game_id" class="game">
+            <li v-for="g in lobby.games" :key="g.game_id">
               <div>
-                <strong>{{ g.players[0].name }}</strong> vs <strong>{{ g.players[1].name }}</strong>
-                <div class="hint">{{ modeName(g.mode) }} · {{ g.spectators }} Zuschauer</div>
+                <div>{{ g.players[0].name }} <span class="muted">vs</span> {{ g.players[1].name }}</div>
+                <div class="muted small">{{ modeName(g.mode) }} · {{ g.spectators }} 👁</div>
               </div>
-              <button :disabled="!!lobby.queuedMode" @click="spectate(g.game_id)">Zuschauen</button>
+              <button class="ghost" :disabled="busy" @click="send({ type: 'spectate', game_id: g.game_id })">
+                Zuschauen
+              </button>
             </li>
           </ul>
         </section>
-        <section>
-          <h3>Warteschlange</h3>
-          <p v-if="lobby.queue.length === 0" class="hint">leer</p>
+        <section class="panel list">
+          <div class="label">Warteschlange</div>
+          <p v-if="lobby.queue.length === 0" class="muted">leer</p>
           <ul>
-            <li v-for="(q, i) in lobby.queue" :key="i">{{ q.name }} <span class="hint">· {{ modeName(q.mode) }}</span></li>
+            <li v-for="(q, i) in lobby.queue" :key="i">
+              {{ q.name }} <span class="muted small">{{ modeName(q.mode) }}</span>
+            </li>
           </ul>
         </section>
       </aside>
     </main>
 
-    <div v-if="showHistory" class="modal" @click.self="showHistory = false">
-      <div class="box">
-        <h3>Deine letzten Spiele</h3>
-        <p v-if="lobby.history === null" class="hint">Lädt…</p>
-        <p v-else-if="lobby.history.length === 0" class="hint">Noch keine Spiele.</p>
-        <table v-else>
-          <tbody>
-            <tr v-for="(m, i) in lobby.history" :key="m.id ?? i">
-              <td :class="m.winner_id === session.user?.id ? 'win' : 'loss'">
-                {{ m.winner_id === session.user?.id ? 'Sieg' : 'Niederlage' }}
-              </td>
-              <td>
-                vs
-                {{ m.winner_id === session.user?.id ? m.loser_username : m.winner_username }}
-                <span v-if="m.pvp_flag === 0" class="hint">(KI)</span>
-              </td>
-              <td>
-                {{ m.winner_id === session.user?.id ? `${m.winner_points}:${m.loser_points}` : `${m.loser_points}:${m.winner_points}` }}
-              </td>
-              <td class="hint">{{ historyMode(m.gamemode) }}</td>
-              <td class="hint">{{ formatDate(m.fought_at) }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <button @click="showHistory = false">Schließen</button>
+    <Transition name="fade" :duration="140">
+      <div v-if="showHistory" class="modal" @click.self="showHistory = false">
+        <div class="box panel">
+          <div class="box-head">
+            <h2>Historie</h2>
+            <button class="ghost" aria-label="Schließen" @click="showHistory = false">✕</button>
+          </div>
+          <p v-if="lobby.history === null" class="muted">lädt…</p>
+          <p v-else-if="lobby.history.length === 0" class="muted">leer</p>
+          <table v-else>
+            <tbody>
+              <tr v-for="(m, i) in lobby.history" :key="m.id ?? i">
+                <td :class="m.winner_id === session.user?.id ? 'good' : 'bad'">
+                  {{ m.winner_id === session.user?.id ? 'Sieg' : 'Niederlage' }}
+                </td>
+                <td>
+                  {{ m.winner_id === session.user?.id ? m.loser_username : m.winner_username }}
+                  <span v-if="m.pvp_flag === 0" class="muted">(KI)</span>
+                </td>
+                <td class="num">
+                  {{
+                    m.winner_id === session.user?.id
+                      ? `${m.winner_points}:${m.loser_points}`
+                      : `${m.loser_points}:${m.winner_points}`
+                  }}
+                </td>
+                <td class="muted">{{ historyMode(m.gamemode) }}</td>
+                <td class="muted num">{{ formatDate(m.fought_at) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+    </Transition>
   </div>
 </template>
 
@@ -183,131 +191,125 @@ function formatDate(s?: string) {
 .lobby {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  padding: 22px 18px 48px;
 }
 header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 26px;
+  flex-wrap: wrap;
+}
+.accent {
+  color: var(--accent);
+}
+nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .user {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  padding: 0 10px;
+  color: var(--muted);
 }
 .user img {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
 }
 main {
   display: grid;
   grid-template-columns: 1fr 320px;
-  gap: 24px;
+  gap: 18px;
+  align-items: start;
 }
-section,
-aside > section {
-  background: rgba(10, 10, 21, 0.8);
-  border: 1px solid #2a2a3e;
-  border-radius: 14px;
-  padding: 20px;
-}
-aside {
+.play {
+  padding: 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
-h2 {
-  font-size: 1rem;
-  color: var(--muted);
-  margin: 4px 0 10px;
-}
-h2:not(:first-child) {
-  margin-top: 22px;
-}
-h3 {
-  margin-bottom: 10px;
+.play .label:not(:first-child) {
+  margin-top: 10px;
 }
 .modes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
 }
 .mode {
-  text-align: center;
-  padding: 16px;
+  padding: 22px 12px;
   font-size: 1.1rem;
-  border-radius: 12px;
-  border: 2px solid #333348;
-  background: #161624;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  font-weight: 600;
+  border-radius: var(--radius);
 }
-.mode.active {
+.mode.on {
   border-color: var(--accent);
-  background: #221616;
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 20px rgba(94, 231, 255, 0.12);
 }
 .row {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 select {
   flex: 1;
   min-width: 200px;
-  padding: 10px;
-  border-radius: 8px;
-  background: #161624;
-  color: inherit;
-  border: 1px solid #44445c;
-  font: inherit;
 }
-.toggle {
+.seg {
   display: flex;
-  border: 1px solid #44445c;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.toggle button {
-  border: 0;
-  border-radius: 0;
-  padding: 10px 18px;
-}
-.toggle button.on {
-  background: var(--accent);
-  color: #fff;
+  gap: 6px;
 }
 .cta {
-  margin-top: 24px;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
 }
 .big {
-  font-size: 1.2rem;
-  padding: 14px 40px;
+  font-size: 1.15rem;
+  padding: 14px 44px;
+  border-radius: var(--radius);
 }
 .searching {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 .spinner {
-  width: 18px;
-  height: 18px;
-  border: 3px solid #44445c;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line-strong);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: spin 0.7s linear infinite;
 }
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
+}
+.link-accent {
+  color: var(--accent);
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.list {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 ul {
   list-style: none;
@@ -315,50 +317,65 @@ ul {
   flex-direction: column;
   gap: 8px;
 }
-.game {
+li {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
 }
-.hint {
-  color: var(--muted);
-  font-size: 0.85rem;
+.small {
+  font-size: 0.8rem;
 }
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  z-index: 30;
+  background: rgba(2, 3, 8, 0.6);
+  backdrop-filter: blur(3px);
   display: grid;
   place-items: center;
-  z-index: 30;
 }
-.modal .box {
-  background: #12121f;
-  border: 1px solid #333348;
-  border-radius: 14px;
-  padding: 20px;
+.box {
+  width: min(640px, 94vw);
   max-height: 80vh;
   overflow: auto;
-  min-width: min(560px, 92vw);
+  padding: 18px 20px;
+  background: rgba(10, 12, 22, 0.97);
+}
+.box-head {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
 }
 table {
+  width: 100%;
   border-collapse: collapse;
+  font-size: 0.9rem;
 }
 td {
-  padding: 6px 8px;
-  border-bottom: 1px solid #22222f;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
 }
-td.win {
-  color: #6fe36f;
+.good {
+  color: var(--good);
 }
-td.loss {
-  color: #ff6b6b;
+.bad {
+  color: var(--bad);
 }
-@media (max-width: 800px) {
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 140ms var(--ease);
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+@media (max-width: 820px) {
   main {
     grid-template-columns: 1fr;
   }

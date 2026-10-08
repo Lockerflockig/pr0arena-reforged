@@ -101,7 +101,7 @@ function back() {
   <div class="editor">
     <header>
       <h1>Decks</h1>
-      <button @click="back">Zurück zur Lobby</button>
+      <button class="ghost" @click="back">← Lobby</button>
     </header>
 
     <div class="layout">
@@ -198,8 +198,9 @@ header {
 }
 aside,
 section {
-  background: rgba(10, 10, 21, 0.8);
-  border: 1px solid #2a2a3e;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(6px);
   border-radius: 14px;
   padding: 16px;
 }
@@ -223,7 +224,7 @@ aside ul {
 }
 .deck.active {
   border-color: var(--accent);
-  background: #221616;
+  background: var(--accent-soft);
 }
 main {
   display: flex;
@@ -246,9 +247,9 @@ h2 {
 input {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #161624;
+  background: rgba(0, 0, 0, 0.35);
   color: inherit;
-  border: 1px solid #44445c;
+  border: 1px solid var(--line);
   font: inherit;
 }
 .name {
@@ -267,7 +268,7 @@ input {
   font-size: 0.85rem;
 }
 .warn {
-  color: #ffb347;
+  color: var(--warn);
 }
 .strip {
   display: flex;
@@ -288,7 +289,7 @@ input {
   border-radius: 4px;
 }
 .mini:hover {
-  border-color: #ff6b6b;
+  border-color: var(--bad);
   text-decoration: line-through;
 }
 .collection-head {
@@ -326,7 +327,7 @@ input {
   background: none;
 }
 .tile.in .pick {
-  border-color: #6fe36f;
+  border-color: var(--accent);
 }
 .pick img {
   width: 100%;
@@ -338,8 +339,8 @@ input {
   position: absolute;
   top: 4px;
   right: 6px;
-  background: #6fe36f;
-  color: #000;
+  background: var(--accent);
+  color: var(--accent-ink);
   border-radius: 50%;
   width: 22px;
   height: 22px;
@@ -356,9 +357,9 @@ select {
   font-size: 0.8rem;
   padding: 4px;
   border-radius: 6px;
-  background: #161624;
+  background: rgba(0, 0, 0, 0.35);
   color: inherit;
-  border: 1px solid #44445c;
+  border: 1px solid var(--line);
 }
 @media (max-width: 760px) {
   .layout {

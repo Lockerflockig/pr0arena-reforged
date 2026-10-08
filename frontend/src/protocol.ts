@@ -50,19 +50,26 @@ export interface RoundRecord {
   base_card_ids: [number, number]
   values: [number, number]
   winner: Seat | null
+  /** Gewinner bekam keinen Punkt (Chaos-Schild) */
+  blocked?: boolean
 }
+
+/** Chaos-Fähigkeiten (andere Modi haben keine) */
+export type Ability = 'scan' | 'overload' | 'shield'
 
 export type AllowedAction =
   | { kind: 'mulligan'; card_ids: CardId[] }
-  | { kind: 'attack'; card_ids: CardId[] }
-  | { kind: 'defend'; card_ids: CardId[] }
+  | { kind: 'attack'; card_ids: CardId[]; abilities?: Ability[] }
+  | { kind: 'defend'; card_ids: CardId[]; abilities?: Ability[] }
   | { kind: 'choose_stat'; stats: string[] }
+  | { kind: 'special'; name: Ability }
 
 export type Action =
   | { kind: 'mulligan'; card_ids: CardId[] }
-  | { kind: 'attack'; card_id: CardId; stat: string }
-  | { kind: 'defend'; card_id: CardId }
+  | { kind: 'attack'; card_id: CardId; stat: string; ability?: Ability }
+  | { kind: 'defend'; card_id: CardId; ability?: Ability }
   | { kind: 'choose_stat'; stat: string }
+  | { kind: 'special'; name: Ability }
 
 export interface GameView {
   mode: string
@@ -91,7 +98,9 @@ export type GameEvent =
       cards: [Card, Card]
       values: [number, number]
       winner: Seat | null
+      blocked?: boolean
     }
+  | { kind: 'ability_used'; seat: Seat; ability: Ability }
   | { kind: 'cards_drawn'; seat: Seat; count: number }
   | { kind: 'game_over'; outcome: Outcome }
 

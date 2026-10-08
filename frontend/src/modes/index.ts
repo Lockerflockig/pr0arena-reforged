@@ -2,6 +2,7 @@
 // Ohne Eintrag funktioniert ein Modus trotzdem (Standard-Anzeige).
 
 import type { Component } from 'vue'
+import type { Ability } from '../protocol'
 import ClassicInfo from './ClassicInfo.vue'
 import SupertrumpfInfo from './SupertrumpfInfo.vue'
 
@@ -13,18 +14,20 @@ export interface ModeUi {
 }
 
 const modes: Record<string, ModeUi> = {
-  classic: {
-    scoreLabel: 'Punkte',
-    info: ClassicInfo,
-  },
-  supertrumpf: {
-    scoreLabel: 'Karten',
-    info: SupertrumpfInfo,
-  },
+  classic: { scoreLabel: 'Punkte', info: ClassicInfo },
+  chaos: { scoreLabel: 'Punkte', info: ClassicInfo },
+  supertrumpf: { scoreLabel: 'Karten', info: SupertrumpfInfo },
 }
 
 const fallback: ModeUi = { scoreLabel: 'Punkte' }
 
 export function modeUi(id: string | undefined): ModeUi {
   return (id && modes[id]) || fallback
+}
+
+/** Chaos-Fähigkeiten: Anzeige */
+export const ABILITIES: Record<Ability, { label: string; icon: string; hint: string }> = {
+  scan: { label: 'Scan', icon: '◎', hint: 'Gegnerhand für diese Runde ansehen' },
+  overload: { label: 'Überladung', icon: '⚡', hint: 'Deine Karte +{bonus}' },
+  shield: { label: 'Schild', icon: '⛉', hint: 'Verlierst du, bekommt der Gegner keinen Punkt' },
 }

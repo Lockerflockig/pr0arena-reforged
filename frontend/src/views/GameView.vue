@@ -1,18 +1,19 @@
 <script setup lang="ts">
 // Spielbrett für Spieler UND Zuschauer. Keine Spielregeln hier: Was klickbar ist,
 // steht in `view.allowed` vom Server. Lokal gemerkt wird nur die aktuelle Auswahl.
-import { computed, ref, watch } from 'vue'
-import type { AllowedAction, Card, CardId } from '../protocol'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { Ability, AllowedAction, Card, CardId, ClientMsg } from '../protocol'
 import { send } from '../services/connection'
 import { useGameStore } from '../stores/game'
-import { modeUi } from '../modes'
-import { playSound } from '../utils/sounds'
+import { useSettingsStore } from '../stores/settings'
+import { ABILITIES, modeUi } from '../modes'
+import { playSfx } from '../utils/audio'
 import GameCard from '../components/GameCard.vue'
+import CardBack from '../components/CardBack.vue'
 import PlayerBar from '../components/PlayerBar.vue'
 import StatPicker from '../components/StatPicker.vue'
 import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
-import { useSettingsStore } from '../stores/settings'
 
 const game = useGameStore()
 const settings = useSettingsStore()
@@ -22,41 +23,58 @@ const players = computed(() => game.players!)
 const mode = computed(() => modeUi(view.value.mode))
 const me = computed(() => view.value.players[game.me])
 const opp = computed(() => view.value.players[game.opp])
-const allowed = computed<AllowedAction | null>(() => view.value.allowed[0] ?? null)
+const extra = computed(() => view.value.extra as Record<string, unknown>)
+
+/** Hauptaktion (ohne Spezialaktionen wie Scan) */
+const main = computed<AllowedAction | null>(() => view.value.allowed.find((a) => a.kind !== 'special') ?? null)
+const canScan = computed(() => view.value.allowed.some((a) => a.kind === 'special' && a.name === 'scan'))
+
+// ---------- Chaos ----------
+const isChaos = computed(() => Array.isArray(extra.value.energy))
+const energyOf = (seat: number) =>
+  isChaos.value ? { value: Number((extra.value.energy as number[])[seat]), max: Number(extra.value.max_energy) } : null
+const costs = computed(() => (extra.value.costs ?? {}) as Partial<Record<Ability, number>>)
+const bonus = computed(() => Number(extra.value.overload_bonus ?? 0))
+const used = computed(() => (extra.value.used ?? [null, null]) as (Ability | null)[])
+const scanning = computed(() => extra.value.scanning === true)
+const battleAbilities = computed<Ability[]>(() => {
+  const a = main.value
+  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []) : []
+})
+const hintFor = (a: Ability) => ABILITIES[a].hint.replace('{bonus}', String(bonus.value))
 
 // ---------- lokale Auswahl (wird bei jeder neuen Version zurückgesetzt) ----------
 const picked = ref<CardId | null>(null)
 const mulligan = ref<Set<CardId>>(new Set())
+const ability = ref<Ability | null>(null)
 const confirmForfeit = ref(false)
 watch(
   () => game.current?.version,
   () => {
     picked.value = null
     mulligan.value = new Set()
+    ability.value = null
   },
 )
 
 const clickable = computed<Set<CardId>>(() => {
-  const a = allowed.value
-  if (a && 'card_ids' in a) return new Set(a.card_ids)
-  return new Set()
+  const a = main.value
+  return a && 'card_ids' in a ? new Set(a.card_ids) : new Set()
 })
-/** Gerade läuft eine Kartenauswahl → nicht wählbare Karten abdunkeln */
-const choosingCard = computed(() => !!allowed.value && 'card_ids' in allowed.value)
+const choosingCard = computed(() => clickable.value.size > 0)
 const pickedCard = computed<Card | null>(() => me.value.hand?.find((c) => c.id === picked.value) ?? null)
-/** Offen liegende Karte des Angreifers (Classic) */
-const tableCard = computed(() => view.value.players[view.value.turn].played)
-const attackerIsMe = computed(() => !game.isSpectator && view.value.turn === game.me)
+/** Offen liegende Angriffskarte (Classic/Chaos) */
+const attacker = computed(() => view.value.turn)
+const tableCard = computed(() => view.value.players[attacker.value].played)
 
-function act(action: Parameters<typeof send>[0]) {
-  playSound('cardSelect')
-  send(action)
+function act(msg: ClientMsg) {
+  playSfx('select')
+  send(msg)
 }
 
 function onCardClick(card: Card) {
   if (!clickable.value.has(card.id)) return
-  const a = allowed.value
-  if (a?.kind === 'mulligan') {
+  if (main.value?.kind === 'mulligan') {
     const s = new Set(mulligan.value)
     if (s.has(card.id)) s.delete(card.id)
     else s.add(card.id)
@@ -66,35 +84,64 @@ function onCardClick(card: Card) {
   }
 }
 
+function toggleAbility(a: Ability) {
+  ability.value = ability.value === a ? null : a
+}
+
 function confirmMulligan() {
   act({ type: 'action', action: { kind: 'mulligan', card_ids: [...mulligan.value] } })
 }
-
 function attack(stat: string) {
   if (picked.value === null) return
-  act({ type: 'action', action: { kind: 'attack', card_id: picked.value, stat } })
+  act({ type: 'action', action: { kind: 'attack', card_id: picked.value, stat, ability: ability.value ?? undefined } })
 }
-
 function defend() {
   if (picked.value === null) return
-  act({ type: 'action', action: { kind: 'defend', card_id: picked.value } })
+  act({ type: 'action', action: { kind: 'defend', card_id: picked.value, ability: ability.value ?? undefined } })
 }
-
 function chooseStat(stat: string) {
   act({ type: 'action', action: { kind: 'choose_stat', stat } })
 }
-
+function scan() {
+  act({ type: 'action', action: { kind: 'special', name: 'scan' } })
+}
 function forfeit() {
   confirmForfeit.value = false
   send({ type: 'forfeit' })
 }
-
 function leave() {
   if (game.isSpectator && !view.value.outcome) send({ type: 'spectate_leave' })
   game.clear()
 }
 
-// ---------- Hinweiszeile: kurz, sagt was gerade los ist ----------
+// ---------- Tastatur: 1–9 Eigenschaft, Enter bestätigen, Esc abwählen ----------
+function onKey(e: KeyboardEvent) {
+  if (e.target instanceof HTMLInputElement || settings.open) return
+  const a = main.value
+  if (e.key === 'Escape') {
+    picked.value = null
+    ability.value = null
+    return
+  }
+  if (e.key === 'Enter') {
+    if (a?.kind === 'mulligan') confirmMulligan()
+    else if (a?.kind === 'defend' && pickedCard.value) defend()
+    return
+  }
+  const n = Number(e.key)
+  if (!Number.isInteger(n) || n < 1) return
+  if (a?.kind === 'attack' && pickedCard.value) {
+    const s = pickedCard.value.stats[n - 1]
+    if (s) attack(s.name)
+  } else if (a?.kind === 'choose_stat' && me.value.hand?.[0]) {
+    const s = me.value.hand[0].stats[n - 1]
+    if (s && a.stats.includes(s.name)) chooseStat(s.name)
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onUnmounted(() => window.removeEventListener('keydown', onKey))
+
+// ---------- Hinweiszeile ----------
 const hint = computed(() => {
   const v = view.value
   if (v.outcome) return ''
@@ -103,7 +150,7 @@ const hint = computed(() => {
     const seat = v.phase === 'defend' ? (v.turn === 0 ? 1 : 0) : v.turn
     return `${players.value[seat].name} ist dran`
   }
-  switch (allowed.value?.kind) {
+  switch (main.value?.kind) {
     case 'mulligan':
       return 'Starthand tauschen?'
     case 'attack':
@@ -114,86 +161,122 @@ const hint = computed(() => {
   }
   return v.phase === 'mulligan' ? 'Warte auf Gegner' : 'Gegner ist dran'
 })
+const yourMove = computed(() => !!main.value && !view.value.outcome)
 </script>
 
 <template>
   <div class="board" :class="`panel-${settings.battleDisplay}`">
-    <!-- Kopf: Gegner + Modus-Info + Aufgeben/Verlassen -->
-    <div class="top">
+    <!-- Kopf -->
+    <header class="top">
       <PlayerBar
         :info="players[game.opp]"
         :player="opp"
         :score-label="mode.scoreLabel"
         :active="!view.outcome && view.turn === game.opp"
+        :energy="energyOf(game.opp)"
       />
-      <div class="info">
-        <component :is="mode.info" v-if="mode.info" :view="view" />
-        <span v-if="game.isSpectator" class="spectating">👁 Zuschauer</span>
+      <div class="center-info">
+        <div class="hint" :class="{ yours: yourMove }">{{ hint }}</div>
+        <div class="info muted">
+          <component :is="mode.info" v-if="mode.info" :view="view" />
+          <span v-if="game.isSpectator">· Zuschauer</span>
+        </div>
       </div>
       <div class="menu">
-        <button class="icon" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
-        <button v-if="game.isSpectator" @click="leave">Verlassen</button>
+        <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
+        <button v-if="game.isSpectator" class="ghost" @click="leave">Verlassen</button>
         <template v-else-if="!view.outcome">
-          <button v-if="!confirmForfeit" @click="confirmForfeit = true">Aufgeben</button>
+          <button v-if="!confirmForfeit" class="ghost" @click="confirmForfeit = true">Aufgeben</button>
           <span v-else class="confirm">
-            Wirklich?
-            <button class="danger" @click="forfeit">Ja, aufgeben</button>
-            <button @click="confirmForfeit = false">Nein</button>
+            <button class="danger" @click="forfeit">Aufgeben</button>
+            <button class="ghost" @click="confirmForfeit = false">Abbrechen</button>
           </span>
         </template>
       </div>
-    </div>
+    </header>
 
-    <!-- Gegnerhand: verdeckt (Spieler) bzw. offen (Zuschauer) -->
-    <div class="hand opp">
+    <!-- Gegnerhand -->
+    <section class="hand opp" :class="{ scanned: scanning }">
+      <span v-if="scanning" class="scan-tag">◎ Scan</span>
       <template v-if="opp.hand">
         <GameCard v-for="c in opp.hand" :key="c.id" :card="c" small />
       </template>
       <template v-else>
-        <img v-for="n in opp.hand_count" :key="n" class="back" src="/images/card_back.png" alt="" />
+        <CardBack v-for="n in opp.hand_count" :key="n" />
       </template>
-    </div>
+    </section>
 
     <!-- Tisch -->
-    <div class="table">
-      <div class="hint" :class="{ yours: !!allowed }">{{ hint }}</div>
-
-      <div class="center">
-        <!-- Angriffskarte offen auf dem Tisch (Classic) -->
-        <div v-if="tableCard" class="played">
-          <div class="label">{{ attackerIsMe ? 'Dein Angriff' : players[view.turn].name }}</div>
-          <GameCard :card="tableCard" :highlighted-stat="view.stat" />
+    <section class="table">
+      <div v-if="tableCard" class="played">
+        <GameCard
+          :card="tableCard"
+          :highlighted-stat="view.stat"
+          :bonus="used[attacker] === 'overload' ? bonus : 0"
+        />
+        <div class="played-info">
+          <span class="label">{{ attacker === game.me && !game.isSpectator ? 'Dein Angriff' : players[attacker].name }}</span>
+          <span v-if="used[attacker]" class="ability-tag">
+            {{ ABILITIES[used[attacker]!].icon }} {{ ABILITIES[used[attacker]!].label }}
+          </span>
         </div>
+      </div>
 
-        <!-- Mulligan -->
-        <div v-if="allowed?.kind === 'mulligan'" class="actions">
-          <button class="primary" @click="confirmMulligan">
-            {{ mulligan.size ? `${mulligan.size} Karte${mulligan.size > 1 ? 'n' : ''} tauschen` : 'Alle behalten' }}
+      <div class="actions">
+        <!-- Starthand -->
+        <button v-if="main?.kind === 'mulligan'" class="primary" @click="confirmMulligan">
+          {{ mulligan.size ? `${mulligan.size} tauschen` : 'Behalten' }}
+        </button>
+
+        <!-- Chaos: Scan vor dem Angriff -->
+        <button
+          v-if="canScan && !pickedCard"
+          class="chip ability"
+          :title="hintFor('scan')"
+          @click="scan"
+        >
+          {{ ABILITIES.scan.icon }} Scan <span class="cost">{{ costs.scan }}</span>
+        </button>
+
+        <!-- Chaos: Fähigkeit zu Angriff/Konter -->
+        <div v-if="pickedCard && battleAbilities.length" class="abilities">
+          <button
+            v-for="a in battleAbilities"
+            :key="a"
+            class="chip ability"
+            :class="{ on: ability === a }"
+            :title="hintFor(a)"
+            @click="toggleAbility(a)"
+          >
+            {{ ABILITIES[a].icon }} {{ ABILITIES[a].label }} <span class="cost">{{ costs[a] }}</span>
           </button>
         </div>
 
-        <!-- Angriff: Karte gewählt → Eigenschaft wählen -->
-        <StatPicker v-if="allowed?.kind === 'attack' && pickedCard" :card="pickedCard" @pick="attack" />
+        <!-- Angriff: Eigenschaft wählen -->
+        <StatPicker v-if="main?.kind === 'attack' && pickedCard" :card="pickedCard" @pick="attack" />
 
         <!-- Kontern -->
-        <div v-if="allowed?.kind === 'defend' && pickedCard" class="actions">
-          <button class="primary" @click="defend">
-            Mit {{ pickedCard.name }} kontern ({{ pickedCard.stats.find((s) => s.name === view.stat)?.value ?? 0 }})
-          </button>
-        </div>
+        <button v-if="main?.kind === 'defend' && pickedCard" class="primary" @click="defend">
+          Kontern
+          <span class="num">
+            {{
+              Math.min(99, (pickedCard.stats.find((s) => s.name === view.stat)?.value ?? 0) + (ability === 'overload' ? bonus : 0))
+            }}
+          </span>
+        </button>
 
-        <!-- Supertrumpf: Eigenschaft der obersten Karte -->
+        <!-- Supertrumpf -->
         <StatPicker
-          v-if="allowed?.kind === 'choose_stat' && me.hand?.[0]"
+          v-if="main?.kind === 'choose_stat' && me.hand?.[0]"
           :card="me.hand[0]"
-          :allowed="allowed.stats"
+          :allowed="main.stats"
           @pick="chooseStat"
         />
       </div>
-    </div>
+    </section>
 
-    <!-- Eigene Hand (Zuschauer: Spieler auf Platz 0) -->
-    <div class="hand mine">
+    <!-- Eigene Hand -->
+    <section class="hand mine">
       <GameCard
         v-for="c in me.hand ?? []"
         :key="c.id"
@@ -202,20 +285,22 @@ const hint = computed(() => {
         :interactive="clickable.has(c.id)"
         :dimmed="choosingCard && !clickable.has(c.id)"
         :small="game.isSpectator"
-        :highlighted-stat="allowed?.kind === 'defend' ? view.stat : null"
+        :highlighted-stat="main?.kind === 'defend' ? view.stat : null"
+        :bonus="main?.kind === 'defend' && picked === c.id && ability === 'overload' ? bonus : 0"
         @click="onCardClick(c)"
       />
-    </div>
+    </section>
 
-    <div class="bottom">
+    <footer class="bottom">
       <PlayerBar
         :info="players[game.me]"
         :player="me"
         :score-label="mode.scoreLabel"
         :active="!view.outcome && view.turn === game.me"
         :is-you="!game.isSpectator"
+        :energy="energyOf(game.me)"
       />
-    </div>
+    </footer>
 
     <BattlePanel />
     <ResultOverlay @leave="leave" />
@@ -227,109 +312,156 @@ const hint = computed(() => {
   min-height: 100vh;
   display: grid;
   grid-template-rows: auto auto 1fr auto auto;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: 14px;
+  padding: 14px 18px;
   max-width: 1200px;
   margin: 0 auto;
 }
-/* Platz fürs Kampf-Panel rechts (siehe BattlePanel) */
 @media (min-width: 1101px) {
   .board.panel-auto,
   .board.panel-panel {
-    padding-right: 310px;
-    max-width: 1510px;
+    padding-right: 320px;
+    max-width: 1520px;
   }
 }
-.menu {
-  display: flex;
-  gap: 8px;
+.top {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
+  gap: 16px;
 }
-.icon {
-  font-size: 1.1rem;
-  padding: 6px 10px;
-}
-.top,
-.bottom {
+.center-info {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 4px;
 }
-.bottom {
-  justify-content: center;
+.hint {
+  font-size: 1.05rem;
+  font-weight: 600;
+  padding: 6px 16px;
+  border-radius: 999px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  transition:
+    color var(--fast),
+    border-color var(--fast),
+    background var(--fast);
+}
+.hint.yours {
+  color: var(--accent);
+  border-color: rgba(94, 231, 255, 0.5);
+  background: var(--accent-soft);
 }
 .info {
-  color: var(--muted);
-  display: flex;
-  gap: 12px;
-  align-items: center;
+  font-size: 0.82rem;
 }
-.spectating {
-  color: var(--text);
-}
+.menu,
 .confirm {
   display: flex;
   gap: 6px;
   align-items: center;
+  justify-content: flex-end;
 }
+
 .hand {
   display: flex;
   justify-content: center;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  min-height: 60px;
+  min-height: 70px;
+  position: relative;
 }
-.hand.opp .back {
-  width: 70px;
-  border-radius: 8px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+.hand.mine {
+  gap: 14px;
+  padding-top: 14px;
 }
+.hand.opp.scanned {
+  padding: 10px;
+  border-radius: var(--radius);
+  border: 1px dashed rgba(166, 139, 255, 0.5);
+  background: var(--ability-soft);
+}
+.scan-tag {
+  position: absolute;
+  top: -10px;
+  left: 12px;
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--ability);
+  color: var(--ability);
+}
+
 .table {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 0;
-}
-.hint {
-  font-size: 1.15rem;
-  padding: 8px 18px;
-  border-radius: 999px;
-  background: rgba(10, 10, 21, 0.75);
-  color: var(--muted);
-  text-align: center;
-}
-.hint.yours {
-  color: #fff;
-  background: rgba(238, 77, 46, 0.85);
-}
-.center {
-  display: flex;
-  gap: 24px;
   align-items: center;
   justify-content: center;
+  gap: 28px;
   flex-wrap: wrap;
+  padding: 18px 0;
 }
 .played {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
-.label {
-  color: var(--muted);
-  font-size: 0.85rem;
+.played-info {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ability-tag {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ability-soft);
+  border: 1px solid var(--ability);
+  color: var(--ability);
 }
 .actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
 }
-@media (max-width: 700px) {
-  .hand.opp .back {
-    width: 46px;
+.actions > button.primary {
+  min-width: 160px;
+  padding: 10px 22px;
+  font-size: 1rem;
+}
+.abilities {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.cost {
+  font-size: 0.72rem;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(166, 139, 255, 0.25);
+  color: var(--ability);
+}
+.bottom {
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 760px) {
+  .board {
+    padding: 10px;
+    gap: 10px;
+  }
+  .top {
+    grid-template-columns: 1fr auto;
+  }
+  .center-info {
+    grid-column: 1 / -1;
+    order: 3;
   }
 }
 </style>

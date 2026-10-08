@@ -5,6 +5,32 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Redesign „Space“ + Chaos-Oberfläche + Audio
+
+**Ergebnis:** Neues Frontend-Design: minimalistisch, dunkel, Weltraum-Look, kurze Animationen. Chaos ist im Browser spielbar und getestet: Scan zeigt die Gegnerhand, Überladung auf beiden Seiten, Energie steigt und fällt korrekt. Sounds und Musik lassen sich per Datei austauschen; Musik als Playlist. Das alte Design liegt in `frontend/.old/`.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/style.css` | **Neu geschrieben:** Design-System (Farben, Radien, Tempo als Variablen), Sternenfeld als reines CSS (kein Bild, langsamer Drift), Grundbausteine `.panel`, `.label`, `.chip`, Buttons (`primary`, `ghost`, `danger`). „Bewegung reduzieren“ wird respektiert. |
+| `frontend/src/main.ts`, `package.json` | Schrift „Space Grotesk“ lokal eingebunden (`@fontsource-variable/space-grotesk`, OFL); Audio-Vorladen. |
+| `frontend/src/App.vue` | Sternenfeld, Bildschirmwechsel per reiner CSS-Animation (**blockiert nie**; das vorherige `out-in` hing in Hintergrund-Tabs), Musik je Bildschirm. |
+| `frontend/src/views/GameView.vue` | Neu gestaltet + **Chaos-Oberfläche:** Scan-Button, Überladung/Schild als Chips zu Angriff/Konter (mit Kosten), eingesetzte Fähigkeit am Tisch, Scan-Rahmen um die offene Gegnerhand, Bonus im Wert-Badge. **Tastatur:** 1–9 Eigenschaft, Enter bestätigen, Esc abwählen. |
+| `frontend/src/views/LobbyView.vue` | Neu gestaltet: Modus-Kacheln, Deck + Mensch/KI, großer Spielen-Button, Navigation oben (Decks, Historie, ⚙, Abmelden). |
+| `frontend/src/views/LoginView.vue` | Neu gestaltet (Orbit-Animation). |
+| `frontend/src/views/DeckEditorView.vue` | Farben auf das Design-System umgestellt. |
+| `frontend/src/components/GameCard.vue` | Minimal: Bild + feiner Rand, Seltenheit als Randfarbe bzw. animierter Holo-Rand. Badge zeigt Überladungs-Bonus violett. |
+| `frontend/src/components/CardBack.vue` | **Neu:** Kartenrückseite als CSS (ersetzt `card_back.png`). |
+| `frontend/src/components/PlayerBar.vue` | Neu gestaltet; Chaos-Energie als leuchtende Punkte; Markierung „am Zug“. |
+| `frontend/src/components/StatPicker.vue`, `BattlePanel.vue`, `ResultOverlay.vue`, `ToastHost.vue`, `SettingsDialog.vue` | Neu gestaltet. Kampf-Panel zeigt **„Geblockt“** (Schild) und ⛉ im Verlauf. Einstellungen: Effekt- und Musiklautstärke, „Nächster Titel“. |
+| `frontend/src/utils/audio.ts` | **Neu**, ersetzt `sounds.ts`: Effekt-Plätze (`public/audio/sfx/<name>.mp3`, Fallback alte Sounds), **Musik-Playlists** pro Bereich über `public/audio/music/playlist.json` (der Reihe nach, Start zufällig, Schleife), Start erst nach erster Interaktion, Schutz gegen endloses Überspringen fehlender Dateien. |
+| `frontend/public/audio/README.md`, `public/audio/music/playlist.json` | Anleitung und leere Playlist. |
+| `frontend/src/stores/settings.ts` | Lautstärken statt An/Aus (alte Einstellung wird übernommen). |
+| `frontend/src/stores/game.ts` | Sounds für Fähigkeiten und „du bist dran“. |
+| `frontend/src/protocol.ts`, `modes/index.ts` | Chaos-Typen (Fähigkeiten, `blocked`, `ability_used`), Chaos im Modus-Register, Anzeige-Texte der Fähigkeiten. |
+| entfernt | `utils/sounds.ts`, Saison-Themes (`config/seasons.ts`, `useSeason.ts`, `SeasonalAnimation.vue`), Hintergrund- und Saisonbilder, ungenutzte Sounds. Alles liegt in `frontend/.old/v2`. |
+
+---
+
 ## Chaos v2 – neuer, ausbalancierter Chaos-Modus
 
 **Ergebnis:** Chaos ist zurück, mit neuen Regeln (Details und Begründung in `PLAN.md`, „Chaos v2“): Classic + Energie (+1 pro kassiertem Punkt) + **Scan** (1), **Überladung** (1, +10) und **Schild** (3, verhindert den gegnerischen Punkt). Die Werte sind per Simulation mit je 4.000 Bot-Partien abgestimmt:

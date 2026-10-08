@@ -11,59 +11,44 @@ defineEmits<{ pick: [stat: string] }>()
 </script>
 
 <template>
-  <div class="picker">
-    <div class="title">Eigenschaft wählen</div>
-    <div class="stats">
-      <button
-        v-for="s in card.stats"
-        :key="s.name"
-        :disabled="allowed && allowed.length > 0 && !allowed.includes(s.name)"
-        @click="$emit('pick', s.name)"
-      >
-        <span>{{ s.name }}</span>
-        <strong>{{ s.value }}</strong>
-      </button>
-    </div>
+  <div class="picker panel">
+    <button
+      v-for="(s, i) in card.stats"
+      :key="s.name"
+      class="stat"
+      :disabled="allowed && allowed.length > 0 && !allowed.includes(s.name)"
+      :title="`Taste ${i + 1}`"
+      @click="$emit('pick', s.name)"
+    >
+      <span>{{ s.name }}</span>
+      <strong class="num">{{ s.value }}</strong>
+    </button>
   </div>
 </template>
 
 <style scoped>
 .picker {
-  background: rgba(10, 10, 21, 0.92);
-  border: 1px solid #333348;
-  border-radius: 12px;
-  padding: 12px;
-  min-width: 240px;
-}
-.title {
-  font-size: 0.85rem;
-  color: var(--muted);
-  margin-bottom: 8px;
-  text-align: center;
-}
-.stats {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 6px;
+  padding: 8px;
+  width: min(560px, 92vw);
 }
-button {
-  display: flex;
+.stat {
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #44445c;
-  background: #1c1c2b;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  padding: 10px 14px;
 }
-button:hover:not(:disabled) {
+.stat span {
+  color: var(--muted);
+}
+.stat strong {
+  font-size: 1.1rem;
+}
+.stat:hover:not(:disabled) {
   border-color: var(--accent);
-  background: #2a1d1d;
+  background: var(--accent-soft);
 }
-button:disabled {
-  opacity: 0.4;
-  cursor: default;
+.stat:hover:not(:disabled) span {
+  color: var(--text);
 }
 </style>

@@ -4,9 +4,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { GameEvent, GameMsg, Seat } from '../protocol'
-import { playSound } from '../utils/sounds'
+import { playSfx, type SfxName } from '../utils/audio'
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }>
+
+const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield' }
 
 export const useGameStore = defineStore('game', () => {
   const current = ref<GameMsg | null>(null)
@@ -32,19 +34,27 @@ export const useGameStore = defineStore('game', () => {
     if (!sameGame) {
       lastBattle.value = null
       closed.value = false
-      if (msg.view.you !== null) playSound('matchFound')
+      if (msg.view.you !== null) playSfx('match')
     }
     current.value = msg
 
+    const you = msg.view.you
     for (const ev of msg.events) {
-      if (ev.kind === 'battle') {
-        lastBattle.value = ev
-        battleSeq.value++
-        playSound('battle')
-      } else if (ev.kind === 'game_over' && msg.view.you !== null) {
-        const w = ev.outcome.winner
-        if (w === msg.view.you) playSound('win')
-        else if (w !== null) playSound('loss')
+      switch (ev.kind) {
+        case 'battle':
+          lastBattle.value = ev
+          battleSeq.value++
+          playSfx('battle')
+          break
+        case 'ability_used':
+          if (ABILITY_SFX[ev.ability]) playSfx(ABILITY_SFX[ev.ability]!)
+          break
+        case 'turn_started':
+          if (you !== null && ev.seat === you) playSfx('turn')
+          break
+        case 'game_over':
+          if (you !== null && ev.outcome.winner !== null) playSfx(ev.outcome.winner === you ? 'win' : 'loss')
+          break
       }
     }
   }

@@ -1,26 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { connect, installReconnectTriggers } from './services/connection'
 import { useSessionStore } from './stores/session'
 import { useGameStore } from './stores/game'
-import { useSeason } from './composables/useSeason'
+import { useLobbyStore } from './stores/lobby'
+import { useSettingsStore } from './stores/settings'
+import { setMusic } from './utils/audio'
 import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
 import DeckEditorView from './views/DeckEditorView.vue'
-import { useLobbyStore } from './stores/lobby'
 import ToastHost from './components/ToastHost.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
-import { useSettingsStore } from './stores/settings'
-import SeasonalAnimation from './components/SeasonalAnimation.vue'
 
-// Früh anlegen, damit die Sound-Einstellung ab dem ersten Ton gilt
+// Früh anlegen, damit die Lautstärken ab dem ersten Ton gelten
 useSettingsStore()
 
 const session = useSessionStore()
 const game = useGameStore()
 const lobby = useLobbyStore()
-const { background } = useSeason()
 
 const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
@@ -29,6 +27,12 @@ const screen = computed(() => {
   return lobby.page === 'decks' ? 'decks' : 'lobby'
 })
 
+watch(
+  screen,
+  (s) => setMusic(s === 'game' ? 'game' : s === 'lobby' || s === 'decks' ? 'lobby' : null),
+  { immediate: true },
+)
+
 onMounted(() => {
   connect()
   installReconnectTriggers()
@@ -36,18 +40,23 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app" :style="{ backgroundImage: `url('${background}')` }">
-    <SeasonalAnimation :min-interval="45000" :max-interval="180000" />
+  <div class="starfield" aria-hidden="true" />
 
+  <div class="app">
     <div v-if="session.status === 'reconnecting' && session.user" class="offline">
-      Verbindung unterbrochen – verbinde neu…
+      <span class="dot" /> Verbindung unterbrochen – verbinde neu…
     </div>
 
-    <LoginView v-if="screen === 'login'" />
-    <main v-else-if="screen === 'loading'" class="loading">Verbinde…</main>
-    <GameView v-else-if="screen === 'game'" />
-    <DeckEditorView v-else-if="screen === 'decks'" />
-    <LobbyView v-else />
+    <!-- Reine Einblend-Animation per CSS: blockiert nie (auch nicht in Hintergrund-Tabs) -->
+    <div :key="screen" class="screen">
+      <LoginView v-if="screen === 'login'" />
+      <main v-else-if="screen === 'loading'" class="loading">
+        <span class="pulse" />
+      </main>
+      <GameView v-else-if="screen === 'game'" />
+      <DeckEditorView v-else-if="screen === 'decks'" />
+      <LobbyView v-else />
+    </div>
 
     <SettingsDialog />
     <ToastHost />
@@ -56,26 +65,57 @@ onMounted(() => {
 
 <style scoped>
 .app {
+  position: relative;
+  z-index: 1;
   min-height: 100vh;
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
 }
 .loading {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  color: var(--muted);
+}
+.pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 var(--accent-soft);
+  animation: pulse 1.2s infinite;
+}
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 18px transparent;
+  }
 }
 .offline {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 90;
-  text-align: center;
-  padding: 6px;
-  background: #8a5a00;
-  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 200, 87, 0.12);
+  border: 1px solid rgba(255, 200, 87, 0.4);
+  color: var(--warn);
+  font-size: 0.85rem;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.screen {
+  animation: screen-in 160ms var(--ease) backwards;
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 </style>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// Karte, minimalistisch: Bild + feiner Rand. Seltenheit (aus dem Kartennamen, wie bisher)
+// nur als Randfarbe/Glanz. Die alten, aufwendigen Effekte liegen in .old/v2.
 import { computed } from 'vue'
 import type { Card } from '../protocol'
 
@@ -7,54 +9,40 @@ const props = defineProps<{
   /** anklickbar (Hover-Effekt, per Tastatur bedienbar) */
   interactive?: boolean
   selected?: boolean
-  /** gerade nicht wählbar, während eine Auswahl läuft (abgedunkelt) */
+  /** gerade nicht wählbar, während eine Auswahl läuft */
   dimmed?: boolean
-  /** kleinere Darstellung (z.B. Gegnerhand für Zuschauer, Kampf-Panel) */
   small?: boolean
-  /** Zeigt den Wert dieser Eigenschaft als Badge über der Karte */
+  /** Wert dieser Eigenschaft als Badge zeigen */
   highlightedStat?: string | null
+  /** zusätzlicher Bonus auf den Badge-Wert (z.B. Überladung) */
+  bonus?: number
 }>()
 
-defineEmits<{
-  click: []
-}>()
+defineEmits<{ click: [] }>()
 
-const highlightedValue = computed(() => {
+const value = computed(() => {
   if (!props.highlightedStat) return null
-  return props.card.stats.find((s) => s.name === props.highlightedStat)?.value ?? null
+  const v = props.card.stats.find((s) => s.name === props.highlightedStat)?.value
+  if (v === undefined) return null
+  return props.bonus ? Math.min(99, v + props.bonus) : v
 })
 
-// Seltenheit wird – wie bisher – aus dem Kartennamen abgeleitet (rein optisch)
-type CardRarity =
-  | 'common' | 'promo' | 'xmas' | 'rainbow' | 'semirare' | 'artworks' | 'special' | 'holo'
-  | 'special-shiny' | 'special-cosmic' | 'special-gold' | 'special-fire' | 'special-cyan' | 'special-purple'
-
-const cardRarity = computed<CardRarity>(() => {
-  const name = props.card.name || ''
-  if (name.includes('SirCumalot-Shiny')) return 'special-shiny'
-  if (name.includes('pr0game Statistics')) return 'special-cosmic'
-  if (name.includes('Nero Promo Rare')) return 'special-gold'
-  if (name.includes('RIP Server')) return 'special-fire'
-  if (name.includes('Bannhammer')) return 'special-cyan'
-  if (name.includes('Cornag Banned')) return 'special-purple'
-  if (['saved the day', 'Combat Report Author', 'umode_1', 'Catchup'].some((n) => name.includes(n))) return 'special'
-  if (/xmas/i.test(name)) return 'xmas'
-  if (/rainbow[- ]?rare/i.test(name)) return 'rainbow'
-  if (/semi[- ]?rare/i.test(name)) return 'semirare'
-  if (/\bartwork\b/i.test(name) || (/\bby\s+\w+/i.test(name) && !/signed\s+by/i.test(name))) return 'artworks'
-  if (/\bpromo\b/i.test(name)) return 'promo'
-  if (/\bholo\b/i.test(name)) return 'holo'
+const rarity = computed(() => {
+  const n = props.card.name
+  if (/xmas/i.test(n)) return 'xmas'
+  if (/rainbow[- ]?rare|\bholo\b|shiny/i.test(n)) return 'holo'
+  if (/promo|gold|nero/i.test(n)) return 'gold'
+  if (/semi[- ]?rare/i.test(n)) return 'rare'
+  if (/\bartwork\b|signed\s+by/i.test(n)) return 'art'
+  if (/saved the day|combat report|umode|catchup|bannhammer|banned|rip server|statistics/i.test(n)) return 'special'
   return 'common'
 })
-
-const isSigned = computed(() => /signed\s+by/i.test(props.card.name || ''))
-const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
 </script>
 
 <template>
   <div
     class="card"
-    :class="[cardRarity, { selected, small, interactive, dimmed, signed: isSigned, holo: isHolo }]"
+    :class="[rarity, { interactive, selected, dimmed, small }]"
     :role="interactive ? 'button' : undefined"
     :tabindex="interactive ? 0 : undefined"
     :aria-label="card.name"
@@ -63,619 +51,133 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
     @keydown.enter.prevent="interactive && $emit('click')"
     @keydown.space.prevent="interactive && $emit('click')"
   >
-    <!-- Hervorgehobener Wert der angesagten Eigenschaft -->
-    <div v-if="highlightedValue !== null" class="trait-badge">
-      <span class="trait-name">{{ highlightedStat }}</span>
-      <span class="trait-value">{{ highlightedValue }}</span>
-    </div>
-    <img :src="card.image_url" :alt="card.name" draggable="false" />
-    <!-- Snowflakes für Xmas-Karten -->
-    <div v-if="cardRarity === 'xmas'" class="snowflakes">
-      <span v-for="i in 6" :key="i" class="snowflake">❄</span>
-    </div>
-    <!-- Rainbow-Effekt Overlay -->
-    <div v-if="cardRarity === 'rainbow'" class="rainbow-overlay"></div>
-    <!-- Signatur-Effekt (kann mit jeder Rarity kombiniert werden) -->
-    <div v-if="isSigned" class="signed-overlay">
-      <span class="signature">✒</span>
-    </div>
-    <!-- Artwork Shimmer -->
-    <div v-if="cardRarity === 'artworks'" class="artwork-shimmer"></div>
-    <!-- Holo Shimmer (als Modifier für andere Rarities) -->
-    <div v-if="isHolo && cardRarity !== 'holo'" class="holo-shimmer"></div>
-    <!-- Special Edition Effekte -->
-    <div v-if="cardRarity === 'special'" class="special-sparkles">
-      <span v-for="i in 5" :key="i" class="sparkle">✦</span>
-    </div>
-    <!-- Shiny: Regenbogen-Sterne -->
-    <div v-if="cardRarity === 'special-shiny'" class="shiny-stars">
-      <span v-for="i in 6" :key="i" class="star">✧</span>
-    </div>
-    <!-- Cosmic: Kosmische Partikel -->
-    <div v-if="cardRarity === 'special-cosmic'" class="cosmic-particles">
-      <span v-for="i in 4" :key="i" class="particle">◆</span>
+    <img :src="card.image_url" :alt="card.name" draggable="false" loading="lazy" />
+    <div v-if="value !== null" class="badge num">
+      <span>{{ highlightedStat }}</span>
+      <strong :class="{ boosted: !!bonus }">{{ value }}</strong>
     </div>
   </div>
 </template>
 
 <style scoped>
-.card.small {
-  width: 110px;
-}
-
-.card:not(.interactive) {
-  cursor: default;
-}
-
-.card.dimmed {
-  filter: brightness(0.55) saturate(0.7);
-}
-
 .card {
-  width: 175px;
-  cursor: pointer;
-  transition: transform 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease, z-index 0s;
-  border-radius: 12px;
-  overflow: visible;
+  --w: 150px;
+  --ring: rgba(255, 255, 255, 0.14);
   position: relative;
-  z-index: 1;
+  width: var(--w);
+  aspect-ratio: 5 / 7;
+  border-radius: 10px;
+  background: #0b0d16;
+  box-shadow:
+    0 0 0 1px var(--ring),
+    0 8px 24px rgba(0, 0, 0, 0.45);
+  transition:
+    transform var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    filter var(--med);
+  user-select: none;
 }
-
-/* Trait Badge über der Karte */
-.trait-badge {
-  position: absolute;
-  top: -30px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  background: linear-gradient(135deg, rgba(255, 215, 0, 0.95), rgba(255, 180, 0, 0.95));
-  padding: 4px 12px;
-  border-radius: 8px;
-  border: 2px solid gold;
-  box-shadow: 0 0 15px rgba(255, 215, 0, 0.6), 0 4px 8px rgba(0, 0, 0, 0.3);
-  z-index: 100;
-  animation: traitBadgePulse 1.5s ease-in-out infinite;
+.card.small {
+  --w: 96px;
 }
-
-.trait-badge .trait-name {
-  font-size: 0.6rem;
-  font-weight: bold;
-  color: rgba(0, 0, 0, 0.6);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.trait-badge .trait-value {
-  font-size: 1.1rem;
-  font-weight: bold;
-  color: #1a1a2e;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-
-@keyframes traitBadgePulse {
-  0%, 100% {
-    box-shadow: 0 0 15px rgba(255, 215, 0, 0.6), 0 4px 8px rgba(0, 0, 0, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 25px rgba(255, 215, 0, 0.9), 0 4px 12px rgba(0, 0, 0, 0.4);
-  }
-}
-
-.card.interactive:hover {
-  transform: translateY(-15px) scale(1.15);
-  z-index: 10;
-}
-
-.card.selected {
-  box-shadow: 0 0 25px rgba(0, 255, 0, 0.8);
-  transform: translateY(-20px) scale(1.1);
-  z-index: 10;
-}
-
-.card img {
+img {
   width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
   display: block;
 }
 
-/* ===== PROMO - Rötliches Glühen ===== */
-.card.promo {
-  box-shadow: 0 0 20px rgba(255, 80, 80, 0.6), 0 0 40px rgba(255, 50, 50, 0.3);
-  animation: promoGlow 2s ease-in-out infinite;
+/* Seltenheit */
+.card.rare {
+  --ring: rgba(94, 231, 255, 0.55);
 }
-
-@keyframes promoGlow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(255, 80, 80, 0.6), 0 0 40px rgba(255, 50, 50, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(255, 100, 100, 0.8), 0 0 60px rgba(255, 50, 50, 0.5);
-  }
+.card.art {
+  --ring: rgba(255, 120, 200, 0.6);
 }
-
-/* ===== XMAS - Grünes Glühen mit Schneeflocken ===== */
+.card.gold,
+.card.special {
+  --ring: rgba(255, 200, 87, 0.75);
+}
 .card.xmas {
-  box-shadow: 0 0 20px rgba(0, 200, 100, 0.6), 0 0 40px rgba(0, 150, 80, 0.3);
-  animation: xmasGlow 2s ease-in-out infinite;
+  --ring: rgba(190, 235, 255, 0.8);
 }
-
-@keyframes xmasGlow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(0, 200, 100, 0.6), 0 0 40px rgba(0, 150, 80, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(50, 255, 150, 0.8), 0 0 60px rgba(0, 200, 100, 0.5);
-  }
-}
-
-.snowflakes {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.snowflake {
-  position: absolute;
-  color: white;
-  font-size: 14px;
-  opacity: 0.8;
-  text-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
-  animation: snowfall 3s linear infinite;
-}
-
-.snowflake:nth-child(1) { left: 10%; animation-delay: 0s; font-size: 12px; }
-.snowflake:nth-child(2) { left: 30%; animation-delay: 0.5s; font-size: 16px; }
-.snowflake:nth-child(3) { left: 50%; animation-delay: 1s; font-size: 10px; }
-.snowflake:nth-child(4) { left: 70%; animation-delay: 1.5s; font-size: 14px; }
-.snowflake:nth-child(5) { left: 85%; animation-delay: 2s; font-size: 12px; }
-.snowflake:nth-child(6) { left: 20%; animation-delay: 2.5s; font-size: 8px; }
-
-@keyframes snowfall {
-  0% {
-    top: -20px;
-    opacity: 0;
-    transform: translateX(0) rotate(0deg);
-  }
-  10% {
-    opacity: 0.8;
-  }
-  90% {
-    opacity: 0.8;
-  }
-  100% {
-    top: 100%;
-    opacity: 0;
-    transform: translateX(10px) rotate(360deg);
-  }
-}
-
-/* ===== RAINBOW - Regenbogen-Effekt ===== */
-.card.rainbow {
-  animation: rainbowBorder 3s linear infinite;
-}
-
-@keyframes rainbowBorder {
-  0% { box-shadow: 0 0 20px rgba(255, 0, 0, 0.7), 0 0 40px rgba(255, 0, 0, 0.3); }
-  16% { box-shadow: 0 0 20px rgba(255, 165, 0, 0.7), 0 0 40px rgba(255, 165, 0, 0.3); }
-  33% { box-shadow: 0 0 20px rgba(255, 255, 0, 0.7), 0 0 40px rgba(255, 255, 0, 0.3); }
-  50% { box-shadow: 0 0 20px rgba(0, 255, 0, 0.7), 0 0 40px rgba(0, 255, 0, 0.3); }
-  66% { box-shadow: 0 0 20px rgba(0, 150, 255, 0.7), 0 0 40px rgba(0, 150, 255, 0.3); }
-  83% { box-shadow: 0 0 20px rgba(150, 0, 255, 0.7), 0 0 40px rgba(150, 0, 255, 0.3); }
-  100% { box-shadow: 0 0 20px rgba(255, 0, 0, 0.7), 0 0 40px rgba(255, 0, 0, 0.3); }
-}
-
-.rainbow-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 0, 0, 0.1) 0%,
-    rgba(255, 165, 0, 0.1) 16%,
-    rgba(255, 255, 0, 0.1) 33%,
-    rgba(0, 255, 0, 0.1) 50%,
-    rgba(0, 150, 255, 0.1) 66%,
-    rgba(150, 0, 255, 0.1) 83%,
-    rgba(255, 0, 0, 0.1) 100%
-  );
-  background-size: 200% 200%;
-  animation: rainbowShift 4s linear infinite;
-}
-
-@keyframes rainbowShift {
-  0% { background-position: 0% 0%; }
-  100% { background-position: 200% 200%; }
-}
-
-/* ===== SIGNED - Gold/Signatur-Effekt (Modifier) ===== */
-/* Signatur-Overlay für alle signierten Karten */
-.signed-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  padding: 8px;
-}
-
-.signature {
-  font-size: 24px;
-  color: gold;
-  text-shadow: 0 0 10px rgba(255, 215, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5);
-  animation: signatureShine 2s ease-in-out infinite;
-}
-
-@keyframes signatureShine {
-  0%, 100% { opacity: 0.7; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.1); }
-}
-
-/* Goldener Rand für signierte Karten (zusätzlich zur Basis-Rarity) */
-.card.signed::after {
+.card.holo::after {
   content: '';
   position: absolute;
-  inset: -2px;
-  border: 2px solid gold;
-  border-radius: 14px;
+  inset: -1px;
+  border-radius: 11px;
+  padding: 1px;
+  background: conic-gradient(from var(--a, 0deg), #5ee7ff, #a68bff, #ff7ac8, #ffc857, #5ee7ff);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: spin 6s linear infinite;
   pointer-events: none;
-  animation: signedBorder 2s ease-in-out infinite;
 }
-
-@keyframes signedBorder {
-  0%, 100% { border-color: rgba(255, 215, 0, 0.6); }
-  50% { border-color: rgba(255, 215, 0, 1); }
+@property --a {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
 }
-
-/* ===== HOLO - Holografischer Schimmer-Effekt ===== */
-.card.holo {
-  box-shadow: 0 0 15px rgba(200, 200, 255, 0.5), 0 0 30px rgba(150, 150, 255, 0.3);
-  animation: holoGlow 3s ease-in-out infinite;
-}
-
-@keyframes holoGlow {
-  0%, 100% {
-    box-shadow: 0 0 15px rgba(200, 200, 255, 0.5), 0 0 30px rgba(150, 150, 255, 0.3);
-  }
-  33% {
-    box-shadow: 0 0 20px rgba(255, 200, 200, 0.6), 0 0 40px rgba(255, 150, 150, 0.3);
-  }
-  66% {
-    box-shadow: 0 0 20px rgba(200, 255, 200, 0.6), 0 0 40px rgba(150, 255, 150, 0.3);
+@keyframes spin {
+  to {
+    --a: 360deg;
   }
 }
 
-/* Holo-Schimmer Overlay (für Holo als Modifier) */
-.holo-shimmer {
+/* Zustände */
+.card.interactive {
+  cursor: pointer;
+}
+.card.interactive:hover {
+  transform: translateY(-6px);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 14px 30px rgba(0, 0, 0, 0.55);
+}
+.card.selected {
+  transform: translateY(-12px);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 0 24px rgba(94, 231, 255, 0.35),
+    0 14px 30px rgba(0, 0, 0, 0.55);
+}
+.card.dimmed {
+  filter: brightness(0.45) saturate(0.6);
+}
+
+.badge {
   position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.1) 25%,
-    rgba(255, 200, 255, 0.2) 50%,
-    rgba(200, 255, 255, 0.1) 75%,
-    transparent 100%
-  );
-  background-size: 400% 400%;
-  animation: holoShimmer 4s ease-in-out infinite;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(4, 5, 10, 0.9);
+  border: 1px solid var(--accent);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.badge strong {
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+.badge strong.boosted {
+  color: var(--ability);
 }
 
-@keyframes holoShimmer {
-  0%, 100% { background-position: 0% 0%; }
-  50% { background-position: 100% 100%; }
-}
-
-/* ===== SPECIAL EDITION - Funkelnder Effekt ===== */
-.card.special {
-  box-shadow: 0 0 20px rgba(255, 200, 100, 0.6), 0 0 40px rgba(255, 150, 50, 0.4);
-  animation: specialGlow 2s ease-in-out infinite;
-}
-
-@keyframes specialGlow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(255, 200, 100, 0.6), 0 0 40px rgba(255, 150, 50, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(255, 220, 150, 0.8), 0 0 60px rgba(255, 180, 80, 0.5);
-  }
-}
-
-.special-sparkles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.sparkle {
-  position: absolute;
-  color: gold;
-  font-size: 12px;
-  opacity: 0;
-  text-shadow: 0 0 8px rgba(255, 215, 0, 0.9);
-  animation: sparkleAnim 2s ease-in-out infinite;
-}
-
-.sparkle:nth-child(1) { top: 10%; left: 15%; animation-delay: 0s; }
-.sparkle:nth-child(2) { top: 20%; left: 80%; animation-delay: 0.4s; }
-.sparkle:nth-child(3) { top: 60%; left: 10%; animation-delay: 0.8s; }
-.sparkle:nth-child(4) { top: 75%; left: 75%; animation-delay: 1.2s; }
-.sparkle:nth-child(5) { top: 40%; left: 50%; animation-delay: 1.6s; }
-
-@keyframes sparkleAnim {
-  0%, 100% { opacity: 0; transform: scale(0.5) rotate(0deg); }
-  50% { opacity: 1; transform: scale(1.2) rotate(180deg); }
-}
-
-/* ===== SPECIAL-SHINY - SirCumalot Regenbogen-Glitzer ===== */
-.card.special-shiny {
-  animation: shinyRainbow 3s linear infinite;
-}
-
-@keyframes shinyRainbow {
-  0% { box-shadow: 0 0 25px rgba(255, 0, 100, 0.7), 0 0 50px rgba(255, 0, 100, 0.4); }
-  20% { box-shadow: 0 0 25px rgba(255, 150, 0, 0.7), 0 0 50px rgba(255, 150, 0, 0.4); }
-  40% { box-shadow: 0 0 25px rgba(100, 255, 0, 0.7), 0 0 50px rgba(100, 255, 0, 0.4); }
-  60% { box-shadow: 0 0 25px rgba(0, 200, 255, 0.7), 0 0 50px rgba(0, 200, 255, 0.4); }
-  80% { box-shadow: 0 0 25px rgba(200, 0, 255, 0.7), 0 0 50px rgba(200, 0, 255, 0.4); }
-  100% { box-shadow: 0 0 25px rgba(255, 0, 100, 0.7), 0 0 50px rgba(255, 0, 100, 0.4); }
-}
-
-.shiny-stars {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.star {
-  position: absolute;
-  font-size: 16px;
-  opacity: 0;
-  animation: starTwinkle 1.5s ease-in-out infinite;
-}
-
-.star:nth-child(1) { top: 8%; left: 12%; color: #ff6b6b; animation-delay: 0s; }
-.star:nth-child(2) { top: 15%; left: 85%; color: #ffd93d; animation-delay: 0.25s; }
-.star:nth-child(3) { top: 45%; left: 8%; color: #6bcb77; animation-delay: 0.5s; }
-.star:nth-child(4) { top: 70%; left: 88%; color: #4d96ff; animation-delay: 0.75s; }
-.star:nth-child(5) { top: 85%; left: 20%; color: #9b59b6; animation-delay: 1s; }
-.star:nth-child(6) { top: 50%; left: 50%; color: #fff; animation-delay: 1.25s; font-size: 20px; }
-
-@keyframes starTwinkle {
-  0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
-  50% { opacity: 1; transform: scale(1.3) rotate(180deg); }
-}
-
-/* ===== SPECIAL-COSMIC - unnamed_1 pr0game Statistics ===== */
-.card.special-cosmic {
-  animation: cosmicGlow 4s ease-in-out infinite;
-}
-
-@keyframes cosmicGlow {
-  0%, 100% {
-    box-shadow: 0 0 25px rgba(150, 50, 255, 0.7), 0 0 50px rgba(255, 100, 200, 0.4);
-  }
-  33% {
-    box-shadow: 0 0 30px rgba(100, 150, 255, 0.8), 0 0 60px rgba(150, 50, 255, 0.5);
-  }
-  66% {
-    box-shadow: 0 0 30px rgba(255, 100, 200, 0.8), 0 0 60px rgba(100, 150, 255, 0.5);
-  }
-}
-
-.cosmic-particles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.particle {
-  position: absolute;
-  font-size: 10px;
-  opacity: 0;
-  animation: cosmicFloat 3s ease-in-out infinite;
-}
-
-.particle:nth-child(1) { top: 20%; left: 15%; color: #a855f7; animation-delay: 0s; }
-.particle:nth-child(2) { top: 30%; left: 80%; color: #ec4899; animation-delay: 0.75s; }
-.particle:nth-child(3) { top: 65%; left: 20%; color: #6366f1; animation-delay: 1.5s; }
-.particle:nth-child(4) { top: 75%; left: 70%; color: #8b5cf6; animation-delay: 2.25s; }
-
-@keyframes cosmicFloat {
-  0%, 100% { opacity: 0; transform: translateY(0) scale(0.5); }
-  50% { opacity: 0.9; transform: translateY(-10px) scale(1.2); }
-}
-
-/* ===== SPECIAL-GOLD - Nero Promo Rare ===== */
-.card.special-gold {
-  box-shadow: 0 0 30px rgba(255, 215, 0, 0.8), 0 0 60px rgba(255, 180, 0, 0.5);
-  animation: goldShine 2s ease-in-out infinite;
-}
-
-@keyframes goldShine {
-  0%, 100% {
-    box-shadow: 0 0 30px rgba(255, 215, 0, 0.8), 0 0 60px rgba(255, 180, 0, 0.5);
-  }
-  50% {
-    box-shadow: 0 0 45px rgba(255, 230, 100, 1), 0 0 90px rgba(255, 200, 50, 0.7);
-  }
-}
-
-/* ===== SPECIAL-FIRE - reflexrecon RIP Server ===== */
-.card.special-fire {
-  animation: fireGlow 1.5s ease-in-out infinite;
-}
-
-@keyframes fireGlow {
-  0%, 100% {
-    box-shadow: 0 0 25px rgba(255, 100, 0, 0.7), 0 0 50px rgba(255, 50, 0, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 35px rgba(255, 150, 50, 0.9), 0 0 70px rgba(255, 80, 0, 0.6);
-  }
-}
-
-/* ===== SPECIAL-CYAN - Bannhammer-Bob ===== */
-.card.special-cyan {
-  animation: cyanPulse 2s ease-in-out infinite;
-}
-
-@keyframes cyanPulse {
-  0%, 100% {
-    box-shadow: 0 0 25px rgba(0, 220, 255, 0.7), 0 0 50px rgba(0, 180, 220, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 40px rgba(100, 255, 255, 0.9), 0 0 80px rgba(0, 220, 255, 0.6);
-  }
-}
-
-/* ===== SPECIAL-PURPLE - Cornag Banned ===== */
-.card.special-purple {
-  animation: purplePrison 2.5s ease-in-out infinite;
-}
-
-@keyframes purplePrison {
-  0%, 100% {
-    box-shadow: 0 0 25px rgba(150, 50, 200, 0.7), 0 0 50px rgba(100, 0, 150, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 35px rgba(200, 100, 255, 0.9), 0 0 70px rgba(150, 50, 200, 0.6);
-  }
-}
-
-/* ===== SEMI RARE - Lila Glühen ===== */
-.card.semirare {
-  box-shadow: 0 0 20px rgba(180, 80, 255, 0.6), 0 0 40px rgba(130, 50, 200, 0.3);
-  animation: semirareGlow 2s ease-in-out infinite;
-}
-
-@keyframes semirareGlow {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(180, 80, 255, 0.6), 0 0 40px rgba(130, 50, 200, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(200, 100, 255, 0.8), 0 0 60px rgba(150, 70, 220, 0.5);
-  }
-}
-
-/* ===== ARTWORKS - Dezenter Kunst-Effekt ===== */
-.card.artworks {
-  box-shadow: 0 0 12px rgba(100, 200, 255, 0.3), 0 0 25px rgba(255, 150, 200, 0.15);
-  animation: artworkGlow 4s ease-in-out infinite;
-}
-
-@keyframes artworkGlow {
-  0%, 100% {
-    box-shadow: 0 0 12px rgba(100, 200, 255, 0.3), 0 0 25px rgba(255, 150, 200, 0.15);
-  }
-  50% {
-    box-shadow: 0 0 18px rgba(150, 200, 255, 0.4), 0 0 35px rgba(200, 150, 255, 0.2);
-  }
-}
-
-.artwork-shimmer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    110deg,
-    transparent 30%,
-    rgba(255, 255, 255, 0.15) 45%,
-    rgba(255, 255, 255, 0.25) 50%,
-    rgba(255, 255, 255, 0.15) 55%,
-    transparent 70%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 5s ease-in-out infinite;
-}
-
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-/* Tablet */
-@media (max-width: 768px) {
+@media (max-width: 700px) {
   .card {
-    width: 140px;
+    --w: 110px;
   }
-
-  .card.interactive:hover {
-    transform: translateY(-10px) scale(1.12);
-  }
-
-  .card.selected {
-    transform: translateY(-15px) scale(1.05);
-  }
-
-  .snowflake {
-    font-size: 10px;
-  }
-
-  .signature {
-    font-size: 18px;
-    padding: 5px;
-  }
-}
-
-/* Mobile - Touch-optimiert */
-@media (max-width: 480px) {
-  .card {
-    width: 70px;
-    border-radius: 8px;
-    /* Touch-Bereich vergrößern */
-    padding: 5px;
-    margin: -5px;
-  }
-
-  /* Trait Badge auf Mobile kompakter */
-  .trait-badge {
-    top: -22px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    gap: 1px;
-  }
-
-  .trait-badge .trait-name {
-    font-size: 0.5rem;
-  }
-
-  .trait-badge .trait-value {
-    font-size: 0.85rem;
-  }
-
-  /* Hover deaktivieren auf Touch-Geräten */
-  .card.interactive:hover {
-    transform: none;
-    z-index: 1;
-  }
-
-  /* Nur bei aktiver Berührung reagieren */
-  .card.interactive:active {
-    transform: translateY(-15px) scale(1.15);
-    z-index: 50;
-  }
-
-  .card.selected {
-    transform: translateY(-20px) scale(1.1);
-    box-shadow: 0 0 20px rgba(0, 255, 0, 0.9);
-    z-index: 50;
-  }
-
-  .snowflake {
-    font-size: 8px;
-  }
-
-  .signature {
-    font-size: 14px;
-    padding: 4px;
+  .card.small {
+    --w: 72px;
   }
 }
 </style>

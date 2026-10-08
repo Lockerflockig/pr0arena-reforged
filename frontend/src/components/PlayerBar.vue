@@ -9,6 +9,8 @@ const props = defineProps<{
   /** dieser Spieler ist gerade am Zug */
   active: boolean
   isYou?: boolean
+  /** Chaos: Energie (sonst weglassen) */
+  energy?: { value: number; max: number } | null
 }>()
 
 // Countdown bis zur automatischen Niederlage, lokal heruntergezählt
@@ -33,57 +35,74 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
 </script>
 
 <template>
-  <div class="bar" :class="{ active, you: isYou }">
+  <div class="bar panel" :class="{ active, offline: !info.connected }">
     <div class="avatar">
       <img v-if="info.avatar" :src="info.avatar" alt="" />
-      <span v-else>{{ initial }}</span>
+      <span v-else>{{ info.bot ? '◇' : initial }}</span>
     </div>
+
     <div class="who">
       <div class="name">
-        {{ info.name }}
-        <span v-if="isYou" class="tag">Du</span>
+        {{ info.name }}<span v-if="isYou" class="you">du</span>
       </div>
-      <div v-if="!info.connected" class="offline">
-        Verbindung getrennt<template v-if="left != null"> – verliert in {{ left }} s</template>
+      <div v-if="!info.connected" class="warn">
+        getrennt<template v-if="left != null"> · verliert in {{ left }}s</template>
       </div>
-      <div v-else class="meta">
-        <template v-if="info.deck_owner">Deck von {{ info.deck_owner }} · </template>Deck: {{ player.deck_count }} · Hand: {{
-          player.hand_count
-        }}
+      <div v-else class="meta num">
+        <template v-if="info.deck_owner">Deck von {{ info.deck_owner }} · </template>{{ player.deck_count }} im Stapel
       </div>
     </div>
-    <div class="score">
+
+    <div v-if="energy" class="energy" :title="`Energie ${energy.value}/${energy.max}`">
+      <span v-for="i in energy.max" :key="i" class="pip" :class="{ full: i <= energy.value }" />
+    </div>
+
+    <div class="score num">
       <strong>{{ player.score }}</strong>
-      <small>{{ scoreLabel }}</small>
+      <span class="label">{{ scoreLabel }}</span>
     </div>
   </div>
 </template>
 
 <style scoped>
 .bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: rgba(10, 10, 21, 0.75);
-  border: 2px solid transparent;
-  transition: border-color 0.3s, box-shadow 0.3s;
+  padding: 8px 14px 8px 10px;
   min-width: 260px;
+  transition:
+    border-color var(--med),
+    box-shadow var(--med);
 }
 .bar.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 18px rgba(238, 77, 46, 0.45);
+  border-color: rgba(94, 231, 255, 0.5);
+  box-shadow: 0 0 0 1px rgba(94, 231, 255, 0.2), 0 0 24px rgba(94, 231, 255, 0.12);
+}
+.bar.active::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.bar.offline {
+  opacity: 0.7;
 }
 .avatar {
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   overflow: hidden;
-  background: #2a2a3a;
+  background: var(--surface-2);
   display: grid;
   place-items: center;
-  font-weight: bold;
+  font-weight: 600;
+  color: var(--muted);
   flex-shrink: 0;
 }
 .avatar img {
@@ -101,33 +120,53 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tag {
-  font-size: 0.7rem;
-  background: #333348;
-  padding: 1px 6px;
-  border-radius: 6px;
-  margin-left: 4px;
-  vertical-align: middle;
+.you {
+  margin-left: 6px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .meta {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--muted);
 }
-.offline {
-  font-size: 0.8rem;
-  color: #ffb347;
+.warn {
+  font-size: 0.78rem;
+  color: var(--warn);
+}
+.energy {
+  display: flex;
+  gap: 4px;
+}
+.pip {
+  width: 8px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(166, 139, 255, 0.15);
+  border: 1px solid rgba(166, 139, 255, 0.35);
+  transition:
+    background var(--med),
+    box-shadow var(--med);
+}
+.pip.full {
+  background: var(--ability);
+  box-shadow: 0 0 8px rgba(166, 139, 255, 0.6);
 }
 .score {
   display: flex;
   flex-direction: column;
   align-items: center;
   line-height: 1;
+  min-width: 44px;
 }
 .score strong {
-  font-size: 1.8rem;
+  font-size: 1.7rem;
+  font-weight: 600;
 }
-.score small {
-  font-size: 0.7rem;
-  color: var(--muted);
+.score .label {
+  font-size: 0.6rem;
+  margin-top: 2px;
 }
 </style>
