@@ -59,12 +59,25 @@ impl GameMode for Classic {
 }
 
 pub struct ClassicGame {
-    cfg: ClassicConfig,
-    t: Table,
+    pub(crate) cfg: ClassicConfig,
+    pub(crate) t: Table,
+}
+
+/// Veränderungen eines Kampfes durch andere Modi (z.B. Chaos), nach Sitzplatz.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BattleMods {
+    /// Bonus auf den Wert der eigenen Karte (Ergebnis max. 99)
+    pub bonus: [u32; 2],
+    /// Verliert dieser Spieler, bekommt der Gegner keinen Punkt
+    pub shield: [bool; 2],
 }
 
 impl ClassicGame {
-    fn mulligan(&mut self, seat: Seat, card_ids: Vec<crate::engine::CardId>) -> Result<Vec<Event>, RuleError> {
+    pub(crate) fn new(cfg: ClassicConfig, t: Table) -> Self {
+        Self { cfg, t }
+    }
+
+    pub(crate) fn mulligan(&mut self, seat: Seat, card_ids: Vec<crate::engine::CardId>) -> Result<Vec<Event>, RuleError> {
         self.t.ensure_phase(Phase::Mulligan)?;
         if self.t.side(seat).done {
             return Err(RuleError::ActionNotAllowed);
@@ -102,7 +115,7 @@ impl ClassicGame {
         Ok(events)
     }
 
-    fn attack(&mut self, seat: Seat, card_id: crate::engine::CardId, stat: String) -> Result<Vec<Event>, RuleError> {
+    pub(crate) fn attack(&mut self, seat: Seat, card_id: crate::engine::CardId, stat: String) -> Result<Vec<Event>, RuleError> {
         self.t.ensure_phase(Phase::Attack)?;
         self.t.ensure_turn(seat)?;
         if !self.t.card_in_hand(seat, card_id)?.has_stat(&stat) {
@@ -116,16 +129,22 @@ impl ClassicGame {
         Ok(vec![Event::Attacked { seat, card, stat }])
     }
 
-    fn defend(&mut self, seat: Seat, card_id: crate::engine::CardId) -> Result<Vec<Event>, RuleError> {
+    /// Prüft, ob `seat` jetzt mit `card_id` kontern darf (ohne etwas zu ändern).
+    pub(crate) fn check_defend(&self, seat: Seat, card_id: crate::engine::CardId) -> Result<(), RuleError> {
         self.t.ensure_phase(Phase::Defend)?;
         if seat != self.t.turn.other() {
             return Err(RuleError::NotYourTurn);
         }
-        let defense = self.t.take_from_hand(seat, card_id)?;
-        Ok(self.resolve(defense))
+        self.t.card_in_hand(seat, card_id).map(|_| ())
     }
 
-    fn resolve(&mut self, defense: crate::engine::Card) -> Vec<Event> {
+    pub(crate) fn defend(&mut self, seat: Seat, card_id: crate::engine::CardId, mods: BattleMods) -> Result<Vec<Event>, RuleError> {
+        self.check_defend(seat, card_id)?;
+        let defense = self.t.take_from_hand(seat, card_id)?;
+        Ok(self.resolve(defense, mods))
+    }
+
+    fn resolve(&mut self, defense: crate::engine::Card, mods: BattleMods) -> Vec<Event> {
         let attacker = self.t.turn;
         let stat = self.t.stat.take().expect("Defend-Phase hat immer eine Eigenschaft");
         let attack = self.t.side_mut(attacker).played.take().expect("Defend-Phase hat immer eine Angriffskarte");
@@ -134,9 +153,14 @@ impl ClassicGame {
             Seat::One => [attack, defense],
             Seat::Two => [defense, attack],
         };
-        let values = [cards[0].stat(&stat).unwrap_or(0), cards[1].stat(&stat).unwrap_or(0)];
+        let value = |i: usize| {
+            let base = cards[i].stat(&stat).unwrap_or(0);
+            if mods.bonus[i] > 0 { (base + mods.bonus[i]).min(99) } else { base }
+        };
+        let values = [value(0), value(1)];
         let winner = compare(values);
-        if let Some(w) = winner {
+        let blocked = winner.is_some_and(|w| mods.shield[w.other().index()]);
+        if let Some(w) = winner.filter(|_| !blocked) {
             self.t.side_mut(w).score += 1;
         }
 
@@ -147,10 +171,11 @@ impl ClassicGame {
             base_card_ids: [cards[0].base_card_id, cards[1].base_card_id],
             values,
             winner,
+            blocked,
         });
-        let mut events = vec![Event::Battle { attacker, stat, cards, values, winner }];
+        let mut events = vec![Event::Battle { attacker, stat, cards, values, winner, blocked }];
 
-        if let Some(w) = winner.filter(|w| self.t.side(*w).score >= self.cfg.max_score) {
+        if let Some(w) = winner.filter(|w| !blocked && self.t.side(*w).score >= self.cfg.max_score) {
             events.extend(self.t.finish(Outcome::win(w, EndReason::ScoreReached)));
             return events;
         }
@@ -167,15 +192,15 @@ impl ClassicGame {
         events
     }
 
-    fn allowed(&self, seat: Seat) -> Vec<AllowedAction> {
+    pub(crate) fn allowed(&self, seat: Seat) -> Vec<AllowedAction> {
         if self.t.outcome.is_some() {
             return Vec::new();
         }
         let hand_ids = || self.t.side(seat).hand.iter().map(|c| c.id).collect();
         match self.t.phase {
             Phase::Mulligan if !self.t.side(seat).done => vec![AllowedAction::Mulligan { card_ids: hand_ids() }],
-            Phase::Attack if seat == self.t.turn => vec![AllowedAction::Attack { card_ids: hand_ids() }],
-            Phase::Defend if seat != self.t.turn => vec![AllowedAction::Defend { card_ids: hand_ids() }],
+            Phase::Attack if seat == self.t.turn => vec![AllowedAction::Attack { card_ids: hand_ids(), abilities: vec![] }],
+            Phase::Defend if seat != self.t.turn => vec![AllowedAction::Defend { card_ids: hand_ids(), abilities: vec![] }],
             _ => Vec::new(),
         }
     }
@@ -186,8 +211,8 @@ impl Game for ClassicGame {
         self.t.ensure_running()?;
         match action {
             Action::Mulligan { card_ids } => self.mulligan(seat, card_ids),
-            Action::Attack { card_id, stat } => self.attack(seat, card_id, stat),
-            Action::Defend { card_id } => self.defend(seat, card_id),
+            Action::Attack { card_id, stat, ability: None } => self.attack(seat, card_id, stat),
+            Action::Defend { card_id, ability: None } => self.defend(seat, card_id, BattleMods::default()),
             _ => Err(RuleError::ActionNotAllowed),
         }
     }
@@ -294,7 +319,7 @@ mod tests {
         let s = g.t.turn;
         let id = g.t.side(s).hand[0].id;
         assert_eq!(
-            g.apply(s, Action::Attack { card_id: id, stat: stat_name(0) }),
+            g.apply(s, Action::Attack { card_id: id, stat: stat_name(0), ability: None }),
             Err(RuleError::ActionNotAllowed)
         );
     }
@@ -309,17 +334,17 @@ mod tests {
 
         // Falscher Spieler
         let def_card = g.t.side(def).hand[0].id;
-        assert_eq!(g.apply(def, Action::Defend { card_id: def_card }), Err(RuleError::ActionNotAllowed));
+        assert_eq!(g.apply(def, Action::Defend { card_id: def_card, ability: None }), Err(RuleError::ActionNotAllowed));
 
         // Unbekannte Eigenschaft
         let att_card = g.t.side(att).hand[0].clone();
         assert_eq!(
-            g.apply(att, Action::Attack { card_id: att_card.id, stat: "Gibtsnicht".into() }),
+            g.apply(att, Action::Attack { card_id: att_card.id, stat: "Gibtsnicht".into(), ability: None }),
             Err(RuleError::UnknownStat("Gibtsnicht".into()))
         );
 
         // Angriff: Karte ist danach für den Verteidiger sichtbar
-        g.apply(att, Action::Attack { card_id: att_card.id, stat: stat_name(0) }).unwrap();
+        g.apply(att, Action::Attack { card_id: att_card.id, stat: stat_name(0), ability: None }).unwrap();
         assert_eq!(g.t.phase, Phase::Defend);
         let v = g.view(Viewer::Player(def));
         assert_eq!(v.players[att.index()].played.as_ref(), Some(&att_card));
@@ -328,7 +353,7 @@ mod tests {
 
         // Kontern
         let def_card = g.t.side(def).hand[0].clone();
-        let ev = g.apply(def, Action::Defend { card_id: def_card.id }).unwrap();
+        let ev = g.apply(def, Action::Defend { card_id: def_card.id, ability: None }).unwrap();
         let Event::Battle { winner, values, .. } = &ev[0] else { panic!("erstes Event muss Battle sein: {ev:?}") };
         let a = att_card.stat(&stat_name(0)).unwrap();
         let d = def_card.stat(&stat_name(0)).unwrap();
@@ -353,9 +378,9 @@ mod tests {
         while g.t.outcome.is_none() {
             let att = g.t.turn;
             let c = g.t.side(att).hand[0].id;
-            g.apply(att, Action::Attack { card_id: c, stat: stat_name(0) }).unwrap();
+            g.apply(att, Action::Attack { card_id: c, stat: stat_name(0), ability: None }).unwrap();
             let d = g.t.side(att.other()).hand[0].id;
-            g.apply(att.other(), Action::Defend { card_id: d }).unwrap();
+            g.apply(att.other(), Action::Defend { card_id: d, ability: None }).unwrap();
         }
         let o = g.t.outcome.unwrap();
         assert!(matches!(o.reason, EndReason::ScoreReached | EndReason::OutOfCards));

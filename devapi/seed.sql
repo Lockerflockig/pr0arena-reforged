@@ -290,7 +290,7 @@ INSERT INTO settings (id, payload) VALUES (1, '{
     "max_score": 5,
     "initial_hand_size": 3,
     "turn_time_limit": 30,
-    "enabled_modes": { "classic": true, "ai": true, "chaos": false, "supertrumpf": true },
+    "enabled_modes": { "classic": true, "ai": true, "chaos": true, "supertrumpf": true },
     "supertrumpf": { "max_rounds": 60 }
   }
 }');

@@ -15,6 +15,12 @@ pub enum RuleError {
     UnknownStat(String),
     #[error("Karte doppelt ausgewählt")]
     DuplicateCard,
+    #[error("Unbekannte Fähigkeit „{0}“")]
+    UnknownAbility(String),
+    #[error("Nicht genug Energie")]
+    NotEnoughEnergy,
+    #[error("Diese Fähigkeit hast du in dieser Runde schon eingesetzt")]
+    AlreadyUsed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

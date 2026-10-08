@@ -59,6 +59,9 @@ pub struct RoundRecord {
     pub base_card_ids: [u32; 2],
     pub values: [u32; 2],
     pub winner: Option<Seat>,
+    /// Gewinner bekam keinen Punkt (z.B. Chaos-Schild)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocked: bool,
 }
 
 /// Komplette Sicht eines Teilnehmers auf das Spiel. Enthält niemals Karten,

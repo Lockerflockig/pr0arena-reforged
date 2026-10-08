@@ -34,6 +34,11 @@ pub fn deck(n: u32, salt: u32) -> Vec<CardTemplate> {
         .collect()
 }
 
+/// Mal eine Fähigkeit, mal keine
+fn maybe(abilities: &[String], rng: &mut impl Rng) -> Option<String> {
+    if rng.gen_bool(0.5) { abilities.choose(rng).cloned() } else { None }
+}
+
 /// Wählt eine zufällige erlaubte Aktion – nur auf Basis der eigenen View
 /// (so wie es ein Client oder Bot auch müsste).
 pub fn random_action(view: &GameView, rng: &mut impl Rng) -> Option<Action> {
@@ -44,13 +49,16 @@ pub fn random_action(view: &GameView, rng: &mut impl Rng) -> Option<Action> {
             let n = rng.gen_range(0..=card_ids.len());
             Some(Action::Mulligan { card_ids: card_ids.choose_multiple(rng, n).copied().collect() })
         }
-        AllowedAction::Attack { card_ids } => {
+        AllowedAction::Attack { card_ids, abilities } => {
             let id = *card_ids.choose(rng)?;
             let card = hand.iter().find(|c| c.id == id)?;
             let stat = card.stats.iter().choose(rng)?.name.clone();
-            Some(Action::Attack { card_id: id, stat })
+            Some(Action::Attack { card_id: id, stat, ability: maybe(abilities, rng) })
         }
-        AllowedAction::Defend { card_ids } => Some(Action::Defend { card_id: *card_ids.choose(rng)? }),
+        AllowedAction::Defend { card_ids, abilities } => {
+            Some(Action::Defend { card_id: *card_ids.choose(rng)?, ability: maybe(abilities, rng) })
+        }
         AllowedAction::ChooseStat { stats } => Some(Action::ChooseStat { stat: stats.choose(rng)?.clone() }),
+        AllowedAction::Special { name } => Some(Action::Special { name: name.clone() }),
     }
 }

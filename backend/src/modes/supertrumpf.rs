@@ -103,8 +103,9 @@ impl SupertrumpfGame {
             base_card_ids: [cards[0].base_card_id, cards[1].base_card_id],
             values,
             winner,
+            blocked: false,
         });
-        let mut events = vec![Event::Battle { attacker, stat, cards: cards.clone(), values, winner }];
+        let mut events = vec![Event::Battle { attacker, stat, cards: cards.clone(), values, winner, blocked: false }];
 
         let [c1, c2] = cards;
         match winner {
@@ -266,7 +267,7 @@ mod tests {
             g.apply(turn, Action::ChooseStat { stat: "x".into() }),
             Err(RuleError::UnknownStat("x".into()))
         );
-        assert_eq!(g.apply(turn, Action::Defend { card_id: crate::engine::CardId(0) }), Err(RuleError::ActionNotAllowed));
+        assert_eq!(g.apply(turn, Action::Defend { card_id: crate::engine::CardId(0), ability: None }), Err(RuleError::ActionNotAllowed));
     }
 
     #[test]

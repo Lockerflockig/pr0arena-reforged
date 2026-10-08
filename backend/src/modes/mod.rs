@@ -3,6 +3,7 @@
 //! 2. Eine Zeile in `MODES` unten
 //! 3. Optional Parameter in `settings.toml` unter `[modes.<id>]`
 
+pub mod chaos;
 pub mod classic;
 pub mod supertrumpf;
 
@@ -17,6 +18,7 @@ type Builder = fn(&serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError>;
 const MODES: &[(&str, Builder)] = &[
     ("classic", classic::build),
     ("supertrumpf", supertrumpf::build),
+    ("chaos", chaos::build),
 ];
 
 /// Die aktivierten Modi mit ihrer Konfiguration.
@@ -86,7 +88,7 @@ mod tests {
         assert!(reg.get("classic").is_some());
         assert!(reg.get("supertrumpf").is_none());
 
-        let bad: BTreeMap<String, serde_json::Value> = serde_json::from_str(r#"{"chaos": {}}"#).unwrap();
+        let bad: BTreeMap<String, serde_json::Value> = serde_json::from_str(r#"{"zauberei": {}}"#).unwrap();
         assert!(Registry::from_config(&bad).is_err());
         let typo: BTreeMap<String, serde_json::Value> = serde_json::from_str(r#"{"classic": {"max_scor": 3}}"#).unwrap();
         assert!(Registry::from_config(&typo).is_err(), "Tippfehler in der Config muss auffallen");
@@ -115,6 +117,10 @@ mod tests {
                     for seat in Seat::BOTH {
                         let v = game.view(Viewer::Player(seat));
                         let opp = seat.other();
+                        // Einzige erlaubte Ausnahme: Chaos-Scan zeigt dem Scanner die Gegnerhand
+                        if v.extra["scanning"] == true {
+                            continue;
+                        }
                         assert!(v.players[opp.index()].hand.is_none(), "{}: Gegnerhand sichtbar", info.id);
                         let json = serde_json::to_string(&v).unwrap();
                         for c in spectator.players[opp.index()].hand.as_ref().unwrap() {

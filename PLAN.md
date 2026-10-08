@@ -223,7 +223,46 @@ enabled = true
 max_rounds = 60
 ```
 
+### Chaos v2 (Modus `chaos`)
+**Warum neu:** Der alte Chaos-Modus war unausgewogen:
+- *Chaos-Konter* (+10, 2×) konnte nur der Verteidiger nutzen. Der sieht die Angriffskarte schon → fast garantierter Punkt.
+- Die „zufällige“ Karte dafür wählte der **Client** (manipulierbar).
+- *Sabotage* und *Gedankentausch* gab es nur für den Angreifer, beide reiner Zufall ohne echte Entscheidung.
+- Fähigkeiten hatten keine Gegenmittel, und der Verlierer bekam keinen Ausgleich.
+
+**Neue Regeln:** Grundlage ist Classic (Starthand, Angriff mit Karte + Eigenschaft, Gegner sieht die Karte und kontert, Punktziel). Dazu kommt **Energie**:
+- Jeder startet mit **1 Energie** (max. **3**).
+- **+1 Energie, wenn der Gegner einen Punkt macht** – Aufholmechanik, wer hinten liegt, hat mehr Möglichkeiten.
+- Energie ist für beide sichtbar.
+
+| Fähigkeit | Kosten | Wer / wann | Wirkung |
+|---|---|---|---|
+| **Scan** | 1 | Angreifer, vor dem Angriff | Zeigt dir für diese Runde die Hand des Gegners → Eigenschaft gezielt wählen |
+| **Überladung** | 1 | Angreifer (mit dem Angriff, für den Gegner sichtbar) oder Verteidiger (mit dem Konter) | Deine Karte +10 in dieser Runde (max. 99) |
+| **Schild** | 3 | Angreifer (sichtbar) oder Verteidiger | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
+
+- Pro Aktion höchstens **eine** von Überladung/Schild; Scan zusätzlich möglich.
+- Alles geschieht auf dem Server, nichts ist zufällig, nichts entscheidet der Client.
+- Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` einstellbar. Von pr0data werden `enabled_modes.chaos`, `max_score`, `initial_hand_size` und `chaos.chaos_counter_bonus` (als Überladungs-Bonus) übernommen.
+- Optional: `shield_only_if_not_leading` / `scan_only_if_not_leading` machen Schild/Scan zu reinen Aufholwerkzeugen (standardmäßig aus).
+
+**Abgestimmt per Simulation** (`cargo test --release --lib balance_report -- --ignored --nocapture`).
+Grundlage: je 4.000 Bot-gegen-Bot-Partien.
+
+| | Classic | Chaos |
+|---|---|---|
+| Startspieler gewinnt (gleiche Decks) | 63,4 % | **52,6 %** |
+| Wende nach 0:2 | 16,3 % | **26,0 %** |
+| Stärkeres Deck gewinnt | 57,0 % | 59,8 % |
+| Fähigkeiten pro Spiel | – | Überladung 2,0 · Scan 2,3 · Schild 0,7 |
+
+Erkenntnisse aus den Varianten:
+- Der erste Entwurf (Überladung 2, Schild 2) bremste Aufholjagden sogar (Wende nur 5,8 %): Energie floss in billige Scans und fehlte dann für Schild und Überladung.
+- Ohne Überladung fällt Chaos auf Classic-Niveau zurück. Sie ist die wichtigste Aufholhilfe und deshalb günstig.
+- Der Schild ist teuer, weil er Punkte komplett verhindert. Ist er billiger, sinkt die Wende-Quote.
+
+Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte zeigen Tendenzen; echte Partien sollten nachjustiert werden.
+
 ### Später
 - Rundentimer
-- Chaos-Rework
 - Multi-Account-Erkennung und Spieler-Einstellung „Karten vor Zuschauern verbergen“. Für die Einstellung braucht es dauerhafte Speicherung: Entweder bietet die pr0data-API das an, oder wir brauchen eine eigene kleine DB (z.B. SQLite-Volume).

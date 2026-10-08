@@ -103,7 +103,7 @@ impl SettingsStore {
 fn from_pr0data(api: &Value) -> Value {
     let cs = &api["combat_settings"];
     let em = &cs["enabled_modes"];
-    let mut out = json!({ "bots": {}, "modes": { "classic": {}, "supertrumpf": {} } });
+    let mut out = json!({ "bots": {}, "modes": { "classic": {}, "supertrumpf": {}, "chaos": {} } });
     if !em["ai"].is_null() {
         out["bots"]["enabled"] = em["ai"].clone();
     }
@@ -116,6 +116,11 @@ fn from_pr0data(api: &Value) -> Value {
     set_mode("classic", "enabled", &em["classic"]);
     set_mode("classic", "max_score", &cs["max_score"]);
     set_mode("classic", "hand_size", &cs["initial_hand_size"]);
+    // Chaos nutzt die gemeinsamen Classic-Werte; vom alten Chaos-Block passt nur der Bonus
+    set_mode("chaos", "enabled", &em["chaos"]);
+    set_mode("chaos", "max_score", &cs["max_score"]);
+    set_mode("chaos", "hand_size", &cs["initial_hand_size"]);
+    set_mode("chaos", "overload_bonus", &cs["chaos"]["chaos_counter_bonus"]);
     set_mode("supertrumpf", "enabled", &em["supertrumpf"]);
     set_mode("supertrumpf", "max_rounds", &cs["supertrumpf"]["max_rounds"]);
     out
@@ -187,7 +192,8 @@ mod tests {
 
         let snap = build(&file(), Some(&api), "pr0data").unwrap();
         assert!(snap.registry.get("classic").is_some());
-        assert!(snap.registry.get("supertrumpf").is_some(), "chaos in API wird ignoriert, supertrumpf bleibt");
+        assert!(snap.registry.get("supertrumpf").is_some(), "fehlt in API → bleibt aktiv");
+        assert!(snap.registry.get("chaos").is_some(), "chaos per API aktiviert");
     }
 
     #[test]
@@ -202,7 +208,7 @@ mod tests {
     fn without_api_file_and_defaults_apply() {
         let snap = build(&file(), None, "datei").unwrap();
         assert!(!snap.bots_enabled);
-        assert_eq!(snap.registry.list().len(), 2);
+        assert_eq!(snap.registry.list().len(), 3);
         let empty = build(&json!({}), None, "standard").unwrap();
         assert!(empty.bots_enabled);
     }

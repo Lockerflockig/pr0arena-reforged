@@ -5,6 +5,29 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Chaos v2 – neuer, ausbalancierter Chaos-Modus
+
+**Ergebnis:** Chaos ist zurück, mit neuen Regeln (Details und Begründung in `PLAN.md`, „Chaos v2“): Classic + Energie (+1 pro kassiertem Punkt) + **Scan** (1), **Überladung** (1, +10) und **Schild** (3, verhindert den gegnerischen Punkt). Die Werte sind per Simulation mit je 4.000 Bot-Partien abgestimmt:
+- Startspieler-Vorteil ~53 % statt ~63 % in Classic
+- Aufholen nach 0:2 ~26 % statt ~16 %
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/modes/chaos.rs` | **Neu:** Chaos v2 auf Basis von `ClassicGame`. Alle Werte konfigurierbar. 7 Regeltests (Überladung, Deckel 99, Schild, Energie, Kosten, Scan nur für den Scanner und nur diese Runde, sichtbare Angreifer-Fähigkeit). 2 Analyse-Tests (`balance_report`, `ability_report`, mit `--ignored`). |
+| `backend/src/modes/classic.rs` | Erweiterungspunkt `BattleMods` (Bonus/Schild je Seite); `blocked` im Kampf und im Protokoll; Hilfsfunktionen für Chaos `pub(crate)`. Classic-Regeln unverändert. |
+| `backend/src/modes/mod.rs` | Chaos registriert; Leck-Test erlaubt die Gegnerhand nur beim Chaos-Scan, und nur für den Scanner. |
+| `backend/src/engine/action.rs` | `Attack`/`Defend` mit optionaler `ability`, neue Aktion `Special { name }`; `AllowedAction` mit `abilities` bzw. `Special`. |
+| `backend/src/engine/event.rs`, `engine/view.rs` | `Battle.blocked`, `RoundRecord.blocked`, neues Event `AbilityUsed`. |
+| `backend/src/engine/error.rs` | Fehler `UnknownAbility`, `NotEnoughEnergy`, `AlreadyUsed`. |
+| `backend/src/engine/testutil.rs` | Zufallsaktionen nutzen auch Fähigkeiten und Spezialaktionen. |
+| `backend/src/bots.rs` | Bot nutzt Chaos-Fähigkeiten: Scan nur bei voller Energie, nach Scan die gezielt beste Eigenschaft, Überladung nur wenn sie den Kampf dreht, Schild nur wenn er sonst verliert. Berücksichtigt die Überladung des Angreifers. |
+| `backend/src/settings.rs` | pr0data → Chaos: `enabled_modes.chaos`, `max_score`, `initial_hand_size`, `chaos.chaos_counter_bonus` (→ Überladungs-Bonus). |
+| `backend/settings.toml` | Abschnitt `[modes.chaos]` mit allen Werten. |
+| `devapi/seed.sql` | Chaos in den Dummy-Einstellungen aktiviert. |
+| `PLAN.md` | Chaos-v2-Regeln, Simulationsergebnisse, Erkenntnisse. |
+
+---
+
 ## Kleine Fixes – Neustart, KI-Name, Spielmodus-Meldung
 
 | Datei | Änderung |

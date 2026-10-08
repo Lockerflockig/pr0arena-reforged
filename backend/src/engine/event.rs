@@ -15,14 +15,20 @@ pub enum Event {
     TurnStarted { seat: Seat, round: u32 },
     /// Angreifer hat Karte + Eigenschaft gewählt; die Karte ist ab jetzt offen
     Attacked { seat: Seat, card: Card, stat: String },
-    /// Kampf aufgelöst; `cards` und `values` sind nach Sitzplatz indiziert
+    /// Kampf aufgelöst; `cards` und `values` sind nach Sitzplatz indiziert.
+    /// `values` enthalten bereits alle Boni.
     Battle {
         attacker: Seat,
         stat: String,
         cards: [Card; 2],
         values: [u32; 2],
         winner: Option<Seat>,
+        /// Gewinner bekommt keinen Punkt (z.B. Chaos-Schild)
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        blocked: bool,
     },
+    /// Fähigkeit eingesetzt (z.B. Chaos: overload, shield, scan)
+    AbilityUsed { seat: Seat, ability: String },
     CardsDrawn { seat: Seat, count: usize },
     GameOver { outcome: Outcome },
 }
