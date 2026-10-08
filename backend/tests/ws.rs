@@ -1,0 +1,383 @@
+//! Integrationstests: echter Server, echte WebSocket-Clients, Fake-Daten statt pr0data.
+
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+
+use pr0_arena::api::types::GameResult;
+use pr0_arena::api::ApiError;
+use pr0_arena::auth::JwtValidator;
+use pr0_arena::config::{Config, Secret};
+use pr0_arena::data::{BotDeck, DataSource, DeckInfo};
+use pr0_arena::engine::{CardTemplate, Stat};
+use pr0_arena::hub::Hub;
+use pr0_arena::settings::SettingsStore;
+use pr0_arena::{router, App};
+
+const ISSUER: &str = "http://test";
+const JWT_SECRET: &str = "test-jwt-secret";
+
+// ==================== Fake-pr0data ====================
+
+#[derive(Default)]
+struct FakeData {
+    results: Mutex<Vec<GameResult>>,
+}
+
+fn cards(salt: u32) -> Vec<CardTemplate> {
+    (0..12)
+        .map(|i| CardTemplate {
+            base_card_id: salt * 100 + i,
+            name: format!("Karte {i}"),
+            image_url: String::new(),
+            stats: ["Reputation", "Diplomatie"]
+                .iter()
+                .enumerate()
+                .map(|(k, n)| Stat { name: n.to_string(), value: (i * 31 + salt * 7 + k as u32 * 13) % 100 })
+                .collect(),
+        })
+        .collect()
+}
+
+#[async_trait]
+impl DataSource for FakeData {
+    async fn settings(&self) -> Result<Value, ApiError> {
+        Err(ApiError::NoData)
+    }
+    async fn user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
+        Ok(vec![DeckInfo { id: user_id * 10, name: format!("Deck von {user_id}") }])
+    }
+    async fn deck_cards(&self, deck_id: i64) -> Result<Vec<CardTemplate>, ApiError> {
+        Ok(cards(deck_id as u32))
+    }
+    async fn random_deck(&self, _exclude_user: i64) -> Result<BotDeck, ApiError> {
+        Ok(BotDeck { deck_id: 990, owner_id: 99, owner_name: "Botbesitzer".into(), owner_avatar: String::new(), cards: cards(99) })
+    }
+    async fn submit_result(&self, result: &GameResult) -> Result<(), ApiError> {
+        self.results.lock().unwrap().push(result.clone());
+        Ok(())
+    }
+    async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
+        Ok(self.results.lock().unwrap().clone())
+    }
+}
+
+// ==================== Server + Client ====================
+
+fn config(disconnect_grace: Duration) -> Config {
+    Config {
+        host: "127.0.0.1".into(),
+        port: 0,
+        api_base_url: ISSUER.into(),
+        allowed_origin: None,
+        ping_interval: Duration::from_secs(20),
+        pong_timeout: Duration::from_secs(45),
+        session_ttl: Duration::from_secs(3600),
+        disconnect_grace,
+        idle_timeout: Duration::from_secs(600),
+        settings_refresh: Duration::from_secs(300),
+        bot_delay: Duration::from_millis(5),
+    }
+}
+
+async fn start(disconnect_grace: Duration) -> (SocketAddr, Arc<FakeData>) {
+    let data = Arc::new(FakeData::default());
+    let settings = Arc::new(SettingsStore::new(None).unwrap());
+    let hub = Hub::new(data.clone(), settings, config(disconnect_grace));
+    let app = Arc::new(App {
+        hub,
+        jwt: JwtValidator::new(JWT_SECRET, ISSUER.into(), ISSUER.into()),
+        admin_token: Secret::new("admin"),
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router(app)).await.unwrap() });
+    (addr, data)
+}
+
+fn jwt(user_id: i64, name: &str) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let claims = json!({
+        "user": { "user_id": user_id, "username": name, "avatar": "", "token": "user-api-token" },
+        "roles": ["user"], "iss": ISSUER, "aud": ISSUER, "iat": now, "nbf": now, "exp": now + 3600
+    });
+    jsonwebtoken::encode(&Default::default(), &claims, &jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes()))
+        .unwrap()
+}
+
+struct Client {
+    ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    /// zuletzt gesehene Spielversion → Versionen dürfen nie sinken
+    version: u64,
+    acted_on: u64,
+    game: Option<Value>,
+    closed: bool,
+}
+
+impl Client {
+    async fn connect(addr: SocketAddr, first: Value) -> Self {
+        let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws")).await.unwrap();
+        let mut c = Client { ws, version: 0, acted_on: 0, game: None, closed: false };
+        c.send(first).await;
+        c
+    }
+
+    async fn login(addr: SocketAddr, user_id: i64, name: &str) -> (Self, Value) {
+        let mut c = Self::connect(addr, json!({ "type": "authenticate", "token": jwt(user_id, name) })).await;
+        let session = c.expect("session").await;
+        (c, session)
+    }
+
+    async fn send(&mut self, msg: Value) {
+        self.ws.send(Message::Text(msg.to_string())).await.unwrap();
+    }
+
+    async fn recv(&mut self, wait: Duration) -> Option<Value> {
+        loop {
+            match tokio::time::timeout(wait, self.ws.next()).await {
+                Err(_) => return None,
+                Ok(Some(Ok(Message::Text(t)))) => {
+                    let v: Value = serde_json::from_str(&t).unwrap();
+                    self.observe(&v);
+                    return Some(v);
+                }
+                Ok(Some(Ok(_))) => continue,
+                Ok(_) => return None,
+            }
+        }
+    }
+
+    /// Prüft Invarianten an jeder Spielnachricht.
+    fn observe(&mut self, v: &Value) {
+        match v["type"].as_str() {
+            Some("game") => {
+                let version = v["version"].as_u64().unwrap();
+                assert!(version >= self.version, "Version gesunken: {} → {version}", self.version);
+                self.version = version;
+                let view = &v["view"];
+                if let Some(me) = view["you"].as_u64() {
+                    let opp = 1 - me as usize;
+                    assert!(view["players"][opp]["hand"].is_null(), "Gegnerhand sichtbar: {view}");
+                }
+                self.game = Some(v.clone());
+            }
+            Some("game_closed") => self.closed = true,
+            _ => {}
+        }
+    }
+
+    async fn expect(&mut self, kind: &str) -> Value {
+        loop {
+            let v = self.recv(Duration::from_secs(5)).await.unwrap_or_else(|| panic!("keine Nachricht „{kind}“ erhalten"));
+            if v["type"] == kind {
+                return v;
+            }
+            assert_ne!(v["type"], "error", "unerwarteter Fehler beim Warten auf {kind}: {v}");
+        }
+    }
+
+    /// Nächstes `game`, das die Bedingung erfüllt.
+    async fn expect_game(&mut self, cond: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let v = self.expect("game").await;
+            if cond(&v) {
+                return v;
+            }
+        }
+    }
+
+    /// Handelt, wenn die aktuelle View eine Aktion erlaubt (einmal pro Version).
+    async fn act_if_possible(&mut self) {
+        let Some(game) = &self.game else { return };
+        if self.acted_on >= self.version {
+            return;
+        }
+        if let Some(action) = choose(&game["view"]) {
+            self.acted_on = self.version;
+            self.send(json!({ "type": "action", "action": action })).await;
+        }
+    }
+}
+
+/// Einfache Strategie auf Basis der View (wie ein Frontend es tun würde).
+fn choose(view: &Value) -> Option<Value> {
+    let allowed = view["allowed"].as_array()?.first()?;
+    let me = view["you"].as_u64()? as usize;
+    let hand = view["players"][me]["hand"].as_array()?;
+    Some(match allowed["kind"].as_str()? {
+        "mulligan" => json!({ "kind": "mulligan", "card_ids": [] }),
+        "attack" => {
+            let id = &allowed["card_ids"][0];
+            let card = hand.iter().find(|c| &c["id"] == id)?;
+            json!({ "kind": "attack", "card_id": id, "stat": card["stats"][0]["name"] })
+        }
+        "defend" => json!({ "kind": "defend", "card_id": allowed["card_ids"][0] }),
+        "choose_stat" => json!({ "kind": "choose_stat", "stat": allowed["stats"][0] }),
+        _ => return None,
+    })
+}
+
+async fn wait_for_result(data: &FakeData) -> GameResult {
+    for _ in 0..100 {
+        if let Some(r) = data.results.lock().unwrap().last() {
+            return r.clone();
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("kein Ergebnis an pr0data gemeldet");
+}
+
+// ==================== Tests ====================
+
+#[tokio::test]
+async fn pvp_classic_plays_to_the_end_and_reports_result() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(session["decks"][0]["id"], 10);
+    assert!(session["modes"].as_array().unwrap().iter().any(|m| m["id"] == "classic"));
+    let (mut b, _) = Client::login(addr, 2, "Bert").await;
+
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    a.expect("queued").await;
+    b.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 20 })).await;
+    a.expect("game").await;
+    b.expect("game").await;
+
+    let mut rounds = 0;
+    while !(a.closed && b.closed) {
+        rounds += 1;
+        assert!(rounds < 2_000, "Spiel endet nicht");
+        for c in [&mut a, &mut b] {
+            c.act_if_possible().await;
+            while let Some(v) = c.recv(Duration::from_millis(30)).await {
+                assert_ne!(v["type"], "error", "Fehler im Spiel: {v}");
+            }
+        }
+    }
+
+    let final_view = &a.game.as_ref().unwrap()["view"];
+    let outcome = &final_view["outcome"];
+    assert!(!outcome.is_null(), "Spiel ohne Ergebnis geschlossen");
+    assert_eq!(final_view["outcome"], b.game.as_ref().unwrap()["view"]["outcome"], "beide sehen dasselbe Ergebnis");
+
+    if !outcome["winner"].is_null() {
+        let r = wait_for_result(&data).await;
+        assert_eq!(r.gamemode, "classic");
+        assert_eq!(r.pvp_flag, 1);
+        assert!(r.winner_points > r.loser_points);
+        assert!(!r.data.as_ref().unwrap().is_empty(), "Rundenprotokoll fehlt");
+    }
+}
+
+#[tokio::test]
+async fn resume_after_disconnect_restores_game_and_forfeit_ends_it() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let game = a.expect("game").await;
+    let game_id = game["game_id"].clone();
+    assert_eq!(game["players"][1]["bot"], true);
+    drop(a);
+
+    // Neue Verbindung nur mit Session-ID (kein JWT)
+    let mut a2 = Client::connect(addr, json!({ "type": "resume", "session": session["session"] })).await;
+    a2.expect("session").await;
+    let restored = a2.expect_game(|g| g["players"][0]["connected"] == true).await;
+    assert_eq!(restored["game_id"], game_id, "dasselbe Spiel wiederhergestellt");
+
+    a2.send(json!({ "type": "forfeit" })).await;
+    let end = a2.expect_game(|g| !g["view"]["outcome"].is_null()).await;
+    assert_eq!(end["view"]["outcome"]["reason"], "forfeit");
+    assert_eq!(end["view"]["outcome"]["winner"], 1);
+    a2.expect("game_closed").await;
+
+    let r = wait_for_result(&data).await;
+    assert_eq!((r.winner_id, r.loser_id, r.pvp_flag, r.human_id), (99, 1, 0, Some(1)));
+}
+
+#[tokio::test]
+async fn disconnected_player_loses_after_grace_period() {
+    let (addr, data) = start(Duration::from_millis(300)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    let (mut b, _) = Client::login(addr, 2, "Bert").await;
+    a.send(json!({ "type": "queue_join", "mode": "supertrumpf", "deck_id": 10 })).await;
+    a.expect("queued").await;
+    b.send(json!({ "type": "queue_join", "mode": "supertrumpf", "deck_id": 20 })).await;
+    let start = b.expect("game").await;
+    let b_seat = start["view"]["you"].as_u64().unwrap() as usize;
+    drop(b);
+
+    let warn = a.expect_game(|g| g["players"][b_seat]["connected"] == false).await;
+    assert!(warn["players"][b_seat]["forfeits_in"].is_u64(), "Countdown fehlt");
+    let end = a.expect_game(|g| !g["view"]["outcome"].is_null()).await;
+    assert_eq!(end["view"]["outcome"]["reason"], "disconnect");
+    assert_eq!(end["view"]["outcome"]["winner"], 1 - b_seat as u64);
+    assert_eq!(wait_for_result(&data).await.winner_id, 1);
+}
+
+#[tokio::test]
+async fn spectator_sees_both_hands_players_do_not() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    let (mut b, _) = Client::login(addr, 2, "Bert").await;
+    let (mut s, _) = Client::login(addr, 3, "Zoe").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    a.expect("queued").await;
+    b.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 20 })).await;
+    let game = a.expect("game").await;
+
+    let lobby = loop {
+        let l = s.expect("lobby").await;
+        if !l["games"].as_array().unwrap().is_empty() {
+            break l;
+        }
+    };
+    assert_eq!(lobby["games"][0]["game_id"], game["game_id"]);
+
+    s.send(json!({ "type": "spectate", "game_id": game["game_id"] })).await;
+    let view = s.expect("game").await;
+    assert!(view["view"]["you"].is_null());
+    assert!(view["view"]["players"][0]["hand"].is_array());
+    assert!(view["view"]["players"][1]["hand"].is_array());
+    assert!(view["view"]["allowed"].as_array().unwrap().is_empty());
+
+    // Zuschauer darf nicht mitspielen
+    s.send(json!({ "type": "action", "action": { "kind": "mulligan", "card_ids": [] } })).await;
+    assert_eq!(s.expect("error").await["message"], "Du bist in keinem Spiel");
+}
+
+#[tokio::test]
+async fn foreign_deck_is_rejected() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 20, "vs_bot": true })).await;
+    let err = a.expect("error").await;
+    assert!(err["message"].as_str().unwrap().contains("gehört dir nicht"), "{err}");
+    // danach darf man normal weiterspielen
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    a.expect("game").await;
+}
+
+#[tokio::test]
+async fn invalid_token_and_unknown_session_are_rejected() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let mut c = Client::connect(addr, json!({ "type": "authenticate", "token": "kaputt" })).await;
+    assert!(c.expect("error").await["message"].as_str().unwrap().contains("Anmeldung fehlgeschlagen"));
+    let mut c = Client::connect(addr, json!({ "type": "resume", "session": "gibtsnicht" })).await;
+    assert!(c.expect("error").await["message"].as_str().unwrap().contains("Sitzung abgelaufen"));
+}
+
+#[tokio::test]
+async fn second_login_replaces_first_connection() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut first, _) = Client::login(addr, 1, "Anna").await;
+    let (_second, _) = Client::login(addr, 1, "Anna").await;
+    first.expect("replaced").await;
+}

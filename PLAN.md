@@ -121,7 +121,8 @@ Das JWT von tcg.pr0data.com bleibt (HS256, enthält den User-API-Token). Wir beg
 ### 1.6 Konfiguration und Secrets
 | Art | Inhalt | Ablage |
 |---|---|---|
-| Settings | Port, Log-Level, Timeouts, max_score, Modi an/aus, Modus-Parameter | `config/settings.toml` (im Repo), ENV-Overrides |
+| Server-Config | Port, Log-Level, Timeouts, API-URL | ENV (`backend/.env.example`) |
+| Spieleinstellungen | max_score, Handgröße, Modi an/aus, Modus-Parameter, KI an/aus | **pr0data `/api/getsettings` (Vorrang)** → Fallback `settings.toml` → Standardwerte; wird regelmäßig neu geladen |
 | Secrets | `PR0DATA_API_KEY`, `JWT_SECRET`, `ADMIN_TOKEN` | **verschlüsselt, nicht im Repo**, siehe unten |
 
 - Jeder Zweck hat sein eigenes Secret, kein Wert wird mehrfach genutzt.
@@ -186,7 +187,7 @@ Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und 
 | 0 | `git init`, Ist-Stand committen | Rückweg jederzeit möglich | – |
 | 1 ✅ | Engine + Classic als reine Logik | Classic-Regeln vollständig getestet | `cargo test`: Regeln, Simulation (zufällige Spiele enden immer, keine Karte geht verloren) |
 | 2 ✅ | View-Filter | Gegner und Zuschauer sehen keine verdeckten Karten | Test: serialisierte Views enthalten keine geheimen Karten |
-| 3 | GameActor + Protokoll + Session/Login | Classic über WebSocket spielbar, Lebenszyklus sauber | Integrationstest mit 2 WS-Clients inkl. Disconnect, Reconnect, Forfeit |
+| 3 ✅ | GameActor + Protokoll + Session/Login | Classic über WebSocket spielbar, Lebenszyklus sauber | Integrationstest mit 2 WS-Clients inkl. Disconnect, Reconnect, Forfeit |
 | 4 | Supertrumpf-Modus + KI-Bot | 2 Modi, beide gegen KI spielbar | Tests pro Modus |
 | 5 | Config/Secrets + Docker | Dev per Compose, Prod per Swarm-Stack mit Secrets | Start ohne Secret → Abbruch; keine Keys in Repo, Image oder Logs |
 | 6 | Frontend: Stores, GameBoard, EventPlayer, Lobby | Spieler- und Zuschauer-Ansicht vereint | Browser: Lobby → Spiel → Ende, Zuschauer parallel |

@@ -1,0 +1,14 @@
+# Fallback-Spieleinstellungen. pr0data (/api/getsettings) hat Vorrang –
+# hier stehen nur Werte, die pr0data nicht liefert oder wenn pr0data nicht erreichbar ist.
+
+[bots]
+enabled = true
+
+[modes.classic]
+enabled = true
+max_score = 5
+hand_size = 3
+
+[modes.supertrumpf]
+enabled = true
+max_rounds = 60

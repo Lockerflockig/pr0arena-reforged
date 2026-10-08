@@ -1,0 +1,117 @@
+//! WebSocket-Protokoll. Jede Nachricht ist JSON mit Feld `type`.
+//!
+//! Ablauf: `authenticate` (JWT) oder `resume` (Session) → `session` + `lobby`.
+//! Im Spiel schickt der Server nach jeder Änderung `game` mit vollständiger,
+//! gefilterter View und steigender `version`. Der Client ersetzt seinen Stand
+//! immer komplett durch die neueste View; `events` sind nur für Animationen.
+
+use serde::{Deserialize, Serialize};
+
+use crate::api::types::GameResult;
+use crate::data::DeckInfo;
+use crate::engine::{Action, Event, GameView, ModeInfo};
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMsg {
+    /// Erste Nachricht: JWT von pr0data
+    Authenticate { token: String },
+    /// Erste Nachricht alternativ: Session-ID aus einer früheren Verbindung
+    Resume { session: String },
+    QueueJoin {
+        mode: String,
+        deck_id: i64,
+        #[serde(default)]
+        vs_bot: bool,
+    },
+    QueueLeave,
+    Action { action: Action },
+    Forfeit,
+    Spectate { game_id: String },
+    SpectateLeave,
+    RefreshDecks,
+    GetHistory,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserInfo {
+    pub id: i64,
+    pub name: String,
+    pub avatar: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct QueueEntry {
+    pub name: String,
+    pub avatar: String,
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GameSummary {
+    pub game_id: String,
+    pub mode: String,
+    pub players: [PlayerInfo; 2],
+    pub spectators: usize,
+}
+
+/// Öffentliche Infos zu einem Spieler im Spiel.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlayerInfo {
+    pub name: String,
+    pub avatar: String,
+    pub bot: bool,
+    pub connected: bool,
+    /// Sekunden, bis ein getrennter Spieler automatisch verliert
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forfeits_in: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMsg {
+    Session {
+        session: String,
+        user: UserInfo,
+        decks: Vec<DeckInfo>,
+        modes: Vec<ModeInfo>,
+        bots_enabled: bool,
+    },
+    Lobby {
+        queue: Vec<QueueEntry>,
+        games: Vec<GameSummary>,
+    },
+    Queued {
+        mode: String,
+    },
+    QueueLeft,
+    Game {
+        game_id: String,
+        version: u64,
+        players: [PlayerInfo; 2],
+        view: Box<GameView>,
+        events: Vec<Event>,
+    },
+    /// Spiel ist beendet und abgeschlossen – Client kann zur Lobby
+    GameClosed {
+        game_id: String,
+    },
+    SpectateLeft,
+    Decks {
+        decks: Vec<DeckInfo>,
+    },
+    History {
+        matches: Vec<GameResult>,
+    },
+    Error {
+        message: String,
+    },
+    /// Verbindung wurde durch eine neuere ersetzt (z.B. zweiter Tab)
+    Replaced,
+}
+
+impl ServerMsg {
+    pub fn error(message: impl Into<String>) -> Self {
+        ServerMsg::Error { message: message.into() }
+    }
+}

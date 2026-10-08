@@ -15,6 +15,8 @@ pub enum EndReason {
     Forfeit,
     /// Spieler war zu lange getrennt
     Disconnect,
+    /// Spieler hat zu lange nichts getan
+    Inactivity,
     /// Spiel wurde abgebrochen (Admin, Serverfehler) – ohne Wertung
     Aborted,
 }
