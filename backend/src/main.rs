@@ -6,6 +6,7 @@ use pr0_arena::auth::JwtValidator;
 use pr0_arena::config::{Config, Secrets};
 use pr0_arena::data::{DataSource, Pr0Data};
 use pr0_arena::hub::Hub;
+use pr0_arena::session::SessionSigner;
 use pr0_arena::settings::SettingsStore;
 use pr0_arena::{router, App};
 
@@ -90,7 +91,8 @@ async fn main() {
 
     // pr0data stellt die JWTs aus: iss = aud = API-Basis-URL
     let jwt = JwtValidator::new(secrets.jwt_secret.expose(), cfg.api_base_url.clone(), cfg.api_base_url.clone());
-    let app = Arc::new(App { hub, jwt, admin_token: secrets.admin_token });
+    let sessions = SessionSigner::new(&secrets.jwt_secret);
+    let app = Arc::new(App { hub: hub.clone(), jwt, sessions, admin_token: secrets.admin_token });
 
     let listener = tokio::net::TcpListener::bind(cfg.address())
         .await
@@ -98,7 +100,12 @@ async fn main() {
     tracing::info!("Arena-Server läuft auf {} (pr0data: {})", cfg.address(), cfg.api_base_url);
 
     axum::serve(listener, router(app))
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            // Laufende Spiele sauber beenden und alle informieren, kurz Zeit zum Zustellen lassen
+            hub.shutdown("Der Server startet neu – gleich geht es weiter. Laufende Spiele wurden abgebrochen.");
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        })
         .await
         .unwrap_or_else(|e| fail(e));
 }

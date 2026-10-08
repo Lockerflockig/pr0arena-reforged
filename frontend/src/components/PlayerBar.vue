@@ -42,12 +42,15 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
       <div class="name">
         {{ info.name }}
         <span v-if="isYou" class="tag">Du</span>
-        <span v-if="info.bot" class="tag">KI</span>
       </div>
       <div v-if="!info.connected" class="offline">
         Verbindung getrennt<template v-if="left != null"> – verliert in {{ left }} s</template>
       </div>
-      <div v-else class="meta">Deck: {{ player.deck_count }} · Hand: {{ player.hand_count }}</div>
+      <div v-else class="meta">
+        <template v-if="info.deck_owner">Deck von {{ info.deck_owner }} · </template>Deck: {{ player.deck_count }} · Hand: {{
+          player.hand_count
+        }}
+      </div>
     </div>
     <div class="score">
       <strong>{{ player.score }}</strong>

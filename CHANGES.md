@@ -5,6 +5,27 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kleine Fixes – Neustart, KI-Name, Spielmodus-Meldung
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/session.rs` | **Neu:** Signierte Sitzungs-Tokens (HMAC-SHA256, Schlüssel aus dem JWT-Secret abgeleitet). Nichts liegt mehr im Server-Speicher → **Logins überleben einen Neustart**. Das Token wird bei jedem Fortsetzen erneuert. Tests: Fälschung, falsches Secret, Ablauf. |
+| `backend/src/hub.rs` | In-Memory-Sitzungen entfernt. Neu `shutdown()`: Beim Herunterfahren werden alle Spiele sauber abgebrochen und alle Verbundenen informiert. |
+| `backend/src/main.rs` | Beim Herunterfahren `hub.shutdown()` + kurze Wartezeit zum Zustellen. |
+| `backend/src/net/ws.rs`, `backend/src/lib.rs` | Login/Fortsetzen über `SessionSigner`. |
+| `backend/src/net/protocol.rs` | `PlayerInfo.deck_owner`, neue Nachricht `notice`. |
+| `backend/src/game/actor.rs` | KI heißt „KI“, der Deck-Besitzer wird separat angezeigt (`Participant::public_info`). |
+| `backend/src/game/result.rs` | Spielmodus bei KI-Spielen wieder kompatibel zur bisherigen Historie: Classic → `ai`, sonst `<modus>_ai`. `pvp_flag`/`human_id` unverändert. |
+| `backend/Cargo.toml` | `hmac`, `sha2`, `base64`. |
+| `backend/tests/ws.rs` | Tests: Sitzung übersteht Neustart; KI wird als „KI“ mit Deck-Besitzer angezeigt. |
+| `frontend/src/protocol.ts`, `services/connection.ts` | `notice` als Hinweis-Meldung, `deck_owner`. |
+| `frontend/src/components/PlayerBar.vue` | „Deck von X“ bei der KI. |
+| `frontend/src/views/LobbyView.vue` | Historie zeigt `ai` / `…_ai` als passenden Modusnamen. |
+
+Hinweis: Laufende Spiele können einen Neustart weiterhin nicht überleben (der Spielzustand liegt im Speicher), sie werden aber jetzt sauber beendet statt einfach abzureißen.
+
+---
+
 ## Phase 7 – Deck-Editor
 
 **Ergebnis:** Decks lassen sich in der Arena anlegen, bearbeiten und löschen, mit Besitzprüfung auf dem Server. Im Browser durchgetestet mit einem eigenen Test-User:

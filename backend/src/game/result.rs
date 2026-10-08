@@ -46,7 +46,12 @@ pub fn build(
         fought_at: None,
         winner_deck_id: w.deck_id(),
         loser_deck_id: l.deck_id(),
-        gamemode: mode.to_string(),
+        // Kompatibel zur bisherigen pr0data-Historie: Classic gegen KI hieß „ai“
+        gamemode: match (human_id.is_some(), mode) {
+            (true, "classic") => "ai".to_string(),
+            (true, other) => format!("{other}_ai"),
+            (false, other) => other.to_string(),
+        },
         pvp_flag: if human_id.is_some() { 0 } else { 1 },
         human_id,
         data: Some(
@@ -85,6 +90,10 @@ mod tests {
         let bot = Participant::Bot { owner_id: 9, name: "b".into(), avatar: String::new(), deck_id: 90 };
         let r = build("classic", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
         assert_eq!((r.pvp_flag, r.human_id, r.loser_id), (0, Some(1), 9));
+        assert_eq!(r.gamemode, "ai", "Classic gegen KI wie bisher");
+        let bot = Participant::Bot { owner_id: 9, name: "b".into(), avatar: String::new(), deck_id: 90 };
+        let r = build("supertrumpf", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
+        assert_eq!(r.gamemode, "supertrumpf_ai");
     }
 
     #[test]

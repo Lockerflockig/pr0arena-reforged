@@ -51,6 +51,27 @@ impl Participant {
     pub fn is_bot(&self) -> bool {
         matches!(self, Participant::Bot { .. })
     }
+    /// Öffentliche Infos: KI heißt „KI“, der Deck-Besitzer steht dabei
+    pub fn public_info(&self) -> PlayerInfo {
+        match self {
+            Participant::Human { name, avatar, .. } => PlayerInfo {
+                name: name.clone(),
+                avatar: avatar.clone(),
+                bot: false,
+                deck_owner: None,
+                connected: true,
+                forfeits_in: None,
+            },
+            Participant::Bot { name, .. } => PlayerInfo {
+                name: "KI".into(),
+                avatar: String::new(),
+                bot: true,
+                deck_owner: Some(name.clone()),
+                connected: true,
+                forfeits_in: None,
+            },
+        }
+    }
     pub fn human_id(&self) -> Option<i64> {
         match self {
             Participant::Human { user_id, .. } => Some(*user_id),
@@ -300,13 +321,11 @@ impl GameActor {
     fn player_infos(&self) -> [PlayerInfo; 2] {
         let now = Instant::now();
         let info = |s: &SeatState| PlayerInfo {
-            name: s.who.name().to_string(),
-            avatar: s.who.avatar().to_string(),
-            bot: s.who.is_bot(),
             connected: s.who.is_bot() || s.conn.is_some(),
             forfeits_in: s
                 .disconnected_at
                 .map(|t| (t + self.cfg.disconnect_grace).saturating_duration_since(now).as_secs()),
+            ..s.who.public_info()
         };
         [info(&self.seats[0]), info(&self.seats[1])]
     }

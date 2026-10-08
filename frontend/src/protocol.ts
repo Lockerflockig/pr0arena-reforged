@@ -116,6 +116,8 @@ export interface PlayerInfo {
   name: string
   avatar: string
   bot: boolean
+  /** Bei KI: wessen Deck sie spielt */
+  deck_owner?: string
   connected: boolean
   /** Sekunden, bis ein getrennter Spieler verliert */
   forfeits_in?: number
@@ -210,4 +212,5 @@ export type ServerMsg =
   | { type: 'deck_saved'; deck_id: number }
   | { type: 'deck_deleted'; deck_id: number }
   | { type: 'error'; message: string }
+  | { type: 'notice'; message: string }
   | { type: 'replaced' }

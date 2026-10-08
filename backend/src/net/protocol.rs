@@ -72,6 +72,9 @@ pub struct PlayerInfo {
     pub name: String,
     pub avatar: String,
     pub bot: bool,
+    /// Bei KI: wessen Deck sie spielt
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck_owner: Option<String>,
     pub connected: bool,
     /// Sekunden, bis ein getrennter Spieler automatisch verliert
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -128,6 +131,10 @@ pub enum ServerMsg {
         deck_id: i64,
     },
     Error {
+        message: String,
+    },
+    /// Allgemeiner Hinweis (z.B. Server-Neustart)
+    Notice {
         message: String,
     },
     /// Verbindung wurde durch eine neuere ersetzt (z.B. zweiter Tab)

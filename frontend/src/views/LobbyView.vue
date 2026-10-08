@@ -14,6 +14,8 @@ const vsBot = ref(false)
 const showHistory = ref(false)
 
 const modeName = (id: string) => session.modes.find((m) => m.id === id)?.name ?? id
+/** Historie: KI-Spiele heißen bei pr0data „ai“ (Classic) bzw. „<modus>_ai“ */
+const historyMode = (id: string) => modeName(id === 'ai' ? 'classic' : id.replace(/_ai$/, ''))
 const selectedMode = computed(() => session.modes.find((m) => m.id === session.modeId) ?? null)
 const canPlay = computed(() => !!session.modeId && session.deckId !== null && !lobby.queuedMode && !lobby.startingGame)
 const waitingInMyMode = computed(() => lobby.queue.filter((q) => q.mode === session.modeId && q.name !== session.user?.name))
@@ -166,7 +168,7 @@ function formatDate(s?: string) {
               <td>
                 {{ m.winner_id === session.user?.id ? `${m.winner_points}:${m.loser_points}` : `${m.loser_points}:${m.winner_points}` }}
               </td>
-              <td class="hint">{{ modeName(m.gamemode) }}</td>
+              <td class="hint">{{ historyMode(m.gamemode) }}</td>
               <td class="hint">{{ formatDate(m.fought_at) }}</td>
             </tr>
           </tbody>

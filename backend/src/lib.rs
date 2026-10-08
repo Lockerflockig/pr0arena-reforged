@@ -9,6 +9,7 @@ pub mod game;
 pub mod hub;
 pub mod modes;
 pub mod net;
+pub mod session;
 pub mod settings;
 
 use std::sync::Arc;
@@ -22,11 +23,13 @@ use axum::{Json, Router};
 use crate::auth::JwtValidator;
 use crate::config::Secret;
 use crate::hub::Hub;
+use crate::session::SessionSigner;
 
 /// Gemeinsamer Zustand für alle Routen.
 pub struct App {
     pub hub: Arc<Hub>,
     pub jwt: JwtValidator,
+    pub sessions: SessionSigner,
     pub admin_token: Secret,
 }
 

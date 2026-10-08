@@ -1,4 +1,5 @@
-//! Zentrale Verwaltung: Online-User, Sessions, Warteschlange, laufende Spiele.
+//! Zentrale Verwaltung: Online-User, Warteschlange, laufende Spiele.
+//! (Sitzungen sind signierte Tokens, siehe `session.rs` – der Hub speichert sie nicht.)
 //!
 //! Der Zustand liegt hinter einem einzigen Mutex, der nie über ein `await`
 //! gehalten wird. Langsame Dinge (Decks laden) laufen in eigenen Tasks.
@@ -41,15 +42,9 @@ struct GameEntry {
     spectators: usize,
 }
 
-struct Session {
-    user_id: i64,
-    expires: Instant,
-}
-
 #[derive(Default)]
 struct State {
     users: HashMap<i64, UserEntry>,
-    sessions: HashMap<String, Session>,
     games: HashMap<String, GameEntry>,
     next_conn: u64,
 }
@@ -117,27 +112,6 @@ impl Hub {
         outbox
     }
 
-    pub fn create_session(&self, user_id: i64) -> String {
-        let id = random_id(32);
-        let expires = Instant::now() + self.cfg.session_ttl;
-        self.lock().sessions.insert(id.clone(), Session { user_id, expires });
-        id
-    }
-
-    /// Gültige Session → User-Info (Session wird verlängert).
-    pub fn resume(&self, session: &str) -> Option<UserInfo> {
-        let mut st = self.lock();
-        let ttl = self.cfg.session_ttl;
-        let s = st.sessions.get_mut(session)?;
-        if s.expires <= Instant::now() {
-            st.sessions.remove(session);
-            return None;
-        }
-        s.expires = Instant::now() + ttl;
-        let user_id = s.user_id;
-        st.users.get(&user_id).map(|u| u.info.clone())
-    }
-
     pub fn disconnect(&self, user_id: i64, conn_id: u64) {
         let mut st = self.lock();
         let Some(entry) = st.users.get_mut(&user_id) else { return };
@@ -161,14 +135,20 @@ impl Hub {
         }
     }
 
-    /// Abgelaufene Sessions und verwaiste User entfernen (regelmäßig aufrufen).
+    /// Verwaiste User entfernen (ohne Verbindung und ohne Spiel; regelmäßig aufrufen).
     pub fn cleanup(&self) {
-        let mut st = self.lock();
-        let now = Instant::now();
-        st.sessions.retain(|_, s| s.expires > now);
-        let with_session: std::collections::HashSet<i64> = st.sessions.values().map(|s| s.user_id).collect();
-        st.users
-            .retain(|id, u| u.conn.is_some() || u.game.is_some() || with_session.contains(id));
+        self.lock().users.retain(|_, u| u.conn.is_some() || u.game.is_some());
+    }
+
+    /// Beim Herunterfahren: alle Spiele abbrechen und alle Verbundenen informieren.
+    pub fn shutdown(&self, notice: &str) {
+        let st = self.lock();
+        for g in st.games.values() {
+            let _ = g.tx.send(GameCmd::Abort);
+        }
+        for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
+            conn.send(ServerMsg::Notice { message: notice.to_string() });
+        }
     }
 
     // ==================== Lobby ====================
@@ -352,20 +332,13 @@ impl Hub {
 
         let conn_of = |p: &Participant| p.human_id().and_then(|id| st.users.get(&id)).and_then(|u| u.conn.clone());
         let players = [(p1.clone(), conn_of(&p1)), (p2.clone(), conn_of(&p2))];
-        let info = |p: &Participant| PlayerInfo {
-            name: p.name().to_string(),
-            avatar: p.avatar().to_string(),
-            bot: p.is_bot(),
-            connected: true,
-            forfeits_in: None,
-        };
         let cfg = ActorConfig {
             disconnect_grace: self.cfg.disconnect_grace,
             idle_timeout: self.cfg.idle_timeout,
             bot_delay: self.cfg.bot_delay,
         };
         let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone(), self.data.clone());
-        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [info(&p1), info(&p2)], spectators: 0 });
+        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0 });
         self.broadcast_lobby(&st);
     }
 

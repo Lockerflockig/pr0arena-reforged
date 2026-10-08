@@ -18,6 +18,7 @@ use pr0_arena::config::{Config, Secret};
 use pr0_arena::data::{BotDeck, DataSource, DeckInfo, OwnedCard};
 use pr0_arena::engine::{CardTemplate, Stat};
 use pr0_arena::hub::Hub;
+use pr0_arena::session::SessionSigner;
 use pr0_arena::settings::SettingsStore;
 use pr0_arena::{router, App};
 
@@ -139,6 +140,7 @@ async fn start(disconnect_grace: Duration) -> (SocketAddr, Arc<FakeData>) {
     let app = Arc::new(App {
         hub,
         jwt: JwtValidator::new(JWT_SECRET, ISSUER.into(), ISSUER.into()),
+        sessions: SessionSigner::new(&Secret::new(JWT_SECRET)),
         admin_token: Secret::new("admin"),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -489,4 +491,29 @@ async fn deck_editor_create_edit_delete_with_ownership_checks() {
     assert_eq!(a.expect("deck_deleted").await["deck_id"], id);
     let decks = a.expect("decks").await;
     assert!(!decks["decks"].as_array().unwrap().iter().any(|d| d["id"] == id));
+}
+
+#[tokio::test]
+async fn session_survives_server_restart() {
+    // Server 1: anmelden, Sitzung merken
+    let (addr1, _) = start(Duration::from_secs(60)).await;
+    let (_a, session) = Client::login(addr1, 1, "Anna").await;
+    // Server 2 (frischer Speicher, gleiches Secret) akzeptiert die Sitzung
+    let (addr2, _) = start(Duration::from_secs(60)).await;
+    let mut c = Client::connect(addr2, json!({ "type": "resume", "session": session["session"] })).await;
+    let s = c.expect("session").await;
+    assert_eq!(s["user"]["name"], "Anna");
+    // Das erneuerte Token ist selbst wieder gültig
+    let mut c2 = Client::connect(addr2, json!({ "type": "resume", "session": s["session"] })).await;
+    c2.expect("session").await;
+}
+
+#[tokio::test]
+async fn bot_is_shown_as_ki_with_deck_owner() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let g = a.expect("game").await;
+    assert_eq!(g["players"][1]["name"], "KI");
+    assert_eq!(g["players"][1]["deck_owner"], "Botbesitzer");
 }

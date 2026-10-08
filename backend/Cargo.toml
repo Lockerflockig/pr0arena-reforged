@@ -18,6 +18,9 @@ async-trait = "0.1.89"
 jsonwebtoken = { version = "10.2.0", features = ["rust_crypto"] }
 thiserror = "2"
 toml = "0.8"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
 
 [dev-dependencies]
 tokio-tungstenite = "0.24"

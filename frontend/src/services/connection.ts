@@ -197,6 +197,9 @@ function handle(msg: ServerMsg) {
       useDeckStore().busy = false
       session.notify(msg.message, 'error')
       break
+    case 'notice':
+      session.notify(msg.message)
+      break
     case 'replaced':
       stopped = true
       session.status = 'replaced'

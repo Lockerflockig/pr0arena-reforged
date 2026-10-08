@@ -50,13 +50,17 @@ async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), S
             })?;
             // claims.user.token (API-Token des Users) wird bewusst nicht gespeichert
             let user = UserInfo { id: claims.user.user_id, name: claims.user.username, avatar: claims.user.avatar };
-            let session = app.hub.create_session(user.id);
+            let session = app.sessions.issue(&user, app.hub.cfg.session_ttl);
             Ok((user, session))
         }
+        // Gültige Sitzung → neues Token mit verlängerter Laufzeit
         ClientMsg::Resume { session } => app
-            .hub
-            .resume(&session)
-            .map(|user| (user, session))
+            .sessions
+            .verify(&session)
+            .map(|user| {
+                let renewed = app.sessions.issue(&user, app.hub.cfg.session_ttl);
+                (user, renewed)
+            })
             .ok_or_else(|| "Sitzung abgelaufen – bitte neu anmelden".to_string()),
         _ => Err("Zuerst anmelden".into()),
     }
