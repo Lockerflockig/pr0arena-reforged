@@ -1,0 +1,20 @@
+{
+  "sitename": "pr0game Arena",
+  "logo": "/assets/logo.png",
+  "combat_settings": {
+    "max_score": 5,
+    "initial_hand_size": 3,
+    "turn_time_limit": 30,
+    "chaos": {
+      "chaos_counter_uses": 2,
+      "chaos_counter_bonus": 10,
+      "sabotage_uses": 1,
+      "mind_swap_uses": 1
+    },
+    "enabled_modes": {
+      "classic": true,
+      "ai": true,
+      "chaos": true
+    }
+  }
+}

@@ -1,0 +1,219 @@
+# pr0arena – Umbauplan
+
+Stand: 2026-10-08 · Status: **v3 – Entscheidungen getroffen, Umsetzung startet**
+
+## 0. Ausgangslage
+
+### Gemeldete Hauptprobleme
+1. **Desync der Spielstände** zwischen Server und Clients
+2. **Spiele werden nicht sauber beendet** (hängen, kein Ergebnis, kein Aufräumen)
+3. **Anzeigefehler im Zuschauermodus**
+
+Viele davon wurden schon geflickt, aber eher „messy als richtig“. Der Umbau soll die **Ursachen** beseitigen, nicht weitere Symptome.
+
+### Ursachen im Code
+| Ursache | Wo | führt zu |
+|---|---|---|
+| Server schickt nur Deltas („Karte gespielt“, „Punkt +1“), Client baut den Zustand selbst nach | `messages/server.rs`, `stores/gameStore.ts` | **Desync** (ein verlorenes oder doppeltes Event, und der Client liegt falsch) |
+| Zuschauer-Client **errät** Kämpfe aus Punkte-Differenzen und Phasenwechseln | `gameStore.ts:1129-1270` | **Zuschauer-Anzeigefehler** |
+| Geteilter Zustand über `RwLock<HashMap>` + separates `ready_players`, Handler greifen parallel zu | `lib.rs`, `modes/traits.rs` | Race Conditions, **Desync** |
+| Spielende wird in jedem Modus anders behandelt (Classic 2× kopiert, AI, Disconnect, Admin), Aufräumen per `tokio::spawn` + `sleep(5s)` | `modes/classic.rs`, `modes/ai.rs`, `handlers/disconnect.rs` | **Spiele enden nicht sauber** |
+| `player_ready`-Handshake (Client meldet „Animation fertig“) | `modes/*::on_round_ready` | Spiel hängt, wenn ein Client die Meldung nicht schickt |
+| Spielmodus-Logik über ~8 Dateien verteilt (`if gamemode == "chaos"`) | `models/game.rs`, `game_setup.rs`, `helpers.rs`, `disconnect.rs`, … | Modi schwer änderbar |
+| Ein `API_KEY` = API-Schlüssel + JWT-Secret + Admin-Passwort, Fallback `user_def456` hartcodiert | `config.rs`, `lib.rs:188`, `handlers/admin.rs` | Sicherheit |
+| JWT kommt per URL und liegt dauerhaft in `localStorage`; es enthält den pr0data-API-Token des Users im Klartext | `services/websocket.ts` | Sicherheit |
+
+---
+
+## 1. Zielarchitektur
+
+### 1.1 Server = Wahrheit, Client = Anzeige, **ohne geheime Infos zu verraten**
+
+Der Server schickt jedem Teilnehmer eine **auf ihn zugeschnittene View**, keinen Rohzustand. Geheime Infos werden **auf dem Server** herausgefiltert, bevor etwas das Netzwerk verlässt.
+
+| Info | Spieler über sich selbst | Spieler über Gegner | Zuschauer |
+|---|---|---|---|
+| Handkarten (Classic) / oberste Karte (Supertrumpf) | ✅ | ❌ nur **Anzahl** | ✅ alles* |
+| Deck | nur Anzahl | nur Anzahl | nur Anzahl (Reihenfolge nie, wird auch nicht angezeigt) |
+| ausgespielte Gegnerkarte | – | erst **nach Aufdecken** | ✅ sofort* |
+| Punkte, Phase, wer dran ist, Rundenlog | ✅ | ✅ | ✅ |
+| `allowed_actions` | ✅ | – | – |
+
+\* Zuschauer sehen standardmäßig alles. Später kommt eine Spieler-Einstellung „Meine Karten vor Zuschauern verbergen“ dazu, ergänzend zu einer Multi-Account-Erkennung. Die View-Pipeline sieht dafür schon jetzt einen Schalter pro Spieler vor (`hide_from_spectators`, Standard `false`).
+
+Weitere Regeln:
+- Karten-IDs sind zufällige Instanz-IDs pro Spiel. Aus ihnen lässt sich keine Deck-Reihenfolge ableiten.
+- Der Server prüft **jede** Aktion gegen den aktuellen Zustand, unabhängig davon, was der Client anzeigt. Ein manipulierter Client kann nur Aktionen schicken, die ohnehin erlaubt sind.
+- Ein Test stellt sicher, dass in der serialisierten Gegner- und Zuschauer-View keine verdeckten Karten vorkommen.
+
+```
+Client ──action──▶ GameActor (1 tokio-Task pro Spiel, besitzt den Zustand allein)
+                        │ engine.apply(action)   ← reine Funktion, kein IO
+                        ▼
+          pro Teilnehmer: redact(state, viewer) ──▶ { version, view, events[] }
+```
+
+### 1.2 Wie das die drei Hauptprobleme löst
+**Desync**
+- Pro Spiel gibt es genau einen Actor. Er bearbeitet Aktionen nacheinander, es gibt keine Locks und keine Races.
+- Jede View hat eine `version`. Der Client ersetzt seinen Stand komplett durch die neueste View und verwirft ältere. Events sind nur Dekoration für Animationen: Fehlt eines, stimmt die Anzeige trotzdem.
+- Bei Reconnect, einem neuen Tab oder einem Versionssprung schickt der Server die aktuelle View. Es gibt keinen Sonderpfad mehr.
+
+**Spielende**
+- Ein Spiel hat einen klaren Lebenszyklus: `Running → Finished(outcome) → Reported → Closed`.
+- Es gibt **einen einzigen** Codepfad für jedes Spielende, egal ob durch Punkte, leere Karten, Aufgabe, Disconnect-Timeout oder Admin.
+- Das Ergebnis wird mit Retry an die API gemeldet, danach räumt der Actor sich selbst auf. Ein Watchdog beendet Spiele ohne Aktivität.
+
+**Zuschauer**
+- Zuschauer bekommen dieselbe View-Pipeline wie Spieler, nur mit Zuschauer-Filter. Im Client wird nichts mehr geraten.
+
+**Animations-Handshake**
+- `player_ready` entfällt. Der Server wartet nie auf den Client. Der Client spielt Events in einer Warteschlange ab und zeigt danach die View.
+
+### 1.3 Engine + Spielmodi als Plugins
+```
+backend/src/
+  engine/          # reine Spiellogik, kein IO → unit-testbar
+    state.rs       # GameState: Spieler, Hand, Deck, Punkte, Phase, Rundenlog
+    rules.rs       # trait GameRules
+    view.rs        # redact(): PlayerView / SpectatorView
+    outcome.rs     # Spielende-Typen
+  modes/
+    mod.rs         # Registry – neuer Modus = 1 Datei + 1 Zeile hier
+    classic.rs
+    supertrumpf.rs # zweiter Modus nach Supertrumpf-Regeln
+  bots/simple.rs   # KI als Gegnertyp → in jedem Modus nutzbar
+  game/actor.rs    # Lebenszyklus, Disconnect-Timeout, (später) Rundentimer
+  net/             # WebSocket, Auth, Session, Protokoll
+  api/             # pr0data-API-Client
+  config/          # Settings + Secrets getrennt
+```
+
+Ein Modus implementiert nur Regeln:
+```rust
+trait GameRules: Send + Sync {
+    fn id(&self) -> &'static str;
+    fn setup(&self, cfg: &ModeConfig, decks: [Deck; 2], rng) -> GameState;
+    fn allowed_actions(&self, s: &GameState, p: Seat) -> Vec<Action>;
+    fn apply(&self, s: &mut GameState, p: Seat, a: Action) -> Result<Vec<Event>, RuleError>;
+    fn outcome(&self, s: &GameState) -> Option<Outcome>;
+}
+```
+Gemeinsame Bausteine (Karte ziehen, Kampf auswerten, Zug wechseln) liegen in `engine/` und werden von den Modi wiederverwendet statt kopiert. Modus-Parameter stehen in `settings.toml` unter `[modes.<id>]`.
+
+**Rundentimer (später):** Der Actor kennt pro Phase eine optionale Deadline und erzeugt bei Ablauf eine `Timeout`-Aktion. Dafür muss nur der Actor erweitert werden, die Modi bleiben unverändert.
+
+**Chaos:** Der Modus wird nicht in die neue Engine übernommen. Der alte Code wird entfernt (bleibt in der Git-Historie) und Chaos später als Plugin neu gebaut.
+
+### 1.4 Protokoll
+- Client → Server: `authenticate`, `resume`, `queue_join{mode, deck, vs_bot}`, `queue_leave`, `action{…}`, `spectate`, `forfeit`, Deck-Editor-Nachrichten.
+- Server → Client: `session`, `lobby`, `game{version, view, events}`, `error`.
+- Kein `session_token` mehr pro Nachricht, die Auth gilt für die ganze Verbindung.
+- TypeScript-Typen werden aus den Rust-Typen generiert (`ts-rs`), damit Frontend und Backend nicht auseinanderlaufen.
+
+### 1.5 Login und Token (JWT-Format ist vorgegeben)
+Das JWT von tcg.pr0data.com bleibt (HS256, enthält den User-API-Token). Wir begrenzen nur, wo es herumliegt:
+1. Der Client schickt das JWT **einmal** (`authenticate`). Der Server prüft es und behält den User-API-Token nur im Speicher.
+2. Der Server gibt eine **eigene, zufällige Session-ID** aus. Sie ist kurzlebig, nur serverseitig gültig und enthält nichts Verwertbares.
+3. Der Client speichert nur diese Session-ID (`sessionStorage`). Das JWT wird nach dem Login nicht mehr dauerhaft gespeichert, `?userToken=` wird sofort aus der URL entfernt (das passiert schon).
+4. Bei Reconnect nutzt der Client `resume{session_id}`. Ist die Session abgelaufen, braucht er einen neuen Login über pr0data.
+
+### 1.6 Konfiguration und Secrets
+| Art | Inhalt | Ablage |
+|---|---|---|
+| Settings | Port, Log-Level, Timeouts, max_score, Modi an/aus, Modus-Parameter | `config/settings.toml` (im Repo), ENV-Overrides |
+| Secrets | `PR0DATA_API_KEY`, `JWT_SECRET`, `ADMIN_TOKEN` | **verschlüsselt, nicht im Repo**, siehe unten |
+
+- Jeder Zweck hat sein eigenes Secret, kein Wert wird mehrfach genutzt.
+- Fehlt ein Secret, bricht der Server mit einer klaren Meldung ab. Es gibt keinen Fallback.
+- Secrets werden als `SecretString` gehalten und nie geloggt.
+- Der Server liest Secrets nur aus Dateien (`*_FILE` → `/run/secrets/...`). Im Container liegen sie nur im RAM (tmpfs).
+
+**Entscheidung: Option 1 – Docker Swarm Secrets.**
+- Lokale Entwicklung läuft mit `docker compose` und Dummy-Secrets als Dateien (`deploy/dev-secrets/`, gitignored, keine echten Keys).
+- Produktion läuft über `docker stack deploy` mit Swarm Secrets. Ein Skript `deploy/build.sh` baut vorher die Images.
+
+Abgewogene Optionen:
+- **Option 1 – Docker Swarm Secrets (empfohlen):**
+  - Single-Node-Swarm (`docker swarm init`) mit `docker secret create`.
+  - Docker speichert die Secrets **verschlüsselt** und mountet sie nur in tmpfs, auf der Platte liegt keine Klartextdatei.
+  - Kein Zusatztool nötig. Der Deploy läuft über `docker stack deploy` statt `docker compose up`, die Images werden vorher gebaut.
+- **Option 2 – sops + age:**
+  - `secrets.enc.yaml` liegt verschlüsselt auf dem Server, außerhalb des Repos.
+  - `deploy.sh` entschlüsselt sie beim Start nach tmpfs und startet `docker compose`.
+  - Bleibt bei normalem Compose, braucht aber einen age-Schlüssel auf dem Server.
+
+In beiden Fällen gilt: Der Server braucht den Klartext irgendwann im RAM. Die Verschlüsselung schützt gegen Datei- und Backup-Lecks, nicht gegen jemanden mit Root-Zugriff auf den laufenden Server.
+
+### 1.7 Frontend
+- Stores aufteilen: `connection`, `lobby`, `game` (hält nur `view` + Event-Queue), `deckEditor`.
+- **Eine** `GameBoard`-Komponente für Spieler und Zuschauer (`readonly`). `SpectatorView.vue` und die Zuschauer-Logik im Store entfallen.
+- Ein `EventPlayer` spielt Server-Events als Animationen ab und zeigt danach die View.
+- Modusspezifische Anzeige über eine Komponenten-Registry (`modes/<id>/Panel.vue`).
+- **UI simpel:**
+  - Lobby: Modus-Kacheln (Classic / Supertrumpf), Deck-Auswahl, Schalter „gegen KI“, ein Button „Spielen“.
+  - Im Spiel zeigt eine feste Hinweiszeile, was zu tun ist („Wähle eine Karte“, „Gegner wählt…“).
+  - Klickbar ist nur, was in `allowed_actions` steht.
+- Die WS-URL kommt zur Laufzeit aus `/config.js`. Frontend und Backend laufen auf derselben Origin (nginx proxyt `/ws`), es ist kein CORS nötig.
+
+### 1.8 Docker
+```
+pr0arena/
+  backend/Dockerfile     # multi-stage rust → distroless, non-root, Healthcheck /health
+  frontend/Dockerfile    # node build → nginx; config.js beim Start; proxyt /ws → backend
+  deploy/
+    stack.yml            # (Option 1) bzw. docker-compose.yml (Option 2)
+    settings.toml
+  .gitignore             # secrets/, *.dec, .env
+```
+Die Admin-Endpoints sind nur intern erreichbar und zusätzlich mit `ADMIN_TOKEN` geschützt.
+
+---
+
+## 2. Vorgehen in Phasen
+
+| # | Phase | Ergebnis | prüfbar durch |
+|---|---|---|---|
+| 0 | `git init`, Ist-Stand committen | Rückweg jederzeit möglich | – |
+| 1 | Engine + Classic als reine Logik | Classic-Regeln vollständig getestet | `cargo test`: Regeln, Simulation (zufällige Spiele enden immer, keine Karte geht verloren) |
+| 2 | View-Filter | Gegner und Zuschauer sehen keine verdeckten Karten | Test: serialisierte Views enthalten keine geheimen Karten |
+| 3 | GameActor + Protokoll + Session/Login | Classic über WebSocket spielbar, Lebenszyklus sauber | Integrationstest mit 2 WS-Clients inkl. Disconnect, Reconnect, Forfeit |
+| 4 | Supertrumpf-Modus + KI-Bot | 2 Modi, beide gegen KI spielbar | Tests pro Modus |
+| 5 | Config/Secrets + Docker | Dev per Compose, Prod per Swarm-Stack mit Secrets | Start ohne Secret → Abbruch; keine Keys in Repo, Image oder Logs |
+| 6 | Frontend: Stores, GameBoard, EventPlayer, Lobby | Spieler- und Zuschauer-Ansicht vereint | Browser: Lobby → Spiel → Ende, Zuschauer parallel |
+| 7 | Deck-Editor, Historie, Admin anbinden; Altcode entfernen | Feature-Parität ohne Chaos | Durchklicken |
+| später | Rundentimer, Chaos-Rework | – | – |
+
+Backend und Frontend werden zusammen umgestellt, weil sich das Protokoll grundlegend ändert.
+
+---
+
+## 3. Entscheidungen
+| # | Frage | Entscheidung |
+|---|---|---|
+| A | Was sehen Zuschauer? | **Alles** (Hände, ausgespielte Karten sofort). Später: Multi-Account-Erkennung und/oder Spieler-Einstellung zum Verbergen |
+| B | Secrets | **Docker Swarm Secrets** |
+| C | 2. Modus | **Supertrumpf** |
+| – | Chaos | vorerst raus, später Rework |
+| – | Rundentimer | später |
+| – | JWT-Format | vorgegeben, nicht änderbar |
+
+### Supertrumpf-Regeln (Modus `supertrumpf`)
+1. Beide Decks werden gemischt, jeder spielt nur mit **seiner obersten Karte**. Es gibt keine Hand.
+2. Wer am Zug ist, sieht seine oberste Karte und **wählt eine Eigenschaft**. Dann werden beide Karten aufgedeckt.
+3. Der höhere Wert gewinnt: **Der Gewinner bekommt beide Karten** unter sein Deck und **bleibt am Zug**.
+4. **Gleichstand:** Beide Karten kommen in einen Mittelstapel. Derselbe Spieler wählt erneut, und der nächste Rundengewinner nimmt den Stapel mit.
+5. **Ende:** Wer keine Karten mehr hat, verliert. Zusätzlich gibt es ein konfigurierbares Rundenlimit (`max_rounds`), danach gewinnt, wer mehr Karten hat. Gleich viele Karten bedeuten Unentschieden.
+6. Zuschauer sehen beide obersten Karten, die Spieler nur ihre eigene.
+
+Parameter in `settings.toml`:
+```toml
+[modes.supertrumpf]
+enabled = true
+max_rounds = 60
+```
+
+### Später
+- Rundentimer
+- Chaos-Rework
+- Multi-Account-Erkennung und Spieler-Einstellung „Karten vor Zuschauern verbergen“. Für die Einstellung braucht es dauerhafte Speicherung: Entweder bietet die pr0data-API das an, oder wir brauchen eine eigene kleine DB (z.B. SQLite-Volume).

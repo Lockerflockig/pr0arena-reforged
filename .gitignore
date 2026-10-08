@@ -1,0 +1,13 @@
+# Build
+backend/target/
+frontend/node_modules/
+frontend/dist/
+
+# Lokale Konfiguration & Secrets – niemals committen
+.env
+.env.*
+!.env.example
+deploy/dev-secrets/
+secrets/
+*.dec
+*.key
