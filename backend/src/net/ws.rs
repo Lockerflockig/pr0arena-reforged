@@ -152,6 +152,16 @@ async fn run(socket: WebSocket, app: Arc<App>) {
     tracing::info!("{} ({}) getrennt (conn {})", user.name, user.id, outbox.conn_id);
 }
 
+/// Hat der User dieses Spiel selbst gespielt? Bei KI-Spielen steht die KI unter der
+/// ID des Deck-Besitzers – der hat aber nicht gespielt, nur `human_id` zählt.
+fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
+    if m.pvp_flag == 0 {
+        m.human_id == Some(user_id)
+    } else {
+        m.winner_id == user_id || m.loser_id == user_id
+    }
+}
+
 async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerMsg>, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
@@ -180,8 +190,7 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
         },
         ClientMsg::GetHistory => match hub.data.match_history().await {
             Ok(all) => {
-                let mut matches: Vec<_> =
-                    all.into_iter().filter(|m| m.winner_id == user.id || m.loser_id == user.id).collect();
+                let mut matches: Vec<_> = all.into_iter().filter(|m| played_in(m, user.id)).collect();
                 matches.reverse();
                 matches.truncate(HISTORY_LIMIT);
                 let _ = tx.send(ServerMsg::History { matches });

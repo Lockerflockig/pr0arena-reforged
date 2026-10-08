@@ -16,6 +16,13 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Content-Security-Policy "default-src 'self'; img-src 'self' https: http: data:; media-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'" always;
 
+    # Laufzeit-Konfiguration fürs Frontend (aus ENV, dasselbe Image für Dev und Produktion)
+    location = /config.js {
+        default_type application/javascript;
+        add_header Cache-Control "no-cache" always;
+        return 200 "window.arenaConfig = { loginUrl: '${LOGIN_URL}' }\n";
+    }
+
     location = /healthz {
         access_log off;
         return 200 "OK";

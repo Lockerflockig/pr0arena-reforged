@@ -1,18 +1,77 @@
+:root {
+  --bg: #0a0a15;
+  --text: #f2f5f4;
+  --muted: #9a9aae;
+  --accent: #ee4d2e;
+  color-scheme: dark;
+}
+
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   width: 100%;
   min-height: 100%;
   overflow-x: hidden;
-  overflow-y: auto;
-  background: #0a0a15;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 #app {
   width: 100%;
   min-height: 100%;
+}
+
+button,
+a.button {
+  font: inherit;
+  color: var(--text);
+  background: #1c1c2b;
+  border: 1px solid #44445c;
+  border-radius: 8px;
+  padding: 8px 16px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+button:hover:not(:disabled),
+a.button:hover {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.primary,
+a.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #ff5f3f;
+}
+
+button.danger {
+  background: #8b1e1e;
+  border-color: #b33;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  text-decoration: underline;
 }

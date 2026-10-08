@@ -1,0 +1,189 @@
+// Protokoll zum Arena-Server. Spiegelt backend/src/net/protocol.rs und backend/src/engine/*.
+// Änderungen am Server-Protokoll müssen hier nachgezogen werden.
+
+export type Seat = 0 | 1
+export type CardId = number
+
+export interface Stat {
+  name: string
+  value: number
+}
+
+export interface Card {
+  id: CardId
+  base_card_id: number
+  name: string
+  image_url: string
+  stats: Stat[]
+}
+
+export type Phase = 'mulligan' | 'attack' | 'defend' | 'finished'
+
+export type EndReason =
+  | 'score_reached'
+  | 'out_of_cards'
+  | 'round_limit'
+  | 'forfeit'
+  | 'disconnect'
+  | 'inactivity'
+  | 'aborted'
+
+export interface Outcome {
+  winner: Seat | null
+  reason: EndReason
+}
+
+export interface PlayerView {
+  /** null = verdeckt (Gegner) */
+  hand: Card[] | null
+  hand_count: number
+  deck_count: number
+  score: number
+  played: Card | null
+  done: boolean
+}
+
+export interface RoundRecord {
+  round: number
+  attacker: Seat
+  stat: string
+  base_card_ids: [number, number]
+  values: [number, number]
+  winner: Seat | null
+}
+
+export type AllowedAction =
+  | { kind: 'mulligan'; card_ids: CardId[] }
+  | { kind: 'attack'; card_ids: CardId[] }
+  | { kind: 'defend'; card_ids: CardId[] }
+  | { kind: 'choose_stat'; stats: string[] }
+
+export type Action =
+  | { kind: 'mulligan'; card_ids: CardId[] }
+  | { kind: 'attack'; card_id: CardId; stat: string }
+  | { kind: 'defend'; card_id: CardId }
+  | { kind: 'choose_stat'; stat: string }
+
+export interface GameView {
+  mode: string
+  phase: Phase
+  round: number
+  turn: Seat
+  /** null = Zuschauer */
+  you: Seat | null
+  players: [PlayerView, PlayerView]
+  stat: string | null
+  allowed: AllowedAction[]
+  log: RoundRecord[]
+  outcome: Outcome | null
+  /** modusspezifisch, z.B. { max_score } oder { pot, max_rounds } */
+  extra: Record<string, unknown>
+}
+
+export type GameEvent =
+  | { kind: 'mulliganed'; seat: Seat; count: number }
+  | { kind: 'turn_started'; seat: Seat; round: number }
+  | { kind: 'attacked'; seat: Seat; card: Card; stat: string }
+  | {
+      kind: 'battle'
+      attacker: Seat
+      stat: string
+      cards: [Card, Card]
+      values: [number, number]
+      winner: Seat | null
+    }
+  | { kind: 'cards_drawn'; seat: Seat; count: number }
+  | { kind: 'game_over'; outcome: Outcome }
+
+export interface UserInfo {
+  id: number
+  name: string
+  avatar: string
+}
+
+export interface DeckInfo {
+  id: number
+  name: string
+}
+
+export interface ModeInfo {
+  id: string
+  name: string
+  description: string
+}
+
+export interface PlayerInfo {
+  name: string
+  avatar: string
+  bot: boolean
+  connected: boolean
+  /** Sekunden, bis ein getrennter Spieler verliert */
+  forfeits_in?: number
+}
+
+export interface QueueEntry {
+  name: string
+  avatar: string
+  mode: string
+}
+
+export interface GameSummary {
+  game_id: string
+  mode: string
+  players: [PlayerInfo, PlayerInfo]
+  spectators: number
+}
+
+export interface MatchResult {
+  id?: number
+  winner_id: number
+  winner_username?: string
+  loser_id: number
+  loser_username?: string
+  winner_points: number
+  loser_points: number
+  fought_at?: string
+  gamemode: string
+  pvp_flag: number
+}
+
+export type ClientMsg =
+  | { type: 'authenticate'; token: string }
+  | { type: 'resume'; session: string }
+  | { type: 'queue_join'; mode: string; deck_id: number; vs_bot: boolean }
+  | { type: 'queue_leave' }
+  | { type: 'action'; action: Action }
+  | { type: 'forfeit' }
+  | { type: 'spectate'; game_id: string }
+  | { type: 'spectate_leave' }
+  | { type: 'refresh_decks' }
+  | { type: 'get_history' }
+
+export interface GameMsg {
+  type: 'game'
+  game_id: string
+  version: number
+  players: [PlayerInfo, PlayerInfo]
+  view: GameView
+  events: GameEvent[]
+}
+
+export type ServerMsg =
+  | {
+      type: 'session'
+      session: string
+      user: UserInfo
+      decks: DeckInfo[]
+      modes: ModeInfo[]
+      bots_enabled: boolean
+    }
+  | { type: 'lobby'; queue: QueueEntry[]; games: GameSummary[] }
+  | { type: 'queued'; mode: string }
+  | { type: 'queue_left' }
+  | GameMsg
+  | { type: 'game_closed'; game_id: string }
+  | { type: 'spectate_left' }
+  | { type: 'decks'; decks: DeckInfo[] }
+  | { type: 'history'; matches: MatchResult[] }
+  | { type: 'error'; message: string }
+  | { type: 'replaced' }

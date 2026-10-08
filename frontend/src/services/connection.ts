@@ -1,0 +1,197 @@
+// WebSocket-Verbindung zum Arena-Server.
+//
+// Anmeldung:
+// - Kommt man von pr0data mit ?userToken=<JWT>, wird das JWT einmal geschickt und
+//   sofort aus der URL entfernt. Es wird NIE gespeichert.
+// - Der Server antwortet mit einer eigenen Session-ID; nur die wird gespeichert und
+//   für Reconnects benutzt (gilt nur für diesen Server, läuft ab).
+
+import type { ClientMsg, ServerMsg } from '../protocol'
+import { useSessionStore } from '../stores/session'
+import { useLobbyStore } from '../stores/lobby'
+import { useGameStore } from '../stores/game'
+import { logger } from '../utils/logger'
+
+const SESSION_KEY = 'pr0arena.session'
+const MAX_BACKOFF_MS = 15_000
+
+let socket: WebSocket | null = null
+let authenticated = false
+let retry = 0
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+/** Kein automatischer Reconnect mehr (Login nötig oder anderer Tab übernommen) */
+let stopped = false
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function loadSession(): string | null {
+  return storage()?.getItem(SESSION_KEY) ?? null
+}
+
+function saveSession(id: string | null) {
+  const s = storage()
+  if (!s) return
+  if (id) s.setItem(SESSION_KEY, id)
+  else s.removeItem(SESSION_KEY)
+}
+
+/** Holt ?userToken= aus der URL und entfernt es sofort (History, Referer, Lesezeichen). */
+function takeTokenFromUrl(): string | null {
+  const url = new URL(window.location.href)
+  const token = url.searchParams.get('userToken')
+  if (token) {
+    url.searchParams.delete('userToken')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }
+  return token
+}
+
+function wsUrl(): string {
+  const override = import.meta.env.VITE_WS_URL
+  if (override) return `${override.replace(/\/$/, '')}/ws`
+  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
+  return `${proto}://${window.location.host}/ws`
+}
+
+export function send(msg: ClientMsg): boolean {
+  if (socket?.readyState !== WebSocket.OPEN || !authenticated) {
+    useSessionStore().notify('Keine Verbindung zum Server', 'error')
+    return false
+  }
+  socket.send(JSON.stringify(msg))
+  return true
+}
+
+export function connect() {
+  const session = useSessionStore()
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
+  if (socket && socket.readyState <= WebSocket.OPEN) return
+
+  const token = takeTokenFromUrl()
+  const resumeId = loadSession()
+  if (!token && !resumeId) {
+    session.status = 'login_required'
+    return
+  }
+
+  stopped = false
+  authenticated = false
+  session.status = session.user ? 'reconnecting' : 'connecting'
+  const ws = new WebSocket(wsUrl())
+  socket = ws
+  // Mit Token wird neu angemeldet (z.B. anderer Account), sonst Session fortsetzen
+  const usedToken = !!token
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify(token ? { type: 'authenticate', token } : { type: 'resume', session: resumeId }))
+  }
+
+  ws.onmessage = (ev) => {
+    let msg: ServerMsg
+    try {
+      msg = JSON.parse(ev.data)
+    } catch {
+      logger.warn('Unlesbare Nachricht', ev.data)
+      return
+    }
+    if (!authenticated && msg.type === 'error') {
+      // Anmeldung abgelehnt → nicht endlos neu versuchen
+      saveSession(null)
+      stopped = true
+      session.status = 'login_required'
+      session.loginError = usedToken ? msg.message : null
+      ws.close()
+      return
+    }
+    handle(msg)
+  }
+
+  ws.onclose = () => {
+    if (socket === ws) socket = null
+    authenticated = false
+    if (stopped) return
+    session.status = 'reconnecting'
+    const delay = Math.min(1000 * 2 ** retry, MAX_BACKOFF_MS)
+    retry++
+    logger.info(`Verbindung weg – neuer Versuch in ${delay} ms`)
+    retryTimer = setTimeout(connect, delay)
+  }
+}
+
+/** Neu verbinden, sobald der Tab wieder sichtbar/online ist (schneller als der Backoff). */
+export function installReconnectTriggers() {
+  const kick = () => {
+    if (!stopped && !socket) connect()
+  }
+  window.addEventListener('online', kick)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') kick()
+  })
+}
+
+function handle(msg: ServerMsg) {
+  const session = useSessionStore()
+  const lobby = useLobbyStore()
+  const game = useGameStore()
+
+  switch (msg.type) {
+    case 'session':
+      authenticated = true
+      retry = 0
+      saveSession(msg.session)
+      session.onSession(msg)
+      break
+    case 'lobby':
+      lobby.queue = msg.queue
+      lobby.games = msg.games
+      break
+    case 'queued':
+      lobby.queuedMode = msg.mode
+      break
+    case 'queue_left':
+      lobby.queuedMode = null
+      break
+    case 'game':
+      lobby.queuedMode = null
+      lobby.startingGame = false
+      game.apply(msg)
+      break
+    case 'game_closed':
+      game.markClosed(msg.game_id)
+      break
+    case 'spectate_left':
+      game.clear()
+      break
+    case 'decks':
+      session.setDecks(msg.decks)
+      break
+    case 'history':
+      lobby.history = msg.matches
+      break
+    case 'error':
+      lobby.startingGame = false
+      session.notify(msg.message, 'error')
+      break
+    case 'replaced':
+      stopped = true
+      session.status = 'replaced'
+      break
+  }
+}
+
+/** Abmelden: Session vergessen, Verbindung trennen. */
+export function logout() {
+  saveSession(null)
+  stopped = true
+  socket?.close()
+  useSessionStore().status = 'login_required'
+}

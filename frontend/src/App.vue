@@ -1,37 +1,70 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { useGameStore } from './stores/gameStore'
-import { connect } from './services/websocket'
-
+import { connect, installReconnectTriggers } from './services/connection'
+import { useSessionStore } from './stores/session'
+import { useGameStore } from './stores/game'
+import { useSeason } from './composables/useSeason'
+import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
-import ResultView from './views/ResultView.vue'
-import SpectatorView from './views/SpectatorView.vue'
-import DeckEditorView from './views/DeckEditorView.vue'
-import AlreadyConnectedError from './components/AlreadyConnectedError.vue'
+import ToastHost from './components/ToastHost.vue'
+import SeasonalAnimation from './components/SeasonalAnimation.vue'
 
-const store = useGameStore()
+const session = useSessionStore()
+const game = useGameStore()
+const { background } = useSeason()
 
-const viewComponents = {
-  lobby: LobbyView,
-  game: GameView,
-  result: ResultView,
-  spectator: SpectatorView,
-  deck_editor: DeckEditorView
-}
+const screen = computed(() => {
+  if (session.status === 'login_required' || session.status === 'replaced') return 'login'
+  if (!session.user) return 'loading'
+  return game.current ? 'game' : 'lobby'
+})
 
-const currentComponent = computed(() => viewComponents[store.currentView])
-
-// Connect WebSocket on app mount to use URL token if present
 onMounted(() => {
   connect()
+  installReconnectTriggers()
 })
 </script>
 
 <template>
-  <component :is="currentComponent" />
-  <!-- Already Connected Error - shows globally -->
-  <Teleport to="body">
-    <AlreadyConnectedError />
-  </Teleport>
+  <div class="app" :style="{ backgroundImage: `url('${background}')` }">
+    <SeasonalAnimation :min-interval="45000" :max-interval="180000" />
+
+    <div v-if="session.status === 'reconnecting' && session.user" class="offline">
+      Verbindung unterbrochen – verbinde neu…
+    </div>
+
+    <LoginView v-if="screen === 'login'" />
+    <main v-else-if="screen === 'loading'" class="loading">Verbinde…</main>
+    <GameView v-else-if="screen === 'game'" />
+    <LobbyView v-else />
+
+    <ToastHost />
+  </div>
 </template>
+
+<style scoped>
+.app {
+  min-height: 100vh;
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+.loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.offline {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 90;
+  text-align: center;
+  padding: 6px;
+  background: #8a5a00;
+  color: #fff;
+}
+</style>

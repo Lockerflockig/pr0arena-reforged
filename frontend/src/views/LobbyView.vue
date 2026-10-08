@@ -1,553 +1,368 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
-import { useGameStore } from '../stores/gameStore'
-import { connect, send, isConnected, getSessionToken, spectateJoin, getMatchHistory } from '../services/websocket'
-import { logger } from '../utils/logger'
-import { playMatchFoundSound, playClickSound } from '../utils/sounds'
-import DeckSelector from '../components/DeckSelector.vue'
-import ModeSelector from '../components/ModeSelector.vue'
-import QueueButton from '../components/QueueButton.vue'
-import ActiveGamesList from '../components/ActiveGamesList.vue'
-import QueuePlayersList from '../components/QueuePlayersList.vue'
-import SeasonalAnimation from '../components/SeasonalAnimation.vue'
-import { useSeason } from '../composables/useSeason'
-import MatchHistory from '../components/MatchHistory.vue'
-import type { Deck, GameMode } from '../types/game'
+import { computed, ref } from 'vue'
+import { send, logout } from '../services/connection'
+import { useLobbyStore } from '../stores/lobby'
+import { useSessionStore } from '../stores/session'
+import { modeUi } from '../modes'
+import { playSound } from '../utils/sounds'
 
-const store = useGameStore()
-const { background } = useSeason()
+const session = useSessionStore()
+const lobby = useLobbyStore()
 
-const selectedDeck = ref<Deck | null>(null)
-const selectedMode = ref<GameMode | null>(null)
-const isQueuing = ref(false)
+const vsBot = ref(false)
+const showHistory = ref(false)
 
-// Spectator-Modus aus env-Variable
-const spectatorEnabled = import.meta.env.VITE_SPECTATOR_ENABLED === 'true'
+const modeName = (id: string) => session.modes.find((m) => m.id === id)?.name ?? id
+const selectedMode = computed(() => session.modes.find((m) => m.id === session.modeId) ?? null)
+const canPlay = computed(() => !!session.modeId && session.deckId !== null && !lobby.queuedMode && !lobby.startingGame)
+const waitingInMyMode = computed(() => lobby.queue.filter((q) => q.mode === session.modeId && q.name !== session.user?.name))
 
-// Deckbuilder-Modus aus env-Variable
-const deckbuilderEnabled = import.meta.env.VITE_DECKBUILDER_ENABLED === 'true'
-
-// Decks und Modes kommen jetzt vom Store (vom Server via connected Event)
-const decks = computed(() => store.availableDecks)
-const modes = computed(() => store.availableGameModes)
-const activeGames = computed(() => store.activeGames)
-const queuePlayers = computed(() => store.queuePlayers)
-
-const canQueue = computed(() => selectedDeck.value !== null && selectedMode.value !== null)
-
-// Bei Laden der Lobby verbinden, um Decks/Modes zu erhalten
-onMounted(async () => {
-  if (!isConnected()) {
-    try {
-      await connect()
-    } catch (e) {
-      logger.error('Verbindung fehlgeschlagen:', e)
-    }
-  }
-})
-
-// Watch für Match-Found-Event
-watch(() => store.matchFound, (found) => {
-  if (found) {
-    playMatchFoundSound()
-  }
-})
-
-function onDeckSelect(deck: Deck) {
-  selectedDeck.value = deck
+function play() {
+  if (!session.modeId || session.deckId === null) return
+  playSound('click')
+  const ok = send({ type: 'queue_join', mode: session.modeId, deck_id: session.deckId, vs_bot: vsBot.value && session.botsEnabled })
+  if (ok && vsBot.value) lobby.startingGame = true
 }
 
-function onModeSelect(mode: GameMode) {
-  selectedMode.value = mode
-}
-
-async function startQueue() {
-  if (!canQueue.value) return
-
-  isQueuing.value = true
-
-  // Connect if not already connected
-  if (!isConnected()) {
-    await connect()
-  }
-
-  send({
-    type: 'queue_join',
-    deck_id: selectedDeck.value!.id,
-    game_mode: selectedMode.value!.id,
-    session_token: getSessionToken() ?? ''
-  })
-}
-
-function cancelQueue() {
-  isQueuing.value = false
+function cancel() {
   send({ type: 'queue_leave' })
 }
 
-function onSpectateGame(gameId: string) {
-  logger.info('Starte Spectator-Modus für Spiel:', gameId)
-  spectateJoin(gameId)
+function spectate(gameId: string) {
+  send({ type: 'spectate', game_id: gameId })
 }
 
-function openMatchHistory() {
-  playClickSound()
-  if (!store.playerId) {
-    logger.warn('Keine Spieler-ID verfügbar')
-    return
-  }
-  const userId = parseInt(store.playerId, 10)
-  if (isNaN(userId)) {
-    logger.warn('Ungültige Spieler-ID:', store.playerId)
-    return
-  }
-  store.requestMatchHistory()
-  getMatchHistory(userId)
+function openHistory() {
+  lobby.history = null
+  showHistory.value = true
+  send({ type: 'get_history' })
 }
 
-function openDeckEditor() {
-  playClickSound()
-  store.openDeckEditor()
+function formatDate(s?: string) {
+  if (!s) return ''
+  const d = new Date(s.replace(' ', 'T') + (s.endsWith('Z') ? '' : 'Z'))
+  return isNaN(d.getTime()) ? s : d.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
 }
-
 </script>
 
 <template>
-  <div class="lobby" :style="{ backgroundImage: `url('${background}')` }">
-    <!-- Seasonal Animation -->
-    <SeasonalAnimation :min-interval="30000" :max-interval="120000" />
-
-    <div class="lobby-header">
-      <!-- Spieler-Info mit Avatar -->
-      <div class="player-info" v-if="store.playerName">
-        <img
-          v-if="store.playerAvatar"
-          :src="store.playerAvatar"
-          :alt="store.playerName"
-          class="player-avatar"
-        />
-        <div v-else class="player-avatar-placeholder">
-          {{ store.playerName.charAt(0).toUpperCase() }}
-        </div>
-        <span class="player-name">{{ store.playerName }}</span>
-        <button
-          class="history-btn"
-          @click="openMatchHistory"
-          :disabled="store.matchHistoryLoading"
-          title="Match-Historie"
-        >
-          <svg viewBox="0 0 24 24" width="20" height="20">
-            <path fill="currentColor" d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/>
-          </svg>
-          <span v-if="store.matchHistoryLoading" class="loading-spinner-small"></span>
-        </button>
-        <button
-          v-if="deckbuilderEnabled"
-          class="deck-editor-btn"
-          @click="openDeckEditor"
-          title="Deck-Editor"
-        >
-          <svg viewBox="0 0 24 24" width="20" height="20">
-            <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
-          </svg>
-        </button>
+  <div class="lobby">
+    <header>
+      <h1>pr0game Arena</h1>
+      <div class="user">
+        <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
+        <span>{{ session.user?.name }}</span>
+        <button class="link" @click="openHistory">Historie</button>
+        <button class="link" @click="logout">Abmelden</button>
       </div>
-      <h1>Pr0game Arena</h1>
-    </div>
+    </header>
 
-    <!-- Match History Modal -->
-    <MatchHistory />
-
-    <div class="lobby-content">
-      <!-- Reconnect-Anzeige -->
-      <div v-if="store.connectionStatus === 'connecting' && store.reconnectAttempt > 0" class="reconnect-state">
-        <div class="spinner"></div>
-        <p class="reconnect-text">Verbindung wird wiederhergestellt...</p>
-        <p class="reconnect-attempt">Versuch {{ store.reconnectAttempt }} von {{ store.maxReconnectAttempts }}</p>
-      </div>
-
-      <!-- Initiale Verbindung -->
-      <div v-else-if="store.connectionStatus === 'connecting' || store.connectionStatus === 'disconnected'" class="loading-state">
-        <div class="spinner"></div>
-        <p>Verbinde mit Server...</p>
-      </div>
-
-      <!-- Verbunden, aber Daten werden noch geladen -->
-      <div v-else-if="store.connectionStatus === 'connected' && !store.lobbyDataLoaded" class="loading-state">
-        <div class="spinner"></div>
-        <p>Lade Decks und Spielmodi...</p>
-      </div>
-
-      <!-- Loading wenn Modes fehlen -->
-      <div v-else-if="modes.length === 0" class="loading-state">
-        <div class="spinner"></div>
-        <p>Lade Spielmodi...</p>
-      </div>
-
-      <template v-else>
-        <div class="selection-area">
-          <DeckSelector
-            :decks="decks"
-            :selected-deck="selectedDeck"
-            @select="onDeckSelect"
-          />
-
-          <ModeSelector
-            :modes="modes"
-            :selected-mode="selectedMode"
-            @select="onModeSelect"
-          />
+    <main>
+      <section class="play">
+        <h2>1. Modus wählen</h2>
+        <div class="modes">
+          <button
+            v-for="m in session.modes"
+            :key="m.id"
+            class="mode"
+            :class="{ active: m.id === session.modeId }"
+            :disabled="!!lobby.queuedMode"
+            @click="session.selectMode(m.id)"
+          >
+            <strong>{{ m.name }}</strong>
+            <span>{{ modeUi(m.id).howTo || m.description }}</span>
+          </button>
         </div>
 
-        <div v-if="store.matchFound" class="match-found">
-          <div class="match-found-icon">⚔️</div>
-          <h2>Match gefunden!</h2>
-          <p>Spiel wird gestartet...</p>
+        <h2>2. Deck &amp; Gegner</h2>
+        <div v-if="session.decks.length === 0" class="hint">
+          Du hast noch kein Deck. Erstelle eins bei pr0data und lade die Seite neu.
+          <button class="link" @click="send({ type: 'refresh_decks' })">Decks neu laden</button>
+        </div>
+        <div v-else class="row">
+          <select
+            :value="session.deckId ?? undefined"
+            :disabled="!!lobby.queuedMode"
+            @change="session.selectDeck(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="d in session.decks" :key="d.id" :value="d.id">{{ d.name }}</option>
+          </select>
+          <div class="toggle" :class="{ disabled: !!lobby.queuedMode }">
+            <button :class="{ on: !vsBot }" :disabled="!!lobby.queuedMode" @click="vsBot = false">Mensch</button>
+            <button
+              :class="{ on: vsBot }"
+              :disabled="!session.botsEnabled || !!lobby.queuedMode"
+              :title="session.botsEnabled ? '' : 'KI-Spiele sind gerade deaktiviert'"
+              @click="vsBot = true"
+            >
+              KI
+            </button>
+          </div>
         </div>
 
-        <QueueButton
-          v-else
-          :disabled="!canQueue"
-          :queuing="isQueuing"
-          @click="startQueue"
-          @cancel="cancelQueue"
-        />
+        <div class="cta">
+          <template v-if="lobby.queuedMode">
+            <div class="searching">
+              <span class="spinner" /> Suche Gegner für {{ modeName(lobby.queuedMode) }}…
+            </div>
+            <button @click="cancel">Abbrechen</button>
+          </template>
+          <template v-else-if="lobby.startingGame">
+            <div class="searching"><span class="spinner" /> Spiel wird vorbereitet…</div>
+          </template>
+          <template v-else>
+            <button class="primary big" :disabled="!canPlay" @click="play">
+              {{ selectedMode ? `${selectedMode.name} spielen` : 'Spielen' }}
+            </button>
+            <div v-if="!vsBot && waitingInMyMode.length" class="hint">
+              {{ waitingInMyMode.map((q) => q.name).join(', ') }} wartet bereits – sofortiges Spiel!
+            </div>
+          </template>
+        </div>
+      </section>
 
-        <!-- Spieler in der Warteschlange -->
-        <QueuePlayersList
-          v-if="queuePlayers.length > 0"
-          :players="queuePlayers"
-        />
+      <aside>
+        <section>
+          <h3>Laufende Spiele</h3>
+          <p v-if="lobby.games.length === 0" class="hint">Gerade läuft kein Spiel.</p>
+          <ul>
+            <li v-for="g in lobby.games" :key="g.game_id" class="game">
+              <div>
+                <strong>{{ g.players[0].name }}</strong> vs <strong>{{ g.players[1].name }}</strong>
+                <div class="hint">{{ modeName(g.mode) }} · {{ g.spectators }} Zuschauer</div>
+              </div>
+              <button :disabled="!!lobby.queuedMode" @click="spectate(g.game_id)">Zuschauen</button>
+            </li>
+          </ul>
+        </section>
+        <section>
+          <h3>Warteschlange</h3>
+          <p v-if="lobby.queue.length === 0" class="hint">Niemand wartet.</p>
+          <ul>
+            <li v-for="(q, i) in lobby.queue" :key="i">{{ q.name }} <span class="hint">· {{ modeName(q.mode) }}</span></li>
+          </ul>
+        </section>
+      </aside>
+    </main>
 
-        <!-- Laufende Spiele (mit/ohne Zuschauen je nach Einstellung) -->
-        <ActiveGamesList
-          v-if="activeGames.length > 0"
-          :games="activeGames"
-          :spectate-enabled="spectatorEnabled"
-          @spectate="onSpectateGame"
-        />
-      </template>
+    <div v-if="showHistory" class="modal" @click.self="showHistory = false">
+      <div class="box">
+        <h3>Deine letzten Spiele</h3>
+        <p v-if="lobby.history === null" class="hint">Lädt…</p>
+        <p v-else-if="lobby.history.length === 0" class="hint">Noch keine Spiele.</p>
+        <table v-else>
+          <tbody>
+            <tr v-for="(m, i) in lobby.history" :key="m.id ?? i">
+              <td :class="m.winner_id === session.user?.id ? 'win' : 'loss'">
+                {{ m.winner_id === session.user?.id ? 'Sieg' : 'Niederlage' }}
+              </td>
+              <td>
+                vs
+                {{ m.winner_id === session.user?.id ? m.loser_username : m.winner_username }}
+                <span v-if="m.pvp_flag === 0" class="hint">(KI)</span>
+              </td>
+              <td>
+                {{ m.winner_id === session.user?.id ? `${m.winner_points}:${m.loser_points}` : `${m.loser_points}:${m.winner_points}` }}
+              </td>
+              <td class="hint">{{ modeName(m.gamemode) }}</td>
+              <td class="hint">{{ formatDate(m.fought_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <button @click="showHistory = false">Schließen</button>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
 .lobby {
-  min-height: 100dvh; /* Dynamic viewport height für mobile */
-  width: 100vw;
-  background-size: cover;
-  background-position: center center;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
-  padding: 40px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch; /* Smooth scroll auf iOS */
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
 }
-
-.lobby-header {
+header {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   align-items: center;
-  gap: 15px;
-  margin-bottom: 40px;
+  margin-bottom: 24px;
 }
-
-.player-info {
+.user {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: rgba(26, 26, 46, 0.9);
-  padding: 10px 20px;
-  border-radius: 30px;
-  border: 2px solid gold;
 }
-
-.player-avatar {
-  width: 40px;
-  height: 40px;
+.user img {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  object-fit: cover;
-  border: 2px solid gold;
 }
-
-.player-avatar-placeholder {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+main {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 24px;
+}
+section,
+aside > section {
+  background: rgba(10, 10, 21, 0.8);
+  border: 1px solid #2a2a3e;
+  border-radius: 14px;
+  padding: 20px;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+h2 {
+  font-size: 1rem;
+  color: var(--muted);
+  margin: 4px 0 10px;
+}
+h2:not(:first-child) {
+  margin-top: 22px;
+}
+h3 {
+  margin-bottom: 10px;
+}
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.mode {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 2px solid #333348;
+  background: #161624;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.mode span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.mode.active {
+  border-color: var(--accent);
+  background: #221616;
+}
+.row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+select {
+  flex: 1;
+  min-width: 200px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #161624;
+  color: inherit;
+  border: 1px solid #44445c;
+  font: inherit;
+}
+.toggle {
+  display: flex;
+  border: 1px solid #44445c;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.toggle button {
+  border: 0;
+  border-radius: 0;
+  padding: 10px 18px;
+}
+.toggle button.on {
+  background: var(--accent);
+  color: #fff;
+}
+.cta {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.big {
+  font-size: 1.2rem;
+  padding: 14px 40px;
+}
+.searching {
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: white;
-  font-weight: bold;
-  font-size: 1.2rem;
-  border: 2px solid gold;
-}
-
-.player-name {
-  color: gold;
-  font-weight: bold;
+  gap: 10px;
   font-size: 1.1rem;
 }
-
-.history-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin-left: 8px;
-  background: rgba(255, 215, 0, 0.1);
-  border: 2px solid rgba(255, 215, 0, 0.4);
-  border-radius: 50%;
-  color: gold;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.history-btn:hover:not(:disabled) {
-  background: rgba(255, 215, 0, 0.2);
-  border-color: gold;
-  transform: scale(1.1);
-  box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
-}
-
-.history-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.deck-editor-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  background: rgba(255, 215, 0, 0.1);
-  border: 2px solid rgba(255, 215, 0, 0.4);
-  border-radius: 50%;
-  color: gold;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.deck-editor-btn:hover {
-  background: rgba(255, 215, 0, 0.2);
-  border-color: gold;
-  transform: scale(1.1);
-  box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
-}
-
-.loading-spinner-small {
-  width: 16px;
-  height: 16px;
-  border: 2px solid rgba(255, 215, 0, 0.2);
-  border-top-color: gold;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  position: absolute;
-}
-
-h1 {
-  color: gold;
-  font-size: 3rem;
-  margin: 0;
-  text-shadow: 0 0 20px rgba(255, 215, 0, 0.5), 2px 2px 4px rgba(0, 0, 0, 0.8);
-}
-
-.loading-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
-  padding: 40px;
-}
-
-.loading-state p {
-  color: #aaa;
-  font-size: 1.2rem;
-}
-
-.reconnect-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-  padding: 40px;
-  background: rgba(255, 165, 0, 0.1);
-  border: 2px solid orange;
-  border-radius: 16px;
-}
-
-.reconnect-text {
-  color: orange;
-  font-size: 1.3rem;
-  font-weight: bold;
-  margin: 0;
-}
-
-.reconnect-attempt {
-  color: #aaa;
-  font-size: 1rem;
-  margin: 0;
-}
-
 .spinner {
-  width: 50px;
-  height: 50px;
-  border: 4px solid rgba(255, 215, 0, 0.2);
-  border-top-color: gold;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #44445c;
+  border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spin 1s linear infinite;
+  animation: spin 0.8s linear infinite;
 }
-
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
-
-.lobby-content {
+ul {
+  list-style: none;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+.game {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 40px;
-  width: 100%;
-  max-width: 800px;
+  gap: 8px;
 }
-
-.selection-area {
+.hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 30px;
-  width: 100%;
+  place-items: center;
+  z-index: 30;
 }
-
-/* Tablet */
-@media (max-width: 768px) {
-  .lobby {
-    padding: 30px;
-  }
-
-  h1 {
-    font-size: 2.5rem;
-  }
-
-  .lobby-header {
-    margin-bottom: 30px;
-  }
-
-  .lobby-content {
-    gap: 30px;
-  }
-
-  .selection-area {
+.modal .box {
+  background: #12121f;
+  border: 1px solid #333348;
+  border-radius: 14px;
+  padding: 20px;
+  max-height: 80vh;
+  overflow: auto;
+  min-width: min(560px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+table {
+  border-collapse: collapse;
+}
+td {
+  padding: 6px 8px;
+  border-bottom: 1px solid #22222f;
+}
+td.win {
+  color: #6fe36f;
+}
+td.loss {
+  color: #ff6b6b;
+}
+@media (max-width: 800px) {
+  main {
     grid-template-columns: 1fr;
-    gap: 20px;
-  }
-
-  .match-found {
-    padding: 30px;
-  }
-
-  .match-found-icon {
-    font-size: 3rem;
-  }
-
-  .match-found h2 {
-    font-size: 1.8rem;
-  }
-
-  .match-found p {
-    font-size: 1.1rem;
-  }
-}
-
-/* Mobile */
-@media (max-width: 480px) {
-  .lobby {
-    padding: 15px;
-  }
-
-  h1 {
-    font-size: 2rem;
-  }
-
-  .lobby-header {
-    margin-bottom: 20px;
-    gap: 10px;
-  }
-
-  .lobby-content {
-    gap: 20px;
-  }
-
-  .selection-area {
-    gap: 15px;
-  }
-
-  .match-found {
-    padding: 20px;
-  }
-
-  .match-found-icon {
-    font-size: 2.5rem;
-    margin-bottom: 15px;
-  }
-
-  .match-found h2 {
-    font-size: 1.5rem;
-  }
-
-  .match-found p {
-    font-size: 1rem;
-  }
-}
-
-.match-found {
-  background: rgba(255, 215, 0, 0.2);
-  border: 3px solid gold;
-  border-radius: 16px;
-  padding: 40px;
-  text-align: center;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-.match-found-icon {
-  font-size: 4rem;
-  margin-bottom: 20px;
-  animation: bounce 1s ease-in-out infinite;
-}
-
-.match-found h2 {
-  color: gold;
-  font-size: 2rem;
-  margin: 0 0 10px 0;
-  text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
-}
-
-.match-found p {
-  color: #ccc;
-  font-size: 1.2rem;
-  margin: 0;
-}
-
-@keyframes pulse {
-  0%, 100% {
-    box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 40px rgba(255, 215, 0, 0.6);
-  }
-}
-
-@keyframes bounce {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
   }
 }
 </style>

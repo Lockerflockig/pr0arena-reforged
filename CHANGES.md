@@ -5,6 +5,66 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Phase 6 – Frontend neu (Anzeige ohne Spiellogik)
+
+**Ergebnis:** Neues, schlankes Frontend: rund 3.200 statt rund 13.800 Zeilen, inklusive der übernommenen Kartendarstellung und Saison-Themes. Es zeigt nur an, was der Server schickt. Was klickbar ist, bestimmt `view.allowed` vom Server.
+
+Im Browser gegen den Docker-Stack getestet:
+- Login über die devapi, Token verschwindet aus der URL
+- komplette Classic-Partie über die Oberfläche
+- Neuladen mitten im Spiel stellt das Spiel wieder her
+- Zuschauen und Verlassen
+- Historie
+
+Typprüfung (`vue-tsc`), Build und ESLint sind fehlerfrei.
+
+### Neu
+| Datei | Änderung |
+|---|---|
+| `frontend/src/protocol.ts` | Typen des Server-Protokolls (Spiegel von `backend/src/net/protocol.rs` + Engine). |
+| `frontend/src/services/connection.ts` | WebSocket auf gleicher Origin (`/ws`).<br>JWT aus `?userToken=` wird einmal gesendet und sofort aus der URL entfernt, nie gespeichert. Gespeichert wird nur die Server-Session-ID.<br>Automatischer Reconnect mit wachsender Pause, auch beim Wechsel zurück in den Tab bzw. wieder online.<br>Abgelehnte Anmeldung → Login-Seite statt Endlosschleife. |
+| `frontend/src/stores/session.ts` | User, Decks, Modi, Verbindungsstatus, Meldungen; zuletzt gewähltes Deck und Modus werden gemerkt. |
+| `frontend/src/stores/lobby.ts` | Warteschlange, laufende Spiele, Suchstatus, Historie. |
+| `frontend/src/stores/game.ts` | Aktuelles Spiel = letzte Server-View. Ältere Versionen werden verworfen. Events nur für Kampf-Anzeige und Sounds. |
+| `frontend/src/views/LoginView.vue` | „Anmelden“ (Link aus Laufzeit-Config) bzw. Hinweis, wenn ein anderer Tab übernommen hat. |
+| `frontend/src/views/LobbyView.vue` | Simpel: 1. Modus-Kachel, 2. Deck + Mensch/KI, großer „Spielen“-Button. Daneben laufende Spiele (Zuschauen) und Warteschlange. Historie als Dialog. |
+| `frontend/src/views/GameView.vue` | Ein Spielbrett für Spieler **und** Zuschauer. Hinweiszeile sagt immer, was zu tun ist. Mulligan, Angriff (Karte → Eigenschaft), Kontern, Supertrumpf-Auswahl, Aufgeben mit Rückfrage. |
+| `frontend/src/components/PlayerBar.vue` | Name, Avatar, Punkte/Karten, Deck/Hand, „am Zug“-Markierung, Verbindungsabbruch mit Countdown. |
+| `frontend/src/components/StatPicker.vue` | Eigenschaft wählen (Name + Wert). |
+| `frontend/src/components/BattleOverlay.vue` | Kampfanzeige nacheinander, per Klick überspringbar; rein dekorativ, der Spielstand dahinter ist schon aktuell. |
+| `frontend/src/components/ResultOverlay.vue` | Sieg/Niederlage/Unentschieden mit Grund, „Zur Lobby“. |
+| `frontend/src/components/ToastHost.vue` | Fehler- und Infomeldungen. |
+| `frontend/src/modes/` | Modus-Registry fürs UI (Punkte-Beschriftung, Kopfzeilen-Info, Kurzanleitung). Ohne Eintrag funktioniert ein Modus trotzdem. |
+| `README.md` | Überblick, Schnellstart, Tests. |
+| `frontend/src/runtimeConfig.ts`, `frontend/public/config.js` | Laufzeit-Konfiguration (`loginUrl`), damit ein Image für alle Umgebungen reicht. |
+
+### Geändert
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/GameCard.vue` | Auf neues Kartenformat umgestellt; Seltenheits-Effekte unverändert. Neu: `small`, `disabled`, bedienbar per Tastatur/Screenreader (`role=button`). |
+| `frontend/src/App.vue` | Nur noch Bildschirmwahl (Login / Lobby / Spiel), Hinweis-Leiste bei Verbindungsabbruch. |
+| `frontend/src/style.css` | Farb-Variablen und Grundstil für Buttons. |
+| `frontend/src/env.d.ts`, `frontend/.env.example` | `VITE_WS_URL` optional (Standard: gleiche Origin). |
+| `frontend/index.html` | Lädt `/config.js`, `referrer=no-referrer`, Zoomen wieder erlaubt. |
+| `frontend/vite.config.ts` | Dev-Proxy `/ws` → `localhost:8080` (wie nginx im Image). |
+| `frontend/nginx.conf.template`, `frontend/Dockerfile` | `/config.js` aus `LOGIN_URL`. |
+| `deploy/docker-compose.dev.yml`, `deploy/stack.yml` | `LOGIN_URL` (Dev: devapi, Prod: pr0data). |
+| `backend/src/net/ws.rs` | **Fix:** Historie zeigte KI-Spiele anderer User, wenn die KI mit dem eigenen Deck spielte. Bei KI-Spielen zählt jetzt `human_id`. |
+| `backend/tests/ws.rs` | Test für den Historien-Fix. |
+
+### Entfernt
+| Datei | Grund |
+|---|---|
+| `frontend/src/stores/gameStore.ts` (1766 Zeilen), `services/websocket.ts`, `types/game.ts` | Ersetzt durch Stores + `connection.ts` + `protocol.ts`; enthielt Spiellogik (u. a. erratene Zuschauer-Kämpfe). |
+| `frontend/src/views/SpectatorView.vue`, alte `GameView.vue`, `LobbyView.vue`, `ResultView.vue` | Ersetzt (Zuschauer nutzen dasselbe Spielbrett). |
+| `frontend/src/components/*` (24 Dateien) | Ersetzt oder nicht mehr nötig. Chaos-Animationen kommen mit dem Chaos-Rework zurück. |
+| `frontend/src/views/DeckEditorView.vue`, `components/MatchHistory.vue` | Deck-Editor folgt in Phase 7; Historie ist jetzt ein kleiner Dialog in der Lobby. |
+| `frontend/src/utils/cardHelpers.ts`, `stores/counter.ts` | Nicht mehr benötigt. |
+
+Unverändert übernommen: Saison-Themes (`config/seasons.ts`, `useSeason.ts`, `SeasonalAnimation.vue`), Sounds, Logger, Bilder.
+
+---
+
 ## Phase 4 + 5 – Docker, Swarm Secrets, Deployment
 
 **Ergebnis:** Der Dev-Stack startet mit `docker compose` (devapi + Backend + Frontend). Ein komplettes Supertrumpf-Spiel lief durch den Stack: nginx-Proxy, Origin-Prüfung, Backend, devapi. Der Produktions-Stack für Swarm ist geprüft (`docker stack config`), Swarm selbst wurde lokal nicht aktiviert.

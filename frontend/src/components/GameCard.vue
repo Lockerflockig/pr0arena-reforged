@@ -1,87 +1,73 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Card } from '../types/game'
+import type { Card } from '../protocol'
 
 const props = defineProps<{
   card: Card
   selected?: boolean
   played?: boolean
-  highlightedTrait?: string  // Zeigt den Wert dieses Traits über der Karte an (z.B. für Chaos Counter)
+  /** kleinere Darstellung (z.B. Gegnerhand für Zuschauer) */
+  small?: boolean
+  /** nicht anklickbar (wird abgedunkelt) */
+  disabled?: boolean
+  /** Zeigt den Wert dieser Eigenschaft als Badge über der Karte */
+  highlightedStat?: string | null
 }>()
 
 defineEmits<{
   click: []
 }>()
 
-// Wert des hervorgehobenen Traits aus der Karte holen
-const highlightedTraitValue = computed(() => {
-  if (!props.highlightedTrait || !props.card.combat_values) return null
-  const cv = props.card.combat_values.find(v => v.unit === props.highlightedTrait)
-  return cv ? cv.value : null
+const highlightedValue = computed(() => {
+  if (!props.highlightedStat) return null
+  return props.card.stats.find((s) => s.name === props.highlightedStat)?.value ?? null
 })
 
-// Kartentyp aus dem Kartennamen extrahieren
-type CardRarity = 'common' | 'promo' | 'xmas' | 'rainbow' | 'semirare' | 'artworks' | 'special' | 'holo' |
-  'special-shiny' | 'special-cosmic' | 'special-gold' | 'special-fire' | 'special-cyan' | 'special-purple'
+// Seltenheit wird – wie bisher – aus dem Kartennamen abgeleitet (rein optisch)
+type CardRarity =
+  | 'common' | 'promo' | 'xmas' | 'rainbow' | 'semirare' | 'artworks' | 'special' | 'holo'
+  | 'special-shiny' | 'special-cosmic' | 'special-gold' | 'special-fire' | 'special-cyan' | 'special-purple'
 
-// Basis-Rarity aus dem Kartennamen ermitteln
 const cardRarity = computed<CardRarity>(() => {
-  const name = props.card.card_name || ''
-
-  // Special Editions mit individuellen Effekten
+  const name = props.card.name || ''
   if (name.includes('SirCumalot-Shiny')) return 'special-shiny'
   if (name.includes('pr0game Statistics')) return 'special-cosmic'
   if (name.includes('Nero Promo Rare')) return 'special-gold'
   if (name.includes('RIP Server')) return 'special-fire'
   if (name.includes('Bannhammer')) return 'special-cyan'
   if (name.includes('Cornag Banned')) return 'special-purple'
-
-  // Standard Special Editions (dezenter goldener Glow)
-  if (name.includes('saved the day')) return 'special'
-  if (name.includes('Combat Report Author')) return 'special'
-  if (name.includes('umode_1')) return 'special'
-  if (name.includes('Catchup')) return 'special'
-
-  // Xmas-Karten (vor anderen Checks wegen Kombinationen wie "Rare xmas")
+  if (['saved the day', 'Combat Report Author', 'umode_1', 'Catchup'].some((n) => name.includes(n))) return 'special'
   if (/xmas/i.test(name)) return 'xmas'
-
-  // Rainbow-Rare
   if (/rainbow[- ]?rare/i.test(name)) return 'rainbow'
-
-  // Semi-Rare
   if (/semi[- ]?rare/i.test(name)) return 'semirare'
-
-  // Artwork (explizit "Artwork" oder "by <Name>" ohne "signed")
   if (/\bartwork\b/i.test(name) || (/\bby\s+\w+/i.test(name) && !/signed\s+by/i.test(name))) return 'artworks'
-
-  // Promo
   if (/\bpromo\b/i.test(name)) return 'promo'
-
-  // Holo (nur wenn keine andere Rarity)
   if (/\bholo\b/i.test(name)) return 'holo'
-
-  // Common
-  if (/\bcommon\b/i.test(name)) return 'common'
-
-  // Fallback
   return 'common'
 })
 
-// Signiert-Status (kann mit jeder Rarity kombiniert werden)
-const isSigned = computed(() => /signed\s+by/i.test(props.card.card_name || ''))
-
-// Holo-Status (kann mit anderen Rarities kombiniert werden)
-const isHolo = computed(() => /\bholo\b/i.test(props.card.card_name || ''))
+const isSigned = computed(() => /signed\s+by/i.test(props.card.name || ''))
+const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
 </script>
 
 <template>
-  <div class="card" :class="[cardRarity, { selected, played, signed: isSigned, holo: isHolo }]" @click="$emit('click')">
-    <!-- Hervorgehobener Trait-Wert (z.B. für Chaos Counter) -->
-    <div v-if="highlightedTraitValue" class="trait-badge">
-      <span class="trait-name">{{ highlightedTrait }}</span>
-      <span class="trait-value">{{ highlightedTraitValue }}</span>
+  <div
+    class="card"
+    :class="[cardRarity, { selected, played, small, disabled, signed: isSigned, holo: isHolo }]"
+    :role="disabled ? undefined : 'button'"
+    :tabindex="disabled ? undefined : 0"
+    :aria-label="card.name"
+    :aria-pressed="disabled ? undefined : !!selected"
+    @click="!disabled && $emit('click')"
+    @keydown.enter.prevent="!disabled && $emit('click')"
+    @keydown.space.prevent="!disabled && $emit('click')"
+  >
+    <!-- Hervorgehobener Wert der angesagten Eigenschaft -->
+    <div v-if="highlightedValue !== null" class="trait-badge">
+      <span class="trait-name">{{ highlightedStat }}</span>
+      <span class="trait-value">{{ highlightedValue }}</span>
     </div>
-    <img :src="card.image_url" :alt="card.card_name" />
+    <img :src="card.image_url" :alt="card.name" draggable="false" />
     <!-- Snowflakes für Xmas-Karten -->
     <div v-if="cardRarity === 'xmas'" class="snowflakes">
       <span v-for="i in 6" :key="i" class="snowflake">❄</span>
@@ -112,6 +98,15 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.card_name || ''))
 </template>
 
 <style scoped>
+.card.small {
+  width: 110px;
+}
+
+.card.disabled {
+  cursor: default;
+  filter: brightness(0.75);
+}
+
 .card {
   width: 175px;
   cursor: pointer;

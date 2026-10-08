@@ -381,3 +381,23 @@ async fn second_login_replaces_first_connection() {
     let (_second, _) = Client::login(addr, 1, "Anna").await;
     first.expect("replaced").await;
 }
+
+#[tokio::test]
+async fn history_shows_only_own_games_not_bot_games_with_own_deck() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let result = |winner, loser, pvp, human| GameResult {
+        id: None, winner_id: winner, winner_username: None, winner_avatar: None, loser_id: loser,
+        loser_username: None, loser_avatar: None, winner_points: 5, loser_points: 1, fought_at: None,
+        winner_deck_id: 0, loser_deck_id: 0, gamemode: "classic".into(), pvp_flag: pvp, human_id: human, data: None,
+    };
+    {
+        let mut r = data.results.lock().unwrap();
+        r.push(result(1, 2, 1, None)); // PvP: User 1 gegen 2
+        r.push(result(1, 99, 0, Some(1))); // User 1 gegen KI
+        r.push(result(2, 1, 0, Some(2))); // User 2 gegen KI mit Deck von User 1 → nicht User 1s Spiel
+    }
+    let (mut c, _) = Client::login(addr, 1, "Anna").await;
+    c.send(json!({ "type": "get_history" })).await;
+    let h = c.expect("history").await;
+    assert_eq!(h["matches"].as_array().unwrap().len(), 2, "{h}");
+}
