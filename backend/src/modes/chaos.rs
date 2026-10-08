@@ -1,9 +1,9 @@
 //! Chaos v2: Classic + Energie + drei Fähigkeiten (siehe PLAN.md, „Chaos v2“).
 //!
 //! - Energie: Start 1, max. 3, +1 wenn der Gegner einen Punkt macht (Aufholmechanik)
-//! - Scan (1): Angreifer sieht vor dem Angriff die gegnerische Hand
+//! - Scan (1, nur wer hinten liegt): Angreifer sieht vor dem Angriff die gegnerische Hand
 //! - Überladung (1): eigene Karte +10 in dieser Runde (Angreifer sichtbar / Verteidiger)
-//! - Schild (3): verliert man die Runde, bekommt der Gegner keinen Punkt
+//! - Schild (2): verliert man die Runde, bekommt der Gegner keinen Punkt
 //!
 //! Baut auf `ClassicGame` auf – die Grundregeln stehen nur dort.
 
@@ -38,8 +38,8 @@ pub struct ChaosConfig {
     pub shield_cost: u32,
     /// Schild nur, wenn man nicht führt (reines Aufholwerkzeug)
     pub shield_only_if_not_leading: bool,
-    /// Scan nur, wenn man nicht führt
-    pub scan_only_if_not_leading: bool,
+    /// Scan nur, wenn man hinten liegt (bei Gleichstand nicht) – Aufholwerkzeug
+    pub scan_only_if_behind: bool,
 }
 
 impl Default for ChaosConfig {
@@ -50,14 +50,13 @@ impl Default for ChaosConfig {
             start_energy: 1,
             max_energy: 3,
             energy_per_point_conceded: 1,
+            // Werte per Simulation geprüft (balance_report), siehe PLAN.md „Chaos v2“
             scan_cost: 1,
-            // Werte per Simulation abgestimmt (balance_report): Startspieler-Vorteil ~53 %
-            // statt ~63 % in Classic, Aufholen nach 0:2 ~26 % statt ~16 %
             overload_cost: 1,
             overload_bonus: 10,
-            shield_cost: 3,
+            shield_cost: 2,
             shield_only_if_not_leading: false,
-            scan_only_if_not_leading: false,
+            scan_only_if_behind: true,
         }
     }
 }
@@ -135,11 +134,16 @@ impl ChaosGame {
         s[seat.index()] > s[seat.other().index()]
     }
 
+    fn behind(&self, seat: Seat) -> bool {
+        let s = self.inner.t.scores();
+        s[seat.index()] < s[seat.other().index()]
+    }
+
     /// Ist die Fähigkeit für `seat` in der aktuellen Spiellage überhaupt freigeschaltet?
     fn unlocked(&self, seat: Seat, ability: &str) -> bool {
         match ability {
             SHIELD => !(self.cfg.shield_only_if_not_leading && self.leading(seat)),
-            SCAN => !(self.cfg.scan_only_if_not_leading && self.leading(seat)),
+            SCAN => !self.cfg.scan_only_if_behind || self.behind(seat),
             _ => true,
         }
     }
@@ -360,7 +364,7 @@ mod tests {
     }
 
     fn rich() -> ChaosConfig {
-        ChaosConfig { start_energy: 3, ..Default::default() }
+        ChaosConfig { start_energy: 3, scan_only_if_behind: false, ..Default::default() }
     }
 
     #[test]
@@ -390,7 +394,7 @@ mod tests {
         let ev = defend(&mut g, Some(SHIELD)).unwrap();
         assert!(ev.iter().any(|e| matches!(e, Event::Battle { winner: Some(Seat::One), blocked: true, .. })));
         assert_eq!(g.inner.t.scores(), [0, 0], "geblockt → kein Punkt");
-        assert_eq!(g.energy[1], 0, "Schild (3) bezahlt, kein Energie-Gewinn ohne kassierten Punkt");
+        assert_eq!(g.energy[1], 1, "Schild (2) bezahlt, kein Energie-Gewinn ohne kassierten Punkt");
         assert!(g.inner.log()[0].blocked);
     }
 
@@ -406,6 +410,9 @@ mod tests {
     fn costs_and_limits_are_enforced() {
         let mut g = duel(50, 50, ChaosConfig::default()); // 1 Energie
         assert_eq!(attack(&mut g, Some(SHIELD)), Err(RuleError::NotEnoughEnergy));
+        // Standard: Scan nur, wer hinten liegt – bei 0:0 nicht
+        assert_eq!(g.apply(Seat::One, Action::Special { name: SCAN.into() }), Err(RuleError::ActionNotAllowed));
+        assert!(!g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { .. })));
         assert_eq!(attack(&mut g, Some("zauber")), Err(RuleError::UnknownAbility("zauber".into())));
         assert_eq!(g.inner.t.phase, Phase::Attack, "Fehler ändern nichts");
 
@@ -581,12 +588,9 @@ mod balance {
         }
         // Varianten zum Vergleich (nur Chaos, gleiche Decks)
         for (label, cfg) in [
-            ("ohne Scan", serde_json::json!({ "scan_cost": 99 })),
-            ("ohne Schild", serde_json::json!({ "shield_cost": 99 })),
-            ("ohne Überladung", serde_json::json!({ "overload_cost": 99 })),
-            ("Überladung 2", serde_json::json!({ "overload_cost": 2 })),
-            ("Bonus 15", serde_json::json!({ "overload_bonus": 15 })),
-            ("max. Energie 4", serde_json::json!({ "max_energy": 4 })),
+            ("Scan immer", serde_json::json!({ "scan_only_if_behind": false })),
+            ("Scan immer, Schild 3", serde_json::json!({ "scan_only_if_behind": false, "shield_cost": 3 })),
+            ("Schild 3", serde_json::json!({ "shield_cost": 3 })),
         ] {
             let st = run_with("chaos", true, n, cfg);
             println!(
@@ -595,5 +599,31 @@ mod balance {
                 st.uses.iter().map(|(k, v)| format!("{k} {:.2}", *v as f64 / n as f64)).collect::<Vec<_>>()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod scan_rule {
+    use super::*;
+    use crate::engine::testutil::card;
+
+    #[test]
+    fn only_the_trailing_player_may_scan() {
+        let mut t = Table::new([(0..8).map(|i| card(i, 50)).collect(), (100..108).map(|i| card(i, 50)).collect()], 1, Phase::Mulligan).unwrap();
+        for s in Seat::BOTH {
+            t.draw(s, 3);
+        }
+        let mut g = ChaosGame::new(ChaosConfig::default(), t);
+        g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }).unwrap();
+        g.apply(Seat::Two, Action::Mulligan { card_ids: vec![] }).unwrap();
+        g.inner.t.turn = Seat::One;
+        let can_scan = |g: &ChaosGame| g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { .. }));
+
+        assert!(!can_scan(&g), "0:0 – niemand liegt hinten");
+        g.inner.t.side_mut(Seat::Two).score = 1;
+        assert!(can_scan(&g), "0:1 – Seat One liegt hinten");
+        g.apply(Seat::One, Action::Special { name: SCAN.into() }).unwrap();
+        g.inner.t.side_mut(Seat::One).score = 2;
+        assert!(!can_scan(&g), "führend – kein Scan");
     }
 }

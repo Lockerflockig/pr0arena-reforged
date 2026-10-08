@@ -5,6 +5,15 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Chaos: Feintuning nach Feedback
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/modes/chaos.rs` | Standard jetzt **Schild 2** (statt 3), **Scan nur für den Zurückliegenden** (neue Option `scan_only_if_behind`, ersetzt `scan_only_if_not_leading`; bei Gleichstand kein Scan). Test dafür; Simulationsvarianten aktualisiert. |
+| `backend/settings.toml`, `PLAN.md` | Werte und Simulationsergebnis angepasst (Startspieler 51,4 %, Wende nach 0:2 24,4 %). |
+
+---
+
 ## Redesign „Space“ + Chaos-Oberfläche + Audio
 
 **Ergebnis:** Neues Frontend-Design: minimalistisch, dunkel, Weltraum-Look, kurze Animationen. Chaos ist im Browser spielbar und getestet: Scan zeigt die Gegnerhand, Überladung auf beiden Seiten, Energie steigt und fällt korrekt. Sounds und Musik lassen sich per Datei austauschen; Musik als Playlist. Das alte Design liegt in `frontend/.old/`.

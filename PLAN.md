@@ -237,24 +237,26 @@ max_rounds = 60
 
 | Fähigkeit | Kosten | Wer / wann | Wirkung |
 |---|---|---|---|
-| **Scan** | 1 | Angreifer, vor dem Angriff | Zeigt dir für diese Runde die Hand des Gegners → Eigenschaft gezielt wählen |
+| **Scan** | 1 | Angreifer, vor dem Angriff – **nur wer hinten liegt** | Zeigt dir für diese Runde die Hand des Gegners → Eigenschaft gezielt wählen |
 | **Überladung** | 1 | Angreifer (mit dem Angriff, für den Gegner sichtbar) oder Verteidiger (mit dem Konter) | Deine Karte +10 in dieser Runde (max. 99) |
-| **Schild** | 3 | Angreifer (sichtbar) oder Verteidiger | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
+| **Schild** | 2 | Angreifer (sichtbar) oder Verteidiger | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
 
 - Pro Aktion höchstens **eine** von Überladung/Schild; Scan zusätzlich möglich.
 - Alles geschieht auf dem Server, nichts ist zufällig, nichts entscheidet der Client.
 - Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` einstellbar. Von pr0data werden `enabled_modes.chaos`, `max_score`, `initial_hand_size` und `chaos.chaos_counter_bonus` (als Überladungs-Bonus) übernommen.
-- Optional: `shield_only_if_not_leading` / `scan_only_if_not_leading` machen Schild/Scan zu reinen Aufholwerkzeugen (standardmäßig aus).
+- `scan_only_if_behind` (Standard: an) macht Scan zum reinen Aufholwerkzeug – in echten Partien wäre er sonst vermutlich zu stark. `shield_only_if_not_leading` (Standard: aus) wäre das Gegenstück für den Schild.
 
 **Abgestimmt per Simulation** (`cargo test --release --lib balance_report -- --ignored --nocapture`).
 Grundlage: je 4.000 Bot-gegen-Bot-Partien.
 
 | | Classic | Chaos |
 |---|---|---|
-| Startspieler gewinnt (gleiche Decks) | 63,4 % | **52,6 %** |
-| Wende nach 0:2 | 16,3 % | **26,0 %** |
-| Stärkeres Deck gewinnt | 57,0 % | 59,8 % |
-| Fähigkeiten pro Spiel | – | Überladung 2,0 · Scan 2,3 · Schild 0,7 |
+| Startspieler gewinnt (gleiche Decks) | 63,4 % | **51,4 %** |
+| Wende nach 0:2 | 16,3 % | **24,4 %** |
+| Stärkeres Deck gewinnt | 57,0 % | 61,0 % |
+| Fähigkeiten pro Spiel | – | Überladung 2,1 · Schild 2,7 · Scan selten (Bot scannt nur bei voller Energie) |
+
+Anpassung nach Feedback (2026-10-09): Schild 3 → 2, Scan nur für den Zurückliegenden (in echten Partien sonst vermutlich zu stark; der Bot unterschätzt den Wert der Information).
 
 Erkenntnisse aus den Varianten:
 - Der erste Entwurf (Überladung 2, Schild 2) bremste Aufholjagden sogar (Wende nur 5,8 %): Energie floss in billige Scans und fehlte dann für Schild und Überladung.

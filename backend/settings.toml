@@ -23,6 +23,7 @@ energy_per_point_conceded = 1
 scan_cost = 1
 overload_cost = 1
 overload_bonus = 10
-shield_cost = 3
+shield_cost = 2
 shield_only_if_not_leading = false
-scan_only_if_not_leading = false
+# Scan nur, wenn man hinten liegt (bei Gleichstand nicht)
+scan_only_if_behind = true
