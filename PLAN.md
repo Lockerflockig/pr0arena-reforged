@@ -175,8 +175,8 @@ Die Admin-Endpoints sind nur intern erreichbar und zusätzlich mit `ADMIN_TOKEN`
 | # | Phase | Ergebnis | prüfbar durch |
 |---|---|---|---|
 | 0 | `git init`, Ist-Stand committen | Rückweg jederzeit möglich | – |
-| 1 | Engine + Classic als reine Logik | Classic-Regeln vollständig getestet | `cargo test`: Regeln, Simulation (zufällige Spiele enden immer, keine Karte geht verloren) |
-| 2 | View-Filter | Gegner und Zuschauer sehen keine verdeckten Karten | Test: serialisierte Views enthalten keine geheimen Karten |
+| 1 ✅ | Engine + Classic als reine Logik | Classic-Regeln vollständig getestet | `cargo test`: Regeln, Simulation (zufällige Spiele enden immer, keine Karte geht verloren) |
+| 2 ✅ | View-Filter | Gegner und Zuschauer sehen keine verdeckten Karten | Test: serialisierte Views enthalten keine geheimen Karten |
 | 3 | GameActor + Protokoll + Session/Login | Classic über WebSocket spielbar, Lebenszyklus sauber | Integrationstest mit 2 WS-Clients inkl. Disconnect, Reconnect, Forfeit |
 | 4 | Supertrumpf-Modus + KI-Bot | 2 Modi, beide gegen KI spielbar | Tests pro Modus |
 | 5 | Config/Secrets + Docker | Dev per Compose, Prod per Swarm-Stack mit Secrets | Start ohne Secret → Abbruch; keine Keys in Repo, Image oder Logs |

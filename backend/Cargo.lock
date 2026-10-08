@@ -1130,7 +1130,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pr0_arena_wss"
+name = "pr0_arena"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -1144,6 +1144,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "thiserror 2.0.17",
  "tokio",
  "tower-http 0.5.2",
  "tracing",

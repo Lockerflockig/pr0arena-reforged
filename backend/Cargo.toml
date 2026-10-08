@@ -1,5 +1,5 @@
 [package]
-name = "pr0_arena_wss"
+name = "pr0_arena"
 version = "0.1.0"
 edition = "2024"
 
@@ -20,3 +20,4 @@ dotenvy = "0.15"
 async-trait = "0.1.89"
 jsonwebtoken = { version = "10.2.0", features = ["rust_crypto"] }
 dashmap = "6.1.0"
+thiserror = "2"

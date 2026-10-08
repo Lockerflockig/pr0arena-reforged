@@ -1,0 +1,46 @@
+use serde::Serialize;
+
+use super::action::Action;
+use super::card::CardTemplate;
+use super::error::{RuleError, SetupError};
+use super::event::Event;
+use super::outcome::Outcome;
+use super::seat::Seat;
+use super::view::{GameView, RoundRecord, Viewer};
+
+/// Ein laufendes Spiel eines bestimmten Modus. Rein synchron, kein IO –
+/// Netzwerk, Timer und API-Aufrufe erledigt der GameActor drumherum.
+pub trait Game: Send {
+    /// Führt eine Spieleraktion aus. Bei `Err` bleibt der Zustand unverändert.
+    fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Event>, RuleError>;
+
+    /// Sicht eines Teilnehmers – enthält nur, was dieser sehen darf.
+    fn view(&self, viewer: Viewer) -> GameView;
+
+    /// Ergebnis, sobald das Spiel beendet ist.
+    fn outcome(&self) -> Option<Outcome>;
+
+    /// Erzwingt ein Spielende (Aufgabe, Disconnect, Admin). Ist das Spiel schon
+    /// beendet, passiert nichts.
+    fn finish(&mut self, outcome: Outcome) -> Vec<Event>;
+
+    /// Punktestand für die Ergebnismeldung.
+    fn scores(&self) -> [u32; 2];
+
+    fn log(&self) -> &[RoundRecord];
+}
+
+/// Beschreibung eines Modus für die Lobby.
+#[derive(Debug, Clone, Serialize)]
+pub struct ModeInfo {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+}
+
+/// Ein Spielmodus erzeugt neue Spiele. Implementierungen liegen in `crate::modes`.
+pub trait GameMode: Send + Sync {
+    fn info(&self) -> ModeInfo;
+
+    fn create(&self, decks: [Vec<CardTemplate>; 2], seed: u64) -> Result<Box<dyn Game>, SetupError>;
+}

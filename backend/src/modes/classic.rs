@@ -1,481 +1,375 @@
+//! Classic: Handkarten, der Spieler am Zug greift mit Karte + Eigenschaft an,
+//! der Gegner sieht die Karte und kontert. Höherer Wert = 1 Punkt.
+//! Ende bei `max_score` oder wenn ein Spieler keine Karten mehr hat.
+
+use std::collections::HashSet;
 use std::sync::Arc;
-use async_trait::async_trait;
-use tokio::sync::RwLock;
-use tokio::time::{sleep, Duration};
 
-use crate::actions::{card_selection, trait_selection, battle, redraw_cards};
-use crate::api::{Pr0GameApiClient, GameResult};
-use crate::messages::server::ServerMessage;
-use crate::models::game::{Game, GamePhase};
-use crate::modes::traits::{GameContext, GameMode};
+use serde::Deserialize;
+use serde_json::json;
 
-/// Classic game mode - standard pr0game arena rules
-pub struct ClassicMode;
+use crate::engine::table::{compare, Table};
+use crate::engine::{
+    Action, AllowedAction, CardTemplate, EndReason, Event, Game, GameMode, GameView, ModeInfo,
+    Outcome, Phase, RoundRecord, RuleError, Seat, SetupError, Viewer,
+};
 
-impl ClassicMode {
-    pub fn new() -> Self {
-        Self
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ClassicConfig {
+    pub max_score: u32,
+    pub hand_size: usize,
+}
+
+impl Default for ClassicConfig {
+    fn default() -> Self {
+        Self { max_score: 5, hand_size: 3 }
     }
 }
 
-#[async_trait]
-impl GameMode for ClassicMode {
-    async fn on_game_create(
-        &self,
-        _game: &Game,
-    ) -> Result<Vec<(String, ServerMessage)>, String> {
-        // Game start messages are already created in game_setup action
-        Ok(vec![])
+pub fn build(cfg: &serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError> {
+    let cfg: ClassicConfig = serde_json::from_value(cfg.clone())
+        .map_err(|e| SetupError::InvalidConfig(format!("classic: {e}")))?;
+    if cfg.max_score == 0 || cfg.hand_size == 0 {
+        return Err(SetupError::InvalidConfig("classic: max_score und hand_size müssen > 0 sein".into()));
+    }
+    Ok(Arc::new(Classic { cfg }))
+}
+
+pub struct Classic {
+    cfg: ClassicConfig,
+}
+
+impl GameMode for Classic {
+    fn info(&self) -> ModeInfo {
+        ModeInfo {
+            id: "classic",
+            name: "Classic",
+            description: "Wähle Karte und Eigenschaft – der Gegner kontert. Wer zuerst genug Punkte hat, gewinnt.",
+        }
     }
 
-    async fn on_round_ready(
-        &self,
-        ctx: &mut GameContext<'_>,
-    ) -> Result<Vec<(String, ServerMessage)>, String> {
-        let game_id = ctx.game_id.clone();
-        let player_id = ctx.player_id.clone();
+    fn create(&self, decks: [Vec<CardTemplate>; 2], seed: u64) -> Result<Box<dyn Game>, SetupError> {
+        let mut t = Table::new(decks, seed, Phase::Mulligan)?;
+        for seat in Seat::BOTH {
+            t.draw(seat, self.cfg.hand_size);
+        }
+        Ok(Box::new(ClassicGame { cfg: self.cfg.clone(), t }))
+    }
+}
 
-        // Get current round number
-        let current_round = {
-            let games = ctx.games.read().await;
-            let game = games.get(&game_id).ok_or("Game not found")?;
+pub struct ClassicGame {
+    cfg: ClassicConfig,
+    t: Table,
+}
 
-            if game.game_ended || game.check_game_end().is_some() {
-                tracing::info!("Game {} has ended, ignoring player_ready from {}", game_id, player_id);
-                return Ok(vec![]);
+impl ClassicGame {
+    fn mulligan(&mut self, seat: Seat, card_ids: Vec<crate::engine::CardId>) -> Result<Vec<Event>, RuleError> {
+        self.t.ensure_phase(Phase::Mulligan)?;
+        if self.t.side(seat).done {
+            return Err(RuleError::ActionNotAllowed);
+        }
+        let mut seen = HashSet::new();
+        for id in &card_ids {
+            if !seen.insert(*id) {
+                return Err(RuleError::DuplicateCard);
             }
+            if !self.t.hand_contains(seat, *id) {
+                return Err(RuleError::CardNotInHand);
+            }
+        }
 
-            game.round_number
+        // Ab hier keine Fehler mehr möglich → Zustand ändern
+        let count = card_ids.len();
+        for id in card_ids {
+            let card = self.t.take_from_hand(seat, id).expect("geprüft");
+            self.t.side_mut(seat).deck.push_back(card);
+        }
+        if count > 0 {
+            self.t.shuffle_deck(seat);
+            self.t.draw(seat, count);
+        }
+        self.t.side_mut(seat).done = true;
+
+        let mut events = vec![Event::Mulliganed { seat, count }];
+        if Seat::BOTH.iter().all(|s| self.t.side(*s).done) {
+            for s in Seat::BOTH {
+                self.t.side_mut(s).done = false;
+            }
+            let turn = self.t.turn;
+            self.t.start_turn(turn, &mut events);
+        }
+        Ok(events)
+    }
+
+    fn attack(&mut self, seat: Seat, card_id: crate::engine::CardId, stat: String) -> Result<Vec<Event>, RuleError> {
+        self.t.ensure_phase(Phase::Attack)?;
+        self.t.ensure_turn(seat)?;
+        if !self.t.card_in_hand(seat, card_id)?.has_stat(&stat) {
+            return Err(RuleError::UnknownStat(stat));
+        }
+
+        let card = self.t.take_from_hand(seat, card_id)?;
+        self.t.side_mut(seat).played = Some(card.clone());
+        self.t.stat = Some(stat.clone());
+        self.t.phase = Phase::Defend;
+        Ok(vec![Event::Attacked { seat, card, stat }])
+    }
+
+    fn defend(&mut self, seat: Seat, card_id: crate::engine::CardId) -> Result<Vec<Event>, RuleError> {
+        self.t.ensure_phase(Phase::Defend)?;
+        if seat != self.t.turn.other() {
+            return Err(RuleError::NotYourTurn);
+        }
+        let defense = self.t.take_from_hand(seat, card_id)?;
+        Ok(self.resolve(defense))
+    }
+
+    fn resolve(&mut self, defense: crate::engine::Card) -> Vec<Event> {
+        let attacker = self.t.turn;
+        let stat = self.t.stat.take().expect("Defend-Phase hat immer eine Eigenschaft");
+        let attack = self.t.side_mut(attacker).played.take().expect("Defend-Phase hat immer eine Angriffskarte");
+
+        let cards = match attacker {
+            Seat::One => [attack, defense],
+            Seat::Two => [defense, attack],
         };
-
-        // Update ready state
-        let (stored_round, ready_list) = ctx.ready_players
-            .entry(game_id.clone())
-            .or_insert_with(|| (current_round, Vec::new()));
-
-        if *stored_round != current_round {
-            tracing::info!("Round changed from {} to {} in game {}, resetting ready list",
-                *stored_round, current_round, game_id);
-            *stored_round = current_round;
-            ready_list.clear();
+        let values = [cards[0].stat(&stat).unwrap_or(0), cards[1].stat(&stat).unwrap_or(0)];
+        let winner = compare(values);
+        if let Some(w) = winner {
+            self.t.side_mut(w).score += 1;
         }
 
-        if !ready_list.contains(&player_id) {
-            ready_list.push(player_id.clone());
+        self.t.log.push(RoundRecord {
+            round: self.t.round,
+            attacker,
+            stat: stat.clone(),
+            base_card_ids: [cards[0].base_card_id, cards[1].base_card_id],
+            values,
+            winner,
+        });
+        let mut events = vec![Event::Battle { attacker, stat, cards, values, winner }];
+
+        if let Some(w) = winner.filter(|w| self.t.side(*w).score >= self.cfg.max_score) {
+            events.extend(self.t.finish(Outcome::win(w, EndReason::ScoreReached)));
+            return events;
         }
 
-        tracing::info!("Player {} ready in game {} (round {}). Ready: {}/2",
-            player_id, game_id, current_round, ready_list.len());
-
-        // If not both ready, wait
-        if ready_list.len() < 2 {
-            return Ok(vec![]);
+        self.t.draw_both(1, &mut events);
+        if !self.t.has_cards(Seat::One) || !self.t.has_cards(Seat::Two) {
+            let outcome = Outcome::by_score(self.t.scores(), EndReason::OutOfCards);
+            events.extend(self.t.finish(outcome));
+            return events;
         }
 
-        // Both ready - clear list
-        ready_list.clear();
-
-        tracing::info!("Both players ready in game {} (round {})", game_id, current_round);
-
-        // No timer - players can take as long as they need
-        Ok(vec![])
+        self.t.round += 1;
+        self.t.start_turn(attacker.other(), &mut events);
+        events
     }
 
-    async fn on_card_select(
-        &self,
-        ctx: &mut GameContext<'_>,
-        card_id: u16,
-    ) -> Result<Vec<(String, ServerMessage)>, String> {
-        let player_id = ctx.player_id.clone();
-        let game_id = ctx.game_id.clone();
-
-        // Execute card selection and check if both players are ready for battle
-        let (messages, both_ready) = ctx.with_game_mut(|game| {
-            let result = card_selection::execute(game, &player_id, card_id)?;
-            let both_ready = game.both_players_ready();
-            Ok::<_, String>((result, both_ready))
-        }).await??;
-
-        let mut all_messages = messages.into_messages().unwrap_or_default();
-
-        // If both players are ready (counter-select completed), resolve battle
-        if both_ready {
-            // Generate pre-battle reveal messages
-            let reveal_messages = ctx.with_game_mut(|game| {
-                let p1_card = game.player1.selected_card.clone();
-                let p2_card = game.player2.selected_card.clone();
-                let trait_used = game.player1.selected_trait.clone()
-                    .or_else(|| game.player2.selected_trait.clone());
-                let player1_id = game.player1.id.clone();
-                let player2_id = game.player2.id.clone();
-                let seq = game.next_sequence();
-
-                Ok::<_, String>(vec![
-                    (player1_id, ServerMessage::Batch {
-                        sequence: seq,
-                        messages: vec![
-                            ServerMessage::PhaseChange { phase: GamePhase::CardsPlayed },
-                            ServerMessage::CardPlayed {
-                                player: "player".to_string(),
-                                card: p1_card.clone(),
-                                card_index: None,
-                                trait_selected: trait_used.clone(),
-                            },
-                            ServerMessage::CardPlayed {
-                                player: "opponent".to_string(),
-                                card: p2_card.clone(),
-                                card_index: None,
-                                trait_selected: trait_used.clone(),
-                            },
-                        ],
-                    }),
-                    (player2_id, ServerMessage::Batch {
-                        sequence: seq,
-                        messages: vec![
-                            ServerMessage::PhaseChange { phase: GamePhase::CardsPlayed },
-                            ServerMessage::CardPlayed {
-                                player: "opponent".to_string(),
-                                card: p1_card,
-                                card_index: None,
-                                trait_selected: trait_used.clone(),
-                            },
-                            ServerMessage::CardPlayed {
-                                player: "player".to_string(),
-                                card: p2_card,
-                                card_index: None,
-                                trait_selected: trait_used,
-                            },
-                        ],
-                    }),
-                ])
-            }).await??;
-            all_messages.extend(reveal_messages);
-
-            // Execute battle (same logic as on_trait_select)
-            let (battle_messages, game_ended, player1_id, player2_id, game_result_data, battle_info) = ctx.with_game_mut(|game| {
-                let (msgs, info) = battle::execute(game)?;
-                let ended = game.game_ended;
-                let p1 = game.player1.id.clone();
-                let p2 = game.player2.id.clone();
-
-                let result_data = if ended {
-                    Some((
-                        game.player1.score,
-                        game.player2.score,
-                        game.player1.deck_id,
-                        game.player2.deck_id,
-                        game.gamemode.clone(),
-                        game.rounds_log.clone(),
-                    ))
-                } else {
-                    None
-                };
-
-                Ok::<_, String>((msgs, ended, p1, p2, result_data, info))
-            }).await??;
-            all_messages.extend(battle_messages);
-
-            ctx.manager.broadcast_battle_result(&ctx.game_id, &battle_info);
-
-            if game_ended {
-                let games = ctx.games.clone();
-                let manager = ctx.manager.clone();
-                let api_client = ctx.api_client.clone();
-                let history = ctx.history.clone();
-
-                if let Some((p1_score, p2_score, p1_deck_id, p2_deck_id, gamemode, rounds_log)) = game_result_data {
-                    let p1_id = player1_id.clone();
-                    let p2_id = player2_id.clone();
-
-                    let p1_username = ctx.manager.get_username(&p1_id);
-                    let p1_avatar = ctx.manager.get_avatar(&p1_id);
-                    let p2_username = ctx.manager.get_username(&p2_id);
-                    let p2_avatar = ctx.manager.get_avatar(&p2_id);
-
-                    tokio::spawn(async move {
-                        submit_game_result(
-                            &api_client,
-                            Some(history),
-                            &p1_id,
-                            p1_score,
-                            p1_deck_id,
-                            p1_username,
-                            p1_avatar,
-                            &p2_id,
-                            p2_score,
-                            p2_deck_id,
-                            p2_username,
-                            p2_avatar,
-                            &gamemode,
-                            None,
-                            Some(rounds_log),
-                        ).await;
-
-                        sleep(Duration::from_secs(5)).await;
-
-                        manager.set_user_game(&p1_id, None);
-                        manager.set_user_game(&p2_id, None);
-
-                        games.write().await.remove(&game_id);
-                        tracing::info!("Game {} cleaned up", game_id);
-                    });
-                }
-            }
+    fn allowed(&self, seat: Seat) -> Vec<AllowedAction> {
+        if self.t.outcome.is_some() {
+            return Vec::new();
         }
-
-        Ok(all_messages)
-    }
-
-    async fn on_trait_select(
-        &self,
-        ctx: &mut GameContext<'_>,
-        trait_type: String,
-    ) -> Result<Vec<(String, ServerMessage)>, String> {
-        let player_id = ctx.player_id.clone();
-        let game_id = ctx.game_id.clone();
-
-        // First, execute trait selection and check if battle ready
-        let (messages, both_ready) = ctx.with_game_mut(|game| {
-            let result = trait_selection::execute(game, &player_id, trait_type)?;
-            let both_ready = game.both_players_ready();
-            Ok::<_, String>((result, both_ready))
-        }).await??;
-
-        let mut all_messages = messages.into_messages().unwrap_or_default();
-
-        // If both ready, resolve battle
-        if both_ready {
-            let (battle_messages, game_ended, player1_id, player2_id, game_result_data, battle_info) = ctx.with_game_mut(|game| {
-                let (msgs, info) = battle::execute(game)?;
-                let ended = game.game_ended;
-                let p1 = game.player1.id.clone();
-                let p2 = game.player2.id.clone();
-
-                // Collect game result data if game ended
-                let result_data = if ended {
-                    Some((
-                        game.player1.score,
-                        game.player2.score,
-                        game.player1.deck_id,
-                        game.player2.deck_id,
-                        game.gamemode.clone(),
-                        game.rounds_log.clone(),
-                    ))
-                } else {
-                    None
-                };
-
-                Ok::<_, String>((msgs, ended, p1, p2, result_data, info))
-            }).await??;
-            all_messages.extend(battle_messages);
-
-            // Store battle info for spectator notification
-            ctx.manager.broadcast_battle_result(&ctx.game_id, &battle_info);
-
-            // If game ended, submit result and schedule cleanup
-            if game_ended {
-                let games = ctx.games.clone();
-                let manager = ctx.manager.clone();
-                let api_client = ctx.api_client.clone();
-                let history = ctx.history.clone();
-
-                if let Some((p1_score, p2_score, p1_deck_id, p2_deck_id, gamemode, rounds_log)) = game_result_data {
-                    let p1_id = player1_id.clone();
-                    let p2_id = player2_id.clone();
-
-                    // Get usernames and avatars before async move
-                    let p1_username = ctx.manager.get_username(&p1_id);
-                    let p1_avatar = ctx.manager.get_avatar(&p1_id);
-                    let p2_username = ctx.manager.get_username(&p2_id);
-                    let p2_avatar = ctx.manager.get_avatar(&p2_id);
-
-                    tokio::spawn(async move {
-                        // Submit game result to API (no bot_id for PvP)
-                        submit_game_result(
-                            &api_client,
-                            Some(history),
-                            &p1_id,
-                            p1_score,
-                            p1_deck_id,
-                            p1_username,
-                            p1_avatar,
-                            &p2_id,
-                            p2_score,
-                            p2_deck_id,
-                            p2_username,
-                            p2_avatar,
-                            &gamemode,
-                            None,
-                            Some(rounds_log),
-                        ).await;
-
-                        // Wait a bit for messages to be delivered
-                        sleep(Duration::from_secs(5)).await;
-
-                        // Clear player_games associations
-                        manager.set_user_game(&p1_id, None);
-                        manager.set_user_game(&p2_id, None);
-
-                        // Remove game from store
-                        games.write().await.remove(&game_id);
-                        tracing::info!("Game {} cleaned up, players {} and {} can match again",
-                            game_id, p1_id, p2_id);
-                    });
-                }
-            }
+        let hand_ids = || self.t.side(seat).hand.iter().map(|c| c.id).collect();
+        match self.t.phase {
+            Phase::Mulligan if !self.t.side(seat).done => vec![AllowedAction::Mulligan { card_ids: hand_ids() }],
+            Phase::Attack if seat == self.t.turn => vec![AllowedAction::Attack { card_ids: hand_ids() }],
+            Phase::Defend if seat != self.t.turn => vec![AllowedAction::Defend { card_ids: hand_ids() }],
+            _ => Vec::new(),
         }
-
-        Ok(all_messages)
-    }
-
-    async fn on_timer_expire(
-        &self,
-        _ctx: &mut GameContext<'_>,
-    ) -> Result<Vec<(String, ServerMessage)>, String> {
-        // Timer functionality removed - players can take as long as they need
-        Ok(vec![])
-    }
-
-    async fn on_redraw_cards(
-        &self,
-        ctx: &mut GameContext<'_>,
-        card_ids: Vec<u16>,
-    ) -> Result<Vec<(String, ServerMessage)>, String> {
-        let player_id = ctx.player_id.clone();
-        let game_id = ctx.game_id.clone();
-
-        // Execute redraw and check if both players are done
-        let (redraw_result, both_complete) = ctx.with_game_mut(|game| {
-            let result = redraw_cards::execute(game, &player_id, &card_ids)?;
-
-            // Check if phase transition is needed
-            let both_done = game.both_redraws_complete();
-
-            if both_done {
-                // Transition to SelectCard phase
-                game.finish_redraw_phase();
-            }
-
-            Ok::<_, String>((result, both_done))
-        }).await??;
-
-        let mut all_messages = redraw_result.into_messages().unwrap_or_default();
-
-        // If both players completed redraw, send phase change
-        if both_complete {
-            // Get current turn info
-            let (current_player_id, opponent_id) = {
-                let games = ctx.games.read().await;
-                let game = games.get(&game_id).ok_or("Game not found")?;
-                let current = game.get_player(game.current_turn);
-                let opponent = game.get_opponent(game.current_turn);
-                (current.id.clone(), opponent.id.clone())
-            };
-
-            tracing::info!("Both players completed redraw in game {}", game_id);
-
-            // Send SelectCard to starting player, OpponentSelecting to the other
-            all_messages.extend(vec![
-                (current_player_id, ServerMessage::PhaseChange { phase: GamePhase::SelectCard }),
-                (opponent_id, ServerMessage::PhaseChange { phase: GamePhase::OpponentSelecting }),
-            ]);
-        }
-
-        Ok(all_messages)
-    }
-
-    fn name(&self) -> &'static str {
-        "classic"
     }
 }
 
-/// Submit game result to API and add to history
-pub async fn submit_game_result(
-    api_client: &Arc<Pr0GameApiClient>,
-    history: Option<Arc<RwLock<Vec<GameResult>>>>,
-    player1_id: &str,
-    player1_score: u32,
-    player1_deck_id: i32,
-    player1_username: Option<String>,
-    player1_avatar: Option<String>,
-    player2_id: &str,
-    player2_score: u32,
-    player2_deck_id: i32,
-    player2_username: Option<String>,
-    player2_avatar: Option<String>,
-    gamemode: &str,
-    human_id: Option<&str>,
-    rounds_log: Option<Vec<crate::models::game::RoundLog>>,
-) {
-    // Handle draw case - when scores are equal, don't submit a win/loss result
-    // Both players already received victory messages
-    if player1_score == player2_score {
-        tracing::info!(
-            "Game ended in draw ({} vs {}), not submitting win/loss result",
-            player1_id, player2_id
+impl Game for ClassicGame {
+    fn apply(&mut self, seat: Seat, action: Action) -> Result<Vec<Event>, RuleError> {
+        self.t.ensure_running()?;
+        match action {
+            Action::Mulligan { card_ids } => self.mulligan(seat, card_ids),
+            Action::Attack { card_id, stat } => self.attack(seat, card_id, stat),
+            Action::Defend { card_id } => self.defend(seat, card_id),
+            _ => Err(RuleError::ActionNotAllowed),
+        }
+    }
+
+    fn view(&self, viewer: Viewer) -> GameView {
+        GameView {
+            mode: "classic".into(),
+            phase: self.t.phase,
+            round: self.t.round,
+            turn: self.t.turn,
+            you: match viewer {
+                Viewer::Player(s) => Some(s),
+                Viewer::Spectator => None,
+            },
+            players: self.t.player_views(viewer),
+            stat: self.t.stat.clone(),
+            allowed: match viewer {
+                Viewer::Player(s) => self.allowed(s),
+                Viewer::Spectator => Vec::new(),
+            },
+            log: self.t.log.clone(),
+            outcome: self.t.outcome,
+            extra: json!({ "max_score": self.cfg.max_score }),
+        }
+    }
+
+    fn outcome(&self) -> Option<Outcome> {
+        self.t.outcome
+    }
+
+    fn finish(&mut self, outcome: Outcome) -> Vec<Event> {
+        self.t.finish(outcome)
+    }
+
+    fn scores(&self) -> [u32; 2] {
+        self.t.scores()
+    }
+
+    fn log(&self) -> &[RoundRecord] {
+        &self.t.log
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::testutil::{deck, stat_name};
+
+    fn new_game(seed: u64) -> ClassicGame {
+        let cfg = ClassicConfig::default();
+        let t = {
+            let mut t = Table::new([deck(10, 1), deck(10, 2)], seed, Phase::Mulligan).unwrap();
+            for s in Seat::BOTH {
+                t.draw(s, cfg.hand_size);
+            }
+            t
+        };
+        ClassicGame { cfg, t }
+    }
+
+    fn skip_mulligan(g: &mut ClassicGame) {
+        g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }).unwrap();
+        g.apply(Seat::Two, Action::Mulligan { card_ids: vec![] }).unwrap();
+    }
+
+    #[test]
+    fn setup_deals_hands_and_starts_with_mulligan() {
+        let g = new_game(1);
+        assert_eq!(g.t.phase, Phase::Mulligan);
+        for s in Seat::BOTH {
+            assert_eq!(g.t.side(s).hand.len(), 3);
+            assert_eq!(g.t.side(s).deck.len(), 7);
+            assert!(matches!(g.allowed(s).as_slice(), [AllowedAction::Mulligan { .. }]));
+        }
+    }
+
+    #[test]
+    fn mulligan_replaces_cards_and_only_once() {
+        let mut g = new_game(2);
+        let old: Vec<_> = g.t.side(Seat::One).hand.iter().map(|c| c.id).collect();
+        let ev = g.apply(Seat::One, Action::Mulligan { card_ids: old[..2].to_vec() }).unwrap();
+        assert_eq!(ev, vec![Event::Mulliganed { seat: Seat::One, count: 2 }]);
+        assert_eq!(g.t.side(Seat::One).hand.len(), 3);
+        assert_eq!(g.t.card_count(), 20);
+        assert_eq!(
+            g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }),
+            Err(RuleError::ActionNotAllowed)
         );
-        return;
     }
 
-    // Determine winner and loser (with username and avatar)
-    let (winner_id, winner_score, winner_deck_id, winner_username, winner_avatar,
-         loser_id, loser_score, loser_deck_id, loser_username, loser_avatar) =
-        if player1_score > player2_score {
-            (player1_id, player1_score, player1_deck_id, player1_username, player1_avatar,
-             player2_id, player2_score, player2_deck_id, player2_username, player2_avatar)
-        } else {
-            (player2_id, player2_score, player2_deck_id, player2_username, player2_avatar,
-             player1_id, player1_score, player1_deck_id, player1_username, player1_avatar)
-        };
-
-    // Parse player IDs to i64
-    let winner_id_parsed = match winner_id.parse::<i64>() {
-        Ok(id) => id,
-        Err(e) => {
-            tracing::error!("Failed to parse winner_id '{}': {}", winner_id, e);
-            return;
-        }
-    };
-    let loser_id_parsed = match loser_id.parse::<i64>() {
-        Ok(id) => id,
-        Err(e) => {
-            tracing::error!("Failed to parse loser_id '{}': {}", loser_id, e);
-            return;
-        }
-    };
-
-    // Parse bot_id if present
-    let bot_id_parsed = human_id.and_then(|id| id.parse::<i64>().ok());
-
-    // pvp_flag: 0 for AI games, 1 for PvP games
-    let pvp_flag = if gamemode == "ai" { 0 } else { 1 };
-
-    let result = GameResult {
-        id: None,
-        winner_id: winner_id_parsed,
-        winner_username,
-        winner_avatar,
-        loser_id: loser_id_parsed,
-        loser_username,
-        loser_avatar,
-        winner_points: winner_score,
-        loser_points: loser_score,
-        fought_at: None,
-        winner_deck_id,
-        loser_deck_id,
-        gamemode: gamemode.to_string(),
-        pvp_flag,
-        human_id: bot_id_parsed,
-        data: rounds_log,
-    };
-
-
-    if let Err(e) = api_client.submit_game_result(&result).await {
-        tracing::error!("Failed to submit game result: {}", e);
+    #[test]
+    fn mulligan_rejects_duplicates_and_foreign_cards() {
+        let mut g = new_game(3);
+        let mine = g.t.side(Seat::One).hand[0].id;
+        let theirs = g.t.side(Seat::Two).hand[0].id;
+        assert_eq!(g.apply(Seat::One, Action::Mulligan { card_ids: vec![mine, mine] }), Err(RuleError::DuplicateCard));
+        assert_eq!(g.apply(Seat::One, Action::Mulligan { card_ids: vec![theirs] }), Err(RuleError::CardNotInHand));
+        assert!(!g.t.side(Seat::One).done, "Fehler darf den Zustand nicht ändern");
     }
 
-    // Add to local history
-    if let Some(history) = history {
-        history.write().await.push(result);
+    #[test]
+    fn attack_before_mulligan_is_rejected() {
+        let mut g = new_game(4);
+        let s = g.t.turn;
+        let id = g.t.side(s).hand[0].id;
+        assert_eq!(
+            g.apply(s, Action::Attack { card_id: id, stat: stat_name(0) }),
+            Err(RuleError::ActionNotAllowed)
+        );
+    }
+
+    #[test]
+    fn full_round() {
+        let mut g = new_game(5);
+        skip_mulligan(&mut g);
+        let att = g.t.turn;
+        let def = att.other();
+        assert_eq!(g.t.phase, Phase::Attack);
+
+        // Falscher Spieler
+        let def_card = g.t.side(def).hand[0].id;
+        assert_eq!(g.apply(def, Action::Defend { card_id: def_card }), Err(RuleError::ActionNotAllowed));
+
+        // Unbekannte Eigenschaft
+        let att_card = g.t.side(att).hand[0].clone();
+        assert_eq!(
+            g.apply(att, Action::Attack { card_id: att_card.id, stat: "Gibtsnicht".into() }),
+            Err(RuleError::UnknownStat("Gibtsnicht".into()))
+        );
+
+        // Angriff: Karte ist danach für den Verteidiger sichtbar
+        g.apply(att, Action::Attack { card_id: att_card.id, stat: stat_name(0) }).unwrap();
+        assert_eq!(g.t.phase, Phase::Defend);
+        let v = g.view(Viewer::Player(def));
+        assert_eq!(v.players[att.index()].played.as_ref(), Some(&att_card));
+        assert!(matches!(v.allowed.as_slice(), [AllowedAction::Defend { .. }]));
+        assert!(g.view(Viewer::Player(att)).allowed.is_empty());
+
+        // Kontern
+        let def_card = g.t.side(def).hand[0].clone();
+        let ev = g.apply(def, Action::Defend { card_id: def_card.id }).unwrap();
+        let Event::Battle { winner, values, .. } = &ev[0] else { panic!("erstes Event muss Battle sein: {ev:?}") };
+        let a = att_card.stat(&stat_name(0)).unwrap();
+        let d = def_card.stat(&stat_name(0)).unwrap();
+        assert_eq!(values[att.index()], a);
+        assert_eq!(values[def.index()], d);
+        assert_eq!(*winner, compare(values.to_owned()));
+
+        // Beide ziehen nach, Zug wechselt
+        assert_eq!(g.t.side(att).hand.len(), 3);
+        assert_eq!(g.t.side(def).hand.len(), 3);
+        assert_eq!(g.t.turn, def);
+        assert_eq!(g.t.round, 2);
+        assert_eq!(g.t.log.len(), 1);
+    }
+
+    #[test]
+    fn game_ends_at_max_score_and_rejects_further_actions() {
+        let mut g = new_game(6);
+        g.cfg.max_score = 1;
+        skip_mulligan(&mut g);
+        // So lange spielen, bis jemand einen Punkt hat
+        while g.t.outcome.is_none() {
+            let att = g.t.turn;
+            let c = g.t.side(att).hand[0].id;
+            g.apply(att, Action::Attack { card_id: c, stat: stat_name(0) }).unwrap();
+            let d = g.t.side(att.other()).hand[0].id;
+            g.apply(att.other(), Action::Defend { card_id: d }).unwrap();
+        }
+        let o = g.t.outcome.unwrap();
+        assert!(matches!(o.reason, EndReason::ScoreReached | EndReason::OutOfCards));
+        assert_eq!(g.t.phase, Phase::Finished);
+        assert_eq!(g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }), Err(RuleError::GameOver));
+        assert!(g.allowed(Seat::One).is_empty() && g.allowed(Seat::Two).is_empty());
+    }
+
+    #[test]
+    fn forced_finish_wins_once() {
+        let mut g = new_game(7);
+        let ev = g.finish(Outcome::win(Seat::Two, EndReason::Forfeit));
+        assert_eq!(ev.len(), 1);
+        assert!(g.finish(Outcome::win(Seat::One, EndReason::Disconnect)).is_empty());
+        assert_eq!(g.outcome().unwrap().winner, Some(Seat::Two));
     }
 }
