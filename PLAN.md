@@ -168,6 +168,15 @@ pr0arena/
 ```
 Die Admin-Endpoints sind nur intern erreichbar und zusätzlich mit `ADMIN_TOKEN` geschützt.
 
+### 1.9 Lokale Entwicklung: `devapi/` (Dummy-pr0data)
+Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und Antwortformate, Daten aus SQLite (`devapi/seed.sql`).
+- **Daten:** 2 User (`Testspieler1` = 1001, `Testspieler2` = 1002), 20 Karten mit je 5 Eigenschaften, jeder User besitzt alle Karten und hat 1 Deck mit 15 Karten.
+- **Login:** `http://localhost:8090/` → User wählen → echtes JWT (HS256, gleiche Claims wie pr0data) → Weiterleitung ans Frontend mit `?userToken=`.
+- **Bilder:** generierte SVG-Platzhalter unter `/images/card/N.svg`.
+- Standardmäßig läuft die DB im RAM und wird bei jedem Start neu befüllt. Mit `DB_PATH=/data/dev.db` bleibt sie erhalten.
+- Das Backend nutzt im Dev-Betrieb exakt denselben Code wie in Produktion, nur `API_BASE_URL` zeigt auf die devapi. Kein `TEST_USER` mehr.
+- Läuft nur im Dev-Compose, ist nie Teil des Produktions-Stacks.
+
 ---
 
 ## 2. Vorgehen in Phasen
