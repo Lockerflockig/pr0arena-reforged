@@ -42,7 +42,9 @@ CREATE TABLE match_results (
 
 INSERT INTO users (id, username, avatar, token) VALUES
     (1001, 'Testspieler1', '', 'dev-user-token-1001'),
-    (1002, 'Testspieler2', '', 'dev-user-token-1002');
+    (1002, 'Testspieler2', '', 'dev-user-token-1002'),
+    -- Für automatische Tests (z.B. durch Claude), damit Testspieler1/2 nicht verdrängt werden. Hat bewusst kein Deck.
+    (1099, 'Claude-Test', '', 'dev-user-token-1099');
 
 INSERT INTO base_cards (id, name, image_url) VALUES
     (1, 'Admin-Kohlrabi', '/images/card/1.svg'),
@@ -214,6 +216,33 @@ INSERT INTO user_cards (id, user_id, base_card_id) VALUES
 INSERT INTO decks (id, user_id, name) VALUES
     (1, 1001, 'Starterdeck Testspieler1'),
     (2, 1002, 'Starterdeck Testspieler2');
+
+-- Claude-Test besitzt Karte 1-20 in zwei Varianten (Exemplare 41-60 Common, 61-64 Holo von Basis 1-4)
+INSERT INTO user_cards (id, user_id, base_card_id) VALUES
+    (41, 1099, 1),
+    (42, 1099, 2),
+    (43, 1099, 3),
+    (44, 1099, 4),
+    (45, 1099, 5),
+    (46, 1099, 6),
+    (47, 1099, 7),
+    (48, 1099, 8),
+    (49, 1099, 9),
+    (50, 1099, 10),
+    (51, 1099, 11),
+    (52, 1099, 12),
+    (53, 1099, 13),
+    (54, 1099, 14),
+    (55, 1099, 15),
+    (56, 1099, 16),
+    (57, 1099, 17),
+    (58, 1099, 18),
+    (59, 1099, 19),
+    (60, 1099, 20),
+    (61, 1099, 1),
+    (62, 1099, 2),
+    (63, 1099, 3),
+    (64, 1099, 4);
 
 -- Deck 1: Karten 1-15, Deck 2: Karten 6-20 (Überschneidung gewollt)
 INSERT INTO deck_cards (deck_id, user_card_id) VALUES

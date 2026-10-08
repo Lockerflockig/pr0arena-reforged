@@ -5,6 +5,29 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Phase 7 – Deck-Editor
+
+**Ergebnis:** Decks lassen sich in der Arena anlegen, bearbeiten und löschen, mit Besitzprüfung auf dem Server. Im Browser durchgetestet mit einem eigenen Test-User:
+- kein Deck → Editor öffnen → Deck anlegen → Variante tauschen → speichern
+- mit dem Deck spielen
+- Deck laden, Warnung bei ungespeicherten Änderungen, löschen
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/decks.rs` | **Neu:** Laden/Speichern/Löschen mit Besitzprüfung. Prüfung (unit-getestet): Name nötig (max. 40 Zeichen), mindestens 1 Karte, nur eigene Karten, jede Basiskarte nur einmal (wie bisher). **Sicherheitsfix:** Der alte Server ließ das **Löschen und Ansehen fremder Decks** zu. |
+| `backend/src/data.rs` | `DataSource` um Sammlung, Deck-Karten, Speichern, Löschen erweitert (pr0data `getusercards`, `getdeckcards`, `saveuserdeck`, `deletedeck`). |
+| `backend/src/net/protocol.rs` | Nachrichten `get_collection`, `get_deck`, `save_deck`, `delete_deck` bzw. `collection`, `deck`, `deck_saved`, `deck_deleted`. |
+| `backend/src/net/ws.rs` | Deck-Nachrichten verarbeiten; nach Speichern/Löschen wird die Deckliste neu geschickt. |
+| `backend/src/lib.rs` | Modul `decks`. |
+| `backend/tests/ws.rs` | Test: anlegen, laden, ändern, Regeln, fremde Decks weder ansehen/ändern/löschen, eigenes löschen. |
+| `frontend/src/views/DeckEditorView.vue` | **Neu:** Links Deckliste und „Neues Deck“. Rechts Name, „Im Deck“ (Klick entfernt), Sammlung nach Basiskarte gruppiert mit Suche und Variantenwahl. Speichern ist nur aktiv, wenn es etwas zu speichern gibt; Löschen mit Rückfrage; Warnung bei ungespeicherten Änderungen. |
+| `frontend/src/stores/decks.ts` | **Neu:** Bearbeitungszustand des Editors. |
+| `frontend/src/protocol.ts`, `services/connection.ts` | Deck-Nachrichten. |
+| `frontend/src/stores/lobby.ts`, `App.vue`, `views/LobbyView.vue` | Seite „Decks“, Link in der Lobby. Ohne Deck: „Jetzt eins erstellen“ statt Verweis auf pr0data. |
+| `devapi/seed.sql` | Test-User **Claude-Test (1099)** ohne Deck, mit zwei Varianten bei 4 Karten – für automatische Tests, damit Testspieler1/2 nicht verdrängt werden. |
+
+---
+
 ## Review-Feedback 2 – Lobby knapper
 
 | Datei | Änderung |

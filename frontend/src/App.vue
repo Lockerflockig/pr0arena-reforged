@@ -7,22 +7,26 @@ import { useSeason } from './composables/useSeason'
 import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
+import DeckEditorView from './views/DeckEditorView.vue'
+import { useLobbyStore } from './stores/lobby'
 import ToastHost from './components/ToastHost.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import { useSettingsStore } from './stores/settings'
+import SeasonalAnimation from './components/SeasonalAnimation.vue'
 
 // Früh anlegen, damit die Sound-Einstellung ab dem ersten Ton gilt
 useSettingsStore()
-import SeasonalAnimation from './components/SeasonalAnimation.vue'
 
 const session = useSessionStore()
 const game = useGameStore()
+const lobby = useLobbyStore()
 const { background } = useSeason()
 
 const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
   if (!session.user) return 'loading'
-  return game.current ? 'game' : 'lobby'
+  if (game.current) return 'game'
+  return lobby.page === 'decks' ? 'decks' : 'lobby'
 })
 
 onMounted(() => {
@@ -42,6 +46,7 @@ onMounted(() => {
     <LoginView v-if="screen === 'login'" />
     <main v-else-if="screen === 'loading'" class="loading">Verbinde…</main>
     <GameView v-else-if="screen === 'game'" />
+    <DeckEditorView v-else-if="screen === 'decks'" />
     <LobbyView v-else />
 
     <SettingsDialog />

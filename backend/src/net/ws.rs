@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use super::protocol::{ClientMsg, ServerMsg, UserInfo};
-use crate::App;
+use crate::{decks, App};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
@@ -152,6 +152,13 @@ async fn run(socket: WebSocket, app: Arc<App>) {
     tracing::info!("{} ({}) getrennt (conn {})", user.name, user.id, outbox.conn_id);
 }
 
+/// Aktuelle Deckliste schicken (nach Speichern/Löschen).
+async fn send_decks(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerMsg>) {
+    if let Ok(decks) = app.hub.data.user_decks(user.id).await {
+        let _ = tx.send(ServerMsg::Decks { decks });
+    }
+}
+
 /// Hat der User dieses Spiel selbst gespielt? Bei KI-Spielen steht die KI unter der
 /// ID des Deck-Besitzers – der hat aber nicht gespielt, nur `human_id` zählt.
 fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
@@ -200,6 +207,37 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
                 tracing::warn!("Historie nicht ladbar: {e}");
                 Err("Spielhistorie konnte nicht geladen werden".into())
             }
+        },
+        ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
+            Ok(cards) => {
+                let _ = tx.send(ServerMsg::Collection { cards });
+                Ok(())
+            }
+            Err(e) => {
+                tracing::warn!("Sammlung von {} nicht ladbar: {e}", user.id);
+                Err("Deine Karten konnten nicht geladen werden".into())
+            }
+        },
+        ClientMsg::GetDeck { deck_id } => decks::load(hub.data.as_ref(), user.id, deck_id).await.map(|deck| {
+            let _ = tx.send(ServerMsg::Deck { deck });
+        }),
+        ClientMsg::SaveDeck { deck_id, name, card_ids } => {
+            match decks::save(hub.data.as_ref(), user.id, deck_id, &name, &card_ids).await {
+                Ok(deck_id) => {
+                    let _ = tx.send(ServerMsg::DeckSaved { deck_id });
+                    send_decks(app, user, tx).await;
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        }
+        ClientMsg::DeleteDeck { deck_id } => match decks::delete(hub.data.as_ref(), user.id, deck_id).await {
+            Ok(()) => {
+                let _ = tx.send(ServerMsg::DeckDeleted { deck_id });
+                send_decks(app, user, tx).await;
+                Ok(())
+            }
+            Err(e) => Err(e),
         },
     };
     if let Err(message) = result {

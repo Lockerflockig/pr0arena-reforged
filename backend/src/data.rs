@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::types::{ApiCard, GameResult, RandomDeckInfo, UserDeckInfo};
+use crate::api::types::{ApiCard, GameResult, RandomDeckInfo, SaveDeckRequest, SaveDeckResponse, UserCard, UserDeckInfo};
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
@@ -13,6 +13,18 @@ use crate::engine::{CardTemplate, Stat};
 pub struct DeckInfo {
     pub id: i64,
     pub name: String,
+}
+
+/// Karte in der Sammlung eines Users (Deck-Editor).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct OwnedCard {
+    /// ID des Exemplars (kommt ins Deck)
+    pub id: i64,
+    pub base_card_id: i64,
+    pub name: String,
+    /// Variante, z.B. „Common“, „Holo“ (falls pr0data sie liefert)
+    pub variant: Option<String>,
+    pub image_url: String,
 }
 
 /// Deck für einen Bot-Gegner, inkl. Besitzer (wird als Gegnername angezeigt).
@@ -35,6 +47,14 @@ pub trait DataSource: Send + Sync {
     async fn random_deck(&self, exclude_user: i64) -> Result<BotDeck, ApiError>;
     async fn submit_result(&self, result: &GameResult) -> Result<(), ApiError>;
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError>;
+
+    // Deck-Editor
+    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError>;
+    /// IDs der Kartenexemplare in einem Deck
+    async fn deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError>;
+    /// Legt ein Deck an (`deck_id = None`) oder ersetzt es; gibt die Deck-ID zurück
+    async fn save_deck(&self, user_id: i64, deck_id: Option<i64>, name: &str, card_ids: &[i64]) -> Result<i64, ApiError>;
+    async fn delete_deck(&self, deck_id: i64) -> Result<(), ApiError>;
 }
 
 pub struct Pr0Data {
@@ -81,6 +101,35 @@ impl DataSource for Pr0Data {
 
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
         self.client.get("getmatchresults").await
+    }
+
+    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
+        let cards: Vec<UserCard> = self.client.get(&format!("getusercards?user_id={user_id}")).await?;
+        Ok(cards
+            .into_iter()
+            .map(|c| OwnedCard {
+                id: c.id,
+                base_card_id: c.base_card_id,
+                name: c.name,
+                variant: c.internal_name,
+                image_url: c.thumbnail_url,
+            })
+            .collect())
+    }
+
+    async fn deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
+        let cards: Vec<ApiCard> = self.client.get(&format!("getdeckcards?deck_id={deck_id}")).await?;
+        Ok(cards.into_iter().map(|c| c.id).collect())
+    }
+
+    async fn save_deck(&self, user_id: i64, deck_id: Option<i64>, name: &str, card_ids: &[i64]) -> Result<i64, ApiError> {
+        let req = SaveDeckRequest { user_id, name: name.to_string(), cards: card_ids.to_vec(), deck_id };
+        let resp: Option<SaveDeckResponse> = self.client.post("saveuserdeck", &req).await?;
+        resp.map(|r| r.deck_id).ok_or(ApiError::NoData)
+    }
+
+    async fn delete_deck(&self, deck_id: i64) -> Result<(), ApiError> {
+        self.client.post::<_, Value>("deletedeck", &serde_json::json!({ "deck_id": deck_id })).await.map(|_| ())
     }
 }
 

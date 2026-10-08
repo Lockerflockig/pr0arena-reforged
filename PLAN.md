@@ -191,7 +191,7 @@ Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und 
 | 4 ✅ | Supertrumpf-Modus + KI-Bot | 2 Modi, beide gegen KI spielbar | Tests pro Modus |
 | 5 ✅ | Config/Secrets + Docker | Dev per Compose, Prod per Swarm-Stack mit Secrets | Start ohne Secret → Abbruch; keine Keys in Repo, Image oder Logs |
 | 6 ✅ | Frontend: Stores, GameBoard, EventPlayer, Lobby | Spieler- und Zuschauer-Ansicht vereint | Browser: Lobby → Spiel → Ende, Zuschauer parallel |
-| 7 | Deck-Editor, Historie, Admin anbinden; Altcode entfernen | Feature-Parität ohne Chaos | Durchklicken |
+| 7 ✅ | Deck-Editor, Historie, Admin anbinden; Altcode entfernen | Feature-Parität ohne Chaos | Durchklicken |
 | später | Rundentimer, Chaos-Rework | – | – |
 
 Backend und Frontend werden zusammen umgestellt, weil sich das Protokoll grundlegend ändert.

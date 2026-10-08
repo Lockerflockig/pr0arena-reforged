@@ -8,7 +8,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::api::types::GameResult;
-use crate::data::DeckInfo;
+use crate::data::{DeckInfo, OwnedCard};
+use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -31,6 +32,16 @@ pub enum ClientMsg {
     SpectateLeave,
     RefreshDecks,
     GetHistory,
+    // Deck-Editor
+    GetCollection,
+    GetDeck { deck_id: i64 },
+    SaveDeck {
+        /// `None` = neues Deck
+        deck_id: Option<i64>,
+        name: String,
+        card_ids: Vec<i64>,
+    },
+    DeleteDeck { deck_id: i64 },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -102,6 +113,19 @@ pub enum ServerMsg {
     },
     History {
         matches: Vec<GameResult>,
+    },
+    /// Alle Karten des Users (Deck-Editor)
+    Collection {
+        cards: Vec<OwnedCard>,
+    },
+    Deck {
+        deck: DeckDetail,
+    },
+    DeckSaved {
+        deck_id: i64,
+    },
+    DeckDeleted {
+        deck_id: i64,
     },
     Error {
         message: String,

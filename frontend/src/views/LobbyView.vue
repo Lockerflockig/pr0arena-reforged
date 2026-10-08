@@ -53,6 +53,7 @@ function formatDate(s?: string) {
       <div class="user">
         <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
         <span>{{ session.user?.name }}</span>
+        <button class="link" :disabled="!!lobby.queuedMode" @click="lobby.page = 'decks'">Decks</button>
         <button class="link" @click="openHistory">Historie</button>
         <button class="link" @click="settings.open = true">Einstellungen</button>
         <button class="link" @click="logout">Abmelden</button>
@@ -77,8 +78,8 @@ function formatDate(s?: string) {
 
         <h2>2. Deck &amp; Gegner</h2>
         <div v-if="session.decks.length === 0" class="hint">
-          Du hast noch kein Deck. Erstelle eins bei pr0data und lade die Seite neu.
-          <button class="link" @click="send({ type: 'refresh_decks' })">Decks neu laden</button>
+          Du hast noch kein Deck.
+          <button class="link" @click="lobby.page = 'decks'">Jetzt eins erstellen</button>
         </div>
         <div v-else class="row">
           <select

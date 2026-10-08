@@ -134,6 +134,22 @@ export interface GameSummary {
   spectators: number
 }
 
+/** Karte in der eigenen Sammlung (Deck-Editor) */
+export interface OwnedCard {
+  /** Exemplar-ID (kommt ins Deck) */
+  id: number
+  base_card_id: number
+  name: string
+  variant: string | null
+  image_url: string
+}
+
+export interface DeckDetail {
+  deck_id: number
+  name: string
+  card_ids: number[]
+}
+
 export interface MatchResult {
   id?: number
   winner_id: number
@@ -158,6 +174,10 @@ export type ClientMsg =
   | { type: 'spectate_leave' }
   | { type: 'refresh_decks' }
   | { type: 'get_history' }
+  | { type: 'get_collection' }
+  | { type: 'get_deck'; deck_id: number }
+  | { type: 'save_deck'; deck_id: number | null; name: string; card_ids: number[] }
+  | { type: 'delete_deck'; deck_id: number }
 
 export interface GameMsg {
   type: 'game'
@@ -185,5 +205,9 @@ export type ServerMsg =
   | { type: 'spectate_left' }
   | { type: 'decks'; decks: DeckInfo[] }
   | { type: 'history'; matches: MatchResult[] }
+  | { type: 'collection'; cards: OwnedCard[] }
+  | { type: 'deck'; deck: DeckDetail }
+  | { type: 'deck_saved'; deck_id: number }
+  | { type: 'deck_deleted'; deck_id: number }
   | { type: 'error'; message: string }
   | { type: 'replaced' }

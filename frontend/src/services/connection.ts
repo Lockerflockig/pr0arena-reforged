@@ -10,6 +10,7 @@ import type { ClientMsg, ServerMsg } from '../protocol'
 import { useSessionStore } from '../stores/session'
 import { useLobbyStore } from '../stores/lobby'
 import { useGameStore } from '../stores/game'
+import { useDeckStore } from '../stores/decks'
 import { logger } from '../utils/logger'
 
 const SESSION_KEY = 'pr0arena.session'
@@ -177,8 +178,23 @@ function handle(msg: ServerMsg) {
     case 'history':
       lobby.history = msg.matches
       break
+    case 'collection':
+      useDeckStore().collection = msg.cards
+      break
+    case 'deck':
+      useDeckStore().loaded(msg.deck)
+      break
+    case 'deck_saved':
+      useDeckStore().saved(msg.deck_id)
+      session.notify('Deck gespeichert')
+      break
+    case 'deck_deleted':
+      useDeckStore().deleted(msg.deck_id)
+      session.notify('Deck gelöscht')
+      break
     case 'error':
       lobby.startingGame = false
+      useDeckStore().busy = false
       session.notify(msg.message, 'error')
       break
     case 'replaced':

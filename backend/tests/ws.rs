@@ -15,7 +15,7 @@ use pr0_arena::api::types::GameResult;
 use pr0_arena::api::ApiError;
 use pr0_arena::auth::JwtValidator;
 use pr0_arena::config::{Config, Secret};
-use pr0_arena::data::{BotDeck, DataSource, DeckInfo};
+use pr0_arena::data::{BotDeck, DataSource, DeckInfo, OwnedCard};
 use pr0_arena::engine::{CardTemplate, Stat};
 use pr0_arena::hub::Hub;
 use pr0_arena::settings::SettingsStore;
@@ -26,9 +26,27 @@ const JWT_SECRET: &str = "test-jwt-secret";
 
 // ==================== Fake-pr0data ====================
 
+/// Gespeichertes Deck im Fake: (user_id, deck_id, name, card_ids)
+type SavedDeck = (i64, i64, String, Vec<i64>);
+
 #[derive(Default)]
 struct FakeData {
     results: Mutex<Vec<GameResult>>,
+    saved: Mutex<Vec<SavedDeck>>,
+    deleted: Mutex<Vec<i64>>,
+}
+
+/// Sammlung von User u: Exemplare u*100+0..5, Basiskarten 0..4 (Exemplar 4 = zweite Variante von Basis 0)
+fn collection(user_id: i64) -> Vec<OwnedCard> {
+    (0..5)
+        .map(|i| OwnedCard {
+            id: user_id * 100 + i,
+            base_card_id: i % 4,
+            name: format!("Karte {}", i % 4),
+            variant: None,
+            image_url: String::new(),
+        })
+        .collect()
 }
 
 fn cards(salt: u32) -> Vec<CardTemplate> {
@@ -52,7 +70,16 @@ impl DataSource for FakeData {
         Err(ApiError::NoData)
     }
     async fn user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
-        Ok(vec![DeckInfo { id: user_id * 10, name: format!("Deck von {user_id}") }])
+        let mut decks = vec![DeckInfo { id: user_id * 10, name: format!("Deck von {user_id}") }];
+        let deleted = self.deleted.lock().unwrap().clone();
+        decks.retain(|d| !deleted.contains(&d.id));
+        for (u, id, name, _) in self.saved.lock().unwrap().iter() {
+            if *u == user_id && !deleted.contains(id) {
+                decks.retain(|d| d.id != *id);
+                decks.push(DeckInfo { id: *id, name: name.clone() });
+            }
+        }
+        Ok(decks)
     }
     async fn deck_cards(&self, deck_id: i64) -> Result<Vec<CardTemplate>, ApiError> {
         Ok(cards(deck_id as u32))
@@ -66,6 +93,24 @@ impl DataSource for FakeData {
     }
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
         Ok(self.results.lock().unwrap().clone())
+    }
+    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
+        Ok(collection(user_id))
+    }
+    async fn deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
+        let saved = self.saved.lock().unwrap();
+        Ok(saved.iter().find(|d| d.1 == deck_id).map(|d| d.3.clone()).unwrap_or_else(|| vec![deck_id * 10]))
+    }
+    async fn save_deck(&self, user_id: i64, deck_id: Option<i64>, name: &str, card_ids: &[i64]) -> Result<i64, ApiError> {
+        let mut saved = self.saved.lock().unwrap();
+        let id = deck_id.unwrap_or(500 + saved.len() as i64);
+        saved.retain(|d| d.1 != id);
+        saved.push((user_id, id, name.to_string(), card_ids.to_vec()));
+        Ok(id)
+    }
+    async fn delete_deck(&self, deck_id: i64) -> Result<(), ApiError> {
+        self.deleted.lock().unwrap().push(deck_id);
+        Ok(())
     }
 }
 
@@ -400,4 +445,48 @@ async fn history_shows_only_own_games_not_bot_games_with_own_deck() {
     c.send(json!({ "type": "get_history" })).await;
     let h = c.expect("history").await;
     assert_eq!(h["matches"].as_array().unwrap().len(), 2, "{h}");
+}
+
+#[tokio::test]
+async fn deck_editor_create_edit_delete_with_ownership_checks() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+
+    a.send(json!({ "type": "get_collection" })).await;
+    assert_eq!(a.expect("collection").await["cards"].as_array().unwrap().len(), 5);
+
+    // Neues Deck
+    a.send(json!({ "type": "save_deck", "deck_id": null, "name": " Neu ", "card_ids": [100, 101, 102] })).await;
+    let id = a.expect("deck_saved").await["deck_id"].as_i64().unwrap();
+    let decks = a.expect("decks").await;
+    assert!(decks["decks"].as_array().unwrap().iter().any(|d| d["id"] == id && d["name"] == "Neu"));
+
+    // Laden + ändern
+    a.send(json!({ "type": "get_deck", "deck_id": id })).await;
+    assert_eq!(a.expect("deck").await["deck"]["card_ids"], json!([100, 101, 102]));
+    a.send(json!({ "type": "save_deck", "deck_id": id, "name": "Neu", "card_ids": [103] })).await;
+    a.expect("deck_saved").await;
+
+    // Regeln
+    a.send(json!({ "type": "save_deck", "deck_id": null, "name": "X", "card_ids": [100, 104] })).await;
+    assert!(a.expect("error").await["message"].as_str().unwrap().contains("Variante"));
+    a.send(json!({ "type": "save_deck", "deck_id": null, "name": "X", "card_ids": [200] })).await;
+    assert!(a.expect("error").await["message"].as_str().unwrap().contains("Sammlung"));
+
+    // Fremde Decks: weder ansehen, ändern noch löschen (Deck 20 gehört User 2)
+    for msg in [
+        json!({ "type": "get_deck", "deck_id": 20 }),
+        json!({ "type": "save_deck", "deck_id": 20, "name": "Meins", "card_ids": [100] }),
+        json!({ "type": "delete_deck", "deck_id": 20 }),
+    ] {
+        a.send(msg).await;
+        assert_eq!(a.expect("error").await["message"], "Dieses Deck gehört dir nicht");
+    }
+    assert!(data.deleted.lock().unwrap().is_empty(), "fremdes Deck darf nicht gelöscht werden");
+
+    // Eigenes löschen
+    a.send(json!({ "type": "delete_deck", "deck_id": id })).await;
+    assert_eq!(a.expect("deck_deleted").await["deck_id"], id);
+    let decks = a.expect("decks").await;
+    assert!(!decks["decks"].as_array().unwrap().iter().any(|d| d["id"] == id));
 }
