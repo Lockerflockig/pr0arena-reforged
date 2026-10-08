@@ -36,6 +36,7 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 | `backend/src/engine/outcome.rs` | Neuer Endgrund `Inactivity`. |
 | `backend/Cargo.toml` | Paket umbenannt (`pr0_arena`), unbenutzte Abhängigkeiten entfernt (`tower-http`, `dashmap`, `uuid`, `once_cell`), `toml` + `thiserror` neu, `tokio-tungstenite` für Tests. |
 | `backend/.env.example` | Neu geschrieben: nur nicht geheime Werte und `*_FILE`-Pfade. |
+| `.gitignore` | IDE-Ordner (`.idea/`, `.vscode/`) ignoriert; `.idea/` war versehentlich committet und ist wieder aus Git entfernt (Dateien bleiben lokal). |
 
 ### Entfernt
 | Datei | Grund |
