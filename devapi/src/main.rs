@@ -3,7 +3,7 @@
 //!
 //! - `/`                → Login-Seite: Dummy-User wählen, JWT wird ausgestellt und
 //!                        ans Frontend weitergeleitet (`?userToken=...`), wie bei pr0data
-//! - `/api/...`         → die Endpunkte, die der Arena-Server benutzt
+//! - `/api/...`         → die Endpunkte, die der Arena-Server benutzt (inkl. `getsettings`)
 //! - `/images/card/N.svg` → generierte Platzhalterbilder
 
 use std::sync::{Arc, Mutex};
@@ -90,6 +90,7 @@ async fn main() {
         .route("/", get(login_page))
         .route("/login/:user_id", get(login))
         .route("/images/card/:file", get(card_image))
+        .route("/api/getsettings", get(get_settings))
         .route("/api/getuserprofile", get(get_user_profile))
         .route("/api/getuserdecks", get(get_user_decks))
         .route("/api/getdeckcards", get(get_deck_cards))
@@ -256,6 +257,15 @@ struct UserIdQuery {
 #[derive(Deserialize)]
 struct DeckIdQuery {
     deck_id: i64,
+}
+
+async fn get_settings(State(s): State<Shared>, headers: HeaderMap) -> ApiResult {
+    require_server_key(&s, &headers)?;
+    let db = s.db.lock().unwrap();
+    let payload: String = db.query_row("SELECT payload FROM settings WHERE id = 1", [], |r| r.get(0)).map_err(db_err)?;
+    let settings: Value = serde_json::from_str(&payload)
+        .map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, format!("settings kein gültiges JSON: {e}")))?;
+    Ok(ok("getsettings", settings))
 }
 
 /// Mit Server-Key + `?user_id=` oder mit User-Token im `X-ARENA-KEY`.

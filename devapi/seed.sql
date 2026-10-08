@@ -247,3 +247,21 @@ INSERT INTO deck_cards (deck_id, user_card_id) VALUES
     (2, 38),
     (2, 39),
     (2, 40);
+
+-- Spieleinstellungen im Format von /api/getsettings (pr0data).
+-- Hier ändern, um z.B. max_score oder aktive Modi lokal zu testen.
+CREATE TABLE settings (
+    id      INTEGER PRIMARY KEY CHECK (id = 1),
+    payload TEXT NOT NULL
+);
+INSERT INTO settings (id, payload) VALUES (1, '{
+  "sitename": "pr0game Arena (dev)",
+  "logo": "",
+  "combat_settings": {
+    "max_score": 5,
+    "initial_hand_size": 3,
+    "turn_time_limit": 30,
+    "enabled_modes": { "classic": true, "ai": true, "chaos": false, "supertrumpf": true },
+    "supertrumpf": { "max_rounds": 60 }
+  }
+}');
