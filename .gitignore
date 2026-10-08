@@ -12,3 +12,8 @@ deploy/dev-secrets/
 secrets/
 *.dec
 *.key
+
+# IDE
+.idea/
+.vscode/*
+!frontend/.vscode/extensions.json
