@@ -4,7 +4,6 @@ import { send, logout } from '../services/connection'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { useSettingsStore } from '../stores/settings'
-import { modeUi } from '../modes'
 import { playSound } from '../utils/sounds'
 
 const session = useSessionStore()
@@ -73,7 +72,6 @@ function formatDate(s?: string) {
             @click="session.selectMode(m.id)"
           >
             <strong>{{ m.name }}</strong>
-            <span>{{ modeUi(m.id).howTo || m.description }}</span>
           </button>
         </div>
 
@@ -127,7 +125,7 @@ function formatDate(s?: string) {
       <aside>
         <section>
           <h3>Laufende Spiele</h3>
-          <p v-if="lobby.games.length === 0" class="hint">Gerade läuft kein Spiel.</p>
+          <p v-if="lobby.games.length === 0" class="hint">leer</p>
           <ul>
             <li v-for="g in lobby.games" :key="g.game_id" class="game">
               <div>
@@ -140,7 +138,7 @@ function formatDate(s?: string) {
         </section>
         <section>
           <h3>Warteschlange</h3>
-          <p v-if="lobby.queue.length === 0" class="hint">Niemand wartet.</p>
+          <p v-if="lobby.queue.length === 0" class="hint">leer</p>
           <ul>
             <li v-for="(q, i) in lobby.queue" :key="i">{{ q.name }} <span class="hint">· {{ modeName(q.mode) }}</span></li>
           </ul>
@@ -234,21 +232,15 @@ h3 {
   gap: 12px;
 }
 .mode {
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  text-align: center;
   padding: 16px;
+  font-size: 1.1rem;
   border-radius: 12px;
   border: 2px solid #333348;
   background: #161624;
   color: inherit;
   font: inherit;
   cursor: pointer;
-}
-.mode span {
-  font-size: 0.85rem;
-  color: var(--muted);
 }
 .mode.active {
   border-color: var(--accent);

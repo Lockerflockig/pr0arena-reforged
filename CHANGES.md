@@ -5,6 +5,15 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Review-Feedback 2 – Lobby knapper
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/views/LobbyView.vue` | Leere Listen zeigen nur „leer“. Modus-Kacheln zeigen nur den Namen (Classic / Supertrumpf), ohne Beschreibung. |
+| `frontend/src/modes/index.ts` | Nicht mehr benötigte Kurzanleitungen (`howTo`) entfernt. |
+
+---
+
 ## Review-Feedback 1 – Kampf-Panel, kürzere Texte, Einstellungen
 
 | Datei | Änderung |
