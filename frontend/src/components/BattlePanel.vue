@@ -6,6 +6,14 @@ import type { Seat } from '../protocol'
 import { useGameStore } from '../stores/game'
 import { useSettingsStore } from '../stores/settings'
 import GameCard from './GameCard.vue'
+import { ABILITIES } from '../modes'
+
+/** Kurzform für das Panel: „⚡ +10“, „⛉“, „◎“ */
+function abilityTags(list: string[] | undefined, bonus: number): string[] {
+  return (list ?? []).map((a) =>
+    a === 'overload' ? `${ABILITIES.overload.icon} +${bonus}` : (ABILITIES[a as keyof typeof ABILITIES]?.icon ?? a),
+  )
+}
 
 const BANNER_MS = 2600
 
@@ -14,6 +22,7 @@ const settings = useSettingsStore()
 const battle = computed(() => game.lastBattle)
 const log = computed(() => [...(game.view?.log ?? [])].reverse())
 const names = computed(() => game.players?.map((p) => p.name) ?? ['', ''])
+const bonus = computed(() => Number((game.view?.extra as Record<string, unknown> | undefined)?.overload_bonus ?? 0))
 /** Links Gegner, rechts man selbst (Zuschauer: Platz 1 / Platz 0) */
 const order = computed<[Seat, Seat]>(() => [game.opp, game.me])
 
@@ -55,6 +64,9 @@ onUnmounted(() => timer && clearTimeout(timer))
           <div v-for="seat in order" :key="seat" class="fighter" :class="{ win: battle.winner === seat }">
             <GameCard :card="battle.cards[seat]" small />
             <div class="value num">{{ battle.values[seat] }}</div>
+            <div v-if="battle.abilities?.[seat]?.length" class="tags">
+              <span v-for="t in abilityTags(battle.abilities[seat], bonus)" :key="t" class="tag">{{ t }}</span>
+            </div>
             <div class="who">{{ names[seat] }}</div>
           </div>
         </div>
@@ -158,6 +170,18 @@ onUnmounted(() => timer && clearTimeout(timer))
 }
 .fighter.win .value {
   color: var(--good);
+}
+.tags {
+  display: flex;
+  gap: 4px;
+}
+.tag {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ability);
+  color: var(--ability);
+  background: var(--ability-soft);
 }
 .who {
   font-size: 0.72rem;

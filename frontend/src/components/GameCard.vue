@@ -20,12 +20,11 @@ const props = defineProps<{
 
 defineEmits<{ click: [] }>()
 
-const value = computed(() => {
+const base = computed(() => {
   if (!props.highlightedStat) return null
-  const v = props.card.stats.find((s) => s.name === props.highlightedStat)?.value
-  if (v === undefined) return null
-  return props.bonus ? Math.min(99, v + props.bonus) : v
+  return props.card.stats.find((s) => s.name === props.highlightedStat)?.value ?? null
 })
+const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, base.value + props.bonus) : base.value))
 
 const rarity = computed(() => {
   const n = props.card.name
@@ -54,7 +53,11 @@ const rarity = computed(() => {
     <img :src="card.image_url" :alt="card.name" draggable="false" loading="lazy" />
     <div v-if="value !== null" class="badge num">
       <span>{{ highlightedStat }}</span>
-      <strong :class="{ boosted: !!bonus }">{{ value }}</strong>
+      <template v-if="bonus">
+        <span class="was">{{ base }}</span>
+        <strong class="boosted">⚡{{ value }}</strong>
+      </template>
+      <strong v-else>{{ value }}</strong>
     </div>
   </div>
 </template>
@@ -170,6 +173,13 @@ img {
 }
 .badge strong.boosted {
   color: var(--ability);
+}
+.badge .was {
+  text-decoration: line-through;
+  color: var(--faint);
+}
+.badge:has(.boosted) {
+  border-color: var(--ability);
 }
 
 @media (max-width: 700px) {

@@ -12,6 +12,7 @@ import GameCard from '../components/GameCard.vue'
 import CardBack from '../components/CardBack.vue'
 import PlayerBar from '../components/PlayerBar.vue'
 import StatPicker from '../components/StatPicker.vue'
+import AbilityBar from '../components/AbilityBar.vue'
 import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
 
@@ -27,21 +28,14 @@ const extra = computed(() => view.value.extra as Record<string, unknown>)
 
 /** Hauptaktion (ohne Spezialaktionen wie Scan) */
 const main = computed<AllowedAction | null>(() => view.value.allowed.find((a) => a.kind !== 'special') ?? null)
-const canScan = computed(() => view.value.allowed.some((a) => a.kind === 'special' && a.name === 'scan'))
 
 // ---------- Chaos ----------
 const isChaos = computed(() => Array.isArray(extra.value.energy))
 const energyOf = (seat: number) =>
   isChaos.value ? { value: Number((extra.value.energy as number[])[seat]), max: Number(extra.value.max_energy) } : null
-const costs = computed(() => (extra.value.costs ?? {}) as Partial<Record<Ability, number>>)
 const bonus = computed(() => Number(extra.value.overload_bonus ?? 0))
 const used = computed(() => (extra.value.used ?? [null, null]) as (Ability | null)[])
 const scanning = computed(() => extra.value.scanning === true)
-const battleAbilities = computed<Ability[]>(() => {
-  const a = main.value
-  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []) : []
-})
-const hintFor = (a: Ability) => ABILITIES[a].hint.replace('{bonus}', String(bonus.value))
 
 // ---------- lokale Auswahl (wird bei jeder neuen Version zurückgesetzt) ----------
 const picked = ref<CardId | null>(null)
@@ -228,32 +222,23 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
           {{ mulligan.size ? `${mulligan.size} tauschen` : 'Behalten' }}
         </button>
 
-        <!-- Chaos: Scan vor dem Angriff -->
-        <button
-          v-if="canScan && !pickedCard"
-          class="chip ability"
-          :title="hintFor('scan')"
-          @click="scan"
-        >
-          {{ ABILITIES.scan.icon }} Scan <span class="cost">{{ costs.scan }}</span>
-        </button>
-
-        <!-- Chaos: Fähigkeit zu Angriff/Konter -->
-        <div v-if="pickedCard && battleAbilities.length" class="abilities">
-          <button
-            v-for="a in battleAbilities"
-            :key="a"
-            class="chip ability"
-            :class="{ on: ability === a }"
-            :title="hintFor(a)"
-            @click="toggleAbility(a)"
-          >
-            {{ ABILITIES[a].icon }} {{ ABILITIES[a].label }} <span class="cost">{{ costs[a] }}</span>
-          </button>
-        </div>
+        <!-- Chaos: alle Fähigkeiten immer sichtbar (mit Grund, wenn gerade nicht nutzbar) -->
+        <AbilityBar
+          v-if="isChaos && !game.isSpectator"
+          :view="view"
+          :me="game.me"
+          :selected="ability"
+          @scan="scan"
+          @toggle="toggleAbility"
+        />
 
         <!-- Angriff: Eigenschaft wählen -->
-        <StatPicker v-if="main?.kind === 'attack' && pickedCard" :card="pickedCard" @pick="attack" />
+        <StatPicker
+          v-if="main?.kind === 'attack' && pickedCard"
+          :card="pickedCard"
+          :bonus="ability === 'overload' ? bonus : 0"
+          @pick="attack"
+        />
 
         <!-- Kontern -->
         <button v-if="main?.kind === 'defend' && pickedCard" class="primary" @click="defend">
@@ -432,19 +417,6 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   min-width: 160px;
   padding: 10px 22px;
   font-size: 1rem;
-}
-.abilities {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.cost {
-  font-size: 0.72rem;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(166, 139, 255, 0.25);
-  color: var(--ability);
 }
 .bottom {
   display: flex;

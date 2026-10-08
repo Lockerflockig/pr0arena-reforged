@@ -5,6 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Chaos: Fähigkeiten-Leiste und sichtbare Wirkung
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/AbilityBar.vue` | **Neu:** Alle Chaos-Fähigkeiten immer sichtbar, mit Kosten und Kurzwirkung („Hand sehen“, „+10“, „Punkt blocken“). Nicht nutzbar → ausgegraut mit Grund („nur wenn du hinten liegst“, „braucht 2 Energie“, „nur bei Angriff oder Konter“ …). Überladung/Schild lassen sich schon vor der Kartenwahl vormerken. |
+| `frontend/src/views/GameView.vue` | Leiste statt einzeln auftauchender Knöpfe. |
+| `frontend/src/components/StatPicker.vue` | Mit vorgemerkter Überladung: Werte als „53 → 63“. |
+| `frontend/src/components/GameCard.vue` | Badge mit Überladung: alter Wert durchgestrichen, neuer Wert ⚡ violett. |
+| `frontend/src/stores/game.ts`, `components/BattlePanel.vue` | Eingesetzte Fähigkeiten werden der Runde zugeordnet; das Kampf-Panel zeigt „⚡ +10“, „⛉“ bzw. „◎“ bei der jeweiligen Seite. |
+
+---
+
 ## Chaos: Feintuning nach Feedback
 
 | Datei | Änderung |

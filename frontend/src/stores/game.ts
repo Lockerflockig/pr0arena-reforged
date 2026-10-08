@@ -3,10 +3,13 @@
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { GameEvent, GameMsg, Seat } from '../protocol'
+import type { Ability, GameEvent, GameMsg, Seat } from '../protocol'
 import { playSfx, type SfxName } from '../utils/audio'
 
-export type BattleEvent = Extract<GameEvent, { kind: 'battle' }>
+export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
+  /** In dieser Runde eingesetzte Fähigkeiten je Sitzplatz (Chaos) */
+  abilities?: [Ability[], Ability[]]
+}
 
 const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield' }
 
@@ -18,6 +21,8 @@ export const useGameStore = defineStore('game', () => {
   const lastBattle = ref<BattleEvent | null>(null)
   /** Zählt Kämpfe hoch – damit die Anzeige auch bei gleichem Inhalt neu aufleuchtet */
   const battleSeq = ref(0)
+  /** Fähigkeiten seit dem letzten Kampf – werden dem nächsten Kampf zugeordnet */
+  let roundAbilities: [Ability[], Ability[]] = [[], []]
 
   const view = computed(() => current.value?.view ?? null)
   const players = computed(() => current.value?.players ?? null)
@@ -33,6 +38,7 @@ export const useGameStore = defineStore('game', () => {
 
     if (!sameGame) {
       lastBattle.value = null
+      roundAbilities = [[], []]
       closed.value = false
       if (msg.view.you !== null) playSfx('match')
     }
@@ -42,11 +48,13 @@ export const useGameStore = defineStore('game', () => {
     for (const ev of msg.events) {
       switch (ev.kind) {
         case 'battle':
-          lastBattle.value = ev
+          lastBattle.value = { ...ev, abilities: roundAbilities }
+          roundAbilities = [[], []]
           battleSeq.value++
           playSfx('battle')
           break
         case 'ability_used':
+          roundAbilities[ev.seat].push(ev.ability)
           if (ABILITY_SFX[ev.ability]) playSfx(ABILITY_SFX[ev.ability]!)
           break
         case 'turn_started':
