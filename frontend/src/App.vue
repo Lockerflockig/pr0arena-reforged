@@ -8,6 +8,11 @@ import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
 import ToastHost from './components/ToastHost.vue'
+import SettingsDialog from './components/SettingsDialog.vue'
+import { useSettingsStore } from './stores/settings'
+
+// Früh anlegen, damit die Sound-Einstellung ab dem ersten Ton gilt
+useSettingsStore()
 import SeasonalAnimation from './components/SeasonalAnimation.vue'
 
 const session = useSessionStore()
@@ -39,6 +44,7 @@ onMounted(() => {
     <GameView v-else-if="screen === 'game'" />
     <LobbyView v-else />
 
+    <SettingsDialog />
     <ToastHost />
   </div>
 </template>

@@ -1,5 +1,5 @@
 // Aktuelles Spiel. Enthält KEINE Spiellogik: Der Stand ist immer die letzte View vom Server.
-// Ältere Versionen werden verworfen; Events werden nur für Animationen/Sounds genutzt.
+// Ältere Versionen werden verworfen; Events werden nur für Kampf-Anzeige und Sounds genutzt.
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -12,8 +12,10 @@ export const useGameStore = defineStore('game', () => {
   const current = ref<GameMsg | null>(null)
   /** Server hat das Spiel abgeschlossen (Ergebnis steht, Rückkehr zur Lobby möglich) */
   const closed = ref(false)
-  /** Kampf-Animationen, werden nacheinander angezeigt */
-  const battles = ref<BattleEvent[]>([])
+  /** Zuletzt aufgelöster Kampf (für das Kampf-Panel) */
+  const lastBattle = ref<BattleEvent | null>(null)
+  /** Zählt Kämpfe hoch – damit die Anzeige auch bei gleichem Inhalt neu aufleuchtet */
+  const battleSeq = ref(0)
 
   const view = computed(() => current.value?.view ?? null)
   const players = computed(() => current.value?.players ?? null)
@@ -28,7 +30,7 @@ export const useGameStore = defineStore('game', () => {
     if (sameGame && msg.version < prev.version) return
 
     if (!sameGame) {
-      battles.value = []
+      lastBattle.value = null
       closed.value = false
       if (msg.view.you !== null) playSound('matchFound')
     }
@@ -36,7 +38,8 @@ export const useGameStore = defineStore('game', () => {
 
     for (const ev of msg.events) {
       if (ev.kind === 'battle') {
-        battles.value.push(ev)
+        lastBattle.value = ev
+        battleSeq.value++
         playSound('battle')
       } else if (ev.kind === 'game_over' && msg.view.you !== null) {
         const w = ev.outcome.winner
@@ -50,15 +53,11 @@ export const useGameStore = defineStore('game', () => {
     if (current.value?.game_id === gameId) closed.value = true
   }
 
-  function nextBattle() {
-    battles.value.shift()
-  }
-
   function clear() {
     current.value = null
     closed.value = false
-    battles.value = []
+    lastBattle.value = null
   }
 
-  return { current, closed, battles, view, players, me, opp, isSpectator, apply, markClosed, nextBattle, clear }
+  return { current, closed, lastBattle, battleSeq, view, players, me, opp, isSpectator, apply, markClosed, clear }
 })

@@ -10,10 +10,12 @@ import { playSound } from '../utils/sounds'
 import GameCard from '../components/GameCard.vue'
 import PlayerBar from '../components/PlayerBar.vue'
 import StatPicker from '../components/StatPicker.vue'
-import BattleOverlay from '../components/BattleOverlay.vue'
+import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
+import { useSettingsStore } from '../stores/settings'
 
 const game = useGameStore()
+const settings = useSettingsStore()
 
 const view = computed(() => game.view!)
 const players = computed(() => game.players!)
@@ -39,6 +41,8 @@ const clickable = computed<Set<CardId>>(() => {
   if (a && 'card_ids' in a) return new Set(a.card_ids)
   return new Set()
 })
+/** Gerade läuft eine Kartenauswahl → nicht wählbare Karten abdunkeln */
+const choosingCard = computed(() => !!allowed.value && 'card_ids' in allowed.value)
 const pickedCard = computed<Card | null>(() => me.value.hand?.find((c) => c.id === picked.value) ?? null)
 /** Offen liegende Karte des Angreifers (Classic) */
 const tableCard = computed(() => view.value.players[view.value.turn].played)
@@ -90,37 +94,30 @@ function leave() {
   game.clear()
 }
 
-// ---------- Hinweiszeile: sagt immer, was gerade zu tun ist ----------
-const oppName = computed(() => players.value[game.opp].name)
+// ---------- Hinweiszeile: kurz, sagt was gerade los ist ----------
 const hint = computed(() => {
   const v = view.value
   if (v.outcome) return ''
-  const a = allowed.value
   if (game.isSpectator) {
-    if (v.phase === 'mulligan') return 'Die Spieler wählen ihre Starthand'
-    const name = players.value[v.phase === 'defend' ? (v.turn === 0 ? 1 : 0) : v.turn].name
-    return v.phase === 'defend' ? `${name} kontert…` : `${name} ist am Zug`
+    if (v.phase === 'mulligan') return 'Starthand'
+    const seat = v.phase === 'defend' ? (v.turn === 0 ? 1 : 0) : v.turn
+    return `${players.value[seat].name} ist dran`
   }
-  switch (a?.kind) {
+  switch (allowed.value?.kind) {
     case 'mulligan':
-      return 'Starthand: Markiere Karten zum Tauschen – oder behalte alle'
+      return 'Starthand tauschen?'
     case 'attack':
-      return pickedCard.value ? 'Jetzt eine Eigenschaft wählen' : 'Du bist dran: Wähle eine Karte'
-    case 'defend': {
-      const value = tableCard.value?.stats.find((s) => s.name === v.stat)?.value
-      return `${oppName.value} spielt ${v.stat} ${value ?? ''} – wähle eine Karte zum Kontern`
-    }
     case 'choose_stat':
-      return 'Du bist dran: Wähle die stärkste Eigenschaft deiner Karte'
+      return 'Dein Zug'
+    case 'defend':
+      return 'Kontern'
   }
-  if (v.phase === 'mulligan') return `Warte, bis ${oppName.value} die Starthand gewählt hat…`
-  if (v.phase === 'defend') return `${oppName.value} kontert…`
-  return `${oppName.value} ist am Zug…`
+  return v.phase === 'mulligan' ? 'Warte auf Gegner' : 'Gegner ist dran'
 })
 </script>
 
 <template>
-  <div class="board">
+  <div class="board" :class="`panel-${settings.battleDisplay}`">
     <!-- Kopf: Gegner + Modus-Info + Aufgeben/Verlassen -->
     <div class="top">
       <PlayerBar
@@ -134,6 +131,7 @@ const hint = computed(() => {
         <span v-if="game.isSpectator" class="spectating">👁 Zuschauer</span>
       </div>
       <div class="menu">
+        <button class="icon" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
         <button v-if="game.isSpectator" @click="leave">Verlassen</button>
         <template v-else-if="!view.outcome">
           <button v-if="!confirmForfeit" @click="confirmForfeit = true">Aufgeben</button>
@@ -149,7 +147,7 @@ const hint = computed(() => {
     <!-- Gegnerhand: verdeckt (Spieler) bzw. offen (Zuschauer) -->
     <div class="hand opp">
       <template v-if="opp.hand">
-        <GameCard v-for="c in opp.hand" :key="c.id" :card="c" small disabled />
+        <GameCard v-for="c in opp.hand" :key="c.id" :card="c" small />
       </template>
       <template v-else>
         <img v-for="n in opp.hand_count" :key="n" class="back" src="/images/card_back.png" alt="" />
@@ -163,8 +161,8 @@ const hint = computed(() => {
       <div class="center">
         <!-- Angriffskarte offen auf dem Tisch (Classic) -->
         <div v-if="tableCard" class="played">
-          <div class="label">{{ attackerIsMe ? 'Dein Angriff' : `${players[view.turn].name} greift an` }}</div>
-          <GameCard :card="tableCard" :highlighted-stat="view.stat" played />
+          <div class="label">{{ attackerIsMe ? 'Dein Angriff' : players[view.turn].name }}</div>
+          <GameCard :card="tableCard" :highlighted-stat="view.stat" />
         </div>
 
         <!-- Mulligan -->
@@ -201,7 +199,8 @@ const hint = computed(() => {
         :key="c.id"
         :card="c"
         :selected="picked === c.id || mulligan.has(c.id)"
-        :disabled="!clickable.has(c.id)"
+        :interactive="clickable.has(c.id)"
+        :dimmed="choosingCard && !clickable.has(c.id)"
         :small="game.isSpectator"
         :highlighted-stat="allowed?.kind === 'defend' ? view.stat : null"
         @click="onCardClick(c)"
@@ -218,7 +217,7 @@ const hint = computed(() => {
       />
     </div>
 
-    <BattleOverlay />
+    <BattlePanel />
     <ResultOverlay @leave="leave" />
   </div>
 </template>
@@ -232,6 +231,23 @@ const hint = computed(() => {
   padding: 12px 16px;
   max-width: 1200px;
   margin: 0 auto;
+}
+/* Platz fürs Kampf-Panel rechts (siehe BattlePanel) */
+@media (min-width: 1101px) {
+  .board.panel-auto,
+  .board.panel-panel {
+    padding-right: 310px;
+    max-width: 1510px;
+  }
+}
+.menu {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.icon {
+  font-size: 1.1rem;
+  padding: 6px 10px;
 }
 .top,
 .bottom {

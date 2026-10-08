@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import type { EndReason } from '../protocol'
 import { useGameStore } from '../stores/game'
 
 defineEmits<{ leave: [] }>()
 
+/** Kurz warten, damit die letzte Runde noch zu sehen ist */
+const DELAY_MS = 1500
+
 const game = useGameStore()
 const outcome = computed(() => game.view?.outcome ?? null)
+
+const visible = ref(false)
+let timer: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => !!outcome.value,
+  (ended) => {
+    if (timer) clearTimeout(timer)
+    visible.value = false
+    if (ended) timer = setTimeout(() => (visible.value = true), DELAY_MS)
+  },
+  { immediate: true },
+)
+onUnmounted(() => timer && clearTimeout(timer))
 const names = computed(() => game.players?.map((p) => p.name) ?? ['', ''])
 
 const REASONS: Record<EndReason, string> = {
@@ -22,10 +38,10 @@ const REASONS: Record<EndReason, string> = {
 const title = computed(() => {
   const o = outcome.value
   if (!o) return ''
-  if (o.reason === 'aborted') return 'Spiel abgebrochen'
+  if (o.reason === 'aborted') return 'Abgebrochen'
   if (o.winner === null) return 'Unentschieden'
   if (game.isSpectator) return `${names.value[o.winner]} gewinnt`
-  return o.winner === game.me ? 'Sieg!' : 'Niederlage'
+  return o.winner === game.me ? 'Gewonnen' : 'Verloren'
 })
 
 const tone = computed(() => {
@@ -42,7 +58,7 @@ const score = computed(() => {
 </script>
 
 <template>
-  <div v-if="outcome && game.battles.length === 0" class="overlay">
+  <div v-if="outcome && visible" class="overlay">
     <div class="box">
       <h2 :class="tone">{{ title }}</h2>
       <div class="score">{{ score }}</div>

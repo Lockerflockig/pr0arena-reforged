@@ -50,7 +50,15 @@ export function preloadAllSounds(): Promise<void[]> {
 /**
  * Play a sound by name (uses cached audio for faster playback)
  */
+let muted = false
+
+/** Sounds an/aus (Spieler-Einstellung) */
+export function setMuted(value: boolean): void {
+  muted = value
+}
+
 export function playSound(name: SoundName): void {
+  if (muted) return
   const config = SOUNDS[name]
   const cached = audioCache.get(name)
 

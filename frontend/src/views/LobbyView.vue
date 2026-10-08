@@ -3,11 +3,13 @@ import { computed, ref } from 'vue'
 import { send, logout } from '../services/connection'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
+import { useSettingsStore } from '../stores/settings'
 import { modeUi } from '../modes'
 import { playSound } from '../utils/sounds'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
+const settings = useSettingsStore()
 
 const vsBot = ref(false)
 const showHistory = ref(false)
@@ -53,6 +55,7 @@ function formatDate(s?: string) {
         <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
         <span>{{ session.user?.name }}</span>
         <button class="link" @click="openHistory">Historie</button>
+        <button class="link" @click="settings.open = true">Einstellungen</button>
         <button class="link" @click="logout">Abmelden</button>
       </div>
     </header>

@@ -4,12 +4,13 @@ import type { Card } from '../protocol'
 
 const props = defineProps<{
   card: Card
+  /** anklickbar (Hover-Effekt, per Tastatur bedienbar) */
+  interactive?: boolean
   selected?: boolean
-  played?: boolean
-  /** kleinere Darstellung (z.B. Gegnerhand für Zuschauer) */
+  /** gerade nicht wählbar, während eine Auswahl läuft (abgedunkelt) */
+  dimmed?: boolean
+  /** kleinere Darstellung (z.B. Gegnerhand für Zuschauer, Kampf-Panel) */
   small?: boolean
-  /** nicht anklickbar (wird abgedunkelt) */
-  disabled?: boolean
   /** Zeigt den Wert dieser Eigenschaft als Badge über der Karte */
   highlightedStat?: string | null
 }>()
@@ -53,14 +54,14 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
 <template>
   <div
     class="card"
-    :class="[cardRarity, { selected, played, small, disabled, signed: isSigned, holo: isHolo }]"
-    :role="disabled ? undefined : 'button'"
-    :tabindex="disabled ? undefined : 0"
+    :class="[cardRarity, { selected, small, interactive, dimmed, signed: isSigned, holo: isHolo }]"
+    :role="interactive ? 'button' : undefined"
+    :tabindex="interactive ? 0 : undefined"
     :aria-label="card.name"
-    :aria-pressed="disabled ? undefined : !!selected"
-    @click="!disabled && $emit('click')"
-    @keydown.enter.prevent="!disabled && $emit('click')"
-    @keydown.space.prevent="!disabled && $emit('click')"
+    :aria-pressed="interactive ? !!selected : undefined"
+    @click="interactive && $emit('click')"
+    @keydown.enter.prevent="interactive && $emit('click')"
+    @keydown.space.prevent="interactive && $emit('click')"
   >
     <!-- Hervorgehobener Wert der angesagten Eigenschaft -->
     <div v-if="highlightedValue !== null" class="trait-badge">
@@ -102,9 +103,12 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
   width: 110px;
 }
 
-.card.disabled {
+.card:not(.interactive) {
   cursor: default;
-  filter: brightness(0.75);
+}
+
+.card.dimmed {
+  filter: brightness(0.55) saturate(0.7);
 }
 
 .card {
@@ -160,7 +164,7 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
   }
 }
 
-.card:hover:not(.played) {
+.card.interactive:hover {
   transform: translateY(-15px) scale(1.15);
   z-index: 10;
 }
@@ -169,12 +173,6 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
   box-shadow: 0 0 25px rgba(0, 255, 0, 0.8);
   transform: translateY(-20px) scale(1.1);
   z-index: 10;
-}
-
-.card.played {
-  opacity: 0;
-  transform: scale(0.5);
-  pointer-events: none;
 }
 
 .card img {
@@ -609,7 +607,7 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
     width: 140px;
   }
 
-  .card:hover:not(.played) {
+  .card.interactive:hover {
     transform: translateY(-10px) scale(1.12);
   }
 
@@ -654,13 +652,13 @@ const isHolo = computed(() => /\bholo\b/i.test(props.card.name || ''))
   }
 
   /* Hover deaktivieren auf Touch-Geräten */
-  .card:hover:not(.played) {
+  .card.interactive:hover {
     transform: none;
     z-index: 1;
   }
 
   /* Nur bei aktiver Berührung reagieren */
-  .card:active:not(.played) {
+  .card.interactive:active {
     transform: translateY(-15px) scale(1.15);
     z-index: 50;
   }

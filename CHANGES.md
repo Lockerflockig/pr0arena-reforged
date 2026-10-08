@@ -5,6 +5,23 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Review-Feedback 1 – Kampf-Panel, kürzere Texte, Einstellungen
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/BattlePanel.vue` | **Neu**, ersetzt `BattleOverlay.vue`. Die letzte Runde (beide Karten, Werte, Ergebnis) und der Rundenverlauf stehen in einem Panel rechts. Auf schmalen Bildschirmen erscheint stattdessen kurz eine Leiste. Blockiert nie; kein Stau mehr, wenn die KI schnell hintereinander spielt. |
+| `frontend/src/components/BattleOverlay.vue` | **Entfernt** (blockierendes Overlay; bei schnellen KI-Zügen stauten sich die Anzeigen). |
+| `frontend/src/components/SettingsDialog.vue` | **Neu:** Spieler-Einstellungen: Rundenergebnis als „Automatisch / Panel / Kurze Leiste“, Sounds an/aus. |
+| `frontend/src/stores/settings.ts` | **Neu:** Einstellungen, vorerst pro Gerät im Browser gespeichert. |
+| `frontend/src/utils/sounds.ts` | `setMuted()` für den Sound-Schalter. |
+| `frontend/src/stores/game.ts` | Statt Warteschlange nur noch „letzter Kampf“ + Zähler. |
+| `frontend/src/components/GameCard.vue` | **Fix:** `played` blendete Karten komplett aus (alte Bedeutung „aus der Hand entfernt“). Dadurch fehlten die Karten in der Kampfanzeige und die offene Angriffskarte auf dem Tisch. Jetzt klare Zustände: `interactive` (klickbar), `selected`, `dimmed` (gerade nicht wählbar), sonst nur Anzeige. |
+| `frontend/src/views/GameView.vue` | Kürzere Hinweise („Dein Zug“, „Kontern“, „Gegner ist dran“, „Starthand tauschen?“). **Fix:** Die eigene Supertrumpf-Karte wurde abgedunkelt. Einstellungs-Button (⚙), Platz für das Panel. |
+| `frontend/src/components/ResultOverlay.vue` | „Gewonnen“ / „Verloren“ / „Unentschieden“; erscheint 1,5 s verzögert, damit die letzte Runde sichtbar bleibt. |
+| `frontend/src/views/LobbyView.vue`, `frontend/src/App.vue` | Link „Einstellungen“ in der Lobby, Dialog global eingebunden. |
+
+---
+
 ## Phase 6 – Frontend neu (Anzeige ohne Spiellogik)
 
 **Ergebnis:** Neues, schlankes Frontend: rund 3.200 statt rund 13.800 Zeilen, inklusive der übernommenen Kartendarstellung und Saison-Themes. Es zeigt nur an, was der Server schickt. Was klickbar ist, bestimmt `view.allowed` vom Server.
