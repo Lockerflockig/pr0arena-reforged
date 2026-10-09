@@ -128,7 +128,8 @@ impl GameMode for Chaos {
     fn info(&self) -> ModeInfo {
         ModeInfo {
             id: "chaos",
-            name: "Chaos",
+            // Vorläufiger Name (intern weiter „chaos“, siehe PLAN.md)
+            name: "Adventure",
             description: "Classic mit Energie und Fähigkeiten: Scan, Rapidfire, Schild, Expedition.",
         }
     }

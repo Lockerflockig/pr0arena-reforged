@@ -84,12 +84,23 @@ impl Participant {
 #[derive(Debug, Clone)]
 pub struct Outbox {
     pub conn_id: u64,
-    pub tx: mpsc::UnboundedSender<ServerMsg>,
+    /// Begrenzter Puffer – ein Client, der nicht mehr liest, kann den Server nicht volllaufen lassen
+    pub tx: mpsc::Sender<ServerMsg>,
+    /// Wird ausgelöst, wenn der Puffer voll ist; die Verbindung trennt sich dann
+    /// (der Client verbindet neu und bekommt den aktuellen Stand).
+    pub overflow: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl Outbox {
     pub fn send(&self, msg: ServerMsg) -> bool {
-        self.tx.send(msg).is_ok()
+        match self.tx.try_send(msg) {
+            Ok(()) => true,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                self.overflow.notify_one();
+                false
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => false,
+        }
     }
 }
 
@@ -165,7 +176,18 @@ impl GameActor {
             hub,
             data,
         };
-        tokio::spawn(actor.run(rx));
+        // Überwachung: Stürzt der Spiel-Task ab (Programmfehler), werden die Spieler
+        // trotzdem freigegeben – sonst hingen sie bis zum Neustart „im Spiel“ fest.
+        let (game_id, hub) = (actor.id.clone(), actor.hub.clone());
+        let task = tokio::spawn(actor.run(rx));
+        tokio::spawn(async move {
+            if let Err(e) = task.await
+                && e.is_panic()
+            {
+                tracing::error!("Spiel {game_id}: Task abgestürzt ({e}) – Spieler werden freigegeben");
+                hub.game_crashed(&game_id);
+            }
+        });
         tx
     }
 

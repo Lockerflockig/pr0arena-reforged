@@ -9,15 +9,76 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures::{SinkExt, StreamExt};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Notify};
 use tokio::time::Instant;
 
 use super::protocol::{ClientMsg, ServerMsg, UserInfo};
+use crate::game::Outbox;
 use crate::{decks, App};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
 const HISTORY_LIMIT: usize = 50;
+/// Sendepuffer pro Verbindung (Nachrichten). Voll → Verbindung wird getrennt.
+const OUTBOX_CAP: usize = 256;
+/// Ratenbegrenzung: Nachrichten pro Sekunde im Mittel, kurzzeitig bis BURST
+const RATE_PER_SEC: f64 = 10.0;
+const RATE_BURST: f64 = 30.0;
+/// Wer so viele Nachrichten in Folge über dem Limit schickt, wird getrennt
+const RATE_KICK_AFTER: u32 = 100;
+
+/// Einfacher Token-Bucket pro Verbindung.
+struct RateLimit {
+    tokens: f64,
+    last: Instant,
+    rejected_in_row: u32,
+    last_expensive: Option<Instant>,
+    cooldown: Duration,
+}
+
+impl RateLimit {
+    fn new(cooldown: Duration) -> Self {
+        Self { tokens: RATE_BURST, last: Instant::now(), rejected_in_row: 0, last_expensive: None, cooldown }
+    }
+
+    /// `true` = Nachricht darf verarbeitet werden
+    fn allow(&mut self) -> bool {
+        let now = Instant::now();
+        self.tokens = (self.tokens + now.duration_since(self.last).as_secs_f64() * RATE_PER_SEC).min(RATE_BURST);
+        self.last = now;
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            self.rejected_in_row = 0;
+            true
+        } else {
+            self.rejected_in_row += 1;
+            false
+        }
+    }
+
+    fn allow_expensive(&mut self) -> bool {
+        let now = Instant::now();
+        if self.last_expensive.is_some_and(|t| now.duration_since(t) < self.cooldown) {
+            return false;
+        }
+        self.last_expensive = Some(now);
+        true
+    }
+}
+
+/// Nachrichten, die pr0data-Aufrufe auslösen
+fn is_expensive(msg: &ClientMsg) -> bool {
+    matches!(
+        msg,
+        ClientMsg::QueueJoin { .. }
+            | ClientMsg::RefreshDecks
+            | ClientMsg::GetHistory
+            | ClientMsg::GetCollection
+            | ClientMsg::GetDeck { .. }
+            | ClientMsg::SaveDeck { .. }
+            | ClientMsg::DeleteDeck { .. }
+    )
+}
 
 pub async fn handler(ws: WebSocketUpgrade, headers: HeaderMap, State(app): State<Arc<App>>) -> Response {
     if let Some(allowed) = &app.hub.cfg.allowed_origin {
@@ -100,32 +161,49 @@ async fn run(socket: WebSocket, app: Arc<App>) {
 
     // Session + Lobby kommen in den Kanal, BEVOR der Hub die Verbindung kennt –
     // so erreicht ein laufendes Spiel den Client garantiert erst danach.
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let _ = tx.send(ServerMsg::Session {
+    let (tx, mut rx) = mpsc::channel(OUTBOX_CAP);
+    let overflow = Arc::new(Notify::new());
+    let _ = tx.try_send(ServerMsg::Session {
         session,
         user: user.clone(),
         decks,
         modes: snapshot.modes(),
         bots_enabled: snapshot.bots_enabled,
     });
-    let _ = tx.send(app.hub.lobby());
-    let outbox = app.hub.connect(user.clone(), tx.clone());
+    let _ = tx.try_send(app.hub.lobby());
+    let outbox = app.hub.connect(user.clone(), tx, overflow.clone());
     tracing::info!("{} ({}) verbunden (conn {})", user.name, user.id, outbox.conn_id);
 
     let cfg = &app.hub.cfg;
     let mut ping = tokio::time::interval(cfg.ping_interval);
     let mut last_pong = Instant::now();
+    let mut limit = RateLimit::new(cfg.expensive_cooldown);
 
     loop {
         tokio::select! {
             incoming = stream.next() => match incoming {
-                Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMsg>(&text) {
-                    Ok(msg) => dispatch(&app, &user, &tx, msg).await,
-                    Err(e) => {
-                        tracing::debug!("Ungültige Nachricht von {}: {e}", user.id);
-                        let _ = tx.send(ServerMsg::error("Ungültige Nachricht"));
+                Some(Ok(Message::Text(text))) => {
+                    if !limit.allow() {
+                        if limit.rejected_in_row >= RATE_KICK_AFTER {
+                            tracing::warn!("{} sendet zu viele Nachrichten – Verbindung getrennt", user.id);
+                            break;
+                        }
+                        if limit.rejected_in_row == 1 {
+                            outbox.send(ServerMsg::error("Zu viele Aktionen – bitte langsamer"));
+                        }
+                        continue;
                     }
-                },
+                    match serde_json::from_str::<ClientMsg>(&text) {
+                        Ok(msg) if is_expensive(&msg) && !limit.allow_expensive() => {
+                            outbox.send(ServerMsg::error("Bitte kurz warten"));
+                        }
+                        Ok(msg) => dispatch(&app, &user, &outbox, msg).await,
+                        Err(e) => {
+                            tracing::debug!("Ungültige Nachricht von {}: {e}", user.id);
+                            outbox.send(ServerMsg::error("Ungültige Nachricht"));
+                        }
+                    }
+                }
                 Some(Ok(Message::Pong(_))) => last_pong = Instant::now(),
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                 Some(Ok(_)) => {}
@@ -139,6 +217,10 @@ async fn run(socket: WebSocket, app: Arc<App>) {
                 }
                 None => break,
             },
+            _ = overflow.notified() => {
+                tracing::warn!("{} liest nicht schnell genug (Puffer voll) – Verbindung getrennt", user.id);
+                break;
+            }
             _ = ping.tick() => {
                 if last_pong.elapsed() > cfg.pong_timeout {
                     tracing::info!("{} antwortet nicht mehr (Pong-Timeout)", user.id);
@@ -157,9 +239,9 @@ async fn run(socket: WebSocket, app: Arc<App>) {
 }
 
 /// Aktuelle Deckliste schicken (nach Speichern/Löschen).
-async fn send_decks(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerMsg>) {
+async fn send_decks(app: &App, user: &UserInfo, out: &Outbox) {
     if let Ok(decks) = app.hub.data.user_decks(user.id).await {
-        let _ = tx.send(ServerMsg::Decks { decks });
+        out.send(ServerMsg::Decks { decks });
     }
 }
 
@@ -173,7 +255,7 @@ fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
     }
 }
 
-async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerMsg>, msg: ClientMsg) {
+async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
         ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } => Err("Bereits angemeldet".into()),
@@ -191,7 +273,7 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
         }
         ClientMsg::RefreshDecks => match hub.data.user_decks(user.id).await {
             Ok(decks) => {
-                let _ = tx.send(ServerMsg::Decks { decks });
+                out.send(ServerMsg::Decks { decks });
                 Ok(())
             }
             Err(e) => {
@@ -204,7 +286,7 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
                 let mut matches: Vec<_> = all.into_iter().filter(|m| played_in(m, user.id)).collect();
                 matches.reverse();
                 matches.truncate(HISTORY_LIMIT);
-                let _ = tx.send(ServerMsg::History { matches });
+                out.send(ServerMsg::History { matches });
                 Ok(())
             }
             Err(e) => {
@@ -214,7 +296,7 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
         },
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
             Ok(cards) => {
-                let _ = tx.send(ServerMsg::Collection { cards });
+                out.send(ServerMsg::Collection { cards });
                 Ok(())
             }
             Err(e) => {
@@ -223,13 +305,13 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
             }
         },
         ClientMsg::GetDeck { deck_id } => decks::load(hub.data.as_ref(), user.id, deck_id).await.map(|deck| {
-            let _ = tx.send(ServerMsg::Deck { deck });
+            out.send(ServerMsg::Deck { deck });
         }),
         ClientMsg::SaveDeck { deck_id, name, card_ids } => {
             match decks::save(hub.data.as_ref(), user.id, deck_id, &name, &card_ids).await {
                 Ok(deck_id) => {
-                    let _ = tx.send(ServerMsg::DeckSaved { deck_id });
-                    send_decks(app, user, tx).await;
+                    out.send(ServerMsg::DeckSaved { deck_id });
+                    send_decks(app, user, out).await;
                     Ok(())
                 }
                 Err(e) => Err(e),
@@ -237,14 +319,34 @@ async fn dispatch(app: &App, user: &UserInfo, tx: &mpsc::UnboundedSender<ServerM
         }
         ClientMsg::DeleteDeck { deck_id } => match decks::delete(hub.data.as_ref(), user.id, deck_id).await {
             Ok(()) => {
-                let _ = tx.send(ServerMsg::DeckDeleted { deck_id });
-                send_decks(app, user, tx).await;
+                out.send(ServerMsg::DeckDeleted { deck_id });
+                send_decks(app, user, out).await;
                 Ok(())
             }
             Err(e) => Err(e),
         },
     };
     if let Err(message) = result {
-        let _ = tx.send(ServerMsg::Error { message });
+        out.send(ServerMsg::Error { message });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rate_limit_allows_burst_then_rejects() {
+        let mut l = RateLimit::new(Duration::ZERO);
+        let allowed = (0..100).filter(|_| l.allow()).count();
+        assert!(allowed >= RATE_BURST as usize && allowed <= RATE_BURST as usize + 1, "{allowed}");
+        assert!(l.rejected_in_row > 0);
+    }
+
+    #[test]
+    fn expensive_requests_need_a_pause() {
+        let mut l = RateLimit::new(Duration::from_secs(1));
+        assert!(l.allow_expensive());
+        assert!(!l.allow_expensive(), "direkt danach gesperrt");
     }
 }

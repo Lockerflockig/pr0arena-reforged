@@ -81,10 +81,15 @@ impl Hub {
 
     /// Registriert eine neue Verbindung. Eine ältere Verbindung desselben Users
     /// wird ersetzt (z.B. zweiter Tab). Läuft ein Spiel, wird neu angehängt.
-    pub fn connect(&self, info: UserInfo, tx: mpsc::UnboundedSender<ServerMsg>) -> Outbox {
+    pub fn connect(
+        &self,
+        info: UserInfo,
+        tx: mpsc::Sender<ServerMsg>,
+        overflow: std::sync::Arc<tokio::sync::Notify>,
+    ) -> Outbox {
         let mut st = self.lock();
         st.next_conn += 1;
-        let outbox = Outbox { conn_id: st.next_conn, tx };
+        let outbox = Outbox { conn_id: st.next_conn, tx, overflow };
         let user_id = info.id;
 
         let entry = st.users.entry(user_id).or_insert_with(|| UserEntry {
@@ -340,6 +345,22 @@ impl Hub {
         let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone(), self.data.clone());
         st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0 });
         self.broadcast_lobby(&st);
+    }
+
+    /// Spiel-Task ist abgestürzt: Beteiligte informieren und freigeben.
+    pub fn game_crashed(&self, game_id: &str) {
+        {
+            let st = self.lock();
+            let msg = ServerMsg::error("Das Spiel wurde wegen eines Serverfehlers abgebrochen.");
+            for u in st.users.values() {
+                let involved = u.game.as_deref() == Some(game_id) || u.spectating.as_deref() == Some(game_id);
+                if let (true, Some(c)) = (involved, &u.conn) {
+                    c.send(msg.clone());
+                    c.send(ServerMsg::GameClosed { game_id: game_id.to_string() });
+                }
+            }
+        }
+        self.game_closed(game_id);
     }
 
     /// Vom GameActor aufgerufen, wenn das Spiel abgeschlossen ist.

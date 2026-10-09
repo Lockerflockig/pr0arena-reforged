@@ -168,6 +168,8 @@ function handle(msg: ServerMsg) {
       break
     case 'game_closed':
       game.markClosed(msg.game_id)
+      // Ohne Ergebnis geschlossen (z.B. Serverfehler): direkt zurück zur Lobby statt festzuhängen
+      if (game.current?.game_id === msg.game_id && !game.view?.outcome) game.clear()
       break
     case 'spectate_left':
       game.clear()

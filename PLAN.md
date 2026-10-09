@@ -223,7 +223,7 @@ enabled = true
 max_rounds = 60
 ```
 
-### Chaos v2 (Modus `chaos`)
+### Adventure (vormals Chaos v2, interne Kennung `chaos`)
 **Warum neu:** Der alte Chaos-Modus war unausgewogen:
 - *Chaos-Konter* (+10, 2×) konnte nur der Verteidiger nutzen. Der sieht die Angriffskarte schon → fast garantierter Punkt.
 - Die „zufällige“ Karte dafür wählte der **Client** (manipulierbar).

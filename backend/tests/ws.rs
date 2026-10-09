@@ -118,6 +118,10 @@ impl DataSource for FakeData {
 // ==================== Server + Client ====================
 
 fn config(disconnect_grace: Duration) -> Config {
+    config_with(disconnect_grace, Duration::ZERO)
+}
+
+fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Config {
     Config {
         host: "127.0.0.1".into(),
         port: 0,
@@ -130,13 +134,18 @@ fn config(disconnect_grace: Duration) -> Config {
         idle_timeout: Duration::from_secs(600),
         settings_refresh: Duration::from_secs(300),
         bot_delay: Duration::from_millis(5),
+        expensive_cooldown,
     }
 }
 
 async fn start(disconnect_grace: Duration) -> (SocketAddr, Arc<FakeData>) {
+    start_with(config(disconnect_grace)).await
+}
+
+async fn start_with(cfg: Config) -> (SocketAddr, Arc<FakeData>) {
     let data = Arc::new(FakeData::default());
     let settings = Arc::new(SettingsStore::new(None).unwrap());
-    let hub = Hub::new(data.clone(), settings, config(disconnect_grace));
+    let hub = Hub::new(data.clone(), settings, cfg);
     let app = Arc::new(App {
         hub,
         jwt: JwtValidator::new(JWT_SECRET, ISSUER.into(), ISSUER.into()),
@@ -516,4 +525,14 @@ async fn bot_is_shown_as_ki_with_deck_owner() {
     let g = a.expect("game").await;
     assert_eq!(g["players"][1]["name"], "KI");
     assert_eq!(g["players"][1]["deck_owner"], "Botbesitzer");
+}
+
+#[tokio::test]
+async fn expensive_requests_are_throttled() {
+    let (addr, _) = start_with(config_with(Duration::from_secs(60), Duration::from_secs(5))).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "get_history" })).await;
+    a.send(json!({ "type": "get_history" })).await;
+    a.expect("history").await;
+    assert_eq!(a.expect("error").await["message"], "Bitte kurz warten");
 }
