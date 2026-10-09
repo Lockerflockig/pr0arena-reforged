@@ -238,7 +238,7 @@ max_rounds = 60
 | Fähigkeit | Kosten | Wer / wann | Wirkung |
 |---|---|---|---|
 | **Scan** | 1 | Angreifer, vor dem Angriff – **nur wer hinten liegt** | Zeigt dir für diese Runde die Hand des Gegners → Eigenschaft gezielt wählen |
-| **Überladung** | 1 | Angreifer (mit dem Angriff, für den Gegner sichtbar) oder Verteidiger (mit dem Konter) | Deine Karte +10 in dieser Runde (max. 99) |
+| **Rapidfire** (intern `overload`) | 1 | Angreifer (mit dem Angriff, für den Gegner sichtbar) oder Verteidiger (mit dem Konter) | Deine Karte +10 in dieser Runde (max. 99) |
 | **Schild** | 2 | Angreifer (sichtbar) oder Verteidiger | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
 | **🚀 Expedition** | – (einmal pro Spiel) | Vor dem eigenen Angriff | Zufälliges Ereignis wie in pr0game (serverseitig ausgewürfelt, Ergebnis für alle sichtbar, Chancen im Tooltip) |
 
@@ -256,9 +256,9 @@ Expeditions-Ereignisse (Gewichte und Werte in `settings.toml` unter `[modes.chao
 Verliert der Angreifer dabei seine letzte Karte und ist das Deck leer, endet das Spiel regulär („keine Karten mehr“), es hängt nie.
 Simulation mit Expedition (Bot nutzt sie im Rückstand): Startspieler 53,6 %, Wende nach 0:2 23,2 %.
 
-- Pro Aktion höchstens **eine** von Überladung/Schild; Scan zusätzlich möglich.
+- Pro Aktion höchstens **eine** von Rapidfire/Schild; Scan zusätzlich möglich.
 - Alles geschieht auf dem Server, nichts ist zufällig, nichts entscheidet der Client.
-- Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` einstellbar. Von pr0data werden `enabled_modes.chaos`, `max_score`, `initial_hand_size` und `chaos.chaos_counter_bonus` (als Überladungs-Bonus) übernommen.
+- Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` einstellbar. Von pr0data werden `enabled_modes.chaos`, `max_score`, `initial_hand_size` und `chaos.chaos_counter_bonus` (als Rapidfire-Bonus) übernommen.
 - `scan_only_if_behind` (Standard: an) macht Scan zum reinen Aufholwerkzeug – in echten Partien wäre er sonst vermutlich zu stark. `shield_only_if_not_leading` (Standard: aus) wäre das Gegenstück für den Schild.
 
 **Abgestimmt per Simulation** (`cargo test --release --lib balance_report -- --ignored --nocapture`).
@@ -269,13 +269,13 @@ Grundlage: je 4.000 Bot-gegen-Bot-Partien.
 | Startspieler gewinnt (gleiche Decks) | 63,4 % | **51,4 %** |
 | Wende nach 0:2 | 16,3 % | **24,4 %** |
 | Stärkeres Deck gewinnt | 57,0 % | 61,0 % |
-| Fähigkeiten pro Spiel | – | Überladung 2,1 · Schild 2,7 · Scan selten (Bot scannt nur bei voller Energie) |
+| Fähigkeiten pro Spiel | – | Rapidfire 2,1 · Schild 2,7 · Scan selten (Bot scannt nur bei voller Energie) |
 
 Anpassung nach Feedback (2026-10-09): Schild 3 → 2, Scan nur für den Zurückliegenden (in echten Partien sonst vermutlich zu stark; der Bot unterschätzt den Wert der Information).
 
 Erkenntnisse aus den Varianten:
-- Der erste Entwurf (Überladung 2, Schild 2) bremste Aufholjagden sogar (Wende nur 5,8 %): Energie floss in billige Scans und fehlte dann für Schild und Überladung.
-- Ohne Überladung fällt Chaos auf Classic-Niveau zurück. Sie ist die wichtigste Aufholhilfe und deshalb günstig.
+- Der erste Entwurf (Rapidfire 2, Schild 2) bremste Aufholjagden sogar (Wende nur 5,8 %): Energie floss in billige Scans und fehlte dann für Schild und Rapidfire.
+- Ohne Rapidfire fällt Chaos auf Classic-Niveau zurück. Sie ist die wichtigste Aufholhilfe und deshalb günstig.
 - Der Schild ist teuer, weil er Punkte komplett verhindert. Ist er billiger, sinkt die Wende-Quote.
 
 Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte zeigen Tendenzen; echte Partien sollten nachjustiert werden.

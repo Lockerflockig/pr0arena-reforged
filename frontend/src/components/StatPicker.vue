@@ -5,7 +5,7 @@ defineProps<{
   card: Card
   /** nur diese Eigenschaften sind wählbar (leer = alle der Karte) */
   allowed?: string[]
-  /** Überladung: Bonus auf alle Werte anzeigen */
+  /** Rapidfire: Bonus auf alle Werte anzeigen */
   bonus?: number
 }>()
 

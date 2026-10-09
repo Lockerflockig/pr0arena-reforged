@@ -2,7 +2,7 @@
 //!
 //! - Energie: Start 1, max. 3, +1 wenn der Gegner einen Punkt macht (Aufholmechanik)
 //! - Scan (1, nur wer hinten liegt): Angreifer sieht vor dem Angriff die gegnerische Hand
-//! - Überladung (1): eigene Karte +10 in dieser Runde (Angreifer sichtbar / Verteidiger)
+//! - Rapidfire (intern `overload`, 1): eigene Karte +10 in dieser Runde (Angreifer sichtbar / Verteidiger)
 //! - Schild (2): verliert man die Runde, bekommt der Gegner keinen Punkt
 //!
 //! Baut auf `ClassicGame` auf – die Grundregeln stehen nur dort.
@@ -129,7 +129,7 @@ impl GameMode for Chaos {
         ModeInfo {
             id: "chaos",
             name: "Chaos",
-            description: "Classic mit Energie und Fähigkeiten: Scan, Überladung, Schild, Expedition.",
+            description: "Classic mit Energie und Fähigkeiten: Scan, Rapidfire, Schild, Expedition.",
         }
     }
 

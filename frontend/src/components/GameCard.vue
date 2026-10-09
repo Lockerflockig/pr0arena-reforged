@@ -14,7 +14,7 @@ const props = defineProps<{
   small?: boolean
   /** Wert dieser Eigenschaft als Badge zeigen */
   highlightedStat?: string | null
-  /** zusätzlicher Bonus auf den Badge-Wert (z.B. Überladung) */
+  /** zusätzlicher Bonus auf den Badge-Wert (z.B. Rapidfire) */
   bonus?: number
 }>()
 

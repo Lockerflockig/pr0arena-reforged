@@ -8,7 +8,7 @@ use crate::engine::{Action, AllowedAction, Card, GameView};
 
 /// Unter diesem Bestwert wird eine Karte beim Mulligan getauscht.
 const MULLIGAN_THRESHOLD: u32 = 45;
-// Chaos: Energie zuerst für Überladung/Schild aufheben – Scan nur bei voller Energie (siehe `choose`)
+// Chaos: Energie zuerst für Rapidfire/Schild aufheben – Scan nur bei voller Energie (siehe `choose`)
 
 const SCAN: &str = "scan";
 const OVERLOAD: &str = "overload";
@@ -91,7 +91,7 @@ pub fn choose(view: &GameView) -> Option<Action> {
             }
         }
 
-        // Knappster Sieg; sonst Überladung, Schild oder schwächste Karte opfern
+        // Knappster Sieg; sonst Rapidfire, Schild oder schwächste Karte opfern
         AllowedAction::Defend { card_ids, abilities } => {
             let stat = view.stat.as_deref()?;
             let attacker = view.players[opp.index()].played.as_ref()?;

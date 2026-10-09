@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Chaos: „Überladung“ heißt jetzt „Rapidfire“
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/modes/index.ts` | Anzeigename „Rapidfire“ (Leiste, Tooltip, Kampf-Panel übernehmen ihn automatisch). |
+| `backend/src/modes/chaos.rs`, `backend/src/bots.rs`, `frontend/src/components/GameCard.vue`, `StatPicker.vue`, `PLAN.md` | Kommentare, Modusbeschreibung und Doku angepasst. |
+
+Intern heißt die Fähigkeit weiterhin `overload`, damit Protokoll und Konfiguration (`overload_cost`, `overload_bonus`) unverändert bleiben. Ältere Einträge in dieser Datei sprechen noch von „Überladung“.
+
+---
+
 ## Chaos: 4. Fähigkeit „Expedition“
 
 **Ergebnis:** Einmal pro Spiel, vor dem eigenen Angriff, kostenlos: zufälliges Ereignis wie in pr0game:
