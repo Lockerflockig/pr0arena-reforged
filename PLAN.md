@@ -240,6 +240,21 @@ max_rounds = 60
 | **Scan** | 1 | Angreifer, vor dem Angriff – **nur wer hinten liegt** | Zeigt dir für diese Runde die Hand des Gegners → Eigenschaft gezielt wählen |
 | **Überladung** | 1 | Angreifer (mit dem Angriff, für den Gegner sichtbar) oder Verteidiger (mit dem Konter) | Deine Karte +10 in dieser Runde (max. 99) |
 | **Schild** | 2 | Angreifer (sichtbar) oder Verteidiger | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
+| **🚀 Expedition** | – (einmal pro Spiel) | Vor dem eigenen Angriff | Zufälliges Ereignis wie in pr0game (serverseitig ausgewürfelt, Ergebnis für alle sichtbar, Chancen im Tooltip) |
+
+Expeditions-Ereignisse (Gewichte und Werte in `settings.toml` unter `[modes.chaos]`):
+
+| Ereignis | Chance | Wirkung |
+|---|---|---|
+| Nichts gefunden | 30 % | – |
+| Ressourcenfund | 25 % | +2 Energie |
+| Schiffsfund | 10 % | +1 Karte |
+| Piraten | 15 % | −1 Energie |
+| Aliens | 12 % | eine zufällige Handkarte zerstört |
+| Schwarzes Loch | 8 % | Totalverlust: ganze Hand zerstört, neu gezogen |
+
+Verliert der Angreifer dabei seine letzte Karte und ist das Deck leer, endet das Spiel regulär („keine Karten mehr“), es hängt nie.
+Simulation mit Expedition (Bot nutzt sie im Rückstand): Startspieler 53,6 %, Wende nach 0:2 23,2 %.
 
 - Pro Aktion höchstens **eine** von Überladung/Schild; Scan zusätzlich möglich.
 - Alles geschieht auf dem Server, nichts ist zufällig, nichts entscheidet der Client.

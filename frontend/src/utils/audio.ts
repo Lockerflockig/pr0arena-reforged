@@ -25,6 +25,7 @@ const SFX = {
   scan: { file: 'scan', fallback: '/sounds/laser.mp3', gain: 0.45 },
   overload: { file: 'overload', fallback: '/sounds/explosion.mp3', gain: 0.45 },
   shield: { file: 'shield', fallback: '/sounds/swap.mp3', gain: 0.5 },
+  expedition: { file: 'expedition', gain: 0.5 },
 } satisfies Record<string, Sfx>
 
 export type SfxName = keyof typeof SFX

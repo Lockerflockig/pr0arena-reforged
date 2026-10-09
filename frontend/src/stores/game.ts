@@ -5,13 +5,15 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Ability, GameEvent, GameMsg, Seat } from '../protocol'
 import { playSfx, type SfxName } from '../utils/audio'
+import { useSessionStore } from './session'
+import { EXPEDITION_RESULTS } from '../modes'
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
   /** In dieser Runde eingesetzte Fähigkeiten je Sitzplatz (Chaos) */
   abilities?: [Ability[], Ability[]]
 }
 
-const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield' }
+const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield', expedition: 'expedition' }
 
 export const useGameStore = defineStore('game', () => {
   const current = ref<GameMsg | null>(null)
@@ -57,6 +59,15 @@ export const useGameStore = defineStore('game', () => {
           roundAbilities[ev.seat].push(ev.ability)
           if (ABILITY_SFX[ev.ability]) playSfx(ABILITY_SFX[ev.ability]!)
           break
+        case 'expedition': {
+          // Für alle sichtbar: wer hat was gefunden
+          const r = EXPEDITION_RESULTS[ev.result]
+          const exp = (msg.view.extra.expedition ?? {}) as Record<string, number>
+          const n = ev.result === 'resources' ? exp.resources_energy : ev.result === 'pirates' ? exp.pirates_energy : exp.ships_cards
+          const who = ev.seat === you ? 'Deine Expedition' : `Expedition von ${msg.players[ev.seat].name}`
+          useSessionStore().notify(`🚀 ${who}: ${r.label} – ${r.effect.replace('{n}', String(n ?? ''))}`, r.good === false ? 'error' : 'info')
+          break
+        }
         case 'turn_started':
           if (you !== null && ev.seat === you) playSfx('turn')
           break

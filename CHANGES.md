@@ -5,6 +5,32 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Chaos: 4. Fähigkeit „Expedition“
+
+**Ergebnis:** Einmal pro Spiel, vor dem eigenen Angriff, kostenlos: zufälliges Ereignis wie in pr0game:
+- Nichts gefunden 30 %
+- Ressourcenfund 25 % (+2 Energie)
+- Schiffsfund 10 % (+1 Karte)
+- Piraten 15 % (−1 Energie)
+- Aliens 12 % (Handkarte zerstört)
+- Schwarzes Loch 8 % (ganze Hand weg, neu gezogen)
+
+Serverseitig ausgewürfelt, Ergebnis als Meldung für beide Spieler. Balance bleibt gut (Startspieler 53,6 %, Wende nach 0:2 23,2 %). Im Browser getestet.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/modes/chaos.rs` | Expedition (Gewichte/Werte konfigurierbar, mit Spiel-RNG), Sicherung „letzte Karte weg + Deck leer → Spielende statt Hänger“, Chancen und Werte in der View. 4 Tests (jedes Ereignis, einmal pro Spiel, Schwarzes Loch bei leerem Deck, Prozentanzeige). |
+| `backend/src/engine/event.rs` | Neues Event `Expedition { seat, result }` (nur öffentliche Infos, zerstörte Karten bleiben geheim). |
+| `backend/src/bots.rs` | KI geht auf Expedition, wenn sie hinten liegt. |
+| `backend/settings.toml` | Expeditions-Werte und `[modes.chaos.expedition_weights]`. |
+| `frontend/src/components/AbilityBar.vue` | 🚀 Expedition in der Leiste („einmal · Glück“, Chancen im Tooltip, Grund wenn nicht nutzbar). |
+| `frontend/src/stores/game.ts` | Expeditions-Ergebnis als Meldung für beide („Deine Expedition: Piraten – −1 Energie“). |
+| `frontend/src/modes/index.ts`, `protocol.ts`, `utils/audio.ts`, `views/GameView.vue` | Texte der Ereignisse, Typen, Sound-Platz `sfx/expedition.mp3`. |
+| `frontend/public/audio/README.md` | – (Sound-Platz `expedition` ergänzt, siehe unten) |
+| `PLAN.md` | Expedition in den Chaos-Regeln. |
+
+---
+
 ## Einstellungen mit Übernehmen/Verwerfen, eckige Buttons, Einblenden ohne Hänger
 
 | Datei | Änderung |

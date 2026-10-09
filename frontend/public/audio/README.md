@@ -11,7 +11,7 @@ Eigene Dateien hier ablegen – fehlende Dateien werden still übersprungen.
 | `sfx/turn.mp3` | du bist am Zug |
 | `sfx/battle.mp3` | Runde aufgelöst |
 | `sfx/win.mp3`, `sfx/loss.mp3` | Spielende |
-| `sfx/scan.mp3`, `sfx/overload.mp3`, `sfx/shield.mp3` | Chaos-Fähigkeiten |
+| `sfx/scan.mp3`, `sfx/overload.mp3`, `sfx/shield.mp3`, `sfx/expedition.mp3` | Chaos-Fähigkeiten |
 
 Solange eine Datei fehlt, wird – falls vorhanden – der alte Sound aus `public/sounds/` genutzt.
 Lautstärken stellt jeder Spieler in den Einstellungen ein.

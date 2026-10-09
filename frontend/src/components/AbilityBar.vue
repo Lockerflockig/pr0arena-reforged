@@ -3,7 +3,8 @@
 // warum eine gerade nicht geht. Die Regeln selbst prüft der Server; hier wird nur erklärt.
 import { computed } from 'vue'
 import type { Ability, GameView, Seat } from '../protocol'
-import { ABILITIES } from '../modes'
+import { ABILITIES, EXPEDITION_RESULTS } from '../modes'
+import type { ExpeditionResult } from '../protocol'
 
 const props = defineProps<{
   view: GameView
@@ -12,7 +13,7 @@ const props = defineProps<{
   selected: Ability | null
 }>()
 
-const emit = defineEmits<{ scan: []; toggle: [ability: Ability] }>()
+const emit = defineEmits<{ scan: []; expedition: []; toggle: [ability: Ability] }>()
 
 const extra = computed(() => props.view.extra as Record<string, unknown>)
 const energy = computed(() => Number((extra.value.energy as number[])[props.me] ?? 0))
@@ -28,6 +29,16 @@ const battleOptions = computed<Ability[]>(() => {
 })
 const scanAllowed = computed(() => props.view.allowed.some((a) => a.kind === 'special' && a.name === 'scan'))
 
+const expedition = computed(() => (extra.value.expedition ?? {}) as { enabled?: boolean; used?: boolean[]; chances?: Record<string, number> })
+const expeditionAllowed = computed(() => props.view.allowed.some((a) => a.kind === 'special' && a.name === 'expedition'))
+/** Tooltip: Chancen aller Ereignisse */
+const expeditionOdds = computed(() =>
+  (Object.keys(EXPEDITION_RESULTS) as ExpeditionResult[])
+    .filter((k) => expedition.value.chances?.[k] !== undefined)
+    .map((k) => `${EXPEDITION_RESULTS[k].label} ${expedition.value.chances![k]}%`)
+    .join(' · '),
+)
+
 const scores = computed(() => [props.view.players[0].score, props.view.players[1].score])
 const behind = computed(() => scores.value[props.me]! < scores.value[props.me === 0 ? 1 : 0]!)
 
@@ -35,11 +46,18 @@ const EFFECT: Record<Ability, () => string> = {
   scan: () => 'Hand sehen',
   overload: () => `+${bonus.value}`,
   shield: () => 'Punkt blocken',
+  expedition: () => 'einmal · Glück',
 }
 
 /** null = einsetzbar, sonst Grund */
 function reason(a: Ability): string | null {
   if (props.view.outcome) return 'Spiel vorbei'
+  if (a === 'expedition') {
+    if (expeditionAllowed.value) return null
+    if (expedition.value.used?.[props.me]) return 'schon unterwegs gewesen'
+    if (main.value?.kind !== 'attack') return 'nur vor deinem Angriff'
+    return 'gerade nicht möglich'
+  }
   if (a === 'scan') {
     if (scanAllowed.value) return null
     if (scanning.value) return 'diese Runde schon gescannt'
@@ -58,10 +76,13 @@ function reason(a: Ability): string | null {
 function click(a: Ability) {
   if (reason(a)) return
   if (a === 'scan') emit('scan')
+  else if (a === 'expedition') emit('expedition')
   else emit('toggle', a)
 }
 
-const list: Ability[] = ['scan', 'overload', 'shield']
+const list = computed<Ability[]>(() =>
+  expedition.value.enabled ? ['scan', 'overload', 'shield', 'expedition'] : ['scan', 'overload', 'shield'],
+)
 </script>
 
 <template>
@@ -72,7 +93,7 @@ const list: Ability[] = ['scan', 'overload', 'shield']
       class="ability"
       :class="{ on: selected === a, active: a === 'scan' && scanning, off: !!reason(a) }"
       :disabled="!!reason(a)"
-      :title="`${ABILITIES[a].label}: ${ABILITIES[a].hint.replace('{bonus}', String(bonus))}${reason(a) ? ' – ' + reason(a) : ''}`"
+      :title="`${ABILITIES[a].label}: ${ABILITIES[a].hint.replace('{bonus}', String(bonus))}${a === 'expedition' ? ' (' + expeditionOdds + ')' : ''}${reason(a) ? ' – ' + reason(a) : ''}`"
       :aria-pressed="a === 'scan' ? undefined : selected === a"
       @click="click(a)"
     >
@@ -81,7 +102,7 @@ const list: Ability[] = ['scan', 'overload', 'shield']
         <span class="name">{{ ABILITIES[a].label }}</span>
         <span class="effect">{{ reason(a) ?? EFFECT[a]() }}</span>
       </span>
-      <span class="cost num">{{ costs[a] }}</span>
+      <span class="cost num">{{ a === 'expedition' ? '1×' : costs[a] }}</span>
     </button>
   </div>
 </template>

@@ -99,6 +99,9 @@ function chooseStat(stat: string) {
 function scan() {
   act({ type: 'action', action: { kind: 'special', name: 'scan' } })
 }
+function expedition() {
+  act({ type: 'action', action: { kind: 'special', name: 'expedition' } })
+}
 function forfeit() {
   confirmForfeit.value = false
   send({ type: 'forfeit' })
@@ -229,6 +232,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
           :me="game.me"
           :selected="ability"
           @scan="scan"
+          @expedition="expedition"
           @toggle="toggleAbility"
         />
 

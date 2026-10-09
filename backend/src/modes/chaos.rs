@@ -22,6 +22,39 @@ use crate::engine::{
 pub const SCAN: &str = "scan";
 pub const OVERLOAD: &str = "overload";
 pub const SHIELD: &str = "shield";
+pub const EXPEDITION: &str = "expedition";
+
+/// Mögliche Ergebnisse einer Expedition (wie in pr0game)
+pub const EXPEDITION_RESULTS: [&str; 6] = ["nothing", "resources", "ships", "pirates", "aliens", "black_hole"];
+
+/// Gewichte der Expeditions-Ergebnisse (relativ, müssen nicht 100 ergeben)
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ExpeditionWeights {
+    pub nothing: u32,
+    /// Ressourcenfund: +Energie
+    pub resources: u32,
+    /// Schiffsfund: zusätzliche Karte(n) ziehen
+    pub ships: u32,
+    /// Piraten: −Energie
+    pub pirates: u32,
+    /// Aliens: eine zufällige Handkarte zerstört
+    pub aliens: u32,
+    /// Schwarzes Loch: ganze Hand zerstört, neu ziehen
+    pub black_hole: u32,
+}
+
+impl Default for ExpeditionWeights {
+    fn default() -> Self {
+        Self { nothing: 30, resources: 25, ships: 10, pirates: 15, aliens: 12, black_hole: 8 }
+    }
+}
+
+impl ExpeditionWeights {
+    fn list(&self) -> [u32; 6] {
+        [self.nothing, self.resources, self.ships, self.pirates, self.aliens, self.black_hole]
+    }
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -40,6 +73,12 @@ pub struct ChaosConfig {
     pub shield_only_if_not_leading: bool,
     /// Scan nur, wenn man hinten liegt (bei Gleichstand nicht) – Aufholwerkzeug
     pub scan_only_if_behind: bool,
+    /// Expedition: einmal pro Spiel, vor dem eigenen Angriff, kostet nichts
+    pub expedition_enabled: bool,
+    pub expedition_weights: ExpeditionWeights,
+    pub expedition_resources_energy: u32,
+    pub expedition_pirates_energy: u32,
+    pub expedition_ships_cards: usize,
 }
 
 impl Default for ChaosConfig {
@@ -57,6 +96,11 @@ impl Default for ChaosConfig {
             shield_cost: 2,
             shield_only_if_not_leading: false,
             scan_only_if_behind: true,
+            expedition_enabled: true,
+            expedition_weights: ExpeditionWeights::default(),
+            expedition_resources_energy: 2,
+            expedition_pirates_energy: 1,
+            expedition_ships_cards: 1,
         }
     }
 }
@@ -66,6 +110,9 @@ pub fn build(cfg: &serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError> {
         .map_err(|e| SetupError::InvalidConfig(format!("chaos: {e}")))?;
     if cfg.max_score == 0 || cfg.hand_size == 0 || cfg.max_energy == 0 {
         return Err(SetupError::InvalidConfig("chaos: max_score, hand_size und max_energy müssen > 0 sein".into()));
+    }
+    if cfg.expedition_enabled && cfg.expedition_weights.list().iter().sum::<u32>() == 0 {
+        return Err(SetupError::InvalidConfig("chaos: Expeditions-Gewichte dürfen nicht alle 0 sein".into()));
     }
     if cfg.start_energy > cfg.max_energy {
         return Err(SetupError::InvalidConfig("chaos: start_energy darf nicht über max_energy liegen".into()));
@@ -82,7 +129,7 @@ impl GameMode for Chaos {
         ModeInfo {
             id: "chaos",
             name: "Chaos",
-            description: "Classic mit Energie und Fähigkeiten: Scan, Überladung, Schild.",
+            description: "Classic mit Energie und Fähigkeiten: Scan, Überladung, Schild, Expedition.",
         }
     }
 
@@ -105,6 +152,8 @@ pub struct ChaosGame {
     used: [Option<&'static str>; 2],
     /// Wer in dieser Runde gescannt hat
     scanned: [bool; 2],
+    /// Wer seine (einmalige) Expedition schon hatte
+    expedition_used: [bool; 2],
 }
 
 impl ChaosGame {
@@ -117,6 +166,7 @@ impl ChaosGame {
             mods: BattleMods::default(),
             used: [None; 2],
             scanned: [false; 2],
+            expedition_used: [false; 2],
         }
     }
 
@@ -201,6 +251,101 @@ impl ChaosGame {
         Ok(events)
     }
 
+    fn can_expedition(&self, seat: Seat) -> bool {
+        let t = &self.inner.t;
+        self.cfg.expedition_enabled
+            && !self.expedition_used[seat.index()]
+            && t.phase == Phase::Attack
+            && t.turn == seat
+            && t.outcome.is_none()
+    }
+
+    fn roll_expedition(&mut self) -> &'static str {
+        use rand::Rng;
+        let weights = self.cfg.expedition_weights.list();
+        let total: u32 = weights.iter().sum();
+        let mut roll = self.inner.t.rng.gen_range(0..total);
+        for (result, weight) in EXPEDITION_RESULTS.iter().zip(weights) {
+            if roll < weight {
+                return result;
+            }
+            roll -= weight;
+        }
+        "nothing"
+    }
+
+    /// Expedition: zufälliges Ereignis (serverseitig, mit dem Spiel-RNG).
+    fn expedition(&mut self, seat: Seat) -> Result<Vec<Event>, RuleError> {
+        use rand::Rng;
+        if !self.cfg.expedition_enabled {
+            return Err(RuleError::UnknownAbility(EXPEDITION.into()));
+        }
+        self.inner.t.ensure_phase(Phase::Attack)?;
+        self.inner.t.ensure_turn(seat)?;
+        if self.expedition_used[seat.index()] {
+            return Err(RuleError::AlreadyUsed);
+        }
+        self.expedition_used[seat.index()] = true;
+        let result = self.roll_expedition();
+        let i = seat.index();
+        let mut events = vec![
+            Event::AbilityUsed { seat, ability: EXPEDITION.into() },
+            Event::Expedition { seat, result: result.into() },
+        ];
+        let max_energy = self.cfg.max_energy;
+        let t = &mut self.inner.t;
+        match result {
+            "resources" => self.energy[i] = (self.energy[i] + self.cfg.expedition_resources_energy).min(max_energy),
+            "pirates" => self.energy[i] = self.energy[i].saturating_sub(self.cfg.expedition_pirates_energy),
+            "ships" => {
+                let count = t.draw(seat, self.cfg.expedition_ships_cards);
+                if count > 0 {
+                    events.push(Event::CardsDrawn { seat, count });
+                }
+            }
+            "aliens" => {
+                let len = t.sides[i].hand.len();
+                if len > 0 {
+                    let k = t.rng.gen_range(0..len);
+                    t.sides[i].hand.remove(k);
+                }
+            }
+            "black_hole" => {
+                // Totalverlust: ganze Hand weg, gleich viele Karten neu ziehen (soweit möglich)
+                let lost = t.sides[i].hand.len();
+                t.sides[i].hand.clear();
+                let count = t.draw(seat, lost);
+                if count > 0 {
+                    events.push(Event::CardsDrawn { seat, count });
+                }
+            }
+            _ => {}
+        }
+        // Der Angreifer braucht mindestens eine Karte – sonst nachziehen oder Spielende
+        if t.sides[i].hand.is_empty() {
+            let count = t.draw(seat, 1);
+            if count > 0 {
+                events.push(Event::CardsDrawn { seat, count });
+            } else {
+                let outcome = Outcome::by_score(t.scores(), crate::engine::EndReason::OutOfCards);
+                events.extend(t.finish(outcome));
+            }
+        }
+        Ok(events)
+    }
+
+    /// Chancen in Prozent (für die Anzeige)
+    fn expedition_chances(&self) -> serde_json::Value {
+        let weights = self.cfg.expedition_weights.list();
+        let total = weights.iter().sum::<u32>().max(1) as f64;
+        let map: serde_json::Map<String, serde_json::Value> = EXPEDITION_RESULTS
+            .iter()
+            .zip(weights)
+            .map(|(r, w)| (r.to_string(), json!((w as f64 * 100.0 / total).round())))
+            .collect();
+        serde_json::Value::Object(map)
+    }
+
     /// Nach dem Kampf: Energie für den, der einen Punkt kassiert hat; Rundenstatus zurücksetzen.
     fn after_battle(&mut self, events: &[Event]) {
         for ev in events {
@@ -247,6 +392,9 @@ impl ChaosGame {
         if can_scan {
             allowed.push(AllowedAction::Special { name: SCAN.into() });
         }
+        if self.can_expedition(seat) {
+            allowed.push(AllowedAction::Special { name: EXPEDITION.into() });
+        }
         allowed
     }
 }
@@ -257,6 +405,7 @@ impl Game for ChaosGame {
         match action {
             Action::Mulligan { card_ids } => self.inner.mulligan(seat, card_ids),
             Action::Special { name } if name == SCAN => self.scan(seat),
+            Action::Special { name } if name == EXPEDITION => self.expedition(seat),
             Action::Special { name } => Err(RuleError::UnknownAbility(name)),
             Action::Attack { card_id, stat, ability } => {
                 let ability = self.check_battle_ability(seat, &ability)?;
@@ -305,6 +454,14 @@ impl Game for ChaosGame {
             "used": self.used,
             // nur für den Betrachter: sieht er gerade die Gegnerhand per Scan?
             "scanning": scanning,
+            "expedition": {
+                "enabled": self.cfg.expedition_enabled,
+                "used": self.expedition_used,
+                "chances": self.expedition_chances(),
+                "resources_energy": self.cfg.expedition_resources_energy,
+                "pirates_energy": self.cfg.expedition_pirates_energy,
+                "ships_cards": self.cfg.expedition_ships_cards,
+            },
         });
         view
     }
@@ -412,7 +569,7 @@ mod tests {
         assert_eq!(attack(&mut g, Some(SHIELD)), Err(RuleError::NotEnoughEnergy));
         // Standard: Scan nur, wer hinten liegt – bei 0:0 nicht
         assert_eq!(g.apply(Seat::One, Action::Special { name: SCAN.into() }), Err(RuleError::ActionNotAllowed));
-        assert!(!g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { .. })));
+        assert!(!g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN)));
         assert_eq!(attack(&mut g, Some("zauber")), Err(RuleError::UnknownAbility("zauber".into())));
         assert_eq!(g.inner.t.phase, Phase::Attack, "Fehler ändern nichts");
 
@@ -617,7 +774,7 @@ mod scan_rule {
         g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }).unwrap();
         g.apply(Seat::Two, Action::Mulligan { card_ids: vec![] }).unwrap();
         g.inner.t.turn = Seat::One;
-        let can_scan = |g: &ChaosGame| g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { .. }));
+        let can_scan = |g: &ChaosGame| g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN));
 
         assert!(!can_scan(&g), "0:0 – niemand liegt hinten");
         g.inner.t.side_mut(Seat::Two).score = 1;
@@ -625,5 +782,97 @@ mod scan_rule {
         g.apply(Seat::One, Action::Special { name: SCAN.into() }).unwrap();
         g.inner.t.side_mut(Seat::One).score = 2;
         assert!(!can_scan(&g), "führend – kein Scan");
+    }
+}
+
+#[cfg(test)]
+mod expedition {
+    use super::*;
+    use crate::engine::testutil::card;
+
+    fn game(weights: ExpeditionWeights, deck_size: u32) -> ChaosGame {
+        let cfg = ChaosConfig { expedition_weights: weights, ..Default::default() };
+        let decks = [(0..deck_size).map(|i| card(i, 50)).collect(), (100..100 + deck_size).map(|i| card(i, 50)).collect()];
+        let mut t = Table::new(decks, 7, Phase::Mulligan).unwrap();
+        for s in Seat::BOTH {
+            t.draw(s, 3);
+        }
+        let mut g = ChaosGame::new(cfg, t);
+        g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }).unwrap();
+        g.apply(Seat::Two, Action::Mulligan { card_ids: vec![] }).unwrap();
+        g.inner.t.turn = Seat::One;
+        g
+    }
+
+    fn only(result: &str) -> ExpeditionWeights {
+        let mut w = ExpeditionWeights { nothing: 0, resources: 0, ships: 0, pirates: 0, aliens: 0, black_hole: 0 };
+        match result {
+            "nothing" => w.nothing = 1,
+            "resources" => w.resources = 1,
+            "ships" => w.ships = 1,
+            "pirates" => w.pirates = 1,
+            "aliens" => w.aliens = 1,
+            _ => w.black_hole = 1,
+        }
+        w
+    }
+
+    fn go(g: &mut ChaosGame) -> Vec<Event> {
+        g.apply(Seat::One, Action::Special { name: EXPEDITION.into() }).unwrap()
+    }
+
+    #[test]
+    fn each_result_does_what_it_says() {
+        let mut g = game(only("resources"), 10);
+        go(&mut g);
+        assert_eq!(g.energy[0], 3, "1 + 2");
+
+        let mut g = game(only("pirates"), 10);
+        go(&mut g);
+        assert_eq!(g.energy[0], 0, "1 − 1");
+
+        let mut g = game(only("ships"), 10);
+        go(&mut g);
+        assert_eq!(g.inner.t.side(Seat::One).hand.len(), 4);
+
+        let mut g = game(only("aliens"), 10);
+        go(&mut g);
+        assert_eq!(g.inner.t.side(Seat::One).hand.len(), 2);
+        assert_eq!(g.inner.t.side(Seat::One).deck.len(), 7, "zerstört, nicht zurück ins Deck");
+
+        let mut g = game(only("black_hole"), 10);
+        let before: Vec<_> = g.inner.t.side(Seat::One).hand.iter().map(|c| c.id).collect();
+        let ev = go(&mut g);
+        assert!(ev.iter().any(|e| matches!(e, Event::Expedition { result, .. } if result == "black_hole")));
+        let after: Vec<_> = g.inner.t.side(Seat::One).hand.iter().map(|c| c.id).collect();
+        assert_eq!(after.len(), 3, "neu gezogen");
+        assert!(after.iter().all(|id| !before.contains(id)), "ganz neue Hand");
+        assert_eq!(g.inner.t.side(Seat::One).deck.len(), 4);
+    }
+
+    #[test]
+    fn once_per_game_and_only_before_own_attack() {
+        let mut g = game(only("nothing"), 10);
+        assert_eq!(g.apply(Seat::Two, Action::Special { name: EXPEDITION.into() }), Err(RuleError::NotYourTurn));
+        go(&mut g);
+        assert_eq!(g.apply(Seat::One, Action::Special { name: EXPEDITION.into() }), Err(RuleError::AlreadyUsed));
+        let allowed = g.view(Viewer::Player(Seat::One)).allowed;
+        assert!(!allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == EXPEDITION)));
+    }
+
+    #[test]
+    fn black_hole_with_empty_deck_ends_game_instead_of_hanging() {
+        let mut g = game(only("black_hole"), 3); // Deck leer nach der Starthand
+        let ev = go(&mut g);
+        assert!(g.outcome().is_some(), "ohne Karten endet das Spiel");
+        assert!(ev.iter().any(|e| matches!(e, Event::GameOver { .. })));
+    }
+
+    #[test]
+    fn chances_are_shown_in_percent() {
+        let g = game(ExpeditionWeights::default(), 10);
+        let v = g.view(Viewer::Player(Seat::One));
+        assert_eq!(v.extra["expedition"]["chances"]["black_hole"], 8.0);
+        assert_eq!(v.extra["expedition"]["chances"]["ships"], 10.0);
     }
 }
