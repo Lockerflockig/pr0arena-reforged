@@ -5,6 +5,34 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Audit + Testserver (Details: `AUDIT.md`)
+
+**Ergebnis:**
+- 16 Probleme behoben: 14 im Frontend, 5 in Backend/devapi.
+- Unsicherheiten und offene Punkte stehen in `AUDIT.md`.
+- Neues Testserver-Paket mit HTTPS.
+- Der Modus „Chaos“ heißt in der Anzeige vorläufig „Adventure“.
+
+| Datei | Änderung |
+|---|---|
+| `AUDIT.md` | **Neu:** Audit-Bericht (behoben / Unsicherheiten / offen). |
+| `backend/src/game/actor.rs`, `hub.rs` | Absturz-Überwachung für Spiel-Tasks (`game_crashed`); begrenzter Sendepuffer (`Outbox` mit `try_send`, Trennung bei Überlauf). |
+| `backend/src/net/ws.rs` | Ratenbegrenzung (Token-Bucket + Mindestabstand für pr0data-Anfragen), `game_id` in der `session`-Nachricht. Tests. |
+| `backend/src/config.rs`, `.env.example` | `EXPENSIVE_COOLDOWN_MS`. |
+| `backend/src/auth/jwt.rs` | `nbf` wird geprüft. |
+| `backend/src/modes/chaos.rs` | Anzeigename „Adventure“ (intern weiter `chaos`). |
+| `backend/tests/ws.rs` | Tests: Drosselung, `game_id` beim Fortsetzen. |
+| `frontend/src/services/connection.ts` | Abgleich nach Reconnect (veraltetes Spiel, Warteschlange), Rückkehr zur Lobby bei Spielende ohne Ergebnis, Sperre bei Fehlern aufheben. |
+| `frontend/src/stores/game.ts`, `views/GameView.vue` | Doppelklick-Schutz (`waiting`), Auswahl bleibt bei fremden Updates, ungültige Fähigkeit wird abgewählt, Enter auf Buttons nicht doppelt. |
+| `frontend/src/stores/session.ts`, `utils/audio.ts` | Max. 4 Meldungen; Sound-Prüfung per HEAD, jede Datei einmal. |
+| `frontend/src/views/LobbyView.vue`, `DeckEditorView.vue` | KI-Auswahl zurücksetzen, Esc schließt Historie, „erneut versuchen“. |
+| `frontend/nginx.conf.template` | CSP ohne `unsafe-inline`, Sicherheits-Header für `/config.js`. |
+| `frontend/package-lock.json` | Sicherheitsupdates (u.a. vue 3.5.43, vite 7.3.7). |
+| `devapi/src/main.rs`, `Cargo.toml` | Optionaler Passwortschutz der Login-Seite, `/health`, HTML-Escaping. |
+| `deploy/testserver/*` | **Neu:** Compose mit Caddy (HTTPS), devapi, Backend, Frontend; `setup.sh`, README inkl. Gegentest mit anderem Backend. |
+
+---
+
 ## Chaos: „Überladung“ heißt jetzt „Rapidfire“
 
 | Datei | Änderung |
