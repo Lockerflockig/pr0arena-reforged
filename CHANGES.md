@@ -26,7 +26,7 @@ Serverseitig ausgewürfelt, Ergebnis als Meldung für beide Spieler. Balance ble
 | `frontend/src/components/AbilityBar.vue` | 🚀 Expedition in der Leiste („einmal · Glück“, Chancen im Tooltip, Grund wenn nicht nutzbar). |
 | `frontend/src/stores/game.ts` | Expeditions-Ergebnis als Meldung für beide („Deine Expedition: Piraten – −1 Energie“). |
 | `frontend/src/modes/index.ts`, `protocol.ts`, `utils/audio.ts`, `views/GameView.vue` | Texte der Ereignisse, Typen, Sound-Platz `sfx/expedition.mp3`. |
-| `frontend/public/audio/README.md` | – (Sound-Platz `expedition` ergänzt, siehe unten) |
+| `frontend/public/audio/README.md` | Sound-Platz `sfx/expedition.mp3` ergänzt. |
 | `PLAN.md` | Expedition in den Chaos-Regeln. |
 
 ---
