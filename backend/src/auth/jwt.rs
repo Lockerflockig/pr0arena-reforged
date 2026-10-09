@@ -67,6 +67,8 @@ impl JwtValidator {
     /// Validate a JWT token and extract claims
     pub fn validate(&self, token: &str) -> Result<JwtClaims, JwtError> {
         let mut validation = Validation::new(Algorithm::HS256);
+        // exp wird standardmäßig geprüft; nbf (gültig ab) zusätzlich
+        validation.validate_nbf = true;
         validation.set_issuer(std::slice::from_ref(&self.issuer));
         validation.set_audience(std::slice::from_ref(&self.audience));
 
