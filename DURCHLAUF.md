@@ -1,9 +1,9 @@
 # Durchlauf: Wie eine Aktion durch den Code läuft
 
-Einstieg in den Code. Klassen und Funktionen mit Datei-Hinweis (`datei:zeile`, Stand 2026-10-09).
-Die Diagramme sind Mermaid – GitHub und JetBrains-IDEs zeigen sie als Grafik.
+Einstieg in den Code (Stand 2026-10-09). Jedes Diagramm ist bewusst schmal gehalten; die Details stehen in der Tabelle darunter (`datei:zeile`).
+**Größer ansehen:** `DURCHLAUF.html` im Browser öffnen (Zoom, Vollbild per Klick).
 
-Durchgespielt wird ein Beispiel von Anfang bis Ende:
+Beispiel von Anfang bis Ende:
 1. Login
 2. Spiel gegen die KI starten
 3. **Angriff mit Rapidfire** (Modus Adventure)
@@ -15,64 +15,59 @@ Durchgespielt wird ein Beispiel von Anfang bis Ende:
 ## 0. Überblick: Wer redet mit wem
 
 ```mermaid
-flowchart LR
-  subgraph Browser["Browser · frontend/src"]
-    V["Views<br/>LobbyView · GameView · DeckEditorView<br/><i>views/*.vue</i>"]
-    S["Stores (Pinia)<br/>session · lobby · game · decks · settings<br/><i>stores/*.ts</i>"]
-    C["Verbindung<br/>send() · handle()<br/><i>services/connection.ts</i>"]
-    V -- "Klick → act()" --> C
-    C -- "Server-Nachricht → Store" --> S
-    S -- "reaktiv" --> V
-  end
-
-  subgraph Backend["Arena-Server · backend/src"]
-    WS["WebSocket<br/>run() · dispatch()<br/><i>net/ws.rs</i>"]
-    HUB["Hub<br/>User, Warteschlange, Spiele<br/><i>hub.rs</i>"]
-    ACT["GameActor<br/>1 Task pro Spiel<br/><i>game/actor.rs</i>"]
-    ENG["Engine + Modi<br/>reine Spielregeln<br/><i>engine/*, modes/*</i>"]
-    DATA["DataSource<br/><i>data.rs → api/client.rs</i>"]
-    WS --> HUB --> ACT --> ENG
-    HUB --> DATA
-    ACT -- "Ergebnis" --> DATA
-  end
-
-  PR0[("pr0data<br/>bzw. devapi")]
-  C <-- "WebSocket /ws (JSON)" --> WS
-  DATA <-- "HTTPS + X-ARENA-KEY" --> PR0
+flowchart TD
+  V["Views<br/>Lobby · Game · Decks"] -- Klick --> C["connection.ts"]
+  C -- Nachricht --> S["Stores<br/>session · lobby · game"]
+  S -- reaktiv --> V
+  C <== "WebSocket /ws" ==> WS["ws.rs"]
+  WS --> HUB["Hub"]
+  HUB --> ACT["GameActor<br/>1 pro Spiel"]
+  ACT --> ENG["Engine + Modi<br/>Spielregeln"]
+  HUB --> DATA["DataSource"]
+  ACT -- Ergebnis --> DATA
+  DATA <== HTTPS ==> PR0[("pr0data<br/>/ devapi")]
 ```
 
-**Grundregel:** Das Frontend enthält keine Spielregeln. Es schickt Wünsche (`action`) und zeigt an, was der Server zurückschickt (`game` mit `view`). Die Regeln stehen nur in `engine/` und `modes/`.
+| Baustein | Datei | Aufgabe |
+|---|---|---|
+| Views | `frontend/src/views/*.vue` | Anzeige, Klicks |
+| Stores | `frontend/src/stores/*.ts` | aktueller Stand im Browser (keine Regeln) |
+| connection | `frontend/src/services/connection.ts` | WebSocket: `send()`, `handle()`, Reconnect |
+| ws | `backend/src/net/ws.rs` | Login, Ratenbegrenzung, `dispatch()` |
+| Hub | `backend/src/hub.rs` | User, Warteschlange, laufende Spiele |
+| GameActor | `backend/src/game/actor.rs` | ein Task pro Spiel, besitzt den Zustand |
+| Engine + Modi | `backend/src/engine/*`, `backend/src/modes/*` | reine Spielregeln, keine Netzwerk-/API-Aufrufe |
+| DataSource | `backend/src/data.rs` → `api/client.rs` | pr0data-Aufrufe |
+
+**Grundregel:** Das Frontend schickt nur Wünsche (`action`) und zeigt an, was der Server zurückschickt (`game` mit `view`). Spielregeln gibt es nur im Backend.
 
 ---
 
-## 1. Login: vom pr0data-Token zur Sitzung
+## 1. Login
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor U as Spieler
-  participant PR0 as pr0data / devapi<br/><i>devapi/src/main.rs</i>
-  participant CON as connection.ts<br/>connect()
-  participant WS as net/ws.rs<br/>run() · authenticate()
-  participant JWT as JwtValidator<br/><i>auth/jwt.rs:68</i>
-  participant SES as SessionSigner<br/><i>session.rs:56</i>
-  participant DATA as Pr0Data<br/><i>data.rs</i>
-  participant HUB as Hub<br/><i>hub.rs:84 connect()</i>
-
-  U->>PR0: Login
-  PR0-->>U: Weiterleitung zur Arena ?userToken=JWT
-  U->>CON: Seite lädt (App.vue onMounted)
-  CON->>CON: takeTokenFromUrl() – Token aus URL entfernen
-  CON->>WS: {type:"authenticate", token}
-  WS->>JWT: validate(token) – Signatur, exp, nbf, iss/aud
-  JWT-->>WS: User (ID, Name, Avatar)
-  WS->>SES: issue(user) → signierte Session-ID
-  WS->>DATA: user_decks(user_id) → pr0data getuserdecks
-  WS-->>CON: {type:"session", session, decks, modes, game_id}
-  WS->>HUB: connect(user, tx) → Outbox
-  CON->>CON: handle("session") → saveSession() in localStorage
-  Note over CON: Bei Reconnect statt JWT:<br/>{type:"resume", session} → SessionSigner::verify (session.rs:64)
+  participant B as Browser
+  participant WS as ws.rs
+  participant J as JwtValidator
+  participant H as Hub
+  B->>WS: authenticate(JWT)
+  WS->>J: validate
+  J-->>WS: User
+  WS-->>B: session + Decks
+  WS->>H: connect
 ```
+
+| # | Wo | Was passiert |
+|---|---|---|
+| – | `devapi/src/main.rs` bzw. pr0data | Login, Weiterleitung zur Arena mit `?userToken=JWT` |
+| – | `connection.ts` `connect()` → `takeTokenFromUrl()` | Token aus der URL holen und sofort entfernen |
+| 1 | `connection.ts` → `ws.rs` `run()` / `authenticate()` (`ws.rs:105`) | erste Nachricht `{type:"authenticate", token}` |
+| 2–3 | `auth/jwt.rs:68` `JwtValidator::validate` | Signatur, `exp`, `nbf`, `iss`/`aud` prüfen |
+| 4 | `session.rs:56` `SessionSigner::issue`, `data.rs` `user_decks` | signierte Session-ID erzeugen, Decks bei pr0data laden; Antwort `session` |
+| 5 | `hub.rs:84` `Hub::connect` | Verbindung registrieren (`Outbox`), alte Verbindung ersetzen |
+| – | `connection.ts` `handle("session")` | Session-ID in `localStorage`; bei Reconnect später `resume` → `session.rs:64` `verify` |
 
 ---
 
@@ -81,119 +76,121 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   autonumber
-  participant LV as LobbyView.vue<br/>play()
-  participant CON as connection.ts<br/>send()
-  participant WS as net/ws.rs<br/>RateLimit · dispatch()
-  participant HUB as Hub<br/><i>hub.rs</i>
-  participant REG as Registry<br/><i>modes/mod.rs:53 get()</i>
-  participant DATA as Pr0Data<br/><i>data.rs</i>
-  participant MODE as Chaos (Adventure)<br/><i>modes/chaos.rs create()</i>
-  participant ACT as GameActor<br/><i>game/actor.rs:149 spawn()</i>
-
-  LV->>CON: {type:"queue_join", mode:"chaos", deck_id, vs_bot:true}
-  CON->>WS: JSON
-  WS->>WS: allow() + allow_expensive() (ws.rs:45/59)
-  WS->>HUB: queue_join() (hub.rs:204)
-  HUB->>REG: settings.get().registry.get("chaos")
-  HUB->>HUB: Spiel-ID reservieren → tokio::spawn(start_game) (hub.rs:309)
-  HUB->>DATA: load_seat(): user_decks + deck_cards (Besitz prüfen)
-  HUB->>DATA: load_seat(Bot): random_deck(≠ eigener User)
-  HUB->>MODE: create([deck1, deck2], seed)
-  MODE-->>HUB: ChaosGame (als Game-Trait-Objekt)
-  HUB->>ACT: spawn(id, game, players, …) + Absturz-Überwachung
-  ACT-->>CON: {type:"game", version:1, view, events:[]}
-  CON->>CON: handle("game") → useGameStore().apply()
-  Note over LV: App.vue wechselt zu GameView, weil game.current gesetzt ist
+  participant B as Browser
+  participant H as Hub
+  participant D as DataSource
+  participant M as Modus
+  participant A as GameActor
+  B->>H: queue_join
+  H->>D: Decks laden
+  H->>M: create
+  M-->>H: Spiel
+  H->>A: spawn
+  A-->>B: game (Version 1)
 ```
+
+| # | Wo | Was passiert |
+|---|---|---|
+| 1 | `LobbyView.vue` `play()` → `ws.rs` (`RateLimit`) → `hub.rs:204` `queue_join` | Modus prüfen (`Registry::get`, `modes/mod.rs:53`), Spiel-ID reservieren |
+| 2 | `hub.rs:309` `start_game` → `hub.rs:293` `load_seat` | eigenes Deck (Besitz prüfen), Bot-Deck per `random_deck` |
+| 3–4 | `modes/chaos.rs` `Chaos::create` | Decks mischen, Starthände ziehen → `ChaosGame` |
+| 5 | `game/actor.rs:149` `GameActor::spawn` | Task starten, Absturz-Überwachung |
+| 6 | `connection.ts` `handle("game")` → `stores/game.ts` `apply()` | `App.vue` wechselt zur `GameView` |
 
 ---
 
-## 3. Ein Angriff mit Rapidfire (PAP-artig, mit allen Prüfungen)
-
-Spieler wählt eine Karte, merkt **⚡ Rapidfire** vor und klickt die Eigenschaft „Angriff“.
+## 3. Angriff mit Rapidfire (Ablaufplan)
 
 ```mermaid
 flowchart TD
-  A(["Klick auf Eigenschaft<br/><b>StatPicker.vue</b> → emit('pick')"]) --> B["<b>GameView.vue</b> attack(stat)<br/>→ act({kind:'attack', card_id, stat, ability:'overload'})"]
-  B --> B1{"game.waiting?<br/><i>stores/game.ts</i>"}
-  B1 -- ja --> Z1(["nichts tun<br/>(Doppelklick-Schutz)"])
-  B1 -- nein --> C["<b>connection.ts</b> send()<br/>waiting = true"]
-  C --> D["<b>net/ws.rs</b> run(): Text empfangen"]
-  D --> D1{"RateLimit::allow()<br/><i>ws.rs:45</i>"}
-  D1 -- nein --> Z2(["Fehler „Zu viele Aktionen“<br/>(Dauerflut → Trennung)"])
-  D1 -- ja --> E["serde: ClientMsg::Action<br/><i>net/protocol.rs</i>"]
-  E --> F["dispatch() → <b>Hub::action</b><br/><i>hub.rs:395</i>"]
-  F --> F1{"User in einem Spiel?"}
-  F1 -- nein --> Z3(["Fehler „Du bist in keinem Spiel“"])
-  F1 -- ja --> G["GameCmd::Action über mpsc<br/>an den GameActor"]
-  G --> H["<b>GameActor::handle</b><br/><i>game/actor.rs:216</i>"]
-  H --> I["game.apply(seat, action)<br/>→ <b>ChaosGame::apply</b> <i>modes/chaos.rs</i>"]
-  I --> I1{"check_battle_ability()<br/><i>chaos.rs:203</i><br/>bekannt? schon benutzt?<br/>genug Energie?"}
-  I1 -- nein --> Y["RuleError"]
-  I1 -- ja --> J["<b>ClassicGame::attack</b><br/><i>modes/classic.rs:118</i>"]
-  J --> J1{"Phase Attack? am Zug?<br/>Karte auf der Hand?<br/>Eigenschaft auf der Karte?"}
-  J1 -- nein --> Y
-  J1 -- ja --> K["Karte aus der Hand → played<br/>Phase → Defend<br/><i>engine/table.rs</i>"]
-  K --> L["spend(): Energie −1,<br/>mods.bonus = +10<br/><i>chaos.rs:222</i>"]
-  L --> M["Events: Attacked, AbilityUsed"]
-  M --> N(["<b>GameActor::broadcast</b><br/>→ Abschnitt 4"])
-  Y --> Y1["Fehler + aktueller Stand<br/>nur an diesen Spieler (Resync)<br/><i>actor.rs send_state</i>"]
-  Y1 --> Y2(["Client: waiting = false,<br/>Meldung anzeigen"])
+  A(["Eigenschaft geklickt"]) --> B{"Antwort<br/>ausstehend?"}
+  B -- ja --> X1(["ignorieren"])
+  B -- nein --> C["send()"]
+  C --> D{"Rate-Limit<br/>ok?"}
+  D -- nein --> X2(["Fehler"])
+  D -- ja --> E{"im Spiel?"}
+  E -- nein --> X2
+  E -- ja --> F["GameActor"]
+  F --> G{"Fähigkeit<br/>erlaubt?"}
+  G -- nein --> X3(["Fehler +<br/>Resync"])
+  G -- ja --> H{"Angriff<br/>gültig?"}
+  H -- nein --> X3
+  H -- ja --> I["Karte spielen<br/>Energie −1, +10"]
+  I --> J(["broadcast"])
 ```
 
-Danach ist der Gegner (hier die KI) dran: `GameActor` plant über `bot_due` einen Zug. `bots::choose()` (`bots.rs`) sieht nur die eigene gefilterte View. Der Konter läuft durch dieselbe Kette: `ChaosGame::apply` → `ClassicGame::defend` (`classic.rs:141`) → **`resolve()`** (`classic.rs:147`). Dort werden die Werte verglichen (+10 Rapidfire, max. 99), Schild/`blocked` berücksichtigt und Punkte vergeben. `after_battle()` (`chaos.rs:351`) gibt dem Verlierer Energie.
+| Schritt | Wo | Was passiert |
+|---|---|---|
+| Eigenschaft geklickt | `StatPicker.vue` → `GameView.vue` `attack()` → `act()` (`GameView.vue:83`) | Aktion `{kind:"attack", card_id, stat, ability:"overload"}` |
+| Antwort ausstehend? | `stores/game.ts` `waiting` | Doppelklick-Schutz |
+| send() | `connection.ts:63` | JSON über den WebSocket |
+| Rate-Limit ok? | `ws.rs:45` `RateLimit::allow` | Dauerflut → Verbindung trennen |
+| im Spiel? | `ws.rs:259` `dispatch` → `hub.rs:395` `Hub::action` | sonst „Du bist in keinem Spiel“; weiter per `GameCmd::Action` |
+| GameActor | `game/actor.rs:216` `handle` → `ChaosGame::apply` (`modes/chaos.rs`) | |
+| Fähigkeit erlaubt? | `chaos.rs:203` `check_battle_ability` | bekannt? schon benutzt? genug Energie? |
+| Angriff gültig? | `classic.rs:118` `ClassicGame::attack` | Phase, am Zug, Karte auf der Hand, Eigenschaft auf der Karte |
+| Karte spielen | `engine/table.rs` + `chaos.rs:222` `spend` | Phase → Konter; Rapidfire merkt sich +10 |
+| Fehler + Resync | `actor.rs` `send_state` | Fehlermeldung + aktueller Stand nur an diesen Spieler |
+| broadcast | `actor.rs:368` | → Abschnitt 4 |
+
+**Danach (Konter):** `bots.rs` `choose()` → `ChaosGame::apply` → `classic.rs:141` `defend` → `classic.rs:147` **`resolve()`**:
+- Werte vergleichen, dabei +10 durch Rapidfire (höchstens 99)
+- Schild bzw. `blocked` berücksichtigen
+- Punkte vergeben
+
+Anschließend gibt `chaos.rs:351` `after_battle()` dem Verlierer Energie.
 
 ---
 
-## 4. Antwort an beide Spieler – mit Sichtfilter
+## 4. Antwort an beide Spieler (mit Sichtfilter)
 
 ```mermaid
 sequenceDiagram
   autonumber
-  participant ACT as GameActor::broadcast<br/><i>game/actor.rs:368</i>
-  participant G as ChaosGame::view<br/><i>modes/chaos.rs</i>
-  participant T as Table::player_views<br/><i>engine/table.rs:203</i>
-  participant VW as Viewer::may_see_hand_of<br/><i>engine/view.rs:29</i>
-  participant OB as Outbox::send<br/><i>game/actor.rs</i>
-  participant WS as net/ws.rs run()
-  participant CON as connection.ts handle()
-  participant ST as stores/game.ts apply()
-  participant UI as GameView · BattlePanel · AbilityBar
-
-  ACT->>ACT: version += 1
-  loop für Spieler 1, Spieler 2, Zuschauer
-    ACT->>G: view(Viewer::Player(seat) / Spectator)
-    G->>T: player_views(viewer)
-    T->>VW: darf dieser Betrachter die Hand sehen?
-    VW-->>T: eigene Hand ja, Gegnerhand nein (Zuschauer: ja)
-    G-->>ACT: GameView (+ allowed, extra: Energie, Fähigkeiten)
-    ACT->>OB: ServerMsg::Game {version, players, view, events}
+  participant A as GameActor
+  participant G as Modus.view
+  participant B as Browser
+  A->>A: version + 1
+  loop je Spieler / Zuschauer
+    A->>G: view(Betrachter)
+    G-->>A: gefilterte View
+    A->>B: game(version, view, events)
   end
-  OB->>WS: begrenzter Puffer (256) – voll → Verbindung trennen
-  WS-->>CON: JSON
-  CON->>ST: apply(msg): ältere version verwerfen, waiting = false
-  ST->>ST: Events → lastBattle, Sounds, Expedition-Meldung
-  ST-->>UI: reaktiv: Spielbrett, Kampf-Panel, Fähigkeiten-Leiste
+  B->>B: Store ersetzen
 ```
 
-**Merke:** Die **View ist die Wahrheit**, `events` dienen nur für Animationen und Sounds. Geht ein Event verloren, stimmt die Anzeige trotzdem, weil die nächste View alles enthält.
+| # | Wo | Was passiert |
+|---|---|---|
+| 1 | `actor.rs:368` `broadcast` | neue Version |
+| 2–3 | `ChaosGame::view` → `engine/table.rs:203` `player_views` → `engine/view.rs:29` `may_see_hand_of` | eigene Hand sichtbar, Gegnerhand nur als Anzahl (Zuschauer: alles); dazu `allowed` und `extra` (Energie, Fähigkeiten) |
+| 4 | `actor.rs` `Outbox::send` → `ws.rs` `run()` | begrenzter Puffer (256), voll → Verbindung trennen |
+| 5 | `connection.ts` `handle` → `stores/game.ts` `apply` | ältere Versionen verwerfen; Events nur für Kampf-Panel, Sounds, Meldungen |
+
+**Merke:** Die View ist die Wahrheit. Geht ein Event verloren, stimmt die Anzeige trotzdem, weil die nächste View alles enthält.
 
 ---
 
 ## 5. Spielende
 
 ```mermaid
-flowchart LR
-  A["resolve(): Punktziel erreicht<br/><i>classic.rs</i>"] --> B["Table::finish(outcome)<br/><i>engine/table.rs</i>"]
-  B --> C["broadcast: View mit outcome<br/><i>actor.rs</i>"]
-  C --> D["GameActor::close<br/><i>actor.rs:391</i>"]
-  D --> E["game_closed an alle"]
-  D --> F["result::build → submit_result<br/>mit Retry (2s/10s/30s)<br/><i>game/result.rs, data.rs</i>"]
-  D --> G["Hub::game_closed<br/><i>hub.rs:373</i><br/>User frei, Lobby aktualisieren"]
-  E --> H["Frontend: ResultOverlay<br/>„Zur Lobby“ → game.clear()"]
+flowchart TD
+  A["resolve:<br/>Punktziel erreicht"] --> B["finish(outcome)"]
+  B --> C["broadcast"]
+  C --> D["close"]
+  D --> E["game_closed<br/>an alle"]
+  D --> F["Ergebnis melden<br/>(mit Retry)"]
+  D --> G["Hub gibt<br/>Spieler frei"]
 ```
 
-Andere Spielenden laufen denselben Weg, nur mit anderem `EndReason`: Aufgabe (`GameCmd::Forfeit`), zu lange getrennt bzw. inaktiv (`GameActor::on_deadline`), Admin, Server-Neustart (`GameCmd::Abort`). Stürzt der Task ab, greift die Überwachung aus `GameActor::spawn` → `Hub::game_crashed`.
+| Schritt | Wo |
+|---|---|
+| resolve / finish | `modes/classic.rs`, `engine/table.rs` `finish` |
+| close | `game/actor.rs:391` |
+| Ergebnis melden | `game/result.rs` `build` → `data.rs` `submit_result` (Retry nach 2 s / 10 s / 30 s) |
+| Spieler freigeben | `hub.rs:373` `game_closed` |
+| Anzeige | Frontend `ResultOverlay.vue` → „Zur Lobby“ → `game.clear()` |
+
+Andere Spielenden laufen denselben Weg: Aufgabe (`GameCmd::Forfeit`), zu lange getrennt oder inaktiv (`GameActor::on_deadline`), Admin, Server-Neustart (`GameCmd::Abort`). Stürzt der Task ab, greift die Überwachung aus `GameActor::spawn` → `Hub::game_crashed`.
 
 ---
 

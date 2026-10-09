@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pr0arena – Durchlauf</title>
+<style>
+  :root { --bg:#0b0d16; --panel:#12141f; --text:#e9edf5; --muted:#8b93a7; --line:#262a3b; --accent:#5ee7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1500px; margin: 0 auto; padding: 24px 28px 80px; }
+  h1, h2 { font-weight:600; } h2 { margin-top: 48px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  a { color: var(--accent); }
+  code { background:#1b1e2c; padding:1px 5px; border-radius:4px; font-size:.9em; }
+  table { border-collapse: collapse; width:100%; margin: 14px 0; font-size:.92rem; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:#161928; }
+  hr { border:0; border-top:1px solid var(--line); margin:36px 0; }
+  .diagram { position:relative; background:#fff; border-radius:10px; padding:18px; margin:16px 0; overflow:auto; }
+  .diagram svg { display:block; margin:0 auto; height:auto; }
+  .tools { position:sticky; top:0; z-index:5; display:flex; gap:8px; align-items:center; padding:8px 0; background:var(--bg); }
+  .tools button { font:inherit; background:#1b1e2c; color:var(--text); border:1px solid var(--line); padding:5px 12px; cursor:pointer; }
+  .tools button:hover { border-color:var(--accent); }
+  .hint { color:var(--muted); font-size:.85rem; }
+  .full { position:fixed; inset:0; z-index:50; background:#fff; overflow:auto; padding:24px; cursor:zoom-out; }
+  .full svg { width:100% !important; max-width:none !important; height:auto; }
+</style>
+</head>
+<body>
+<main>
+  <div class="tools">
+    <span class="hint">Diagrammgröße:</span>
+    <button data-zoom="-0.25">−</button>
+    <button data-zoom="0">100&nbsp;%</button>
+    <button data-zoom="0.25">+</button>
+    <span class="hint" id="zoomlabel"></span>
+    <span class="hint">· Klick auf ein Diagramm = Vollbild (nochmal klicken oder Esc schließt)</span>
+  </div>
+  <div id="content"></div>
+</main>
+<script type="text/markdown" id="md"># Durchlauf: Wie eine Aktion durch den Code läuft
+
+Einstieg in den Code (Stand 2026-10-09). Jedes Diagramm ist bewusst schmal gehalten; die Details stehen in der Tabelle darunter (`datei:zeile`).
+**Größer ansehen:** `DURCHLAUF.html` im Browser öffnen (Zoom, Vollbild per Klick).
+
+Beispiel von Anfang bis Ende:
+1. Login
+2. Spiel gegen die KI starten
+3. **Angriff mit Rapidfire** (Modus Adventure)
+4. Antwort an beide Spieler
+5. Spielende
+
+---
+
+## 0. Überblick: Wer redet mit wem
+
+```mermaid
+flowchart TD
+  V["Views<br/>Lobby · Game · Decks"] -- Klick --> C["connection.ts"]
+  C -- Nachricht --> S["Stores<br/>session · lobby · game"]
+  S -- reaktiv --> V
+  C <== "WebSocket /ws" ==> WS["ws.rs"]
+  WS --> HUB["Hub"]
+  HUB --> ACT["GameActor<br/>1 pro Spiel"]
+  ACT --> ENG["Engine + Modi<br/>Spielregeln"]
+  HUB --> DATA["DataSource"]
+  ACT -- Ergebnis --> DATA
+  DATA <== HTTPS ==> PR0[("pr0data<br/>/ devapi")]
+```
+
+| Baustein | Datei | Aufgabe |
+|---|---|---|
+| Views | `frontend/src/views/*.vue` | Anzeige, Klicks |
+| Stores | `frontend/src/stores/*.ts` | aktueller Stand im Browser (keine Regeln) |
+| connection | `frontend/src/services/connection.ts` | WebSocket: `send()`, `handle()`, Reconnect |
+| ws | `backend/src/net/ws.rs` | Login, Ratenbegrenzung, `dispatch()` |
+| Hub | `backend/src/hub.rs` | User, Warteschlange, laufende Spiele |
+| GameActor | `backend/src/game/actor.rs` | ein Task pro Spiel, besitzt den Zustand |
+| Engine + Modi | `backend/src/engine/*`, `backend/src/modes/*` | reine Spielregeln, keine Netzwerk-/API-Aufrufe |
+| DataSource | `backend/src/data.rs` → `api/client.rs` | pr0data-Aufrufe |
+
+**Grundregel:** Das Frontend schickt nur Wünsche (`action`) und zeigt an, was der Server zurückschickt (`game` mit `view`). Spielregeln gibt es nur im Backend.
+
+---
+
+## 1. Login
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant WS as ws.rs
+  participant J as JwtValidator
+  participant H as Hub
+  B->>WS: authenticate(JWT)
+  WS->>J: validate
+  J-->>WS: User
+  WS-->>B: session + Decks
+  WS->>H: connect
+```
+
+| # | Wo | Was passiert |
+|---|---|---|
+| – | `devapi/src/main.rs` bzw. pr0data | Login, Weiterleitung zur Arena mit `?userToken=JWT` |
+| – | `connection.ts` `connect()` → `takeTokenFromUrl()` | Token aus der URL holen und sofort entfernen |
+| 1 | `connection.ts` → `ws.rs` `run()` / `authenticate()` (`ws.rs:105`) | erste Nachricht `{type:"authenticate", token}` |
+| 2–3 | `auth/jwt.rs:68` `JwtValidator::validate` | Signatur, `exp`, `nbf`, `iss`/`aud` prüfen |
+| 4 | `session.rs:56` `SessionSigner::issue`, `data.rs` `user_decks` | signierte Session-ID erzeugen, Decks bei pr0data laden; Antwort `session` |
+| 5 | `hub.rs:84` `Hub::connect` | Verbindung registrieren (`Outbox`), alte Verbindung ersetzen |
+| – | `connection.ts` `handle("session")` | Session-ID in `localStorage`; bei Reconnect später `resume` → `session.rs:64` `verify` |
+
+---
+
+## 2. Spiel gegen die KI starten
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant H as Hub
+  participant D as DataSource
+  participant M as Modus
+  participant A as GameActor
+  B->>H: queue_join
+  H->>D: Decks laden
+  H->>M: create
+  M-->>H: Spiel
+  H->>A: spawn
+  A-->>B: game (Version 1)
+```
+
+| # | Wo | Was passiert |
+|---|---|---|
+| 1 | `LobbyView.vue` `play()` → `ws.rs` (`RateLimit`) → `hub.rs:204` `queue_join` | Modus prüfen (`Registry::get`, `modes/mod.rs:53`), Spiel-ID reservieren |
+| 2 | `hub.rs:309` `start_game` → `hub.rs:293` `load_seat` | eigenes Deck (Besitz prüfen), Bot-Deck per `random_deck` |
+| 3–4 | `modes/chaos.rs` `Chaos::create` | Decks mischen, Starthände ziehen → `ChaosGame` |
+| 5 | `game/actor.rs:149` `GameActor::spawn` | Task starten, Absturz-Überwachung |
+| 6 | `connection.ts` `handle("game")` → `stores/game.ts` `apply()` | `App.vue` wechselt zur `GameView` |
+
+---
+
+## 3. Angriff mit Rapidfire (Ablaufplan)
+
+```mermaid
+flowchart TD
+  A(["Eigenschaft geklickt"]) --> B{"Antwort<br/>ausstehend?"}
+  B -- ja --> X1(["ignorieren"])
+  B -- nein --> C["send()"]
+  C --> D{"Rate-Limit<br/>ok?"}
+  D -- nein --> X2(["Fehler"])
+  D -- ja --> E{"im Spiel?"}
+  E -- nein --> X2
+  E -- ja --> F["GameActor"]
+  F --> G{"Fähigkeit<br/>erlaubt?"}
+  G -- nein --> X3(["Fehler +<br/>Resync"])
+  G -- ja --> H{"Angriff<br/>gültig?"}
+  H -- nein --> X3
+  H -- ja --> I["Karte spielen<br/>Energie −1, +10"]
+  I --> J(["broadcast"])
+```
+
+| Schritt | Wo | Was passiert |
+|---|---|---|
+| Eigenschaft geklickt | `StatPicker.vue` → `GameView.vue` `attack()` → `act()` (`GameView.vue:83`) | Aktion `{kind:"attack", card_id, stat, ability:"overload"}` |
+| Antwort ausstehend? | `stores/game.ts` `waiting` | Doppelklick-Schutz |
+| send() | `connection.ts:63` | JSON über den WebSocket |
+| Rate-Limit ok? | `ws.rs:45` `RateLimit::allow` | Dauerflut → Verbindung trennen |
+| im Spiel? | `ws.rs:259` `dispatch` → `hub.rs:395` `Hub::action` | sonst „Du bist in keinem Spiel“; weiter per `GameCmd::Action` |
+| GameActor | `game/actor.rs:216` `handle` → `ChaosGame::apply` (`modes/chaos.rs`) | |
+| Fähigkeit erlaubt? | `chaos.rs:203` `check_battle_ability` | bekannt? schon benutzt? genug Energie? |
+| Angriff gültig? | `classic.rs:118` `ClassicGame::attack` | Phase, am Zug, Karte auf der Hand, Eigenschaft auf der Karte |
+| Karte spielen | `engine/table.rs` + `chaos.rs:222` `spend` | Phase → Konter; Rapidfire merkt sich +10 |
+| Fehler + Resync | `actor.rs` `send_state` | Fehlermeldung + aktueller Stand nur an diesen Spieler |
+| broadcast | `actor.rs:368` | → Abschnitt 4 |
+
+**Danach (Konter):** `bots.rs` `choose()` → `ChaosGame::apply` → `classic.rs:141` `defend` → `classic.rs:147` **`resolve()`**:
+- Werte vergleichen, dabei +10 durch Rapidfire (höchstens 99)
+- Schild bzw. `blocked` berücksichtigen
+- Punkte vergeben
+
+Anschließend gibt `chaos.rs:351` `after_battle()` dem Verlierer Energie.
+
+---
+
+## 4. Antwort an beide Spieler (mit Sichtfilter)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as GameActor
+  participant G as Modus.view
+  participant B as Browser
+  A->>A: version + 1
+  loop je Spieler / Zuschauer
+    A->>G: view(Betrachter)
+    G-->>A: gefilterte View
+    A->>B: game(version, view, events)
+  end
+  B->>B: Store ersetzen
+```
+
+| # | Wo | Was passiert |
+|---|---|---|
+| 1 | `actor.rs:368` `broadcast` | neue Version |
+| 2–3 | `ChaosGame::view` → `engine/table.rs:203` `player_views` → `engine/view.rs:29` `may_see_hand_of` | eigene Hand sichtbar, Gegnerhand nur als Anzahl (Zuschauer: alles); dazu `allowed` und `extra` (Energie, Fähigkeiten) |
+| 4 | `actor.rs` `Outbox::send` → `ws.rs` `run()` | begrenzter Puffer (256), voll → Verbindung trennen |
+| 5 | `connection.ts` `handle` → `stores/game.ts` `apply` | ältere Versionen verwerfen; Events nur für Kampf-Panel, Sounds, Meldungen |
+
+**Merke:** Die View ist die Wahrheit. Geht ein Event verloren, stimmt die Anzeige trotzdem, weil die nächste View alles enthält.
+
+---
+
+## 5. Spielende
+
+```mermaid
+flowchart TD
+  A["resolve:<br/>Punktziel erreicht"] --> B["finish(outcome)"]
+  B --> C["broadcast"]
+  C --> D["close"]
+  D --> E["game_closed<br/>an alle"]
+  D --> F["Ergebnis melden<br/>(mit Retry)"]
+  D --> G["Hub gibt<br/>Spieler frei"]
+```
+
+| Schritt | Wo |
+|---|---|
+| resolve / finish | `modes/classic.rs`, `engine/table.rs` `finish` |
+| close | `game/actor.rs:391` |
+| Ergebnis melden | `game/result.rs` `build` → `data.rs` `submit_result` (Retry nach 2 s / 10 s / 30 s) |
+| Spieler freigeben | `hub.rs:373` `game_closed` |
+| Anzeige | Frontend `ResultOverlay.vue` → „Zur Lobby“ → `game.clear()` |
+
+Andere Spielenden laufen denselben Weg: Aufgabe (`GameCmd::Forfeit`), zu lange getrennt oder inaktiv (`GameActor::on_deadline`), Admin, Server-Neustart (`GameCmd::Abort`). Stürzt der Task ab, greift die Überwachung aus `GameActor::spawn` → `Hub::game_crashed`.
+
+---
+
+## 6. Wo finde ich was?
+
+| Ich will … | Datei |
+|---|---|
+| eine Spielregel ändern | `backend/src/modes/classic.rs`, `supertrumpf.rs`, `chaos.rs` (Adventure) |
+| einen neuen Modus anlegen | Datei in `backend/src/modes/` + eine Zeile in `modes/mod.rs` (`MODES`); Anzeige optional in `frontend/src/modes/index.ts` |
+| Werte (Energie, Kosten, Punkte) ändern | `backend/settings.toml` bzw. pr0data `getsettings` |
+| ändern, wer was sieht | `backend/src/engine/view.rs` (`may_see_hand_of`), modusspezifisch in `view()` des Modus |
+| eine neue Client-Nachricht | `backend/src/net/protocol.rs` + `net/ws.rs` (`dispatch`) + `frontend/src/protocol.ts` + `services/connection.ts` |
+| das Spielbrett ändern | `frontend/src/views/GameView.vue`, Bausteine in `frontend/src/components/` |
+| Farben/Abstände/Buttons | `frontend/src/style.css` (Variablen oben) |
+| Sounds/Musik | `frontend/public/audio/` (siehe README dort) |
+| pr0data-Aufrufe | `backend/src/data.rs` (Trait `DataSource`) → `api/client.rs` |
+| Tests | `backend/src/**` (`#[cfg(test)]`), `backend/tests/ws.rs` (WebSocket) |
+</script>
+<script src="https://cdn.jsdelivr.net/npm/marked@14/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>
+(async () => {
+  const md = document.getElementById('md').textContent;
+  const content = document.getElementById('content');
+  content.innerHTML = marked.parse(md);
+
+  // ```mermaid-Blöcke durch Diagramm-Container ersetzen
+  mermaid.initialize({ startOnLoad: false, theme: 'default', fontSize: 18,
+    flowchart: { useMaxWidth: false }, sequence: { useMaxWidth: false, actorFontSize: 16, messageFontSize: 16, noteFontSize: 15 } });
+  const blocks = [...content.querySelectorAll('pre > code.language-mermaid')];
+  for (const [i, code] of blocks.entries()) {
+    const box = document.createElement('div');
+    box.className = 'diagram';
+    try {
+      const { svg } = await mermaid.render('d' + i, code.textContent);
+      box.innerHTML = svg;
+    } catch (e) {
+      box.textContent = 'Diagramm-Fehler: ' + e;
+    }
+    code.parentElement.replaceWith(box);
+  }
+
+  // Zoom: Grundgröße = natürliche Breite des SVG
+  let zoom = 1.25;
+  const label = document.getElementById('zoomlabel');
+  function applyZoom() {
+    document.querySelectorAll('.diagram svg').forEach((svg) => {
+      const w = parseFloat(svg.getAttribute('width')) || svg.viewBox.baseVal.width;
+      if (!svg.dataset.base) svg.dataset.base = w;
+      svg.style.width = (svg.dataset.base * zoom) + 'px';
+      svg.style.maxWidth = 'none';
+    });
+    label.textContent = Math.round(zoom * 100) + ' %';
+  }
+  document.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
+    const d = parseFloat(b.dataset.zoom);
+    zoom = d === 0 ? 1 : Math.max(0.5, Math.min(3, zoom + d));
+    applyZoom();
+  }));
+  applyZoom();
+
+  // Vollbild per Klick
+  document.addEventListener('click', (e) => {
+    const full = document.querySelector('.full');
+    if (full) { full.remove(); return; }
+    const box = e.target.closest('.diagram');
+    if (!box) return;
+    const overlay = document.createElement('div');
+    overlay.className = 'full';
+    overlay.innerHTML = box.innerHTML;
+    document.body.appendChild(overlay);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelector('.full')?.remove(); });
+})();
+</script>
+</body>
+</html>
