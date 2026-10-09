@@ -866,6 +866,7 @@ name = "pr0arena_devapi"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "jsonwebtoken",
  "rand",
  "rusqlite",

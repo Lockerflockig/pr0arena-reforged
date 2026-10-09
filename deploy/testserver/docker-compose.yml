@@ -1,0 +1,77 @@
+# Testserver: kompletter Stack mit echter Domain und HTTPS – zum Testen vor dem Produktivbetrieb.
+#
+#   Caddy (HTTPS, Let's Encrypt)
+#     ├─ https://$ARENA_DOMAIN → frontend (nginx) → /ws → backend
+#     └─ https://$API_DOMAIN   → devapi (Dummy-pr0data; auch für Gegentests mit anderem Backend)
+#
+# Einrichtung: deploy/testserver/README.md
+
+name: pr0arena-test
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ARENA_DOMAIN: ${ARENA_DOMAIN:?ARENA_DOMAIN in .env setzen}
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN in .env setzen}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [frontend, devapi]
+
+  devapi:
+    build: ../../devapi
+    restart: unless-stopped
+    # Root nur für den Schreibzugriff auf das Daten-Volume (SQLite); reines Testwerkzeug
+    user: "0:0"
+    environment:
+      PUBLIC_URL: https://${API_DOMAIN}
+      # Backend (hier und extern) spricht die devapi über die öffentliche URL an → iss/aud passen überall
+      ISSUER: https://${API_DOMAIN}
+      FRONTEND_URL: https://${ARENA_DOMAIN}
+      DB_PATH: /data/devapi.db
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      ARENA_KEY_FILE: /run/secrets/pr0data_api_key
+      LOGIN_PASSWORD_FILE: /run/secrets/devapi_login_password
+    secrets: [jwt_secret, pr0data_api_key, devapi_login_password]
+    volumes:
+      - devapi_data:/data
+
+  backend:
+    build: ../../backend
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: https://${API_DOMAIN}
+      ALLOWED_ORIGIN: https://${ARENA_DOMAIN}
+      RUST_LOG: ${RUST_LOG:-info}
+    secrets: [pr0data_api_key, jwt_secret, admin_token]
+    depends_on: [devapi]
+
+  frontend:
+    build: ../../frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8080
+      LOGIN_URL: https://${API_DOMAIN}
+    depends_on: [backend]
+
+secrets:
+  pr0data_api_key:
+    file: ./secrets/pr0data_api_key
+  jwt_secret:
+    file: ./secrets/jwt_secret
+  admin_token:
+    file: ./secrets/admin_token
+  devapi_login_password:
+    file: ./secrets/devapi_login_password
+
+volumes:
+  caddy_data:
+  caddy_config:
+  devapi_data:

@@ -1,10 +1,15 @@
 //! Nachbau der pr0data-API (tcg.pr0data.com) mit Dummy-Daten aus SQLite.
-//! NUR für lokale Entwicklung – niemals in Produktion betreiben.
+//! NUR für Entwicklung und Tests – niemals als Ersatz für pr0data in Produktion.
 //!
-//! - `/`                → Login-Seite: Dummy-User wählen, JWT wird ausgestellt und
-//!                        ans Frontend weitergeleitet (`?userToken=...`), wie bei pr0data
-//! - `/api/...`         → die Endpunkte, die der Arena-Server benutzt (inkl. `getsettings`)
-//! - `/images/card/N.svg` → generierte Platzhalterbilder
+//! - `/`: Login-Seite – Dummy-User wählen, JWT wird ausgestellt und ans Frontend
+//!   weitergeleitet (`?userToken=...`), wie bei pr0data. Optional per Passwort geschützt.
+//! - `/api/...`: die Endpunkte, die der Arena-Server benutzt (inkl. `getsettings`)
+//! - `/images/card/N.svg`: generierte Platzhalterbilder
+//! - `/health`: Healthcheck
+
+// Fehler sind hier direkt HTTP-Antworten (`Result<Response, Response>` mit `?`) – bewusst so,
+// für ein Testwerkzeug ist die Größe der Fehlervariante egal.
+#![allow(clippy::result_large_err)]
 
 use std::sync::{Arc, Mutex};
 
@@ -29,6 +34,8 @@ struct Config {
     db_path: String,
     jwt_secret: String,
     arena_key: String,
+    /// Optional: Passwort für die Dummy-Login-Seite (Pflicht, wenn die devapi öffentlich erreichbar ist)
+    login_password: Option<String>,
 }
 
 impl Config {
@@ -43,7 +50,42 @@ impl Config {
             db_path: var("DB_PATH", ":memory:"),
             jwt_secret: secret("JWT_SECRET"),
             arena_key: secret("ARENA_KEY"),
+            login_password: optional_secret("LOGIN_PASSWORD"),
         }
+    }
+}
+
+/// Wie `secret`, aber optional (nicht gesetzt → `None`).
+fn optional_secret(name: &str) -> Option<String> {
+    let set = std::env::var(format!("{name}_FILE")).is_ok() || std::env::var(name).is_ok();
+    set.then(|| secret(name)).filter(|v| !v.is_empty())
+}
+
+/// Basic Auth für die Login-Seite: jeder Benutzername, Passwort = LOGIN_PASSWORD.
+/// `Some(Antwort)` = abgewiesen
+fn require_login_password(state: &AppState, headers: &HeaderMap) -> Option<Response> {
+    use base64::Engine;
+    let Some(expected) = &state.cfg.login_password else { return None };
+    let given = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Basic "))
+        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+        .and_then(|b| String::from_utf8(b).ok())
+        .and_then(|s| s.split_once(':').map(|(_, pw)| pw.to_string()));
+    let ok = given.is_some_and(|pw| {
+        let (a, b) = (pw.as_bytes(), expected.as_bytes());
+        a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    });
+    if ok {
+        None
+    } else {
+        Some((
+            StatusCode::UNAUTHORIZED,
+            [(header::WWW_AUTHENTICATE, "Basic realm=\"pr0arena devapi\"")],
+            "Passwort nötig",
+        )
+            .into_response())
     }
 }
 
@@ -83,11 +125,15 @@ async fn main() {
     }
 
     let addr = format!("0.0.0.0:{}", cfg.port);
-    tracing::warn!("devapi läuft auf {addr} – NUR für Entwicklung!");
+    tracing::warn!("devapi läuft auf {addr} – NUR für Entwicklung/Tests!");
+    if cfg.login_password.is_none() {
+        tracing::warn!("Login-Seite ohne Passwort – nicht öffentlich betreiben (LOGIN_PASSWORD_FILE setzen)");
+    }
     let state = Arc::new(AppState { cfg, db: Mutex::new(db) });
 
     let app = Router::new()
         .route("/", get(login_page))
+        .route("/health", get(|| async { "OK" }))
         .route("/login/:user_id", get(login))
         .route("/images/card/:file", get(card_image))
         .route("/api/getsettings", get(get_settings))
@@ -135,7 +181,10 @@ fn require_server_key(state: &AppState, headers: &HeaderMap) -> Result<(), Respo
 
 // ==================== Login (Ersatz für den pr0data-Login) ====================
 
-async fn login_page(State(s): State<Shared>) -> Html<String> {
+async fn login_page(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = require_login_password(&s, &headers) {
+        return r;
+    }
     let db = s.db.lock().unwrap();
     let mut stmt = db.prepare("SELECT id, username FROM users ORDER BY id").unwrap();
     let users: Vec<(i64, String)> = stmt
@@ -145,7 +194,7 @@ async fn login_page(State(s): State<Shared>) -> Html<String> {
         .collect();
     let buttons: String = users
         .iter()
-        .map(|(id, name)| format!(r#"<a class="btn" href="/login/{id}">{name}</a>"#))
+        .map(|(id, name)| format!(r#"<a class="btn" href="/login/{id}">{}</a>"#, escape_html(name)))
         .collect();
     Html(format!(
         r#"<!doctype html><meta charset="utf-8"><title>pr0arena devapi</title>
@@ -154,8 +203,13 @@ async fn login_page(State(s): State<Shared>) -> Html<String> {
 small{{color:#888}}</style>
 <main><h1>Dummy-Login</h1><p>Als welcher User spielen?</p>{buttons}
 <small>Nur für Entwicklung · Weiterleitung nach {}</small></main>"#,
-        s.cfg.frontend_url
+        escape_html(&s.cfg.frontend_url)
     ))
+    .into_response()
+}
+
+fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 #[derive(Serialize)]
@@ -177,7 +231,10 @@ struct Claims {
     exp: i64,
 }
 
-async fn login(State(s): State<Shared>, Path(user_id): Path<i64>) -> Response {
+async fn login(State(s): State<Shared>, Path(user_id): Path<i64>, headers: HeaderMap) -> Response {
+    if let Some(r) = require_login_password(&s, &headers) {
+        return r;
+    }
     let user = {
         let db = s.db.lock().unwrap();
         db.query_row(

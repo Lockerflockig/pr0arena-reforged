@@ -1,0 +1,64 @@
+# Testserver
+
+Kompletter Stack auf einem echten Server mit Domain und HTTPS: Arena (Frontend + Backend) und die **devapi** als Dummy-pr0data.
+
+Die devapi ist zusätzlich öffentlich erreichbar. So lässt sich auch ein anderes Backend gegen sie testen („Gegentest“), z.B. ein lokal laufendes.
+
+```
+Internet ── Caddy (HTTPS, automatische Zertifikate)
+              ├─ https://ARENA_DOMAIN → Frontend (nginx) → /ws → Backend
+              └─ https://API_DOMAIN   → devapi (Login-Seite, /api/*, Bilder)
+```
+
+## Voraussetzungen
+- Linux-Server mit Docker und Docker Compose
+- Zwei (Sub-)Domains, deren DNS auf den Server zeigt, z.B. `arena-test.example.org` und `api-test.example.org`
+- Ports 80 und 443 offen
+- Das Repository auf dem Server (`git clone …`)
+
+## Einrichten
+```bash
+cd deploy/testserver
+./setup.sh                 # Secrets erzeugen, .env anlegen, Login-Passwort anzeigen
+nano .env                  # ARENA_DOMAIN und API_DOMAIN eintragen
+docker compose up -d --build
+docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
+```
+
+## Benutzen
+1. `https://API_DOMAIN` öffnen. Der Browser fragt nach einem Passwort: Benutzername egal, Passwort aus `secrets/devapi_login_password`.
+2. Testspieler wählen → Weiterleitung zur Arena.
+3. Zweiter Spieler: anderer Browser bzw. privates Fenster, anderer Testspieler.
+
+Testdaten (User, Karten, Decks, Spieleinstellungen) stehen in `devapi/seed.sql`. Die Datenbank liegt im Volume `devapi_data` und überlebt Neustarts. Neu befüllen:
+```bash
+docker compose down
+docker volume rm pr0arena-test_devapi_data
+docker compose up -d
+```
+
+## Gegentest: anderes Backend gegen die devapi
+Ein Backend, das nicht in diesem Stack läuft, braucht:
+
+| Einstellung | Wert |
+|---|---|
+| `API_BASE_URL` | `https://API_DOMAIN` (muss **genau** so lauten – das ist auch `iss`/`aud` im JWT) |
+| `PR0DATA_API_KEY_FILE` | Datei mit dem Inhalt von `secrets/pr0data_api_key` |
+| `JWT_SECRET_FILE` | Datei mit dem Inhalt von `secrets/jwt_secret` |
+
+Direkt testen, z.B.:
+```bash
+curl -H "X-ARENA-KEY: $(cat secrets/pr0data_api_key)" https://API_DOMAIN/api/getsettings
+```
+
+Die Secrets nur verschlüsselt bzw. persönlich weitergeben – sie gelten zwar nur für den Testserver, erlauben dort aber alles.
+
+## Admin
+`/admin` ist von außen nicht erreichbar. Auf dem Server:
+```bash
+docker compose exec frontend wget -qO- --header "Authorization: Bearer $(cat secrets/admin_token)" http://backend:8080/admin/status
+```
+
+## Hinweise
+- Die devapi ist **kein** Ersatz für pr0data in Produktion. Für Produktion: `deploy/stack.yml` (Swarm) und `deploy/README.md`.
+- Updates: `git pull && docker compose up -d --build`.

@@ -1,0 +1,16 @@
+# Caddy holt die Zertifikate automatisch (Let's Encrypt). Beide Domains müssen per DNS
+# auf diesen Server zeigen, Ports 80 und 443 müssen offen sein.
+# Optional: Kontakt-E-Mail für Let's Encrypt – dann diesen Block einkommentieren:
+# {
+# 	email admin@example.org
+# }
+
+{$ARENA_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:8080
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy devapi:8090
+}
