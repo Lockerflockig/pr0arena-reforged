@@ -75,7 +75,8 @@ export const useSessionStore = defineStore('session', () => {
 
   function notify(text: string, kind: Toast['kind'] = 'info') {
     const id = ++toastSeq
-    toasts.value.push({ id, text, kind })
+    // Höchstens 4 gleichzeitig, sonst verdecken Meldungen das Spiel
+    toasts.value = [...toasts.value.slice(-3), { id, text, kind }]
     setTimeout(() => dismiss(id), kind === 'error' ? 6000 : 3500)
   }
 

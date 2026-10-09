@@ -36,24 +36,33 @@ let musicVolume = 0.4
 
 /** Gefundene Datei je Effekt (`null` = keine vorhanden) */
 const resolved = new Map<SfxName, string | null>()
+/** Laufende Prüfungen – jede Datei wird nur einmal geprüft */
+const pending = new Map<SfxName, Promise<string | null>>()
 
-function exists(url: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const a = new Audio()
-    a.preload = 'auto'
-    a.addEventListener('canplaythrough', () => resolve(true), { once: true })
-    a.addEventListener('error', () => resolve(false), { once: true })
-    a.src = url
-  })
+/** Gibt es die Datei? (HEAD-Anfrage – zuverlässig auch auf Mobilgeräten ohne Interaktion) */
+async function exists(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { method: 'HEAD' })
+    return res.ok && (res.headers.get('content-type') ?? '').startsWith('audio')
+  } catch {
+    return false
+  }
 }
 
-async function resolve(name: SfxName): Promise<string | null> {
-  if (resolved.has(name)) return resolved.get(name)!
-  const s: Sfx = SFX[name]
-  let url: string | null = `/audio/sfx/${s.file}.mp3`
-  if (!(await exists(url))) url = s.fallback && (await exists(s.fallback)) ? s.fallback : null
-  resolved.set(name, url)
-  return url
+function resolve(name: SfxName): Promise<string | null> {
+  if (resolved.has(name)) return Promise.resolve(resolved.get(name)!)
+  let p = pending.get(name)
+  if (!p) {
+    p = (async () => {
+      const s: Sfx = SFX[name]
+      let url: string | null = `/audio/sfx/${s.file}.mp3`
+      if (!(await exists(url))) url = s.fallback && (await exists(s.fallback)) ? s.fallback : null
+      resolved.set(name, url)
+      return url
+    })()
+    pending.set(name, p)
+  }
+  return p
 }
 
 /** Alle Effekte im Hintergrund vorladen */

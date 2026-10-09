@@ -27,7 +27,8 @@ const opp = computed(() => view.value.players[game.opp])
 const extra = computed(() => view.value.extra as Record<string, unknown>)
 
 /** Hauptaktion (ohne Spezialaktionen wie Scan) */
-const main = computed<AllowedAction | null>(() => view.value.allowed.find((a) => a.kind !== 'special') ?? null)
+// (null-sicher: beim Verlassen des Spiels ist der Stand kurz leer, bevor die Ansicht verschwindet)
+const main = computed<AllowedAction | null>(() => game.view?.allowed.find((a) => a.kind !== 'special') ?? null)
 
 // ---------- Chaos ----------
 const isChaos = computed(() => Array.isArray(extra.value.energy))
@@ -37,13 +38,18 @@ const bonus = computed(() => Number(extra.value.overload_bonus ?? 0))
 const used = computed(() => (extra.value.used ?? [null, null]) as (Ability | null)[])
 const scanning = computed(() => extra.value.scanning === true)
 
-// ---------- lokale Auswahl (wird bei jeder neuen Version zurückgesetzt) ----------
+// ---------- lokale Auswahl ----------
+// Zurückgesetzt wird nur, wenn sich *für dich* etwas ändert (Phase, Zug, Runde, Aktion) –
+// nicht bei jeder neuen Version (z.B. wenn der Gegner seine Starthand bestätigt).
 const picked = ref<CardId | null>(null)
 const mulligan = ref<Set<CardId>>(new Set())
 const ability = ref<Ability | null>(null)
 const confirmForfeit = ref(false)
 watch(
-  () => game.current?.version,
+  () => {
+    const v = game.view
+    return v ? `${game.current?.game_id}|${v.phase}|${v.turn}|${v.round}|${main.value?.kind ?? '-'}` : ''
+  },
   () => {
     picked.value = null
     mulligan.value = new Set()
@@ -57,6 +63,18 @@ const clickable = computed<Set<CardId>>(() => {
   return a && 'card_ids' in a ? new Set(a.card_ids) : new Set()
 })
 const choosingCard = computed(() => clickable.value.size > 0)
+// Auswahl bereinigen, wenn Karten/Fähigkeiten nicht mehr gültig sind (z.B. nach einer Expedition)
+watch(clickable, (ids) => {
+  if (picked.value !== null && !ids.has(picked.value)) picked.value = null
+  if ([...mulligan.value].some((id) => !ids.has(id))) mulligan.value = new Set([...mulligan.value].filter((id) => ids.has(id)))
+})
+const battleOptions = computed<Ability[]>(() => {
+  const a = main.value
+  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []) : []
+})
+watch(battleOptions, (opts) => {
+  if (ability.value && !opts.includes(ability.value)) ability.value = null
+})
 const pickedCard = computed<Card | null>(() => me.value.hand?.find((c) => c.id === picked.value) ?? null)
 /** Offen liegende Angriffskarte (Classic/Chaos) */
 const attacker = computed(() => view.value.turn)
