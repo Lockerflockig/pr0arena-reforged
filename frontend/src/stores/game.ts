@@ -23,6 +23,9 @@ export const useGameStore = defineStore('game', () => {
   const lastBattle = ref<BattleEvent | null>(null)
   /** Zählt Kämpfe hoch – damit die Anzeige auch bei gleichem Inhalt neu aufleuchtet */
   const battleSeq = ref(0)
+  /** Aktion gesendet, Antwort steht aus (Schutz vor Doppel-Klicks). Jede Spiel- oder
+   *  Fehlernachricht vom Server hebt das wieder auf. */
+  const waiting = ref(false)
   /** Fähigkeiten seit dem letzten Kampf – werden dem nächsten Kampf zugeordnet */
   let roundAbilities: [Ability[], Ability[]] = [[], []]
 
@@ -36,6 +39,7 @@ export const useGameStore = defineStore('game', () => {
   function apply(msg: GameMsg) {
     const prev = current.value
     const sameGame = prev?.game_id === msg.game_id
+    waiting.value = false
     if (sameGame && msg.version < prev.version) return
 
     if (!sameGame) {
@@ -83,10 +87,11 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function clear() {
+    waiting.value = false
     current.value = null
     closed.value = false
     lastBattle.value = null
   }
 
-  return { current, closed, lastBattle, battleSeq, view, players, me, opp, isSpectator, apply, markClosed, clear }
+  return { current, closed, lastBattle, battleSeq, waiting, view, players, me, opp, isSpectator, apply, markClosed, clear }
 })

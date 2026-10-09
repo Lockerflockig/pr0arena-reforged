@@ -344,7 +344,8 @@ async fn resume_after_disconnect_restores_game_and_forfeit_ends_it() {
 
     // Neue Verbindung nur mit Session-ID (kein JWT)
     let mut a2 = Client::connect(addr, json!({ "type": "resume", "session": session["session"] })).await;
-    a2.expect("session").await;
+    let s2 = a2.expect("session").await;
+    assert_eq!(s2["game_id"], game_id, "Session nennt das laufende Spiel");
     let restored = a2.expect_game(|g| g["players"][0]["connected"] == true).await;
     assert_eq!(restored["game_id"], game_id, "dasselbe Spiel wiederhergestellt");
 

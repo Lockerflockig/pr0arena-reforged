@@ -154,7 +154,10 @@ function back() {
             <h2>Sammlung</h2>
             <input v-model="filter" class="filter" placeholder="Suchen…" aria-label="Karten suchen" />
           </div>
-          <p v-if="deck.collection === null" class="hint">Lädt…</p>
+          <p v-if="deck.collection === null" class="hint">
+            Lädt…
+            <button class="ghost" @click="send({ type: 'get_collection' })">erneut versuchen</button>
+          </p>
           <p v-else-if="groups.length === 0" class="hint">leer</p>
           <div class="grid">
             <div v-for="g in groups" :key="g.baseId" class="tile" :class="{ in: !!g.chosen }">

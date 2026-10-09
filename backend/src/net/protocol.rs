@@ -90,6 +90,9 @@ pub enum ServerMsg {
         decks: Vec<DeckInfo>,
         modes: Vec<ModeInfo>,
         bots_enabled: bool,
+        /// Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
+        /// einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
+        game_id: Option<String>,
     },
     Lobby {
         queue: Vec<QueueEntry>,

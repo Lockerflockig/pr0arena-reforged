@@ -189,6 +189,12 @@ impl Hub {
         }
     }
 
+    /// Laufendes Spiel eines Users (nur wenn es schon gestartet ist)
+    pub fn current_game(&self, user_id: i64) -> Option<String> {
+        let st = self.lock();
+        st.users.get(&user_id).and_then(|u| u.game.clone()).filter(|g| st.games.contains_key(g))
+    }
+
     pub fn lobby(&self) -> ServerMsg {
         Self::lobby_msg(&self.lock())
     }

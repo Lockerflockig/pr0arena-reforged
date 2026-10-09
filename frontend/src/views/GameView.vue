@@ -51,6 +51,7 @@ watch(
   },
 )
 
+
 const clickable = computed<Set<CardId>>(() => {
   const a = main.value
   return a && 'card_ids' in a ? new Set(a.card_ids) : new Set()
@@ -62,8 +63,10 @@ const attacker = computed(() => view.value.turn)
 const tableCard = computed(() => view.value.players[attacker.value].played)
 
 function act(msg: ClientMsg) {
+  // Antwort auf die letzte Aktion steht noch aus → keine Doppel-Klicks
+  if (game.waiting) return
   playSfx('select')
-  send(msg)
+  if (send(msg)) game.waiting = true
 }
 
 function onCardClick(card: Card) {
@@ -113,7 +116,10 @@ function leave() {
 
 // ---------- Tastatur: 1–9 Eigenschaft, Enter bestätigen, Esc abwählen ----------
 function onKey(e: KeyboardEvent) {
-  if (e.target instanceof HTMLInputElement || settings.open) return
+  if (e.target instanceof HTMLInputElement || settings.open || game.waiting) return
+  // Enter/Leertaste auf einem fokussierten Button löst dessen Klick aus – nicht doppelt handeln
+  const t = e.target as HTMLElement | null
+  if ((e.key === 'Enter' || e.key === ' ') && t?.closest('button, [role="button"]')) return
   const a = main.value
   if (e.key === 'Escape') {
     picked.value = null
@@ -162,7 +168,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 </script>
 
 <template>
-  <div class="board" :class="`panel-${settings.battleDisplay}`">
+  <div class="board" :class="[`panel-${settings.battleDisplay}`, { waiting: game.waiting }]">
     <!-- Kopf -->
     <header class="top">
       <PlayerBar
@@ -312,6 +318,11 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
     padding-right: 320px;
     max-width: 1520px;
   }
+}
+/* Während eine Aktion unterwegs ist: kein zweiter Klick */
+.board.waiting .actions,
+.board.waiting .hand.mine {
+  pointer-events: none;
 }
 .top {
   display: grid;

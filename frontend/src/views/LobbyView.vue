@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { send, logout } from '../services/connection'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
@@ -12,6 +12,18 @@ const settings = useSettingsStore()
 
 const vsBot = ref(false)
 const showHistory = ref(false)
+// KI vom Server deaktiviert → Auswahl zurücksetzen (sonst würde still gegen Menschen gesucht)
+watch(
+  () => session.botsEnabled,
+  (on) => {
+    if (!on) vsBot.value = false
+  },
+)
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') showHistory.value = false
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 const modeName = (id: string) => session.modes.find((m) => m.id === id)?.name ?? id
 /** Historie: KI-Spiele heißen bei pr0data „ai“ (Classic) bzw. „<modus>_ai“ */

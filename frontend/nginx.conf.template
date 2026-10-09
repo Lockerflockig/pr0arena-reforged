@@ -14,12 +14,15 @@ server {
     add_header Referrer-Policy "no-referrer" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
-    add_header Content-Security-Policy "default-src 'self'; img-src 'self' https: http: data:; media-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' https: http: data:; media-src 'self'; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'" always;
 
     # Laufzeit-Konfiguration fürs Frontend (aus ENV, dasselbe Image für Dev und Produktion)
     location = /config.js {
         default_type application/javascript;
+        # Eigene add_header-Zeilen → nginx erbt die Server-Header nicht, daher hier wiederholen
         add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
         return 200 "window.arenaConfig = { loginUrl: '${LOGIN_URL}' }\n";
     }
 
@@ -54,6 +57,6 @@ server {
         add_header Referrer-Policy "no-referrer" always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header X-Frame-Options "DENY" always;
-        add_header Content-Security-Policy "default-src 'self'; img-src 'self' https: http: data:; media-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'" always;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' https: http: data:; media-src 'self'; connect-src 'self' ws: wss:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'" always;
     }
 }

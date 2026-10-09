@@ -150,6 +150,13 @@ function handle(msg: ServerMsg) {
       retry = 0
       saveSession(msg.session)
       session.onSession(msg)
+      // Abgleich nach (Re-)Connect: Der Server hat Warteschlange/Zuschauen beim Trennen beendet.
+      lobby.queuedMode = null
+      lobby.startingGame = false
+      useDeckStore().busy = false
+      // Alten Spiel-/Zuschauerstand verwerfen, wenn der Server dieses Spiel nicht mehr kennt
+      // (Ergebnis-Anzeige eines beendeten Spiels bleibt stehen).
+      if (game.current && game.current.game_id !== msg.game_id && !game.view?.outcome) game.clear()
       break
     case 'lobby':
       lobby.queue = msg.queue
@@ -195,6 +202,7 @@ function handle(msg: ServerMsg) {
       session.notify('Deck gelöscht')
       break
     case 'error':
+      game.waiting = false
       lobby.startingGame = false
       useDeckStore().busy = false
       session.notify(msg.message, 'error')

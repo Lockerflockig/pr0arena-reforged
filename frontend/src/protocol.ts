@@ -210,6 +210,8 @@ export type ServerMsg =
       decks: DeckInfo[]
       modes: ModeInfo[]
       bots_enabled: boolean
+      /** laufendes Spiel (nach Reconnect); null = keins */
+      game_id: string | null
     }
   | { type: 'lobby'; queue: QueueEntry[]; games: GameSummary[] }
   | { type: 'queued'; mode: string }
