@@ -64,35 +64,153 @@ function resolve(name: SfxName): Promise<string | null> {
   return p
 }
 
-/** Alle Effekte im Hintergrund vorladen */
-export function preloadSfx() {
-  for (const name of Object.keys(SFX) as SfxName[]) void resolve(name)
+// ---------- Effekte abspielen ----------
+// Effekte werden einmal geladen und dekodiert (Web Audio) und dann ohne Verzögerung abgespielt.
+// Ein <audio>-Element pro Sound müsste die Datei jedes Mal neu holen/dekodieren – auf einem
+// entfernten Server hörbar zu spät. Ohne Web Audio (sehr alte Browser) bleibt das als Rückfall.
+
+let ctx: AudioContext | null = null
+function audioContext(): AudioContext | null {
+  if (!ctx && typeof AudioContext !== 'undefined') {
+    try {
+      // vor der ersten Interaktion „suspended“ – dekodieren geht trotzdem, Abspielen nach `resume`
+      ctx = new AudioContext()
+    } catch {
+      ctx = null
+    }
+  }
+  return ctx
 }
 
-export function playSfx(name: SfxName) {
-  if (sfxVolume <= 0) return
-  const url = resolved.get(name)
-  if (url === null) return
+/** Dekodierte Effekte (`null` = nicht ladbar → Rückfall auf <audio>) */
+const buffers = new Map<SfxName, AudioBuffer | null>()
+const loading = new Map<SfxName, Promise<AudioBuffer | null>>()
+
+function loadBuffer(name: SfxName): Promise<AudioBuffer | null> {
+  let p = loading.get(name)
+  if (!p) {
+    p = (async () => {
+      const url = await resolve(name)
+      const c = audioContext()
+      let buf: AudioBuffer | null = null
+      if (url && c) {
+        try {
+          buf = await c.decodeAudioData(await (await fetch(url)).arrayBuffer())
+        } catch (e) {
+          logger.debug(`Effekt ${name} nicht dekodierbar: ${e}`)
+        }
+      }
+      buffers.set(name, buf)
+      return buf
+    })()
+    loading.set(name, p)
+  }
+  return p
+}
+
+/** Alle Effekte im Hintergrund vorladen und dekodieren */
+export function preloadSfx() {
+  for (const name of Object.keys(SFX) as SfxName[]) void loadBuffer(name)
+}
+
+/** Laufender Effekt – kann vorzeitig ausgeblendet werden (z.B. wenn der nächste Sound folgt) */
+export interface SfxHandle {
+  fadeOut(ms?: number): void
+}
+
+const NO_SOUND: SfxHandle = { fadeOut() {} }
+
+export function playSfx(name: SfxName): SfxHandle {
+  if (sfxVolume <= 0) return NO_SOUND
+  const volume = Math.min(1, sfxVolume * SFX[name].gain)
+  const c = audioContext()
+  const buf = buffers.get(name)
+  if (c && buf) {
+    if (c.state === 'suspended') void c.resume().catch(() => {})
+    const src = c.createBufferSource()
+    const gain = c.createGain()
+    src.buffer = buf
+    gain.gain.value = volume
+    src.connect(gain).connect(c.destination)
+    src.start()
+    return {
+      fadeOut(ms = 250) {
+        const now = c.currentTime
+        gain.gain.cancelScheduledValues(now)
+        gain.gain.setValueAtTime(gain.gain.value, now)
+        gain.gain.linearRampToValueAtTime(0, now + ms / 1000)
+        try {
+          src.stop(now + ms / 1000)
+        } catch {
+          /* schon zu Ende */
+        }
+      },
+    }
+  }
+  // Noch nicht dekodiert (gleich nach dem Laden) oder kein Web Audio: <audio>-Element
+  if (buf === undefined) void loadBuffer(name)
+  return playWithElement(name, volume)
+}
+
+function playWithElement(name: SfxName, volume: number): SfxHandle {
+  let el: HTMLAudioElement | null = null
+  let stopped = false
   const play = (u: string) => {
+    if (stopped) return
     const a = new Audio(u)
-    a.volume = Math.min(1, sfxVolume * SFX[name].gain)
+    a.volume = volume
     a.play().catch(() => {
       /* Autoplay vor der ersten Interaktion blockiert – egal */
     })
+    el = a
   }
+  const url = resolved.get(name)
   if (url) play(url)
-  else void resolve(name).then((u) => u && play(u))
+  else if (url === undefined) void resolve(name).then((u) => u && play(u))
+  return {
+    fadeOut(ms = 250) {
+      stopped = true
+      const a = el
+      if (!a || a.paused) return
+      const from = a.volume
+      const begin = performance.now()
+      const step = (now: number) => {
+        const t = Math.min(1, (now - begin) / ms)
+        a.volume = from * (1 - t)
+        if (t < 1) requestAnimationFrame(step)
+        else a.pause()
+      }
+      requestAnimationFrame(step)
+    },
+  }
 }
 
 // ---------- Musik (Playlists) ----------
 //
 // public/audio/music/playlist.json, z.B.:
-//   { "lobby": ["space-ambient.mp3", "nebula.mp3"], "game": ["battle-1.mp3", "battle-2.mp3"] }
+//   {
+//     "lobby": ["space-ambient.mp3", { "file": "nebula.mp3", "start": "1:23", "fade": 4 }],
+//     "game": ["battle-1.mp3"]
+//   }
+// Einträge: Dateiname oder Objekt mit
+//   start  Einstiegspunkt in Sekunden (83) oder "m:ss" / "h:mm:ss" – gilt bei jedem Abspielen des Titels
+//   fade   Einblenden in Sekunden (Standard 2, 0 = aus)
 // Titel liegen im selben Ordner. Ohne playlist.json: lobby.mp3 / game.mp3.
 // Die Titel laufen nacheinander (Start bei einem zufälligen), danach wieder von vorn.
 
 const MUSIC_DIR = '/audio/music/'
-type Playlists = Record<MusicTrack, string[]>
+const DEFAULT_FADE_S = 2
+/** Beim Wechsel (Lobby → Spiel, nächster Titel): alter Titel blendet so lange aus, während der neue schon lädt */
+const SWITCH_FADE_OUT_MS = 1500
+
+interface Track {
+  file: string
+  /** Einstiegspunkt in Sekunden */
+  start: number
+  /** Einblenden in Sekunden */
+  fade: number
+}
+type Playlists = Record<MusicTrack, Track[]>
 
 let playlists: Playlists | null = null
 let music: HTMLAudioElement | null = null
@@ -102,35 +220,121 @@ let index = 0
 let unlocked = false
 /** fehlgeschlagene Titel in Folge – verhindert endloses Weiterspringen */
 let failures = 0
+/** Titel, der gerade eingeblendet wird (dessen Lautstärke steuert die Einblendung) */
+let fading: HTMLAudioElement | null = null
+
+/** "1:23" → 83, "1:02:03" → 3723, 83 → 83; Ungültiges → `fallback` */
+function seconds(v: unknown, fallback: number): number {
+  const n =
+    typeof v === 'number'
+      ? v
+      : typeof v === 'string'
+        ? v
+            .trim()
+            .split(':')
+            .reduce((acc, part) => acc * 60 + Number(part), 0)
+        : NaN
+  return Number.isFinite(n) && n >= 0 ? n : fallback
+}
+
+/** Eintrag aus playlist.json: "datei.mp3" oder { "file": "datei.mp3", "start": "1:23", "fade": 4 } */
+function toTrack(entry: unknown): Track | null {
+  if (typeof entry === 'string' && entry) return { file: entry, start: 0, fade: DEFAULT_FADE_S }
+  if (entry && typeof entry === 'object') {
+    const { file, start, fade } = entry as { file?: unknown; start?: unknown; fade?: unknown }
+    if (typeof file === 'string' && file) {
+      return { file, start: seconds(start, 0), fade: seconds(fade, DEFAULT_FADE_S) }
+    }
+  }
+  logger.debug(`Ungültiger Playlist-Eintrag: ${JSON.stringify(entry)}`)
+  return null
+}
+
+function toTracks(list: unknown): Track[] {
+  return Array.isArray(list) ? list.map(toTrack).filter((t): t is Track => t !== null) : []
+}
 
 async function loadPlaylists(): Promise<Playlists> {
   if (playlists) return playlists
-  const fallback: Playlists = { lobby: ['lobby.mp3'], game: ['game.mp3'] }
+  const fallback: Playlists = {
+    lobby: [{ file: 'lobby.mp3', start: 0, fade: DEFAULT_FADE_S }],
+    game: [{ file: 'game.mp3', start: 0, fade: DEFAULT_FADE_S }],
+  }
   try {
     const res = await fetch(`${MUSIC_DIR}playlist.json`, { cache: 'no-cache' })
-    const data = res.ok ? ((await res.json()) as Partial<Playlists>) : {}
-    playlists = {
-      lobby: Array.isArray(data.lobby) && data.lobby.length ? data.lobby : fallback.lobby,
-      game: Array.isArray(data.game) && data.game.length ? data.game : fallback.game,
-    }
+    const data = res.ok ? ((await res.json()) as Record<string, unknown>) : {}
+    const lobby = toTracks(data.lobby)
+    const game = toTracks(data.game)
+    playlists = { lobby: lobby.length ? lobby : fallback.lobby, game: game.length ? game : fallback.game }
   } catch {
     playlists = fallback
   }
   return playlists
 }
 
-function playIndex(list: string[]) {
-  music?.pause()
-  const file = list[index % list.length]!
-  const a = new Audio(MUSIC_DIR + file)
-  a.volume = musicVolume
+/** Lautstärke von 0 auf die eingestellte Musiklautstärke hochziehen (folgt Änderungen in den Einstellungen) */
+function fadeIn(a: HTMLAudioElement, secs: number) {
+  if (secs <= 0) {
+    a.volume = musicVolume
+    return
+  }
+  fading = a
+  const begin = performance.now()
+  const step = (now: number) => {
+    if (fading !== a || music !== a) return
+    const t = Math.min(1, (now - begin) / (secs * 1000))
+    // leicht beschleunigt einblenden – klingt natürlicher als linear
+    a.volume = musicVolume * t * t
+    if (t < 1) requestAnimationFrame(step)
+    else fading = null
+  }
+  requestAnimationFrame(step)
+}
+
+/** Titel ausblenden und danach anhalten (Lautstärke ab dem aktuellen Stand) */
+function fadeOutAndStop(a: HTMLAudioElement, ms: number) {
+  if (a.paused || a.volume <= 0) {
+    a.pause()
+    return
+  }
+  const from = a.volume
+  const begin = performance.now()
+  const step = (now: number) => {
+    const t = Math.min(1, (now - begin) / ms)
+    a.volume = from * (1 - t)
+    if (t < 1) requestAnimationFrame(step)
+    else a.pause()
+  }
+  requestAnimationFrame(step)
+}
+
+function playIndex(list: Track[]) {
+  // alten Titel nicht hart abbrechen, sondern ausblenden – der neue lädt währenddessen und blendet sich ein
+  if (music) fadeOutAndStop(music, SWITCH_FADE_OUT_MS)
+  const track = list[index % list.length]!
+  const a = new Audio(MUSIC_DIR + track.file)
+  a.volume = track.fade > 0 ? 0 : musicVolume
+  // Einstiegspunkt setzen, sobald die Länge bekannt ist (liegt er hinter dem Ende: von vorn)
+  if (track.start > 0) {
+    a.addEventListener(
+      'loadedmetadata',
+      () => {
+        if (!Number.isFinite(a.duration) || track.start < a.duration) a.currentTime = track.start
+      },
+      { once: true },
+    )
+  }
   // Titel zu Ende → nächster; fehlt eine Datei, wird sie übersprungen (aber nicht endlos)
-  a.addEventListener('ended', () => void nextTrack())
+  // nur der aktuelle Titel darf weiterschalten (ein ausblendender alter nicht)
+  a.addEventListener('ended', () => music === a && void nextTrack())
   a.addEventListener('playing', () => (failures = 0))
+  // erst einblenden, wenn wirklich Ton kommt (nicht während des Ladens)
+  a.addEventListener('playing', () => fadeIn(a, track.fade), { once: true })
   a.addEventListener(
     'error',
     () => {
-      logger.debug(`Musik nicht gefunden: ${file}`)
+      logger.debug(`Musik nicht gefunden: ${track.file}`)
+      if (music !== a) return
       failures++
       if (failures < list.length) void nextTrack()
     },
@@ -146,7 +350,8 @@ async function startWanted() {
     return
   }
   if (music && playing === wanted) {
-    music.volume = musicVolume
+    // während des Einblendens übernimmt fadeIn die Lautstärke
+    if (fading !== music) music.volume = musicVolume
     if (music.paused) music.play().catch(() => {})
     return
   }
@@ -181,6 +386,7 @@ export function setVolumes(sfx: number, mus: number) {
 export function installAudioUnlock() {
   const unlock = () => {
     unlocked = true
+    void audioContext()?.resume().catch(() => {})
     void startWanted()
     window.removeEventListener('pointerdown', unlock)
     window.removeEventListener('keydown', unlock)

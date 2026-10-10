@@ -5,6 +5,37 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Test: Warp-Übergang Lobby → Spiel
+
+**Ergebnis:**
+- Beim Spielstart ein „Hyperspace“-Effekt: Sterne strecken sich aus der Bildmitte zu Lichtstreifen, am Ende ein weißer Blitz.
+- Danach fliegen die Elemente des Spielbretts nacheinander klein aus der Bildmitte an ihren Platz.
+- Abschaltbar in den Einstellungen („Warp-Übergang ins Spiel (Test)“). Übersprungen im Hintergrund-Tab und bei „Bewegung reduzieren“.
+- Nichts wartet auf ein Animationsende (siehe AUDIT F10). Aufgeräumt wird per Zeitgeber.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/utils/warp.ts` | **Neu:** `playWarp` (Canvas-Sternenflug), `assembleFromCenter` (Versatz zur Mitte je Element als CSS-Variable), `motionAllowed`. |
+| `frontend/src/App.vue` | Angezeigter Bildschirm `shown`: Bei Lobby → Spiel bleibt die Lobby bis zum Blitz stehen, dann erscheint das Spielbrett und baut sich auf. |
+| `frontend/src/style.css` | `.warp-canvas`, `.assemble` mit Keyframes. |
+| `frontend/src/stores/settings.ts`, `components/SettingsDialog.vue` | Schalter `warp` (Standard an). |
+
+---
+
+## Rapidfire-Icon · weicherer Hover-Zoom · Musik mit Einstiegspunkt und Fade-in · Ton an/aus · Sound-Abfolge · Musik-Übergang
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/modes/index.ts`, `components/GameCard.vue`, `components/BattlePanel.vue` | Rapidfire-Icon `⚡` (farbiges Emoji) → Textzeichen `↯` in Fähigkeitsfarbe. |
+| `frontend/src/utils/audio.ts`, `stores/game.ts`, `views/GameView.vue`, `nginx.conf.template` | Effekte kamen zu spät: werden jetzt einmal vorgeladen und dekodiert (Web Audio) statt pro Sound ein `<audio>`-Element mit Server-Nachfrage. Eigene Fähigkeit (Rapidfire/Schild/Scan) klingt sofort beim Klick, das Server-Echo spielt sie nicht doppelt. nginx: Audiodateien 1 h cachebar (vorher `no-cache`). |
+| `frontend/src/utils/audio.ts`, `public/audio/README.md` | Musikwechsel (Lobby ↔ Spiel, nächster Titel): alter Titel blendet über 1,5 s aus, während der neue lädt und sich einblendet. Ein ausblendender Titel schaltet nicht mehr selbst weiter. |
+| `frontend/src/stores/game.ts`, `utils/audio.ts` | Sound-Abfolge: Der Kampf-Sound startet frühestens 0,7 s nach einem Fähigkeits-Sound (Rapidfire, Schild, Scan); der Fähigkeits-Sound wird dann kurz ausgeblendet. Vorher liefen beide gleichzeitig (Schild: dieselbe Server-Nachricht; Rapidfire: Explosion ~4 s, KI kontert nach 0,6 s). `playSfx` gibt dafür ein `SfxHandle` mit `fadeOut` zurück. |
+| `frontend/src/components/SettingsDialog.vue`, `stores/settings.ts` | Einstellungen: An/Aus-Schalter für Effekte und Musik über dem jeweiligen Regler. Die Lautstärke bleibt beim Ausschalten erhalten; gespeichert als `sfxOn`/`musicOn`. |
+| `frontend/src/utils/audio.ts`, `public/audio/README.md` | Musik: Playlist-Einträge auch als `{ "file", "start", "fade" }` – Einstiegspunkt (`83` oder `"1:23"`) und Einblenden (Standard 2 s, folgt der eingestellten Lautstärke). |
+| `frontend/src/components/GameCard.vue` | Hover-Zoom ohne Verzögerung, Vergrößern/Verkleinern 220 ms mit derselben Kurve. Die verlassene Karte sinkt schrittweise unter die neue (`z-index` wird mit animiert), statt nach vorn zu springen. |
+
+---
+
 ## Kartensets ein-/ausschaltbar · Deck-Editor nach Sets · Mobile-Ansicht
 
 **Ergebnis:**

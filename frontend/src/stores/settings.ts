@@ -13,6 +13,11 @@ interface Saved {
   battleDisplay?: BattleDisplay
   sfxVolume?: number
   musicVolume?: number
+  /** an/aus unabhängig von der Lautstärke (die bleibt beim Ausschalten erhalten) */
+  sfxOn?: boolean
+  musicOn?: boolean
+  /** Test: Warp-Übergang Lobby → Spiel */
+  warp?: boolean
   /** alt: Sounds an/aus */
   sound?: boolean
 }
@@ -32,21 +37,33 @@ export const useSettingsStore = defineStore('settings', () => {
   const battleDisplay = ref<BattleDisplay>(saved.battleDisplay ?? 'auto')
   const sfxVolume = ref(saved.sound === false ? 0 : clamp(saved.sfxVolume, 0.8))
   const musicVolume = ref(clamp(saved.musicVolume, 0.4))
+  const sfxOn = ref(saved.sfxOn !== false)
+  const musicOn = ref(saved.musicOn !== false)
+  const warp = ref(saved.warp !== false)
   const open = ref(false)
 
-  setVolumes(sfxVolume.value, musicVolume.value)
+  /** Lautstärken, die tatsächlich gelten (ausgeschaltet = 0) */
+  const applyVolumes = () => setVolumes(sfxOn.value ? sfxVolume.value : 0, musicOn.value ? musicVolume.value : 0)
+  applyVolumes()
 
-  watch([battleDisplay, sfxVolume, musicVolume], () => {
-    setVolumes(sfxVolume.value, musicVolume.value)
+  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, warp], () => {
+    applyVolumes()
     try {
       localStorage.setItem(
         KEY,
-        JSON.stringify({ battleDisplay: battleDisplay.value, sfxVolume: sfxVolume.value, musicVolume: musicVolume.value }),
+        JSON.stringify({
+          battleDisplay: battleDisplay.value,
+          sfxVolume: sfxVolume.value,
+          musicVolume: musicVolume.value,
+          sfxOn: sfxOn.value,
+          musicOn: musicOn.value,
+          warp: warp.value,
+        }),
       )
     } catch {
       /* nicht speicherbar – gilt dann nur bis zum Neuladen */
     }
   })
 
-  return { battleDisplay, sfxVolume, musicVolume, open }
+  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, warp, open, applyVolumes }
 })

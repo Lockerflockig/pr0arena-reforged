@@ -51,6 +51,14 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
     }
 
+    # Sounds und Musik: eine Stunde ohne Rückfrage beim Server nutzbar (sonst fragt jeder Effekt
+    # vor dem Abspielen erst nach – hörbar zu spät). Dateinamen ohne Hash → nicht „immutable“.
+    location ~* \.(mp3|ogg|wav|m4a)$ {
+        expires 1h;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
         add_header Cache-Control "no-cache" always;

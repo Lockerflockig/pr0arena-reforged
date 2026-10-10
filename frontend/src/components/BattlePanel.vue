@@ -8,7 +8,7 @@ import { useSettingsStore } from '../stores/settings'
 import GameCard from './GameCard.vue'
 import { ABILITIES } from '../modes'
 
-/** Kurzform für das Panel: „⚡ +10“, „⛉“, „◎“ */
+/** Kurzform für das Panel: „↯ +10“, „⛉“, „◎“ */
 function abilityTags(list: string[] | undefined, bonus: number): string[] {
   return (list ?? []).map((a) =>
     a === 'overload' ? `${ABILITIES.overload.icon} +${bonus}` : (ABILITIES[a as keyof typeof ABILITIES]?.icon ?? a),

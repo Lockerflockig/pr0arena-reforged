@@ -120,17 +120,21 @@ function confirmMulligan() {
   act({ type: 'action', action: { kind: 'mulligan', card_ids: [...mulligan.value] } })
 }
 function attack(stat: string) {
-  if (picked.value === null) return
+  if (picked.value === null || game.waiting) return
+  if (ability.value) game.playOwnAbility(ability.value)
   act({ type: 'action', action: { kind: 'attack', card_id: picked.value, stat, ability: ability.value ?? undefined } })
 }
 function defend() {
-  if (picked.value === null) return
+  if (picked.value === null || game.waiting) return
+  if (ability.value) game.playOwnAbility(ability.value)
   act({ type: 'action', action: { kind: 'defend', card_id: picked.value, ability: ability.value ?? undefined } })
 }
 function chooseStat(stat: string) {
   act({ type: 'action', action: { kind: 'choose_stat', stat } })
 }
 function scan() {
+  if (game.waiting) return
+  game.playOwnAbility('scan')
   act({ type: 'action', action: { kind: 'special', name: 'scan' } })
 }
 function forfeit() {

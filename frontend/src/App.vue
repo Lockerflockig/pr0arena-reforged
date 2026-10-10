@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { connect, installReconnectTriggers } from './services/connection'
 import { useSessionStore } from './stores/session'
 import { useGameStore } from './stores/game'
 import { useLobbyStore } from './stores/lobby'
 import { useSettingsStore } from './stores/settings'
 import { setMusic } from './utils/audio'
+import { assembleFromCenter, motionAllowed, playWarp } from './utils/warp'
 import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
@@ -14,7 +15,7 @@ import ToastHost from './components/ToastHost.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 
 // Früh anlegen, damit die Lautstärken ab dem ersten Ton gelten
-useSettingsStore()
+const settings = useSettingsStore()
 
 const session = useSessionStore()
 const game = useGameStore()
@@ -33,6 +34,28 @@ watch(
   { immediate: true },
 )
 
+// ---------- Test: Warp-Übergang Lobby → Spiel ----------
+// Angezeigt wird `shown`: Beim Wechsel ins Spiel bleibt die Lobby stehen, bis der Warp aufblitzt;
+// dann erscheint das Spielbrett und baut sich aus der Bildmitte auf.
+const shown = ref(screen.value)
+const arrivedByWarp = ref(false)
+watch(screen, async (next, prev) => {
+  const warp = next === 'game' && (prev === 'lobby' || prev === 'decks') && settings.warp && motionAllowed()
+  if (!warp) {
+    arrivedByWarp.value = false
+    shown.value = next
+    return
+  }
+  await playWarp()
+  // Inzwischen kann sich der Bildschirm schon wieder geändert haben (z.B. Spiel sofort beendet)
+  arrivedByWarp.value = screen.value === 'game'
+  shown.value = screen.value
+  if (!arrivedByWarp.value) return
+  await nextTick()
+  const board = document.querySelector('.board')
+  if (board) assembleFromCenter(board)
+})
+
 onMounted(() => {
   connect()
   installReconnectTriggers()
@@ -48,13 +71,13 @@ onMounted(() => {
     </div>
 
     <!-- Reine Einblend-Animation per CSS: blockiert nie (auch nicht in Hintergrund-Tabs) -->
-    <div :key="screen" class="screen">
-      <LoginView v-if="screen === 'login'" />
-      <main v-else-if="screen === 'loading'" class="loading">
+    <div :key="shown" class="screen" :class="{ warped: arrivedByWarp }">
+      <LoginView v-if="shown === 'login'" />
+      <main v-else-if="shown === 'loading'" class="loading">
         <span class="pulse" />
       </main>
-      <GameView v-else-if="screen === 'game'" />
-      <DeckEditorView v-else-if="screen === 'decks'" />
+      <GameView v-else-if="shown === 'game'" />
+      <DeckEditorView v-else-if="shown === 'decks'" />
       <LobbyView v-else />
     </div>
 
@@ -111,6 +134,10 @@ onMounted(() => {
 }
 .screen {
   animation: screen-in 160ms var(--ease) backwards;
+}
+/* nach dem Warp übernimmt der Aufbau aus der Mitte */
+.screen.warped {
+  animation: none;
 }
 @keyframes screen-in {
   from {

@@ -90,7 +90,7 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
       <span>{{ highlightedStat }}</span>
       <template v-if="bonus">
         <span class="was">{{ base }}</span>
-        <strong class="boosted">⚡{{ value }}</strong>
+        <strong class="boosted">↯{{ value }}</strong>
       </template>
       <strong v-else>{{ value }}</strong>
     </div>
@@ -152,7 +152,21 @@ img {
     0 14px 30px rgba(0, 0, 0, 0.55);
 }
 
-/* Hover-Zoom: Karte wächst an Ort und Stelle (nur mit Maus), kurz verzögert gegen Flackern beim Drüberfahren */
+/* Hover-Zoom: Karte wächst an Ort und Stelle (nur mit Maus).
+   Weich beim Wandern über die Hand: Vergrößern und Verkleinern gleich lang, ohne Verzögerung.
+   Die Ebene (z-index) sinkt beim Verlassen schrittweise mit – so liegt die verlassene Karte
+   sofort unter der neuen, schrumpft aber noch sichtbar darunter weiter, statt nach vorn zu springen. */
+.card.zoom-up,
+.card.zoom-down,
+.card.zoom-center {
+  --zoom-ms: 220ms;
+  z-index: 1;
+  transition:
+    transform var(--zoom-ms) var(--ease),
+    box-shadow var(--zoom-ms) var(--ease),
+    filter var(--med),
+    z-index var(--zoom-ms) linear;
+}
 .card.zoom-up {
   transform-origin: 50% 100%;
 }
@@ -167,10 +181,15 @@ img {
   .card.zoom-down:hover,
   .card.zoom-center:hover {
     --zoom: 1.2;
-    z-index: 20;
+    z-index: 30;
     transform: translateY(var(--lift, 0px)) scale(var(--zoom));
-    transition-delay: 120ms;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+    /* neue Karte sofort nach vorn */
+    transition:
+      transform var(--zoom-ms) var(--ease),
+      box-shadow var(--zoom-ms) var(--ease),
+      filter var(--med),
+      z-index 0s;
   }
   .card.small.zoom-up:hover,
   .card.small.zoom-down:hover,

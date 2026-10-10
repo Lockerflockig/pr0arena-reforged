@@ -4,7 +4,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Ability, GameEvent, GameMsg, Seat } from '../protocol'
-import { playSfx, type SfxName } from '../utils/audio'
+import { playSfx, type SfxHandle, type SfxName } from '../utils/audio'
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
   /** In dieser Runde eingesetzte Fähigkeiten je Sitzplatz (Chaos) */
@@ -12,6 +12,10 @@ export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
 }
 
 const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield' }
+/** So lange klingt ein Fähigkeits-Sound mindestens an, bevor der Kampf-Sound folgt.
+ *  Danach wird er ausgeblendet – manche Effekte sind sehr lang (z.B. Explosion ~4 s). */
+const ABILITY_LEAD_MS = 700
+const ABILITY_FADE_MS = 300
 
 export const useGameStore = defineStore('game', () => {
   const current = ref<GameMsg | null>(null)
@@ -28,6 +32,31 @@ export const useGameStore = defineStore('game', () => {
   const waiting = ref(false)
   /** Fähigkeiten seit dem letzten Kampf – werden dem nächsten Kampf zugeordnet */
   let roundAbilities: [Ability[], Ability[]] = [[], []]
+  /** Zuletzt gestarteter Fähigkeits-Sound (für die Abfolge Fähigkeit → Kampf) */
+  let abilitySound: { handle: SfxHandle; at: number } | null = null
+  /** Eigene Fähigkeit, deren Sound schon beim Klick lief – das Echo vom Server spielt ihn nicht nochmal */
+  let ownAbilityPlayed: Ability | null = null
+
+  /** Eigene Fähigkeit sofort hörbar machen (nicht erst, wenn der Server antwortet) */
+  function playOwnAbility(ability: Ability) {
+    const sfx = ABILITY_SFX[ability]
+    if (!sfx) return
+    abilitySound = { handle: playSfx(sfx), at: performance.now() }
+    ownAbilityPlayed = ability
+  }
+
+  /** Kampf-Sound nach einem eventuell laufenden Fähigkeits-Sound, nicht gleichzeitig */
+  function playBattleSound() {
+    const prev = abilitySound
+    abilitySound = null
+    const wait = prev ? Math.max(0, ABILITY_LEAD_MS - (performance.now() - prev.at)) : 0
+    const go = () => {
+      prev?.handle.fadeOut(ABILITY_FADE_MS)
+      playSfx('battle')
+    }
+    if (wait > 0) setTimeout(go, wait)
+    else go()
+  }
 
   const view = computed(() => current.value?.view ?? null)
   const players = computed(() => current.value?.players ?? null)
@@ -45,6 +74,7 @@ export const useGameStore = defineStore('game', () => {
     if (!sameGame) {
       lastBattle.value = null
       roundAbilities = [[], []]
+      abilitySound = null
       closed.value = false
       endSfx.value = null
       if (msg.view.you !== null) playSfx('match')
@@ -58,11 +88,12 @@ export const useGameStore = defineStore('game', () => {
           lastBattle.value = { ...ev, abilities: roundAbilities }
           roundAbilities = [[], []]
           battleSeq.value++
-          playSfx('battle')
+          playBattleSound()
           break
         case 'ability_used':
           roundAbilities[ev.seat].push(ev.ability)
-          if (ABILITY_SFX[ev.ability]) playSfx(ABILITY_SFX[ev.ability]!)
+          if (you !== null && ev.seat === you && ownAbilityPlayed === ev.ability) ownAbilityPlayed = null
+          else if (ABILITY_SFX[ev.ability]) abilitySound = { handle: playSfx(ABILITY_SFX[ev.ability]!), at: performance.now() }
           break
         case 'turn_started':
           if (you !== null && ev.seat === you) playSfx('turn')
@@ -73,6 +104,8 @@ export const useGameStore = defineStore('game', () => {
           break
       }
     }
+    // Das Echo der eigenen Fähigkeit kommt mit der nächsten Nachricht – danach nicht mehr erwarten
+    ownAbilityPlayed = null
   }
 
   function markClosed(gameId: string) {
@@ -87,5 +120,5 @@ export const useGameStore = defineStore('game', () => {
     endSfx.value = null
   }
 
-  return { current, closed, lastBattle, battleSeq, endSfx, waiting, view, players, me, opp, isSpectator, apply, markClosed, clear }
+  return { current, closed, lastBattle, battleSeq, endSfx, waiting, view, players, me, opp, isSpectator, apply, playOwnAbility, markClosed, clear }
 })

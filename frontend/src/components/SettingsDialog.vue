@@ -15,36 +15,41 @@ const displays: { id: BattleDisplay; label: string }[] = [
   { id: 'banner', label: 'Leiste' },
 ]
 
-const draft = reactive({ battleDisplay: settings.battleDisplay, sfxVolume: settings.sfxVolume, musicVolume: settings.musicVolume })
+const current = () => ({
+  battleDisplay: settings.battleDisplay,
+  sfxVolume: settings.sfxVolume,
+  musicVolume: settings.musicVolume,
+  sfxOn: settings.sfxOn,
+  musicOn: settings.musicOn,
+  warp: settings.warp,
+})
+const draft = reactive(current())
 
 // Beim Öffnen: Entwurf = aktueller Stand
 watch(
   () => settings.open,
   (open) => {
-    if (open) Object.assign(draft, { battleDisplay: settings.battleDisplay, sfxVolume: settings.sfxVolume, musicVolume: settings.musicVolume })
+    if (open) Object.assign(draft, current())
   },
 )
 
 // Vorhören
 watch(
-  () => [draft.sfxVolume, draft.musicVolume],
-  () => settings.open && setVolumes(draft.sfxVolume, draft.musicVolume),
+  () => [draft.sfxVolume, draft.musicVolume, draft.sfxOn, draft.musicOn],
+  () =>
+    settings.open &&
+    setVolumes(draft.sfxOn ? draft.sfxVolume : 0, draft.musicOn ? draft.musicVolume : 0),
 )
 
-const dirty = () =>
-  draft.battleDisplay !== settings.battleDisplay ||
-  draft.sfxVolume !== settings.sfxVolume ||
-  draft.musicVolume !== settings.musicVolume
+const dirty = () => (Object.keys(draft) as (keyof typeof draft)[]).some((k) => draft[k] !== settings[k])
 
 function apply() {
-  settings.battleDisplay = draft.battleDisplay
-  settings.sfxVolume = draft.sfxVolume
-  settings.musicVolume = draft.musicVolume
+  Object.assign(settings, { ...draft })
   settings.open = false
 }
 
 function discard() {
-  setVolumes(settings.sfxVolume, settings.musicVolume)
+  settings.applyVolumes()
   settings.open = false
 }
 
@@ -77,23 +82,70 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
           </div>
         </div>
 
-        <label class="row">
-          <span class="label">Effekte <span class="num">{{ pct(draft.sfxVolume) }}</span></span>
-          <input
-            v-model.number="draft.sfxVolume"
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            @change="playSfx('select')"
-          />
-        </label>
+        <div class="row" :class="{ muted: !draft.sfxOn }">
+          <div class="label">
+            <span>Effekte</span>
+            <button
+              class="chip toggle"
+              :class="{ on: draft.sfxOn }"
+              :aria-pressed="draft.sfxOn"
+              @click="draft.sfxOn = !draft.sfxOn"
+            >
+              {{ draft.sfxOn ? 'An' : 'Aus' }}
+            </button>
+          </div>
+          <label class="slider">
+            <input
+              v-model.number="draft.sfxVolume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              aria-label="Lautstärke Effekte"
+              :disabled="!draft.sfxOn"
+              @change="playSfx('select')"
+            />
+            <span class="num">{{ pct(draft.sfxVolume) }}</span>
+          </label>
+        </div>
 
-        <label class="row">
-          <span class="label">Musik <span class="num">{{ pct(draft.musicVolume) }}</span></span>
-          <input v-model.number="draft.musicVolume" type="range" min="0" max="1" step="0.05" />
-        </label>
-        <button class="ghost next" :disabled="draft.musicVolume <= 0" @click="nextTrack()">⏭ Nächster Titel</button>
+        <div class="row" :class="{ muted: !draft.musicOn }">
+          <div class="label">
+            <span>Musik</span>
+            <button
+              class="chip toggle"
+              :class="{ on: draft.musicOn }"
+              :aria-pressed="draft.musicOn"
+              @click="draft.musicOn = !draft.musicOn"
+            >
+              {{ draft.musicOn ? 'An' : 'Aus' }}
+            </button>
+          </div>
+          <label class="slider">
+            <input
+              v-model.number="draft.musicVolume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              aria-label="Lautstärke Musik"
+              :disabled="!draft.musicOn"
+            />
+            <span class="num">{{ pct(draft.musicVolume) }}</span>
+          </label>
+        </div>
+        <button class="ghost next" :disabled="!draft.musicOn || draft.musicVolume <= 0" @click="nextTrack()">
+          ⏭ Nächster Titel
+        </button>
+
+        <div class="row">
+          <div class="label">
+            <span>Warp-Übergang ins Spiel <span class="muted">(Test)</span></span>
+            <button class="chip toggle" :class="{ on: draft.warp }" :aria-pressed="draft.warp" @click="draft.warp = !draft.warp">
+              {{ draft.warp ? 'An' : 'Aus' }}
+            </button>
+          </div>
+        </div>
 
         <p class="muted note">Gilt für dieses Gerät.</p>
         <div class="buttons">
@@ -134,6 +186,26 @@ h2 {
 .row .label {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+}
+.toggle {
+  min-width: 52px;
+  padding: 4px 10px;
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.slider input {
+  flex: 1;
+}
+.slider .num {
+  min-width: 3.2em;
+  text-align: right;
+}
+.row.muted .slider {
+  opacity: 0.4;
 }
 .seg {
   display: flex;
