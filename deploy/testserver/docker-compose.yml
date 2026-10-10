@@ -39,9 +39,12 @@ services:
       JWT_SECRET_FILE: /run/secrets/jwt_secret
       ARENA_KEY_FILE: /run/secrets/pr0data_api_key
       LOGIN_PASSWORD_FILE: /run/secrets/devapi_login_password
+      CARD_IMAGES_DIR: /cards
     secrets: [jwt_secret, pr0data_api_key, devapi_login_password]
     volumes:
       - devapi_data:/data
+      # Kartenbilder (Ordner pr0game-TCG-Cards); fehlt der Ordner, gibt es Platzhalterbilder
+      - ${CARD_IMAGES_DIR:-./card-images}:/cards:ro
 
   backend:
     build: ../../backend

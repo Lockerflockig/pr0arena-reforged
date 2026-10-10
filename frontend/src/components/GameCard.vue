@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Karte, minimalistisch: Bild + feiner Rand. Seltenheit (aus dem Kartennamen, wie bisher)
-// nur als Randfarbe/Glanz. Die alten, aufwendigen Effekte liegen in .old/v2.
+// Karte, minimalistisch: nur das Kartenbild (der Rahmen ist Teil des Bildes).
+// Die alten, aufwendigen Effekte liegen in .old/v2.
+// Größe: `--card-w` / `--card-w-small` vom Elternelement (Spielbrett), sonst feste Werte.
 import { computed } from 'vue'
 import type { Card } from '../protocol'
 
@@ -16,6 +17,8 @@ const props = defineProps<{
   highlightedStat?: string | null
   /** zusätzlicher Bonus auf den Badge-Wert (z.B. Rapidfire) */
   bonus?: number
+  /** beim Überfahren mit der Maus an Ort und Stelle vergrößern (nur Desktop), in diese Richtung wachsen */
+  zoom?: 'up' | 'down' | 'center'
 }>()
 
 defineEmits<{ click: [] }>()
@@ -26,22 +29,12 @@ const base = computed(() => {
 })
 const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, base.value + props.bonus) : base.value))
 
-const rarity = computed(() => {
-  const n = props.card.name
-  if (/xmas/i.test(n)) return 'xmas'
-  if (/rainbow[- ]?rare|\bholo\b|shiny/i.test(n)) return 'holo'
-  if (/promo|gold|nero/i.test(n)) return 'gold'
-  if (/semi[- ]?rare/i.test(n)) return 'rare'
-  if (/\bartwork\b|signed\s+by/i.test(n)) return 'art'
-  if (/saved the day|combat report|umode|catchup|bannhammer|banned|rip server|statistics/i.test(n)) return 'special'
-  return 'common'
-})
 </script>
 
 <template>
   <div
     class="card"
-    :class="[rarity, { interactive, selected, dimmed, small }]"
+    :class="[zoom && `zoom-${zoom}`, { interactive, selected, dimmed, small }]"
     :role="interactive ? 'button' : undefined"
     :tabindex="interactive ? 0 : undefined"
     :aria-label="card.name"
@@ -64,16 +57,14 @@ const rarity = computed(() => {
 
 <style scoped>
 .card {
-  --w: 150px;
-  --ring: rgba(255, 255, 255, 0.14);
+  --w: var(--card-w, 150px);
   position: relative;
   width: var(--w);
-  aspect-ratio: 5 / 7;
+  /* Seitenverhältnis der Kartenbilder (pr0game-TCG: ca. 2:3) */
+  aspect-ratio: 2 / 3;
   border-radius: var(--card-radius);
   background: #0b0d16;
-  box-shadow:
-    0 0 0 1px var(--ring),
-    0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   transition:
     transform var(--fast) var(--ease),
     box-shadow var(--fast) var(--ease),
@@ -81,53 +72,15 @@ const rarity = computed(() => {
   user-select: none;
 }
 .card.small {
-  --w: 96px;
+  --w: var(--card-w-small, 96px);
 }
 img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* nie beschneiden – die Sets haben leicht unterschiedliche Seitenverhältnisse */
+  object-fit: contain;
   border-radius: var(--card-radius);
   display: block;
-}
-
-/* Seltenheit */
-.card.rare {
-  --ring: rgba(94, 231, 255, 0.55);
-}
-.card.art {
-  --ring: rgba(255, 120, 200, 0.6);
-}
-.card.gold,
-.card.special {
-  --ring: rgba(255, 200, 87, 0.75);
-}
-.card.xmas {
-  --ring: rgba(190, 235, 255, 0.8);
-}
-.card.holo::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: var(--card-radius);
-  padding: 1px;
-  background: conic-gradient(from var(--a, 0deg), #5ee7ff, #a68bff, #ff7ac8, #ffc857, #5ee7ff);
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: spin 6s linear infinite;
-  pointer-events: none;
-}
-@property --a {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-@keyframes spin {
-  to {
-    --a: 360deg;
-  }
 }
 
 /* Zustände */
@@ -135,17 +88,50 @@ img {
   cursor: pointer;
 }
 .card.interactive:hover {
-  transform: translateY(-6px);
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 14px 30px rgba(0, 0, 0, 0.55);
+  --lift: -6px;
+  transform: translateY(var(--lift));
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
 }
 .card.selected {
-  transform: translateY(-12px);
+  --lift: -12px;
+  transform: translateY(var(--lift));
   box-shadow:
     0 0 0 2px var(--accent),
     0 0 24px rgba(94, 231, 255, 0.35),
     0 14px 30px rgba(0, 0, 0, 0.55);
+}
+
+/* Hover-Zoom: Karte wächst an Ort und Stelle (nur mit Maus), kurz verzögert gegen Flackern beim Drüberfahren */
+.card.zoom-up {
+  transform-origin: 50% 100%;
+}
+.card.zoom-down {
+  transform-origin: 50% 0;
+}
+.card.zoom-center {
+  transform-origin: 50% 50%;
+}
+@media (hover: hover) and (pointer: fine) {
+  .card.zoom-up:hover,
+  .card.zoom-down:hover,
+  .card.zoom-center:hover {
+    --zoom: 1.2;
+    z-index: 20;
+    transform: translateY(var(--lift, 0px)) scale(var(--zoom));
+    transition-delay: 120ms;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  }
+  .card.small.zoom-up:hover,
+  .card.small.zoom-down:hover,
+  .card.small.zoom-center:hover {
+    --zoom: 1.6;
+  }
+  /* ausgewählte Karte behält ihren Akzentrand */
+  .card.selected:hover {
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 24px 60px rgba(0, 0, 0, 0.7);
+  }
 }
 .card.dimmed {
   filter: brightness(0.45) saturate(0.6);
@@ -154,7 +140,8 @@ img {
 .badge {
   position: absolute;
   left: 50%;
-  top: -12px;
+  /* unten statt oben – oben steht auf den Karten der Name */
+  bottom: -12px;
   transform: translateX(-50%);
   display: flex;
   align-items: baseline;

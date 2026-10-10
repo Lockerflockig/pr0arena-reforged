@@ -279,15 +279,15 @@ impl Hub {
             tracing::warn!("Decks von {user_id} nicht ladbar: {e}");
             "Deine Decks konnten nicht geladen werden".to_string()
         })?;
-        if !decks.iter().any(|d| d.id == deck_id) {
+        let Some(deck_name) = decks.into_iter().find(|d| d.id == deck_id).map(|d| d.name) else {
             return Err("Dieses Deck gehört dir nicht".into());
-        }
+        };
         let cards = self.data.deck_cards(deck_id).await.map_err(|e| {
             tracing::warn!("Deck {deck_id} nicht ladbar: {e}");
             "Dein Deck konnte nicht geladen werden".to_string()
         })?;
         let info = self.lock().users.get(&user_id).map(|u| u.info.clone()).ok_or("Spieler nicht mehr da")?;
-        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id }, cards))
+        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name }, cards))
     }
 
     async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), String> {
@@ -299,7 +299,13 @@ impl Hub {
                     "Für die KI wurde kein Deck gefunden".to_string()
                 })?;
                 Ok((
-                    Participant::Bot { owner_id: d.owner_id, name: d.owner_name, avatar: d.owner_avatar, deck_id: d.deck_id },
+                    Participant::Bot {
+                        owner_id: d.owner_id,
+                        name: d.owner_name,
+                        avatar: d.owner_avatar,
+                        deck_id: d.deck_id,
+                        deck_name: d.deck_name,
+                    },
                     d.cards,
                 ))
             }

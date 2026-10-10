@@ -8,7 +8,6 @@ const props = defineProps<{
   scoreLabel: string
   /** dieser Spieler ist gerade am Zug */
   active: boolean
-  isYou?: boolean
   /** Chaos: Energie (sonst weglassen) */
   energy?: { value: number; max: number } | null
 }>()
@@ -32,6 +31,12 @@ watch(
 onUnmounted(() => timer && clearInterval(timer))
 
 const initial = computed(() => props.info.name.charAt(0).toUpperCase())
+/** Hover über „Deck“: Deckname (bei der KI mit Besitzer) */
+const deckTitle = computed(() => {
+  const { deck_name: name, deck_owner: owner } = props.info
+  if (!name) return owner ? `Deck von ${owner}` : undefined
+  return owner ? `${name} (von ${owner})` : name
+})
 </script>
 
 <template>
@@ -42,15 +47,11 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
     </div>
 
     <div class="who">
-      <div class="name">
-        {{ info.name }}<span v-if="isYou" class="you">du</span>
-      </div>
+      <div class="name">{{ info.name }}</div>
       <div v-if="!info.connected" class="warn">
         getrennt<template v-if="left != null"> · verliert in {{ left }}s</template>
       </div>
-      <div v-else class="meta num">
-        Deck · {{ player.deck_count }}
-      </div>
+      <div v-else class="meta num" :title="deckTitle">Deck · {{ player.deck_count }}</div>
     </div>
 
     <div v-if="energy" class="energy" :title="`Energie ${energy.value}/${energy.max}`">
@@ -120,17 +121,12 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.you {
-  margin-left: 6px;
-  font-size: 0.68rem;
-  font-weight: 500;
-  color: var(--accent);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
 .meta {
   font-size: 0.78rem;
   color: var(--muted);
+}
+.meta[title] {
+  cursor: help;
 }
 .warn {
   font-size: 0.78rem;

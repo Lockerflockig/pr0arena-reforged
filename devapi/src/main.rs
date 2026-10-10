@@ -4,13 +4,16 @@
 //! - `/`: Login-Seite – Dummy-User wählen, JWT wird ausgestellt und ans Frontend
 //!   weitergeleitet (`?userToken=...`), wie bei pr0data. Optional per Passwort geschützt.
 //! - `/api/...`: die Endpunkte, die der Arena-Server benutzt (inkl. `getsettings`)
-//! - `/images/card/N.svg`: generierte Platzhalterbilder
+//! - `/images/card/<pfad>`: Kartenbilder aus `CARD_IMAGES_DIR` (Pfade aus `cards.json`)
+//! - `/images/placeholder/N.svg`: generierte Platzhalter, falls `CARD_IMAGES_DIR` fehlt oder leer ist
 //! - `/health`: Healthcheck
 
 // Fehler sind hier direkt HTTP-Antworten (`Result<Response, Response>` mit `?`) – bewusst so,
 // für ein Testwerkzeug ist die Größe der Fehlervariante egal.
 #![allow(clippy::result_large_err)]
 
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, Query, State};
@@ -23,6 +26,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 const SEED: &str = include_str!("../seed.sql");
+/// Kartenkatalog (Name, Set, Stats, Bildpfade je Version)
+const CARDS: &str = include_str!("../cards.json");
 
 struct Config {
     port: u16,
@@ -36,6 +41,8 @@ struct Config {
     arena_key: String,
     /// Optional: Passwort für die Dummy-Login-Seite (Pflicht, wenn die devapi öffentlich erreichbar ist)
     login_password: Option<String>,
+    /// Ordner mit den Kartenbildern; `None` (nicht gesetzt oder leer) → Platzhalterbilder
+    images_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -51,6 +58,10 @@ impl Config {
             jwt_secret: secret("JWT_SECRET"),
             arena_key: secret("ARENA_KEY"),
             login_password: optional_secret("LOGIN_PASSWORD"),
+            images_dir: std::env::var("CARD_IMAGES_DIR")
+                .ok()
+                .map(PathBuf::from)
+                .filter(|d| d.read_dir().is_ok_and(|mut e| e.next().is_some())),
         }
     }
 }
@@ -114,14 +125,31 @@ async fn main() {
         .init();
 
     let cfg = Config::from_env();
-    let db = Connection::open(&cfg.db_path).expect("DB öffnen");
+    let mut db = Connection::open(&cfg.db_path).expect("DB öffnen");
+    let tables: Vec<String> = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+        .expect("Tabellen lesen");
+    let has = |t: &str| tables.iter().any(|n| n == t);
+    // DB aus der Zeit vor cards.json (Dummy-Karten ohne Varianten) → komplett neu aufsetzen
+    let outdated = has("users") && !has("card_variants");
+    if outdated {
+        tracing::warn!("Alte devapi-DB ohne Kartenvarianten – wird verworfen und neu befüllt ({})", cfg.db_path);
+        // Fremdschlüssel aus, sonst scheitert das Löschen an der Reihenfolge
+        db.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+        for t in &tables {
+            db.execute_batch(&format!("DROP TABLE \"{t}\";")).expect("alte Tabelle löschen");
+        }
+    }
     db.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-    let empty: bool = db
-        .query_row("SELECT count(*) = 0 FROM sqlite_master WHERE name = 'users'", [], |r| r.get(0))
-        .unwrap();
-    if empty {
+    if !has("users") || outdated {
         db.execute_batch(SEED).expect("seed.sql einspielen");
+        seed_cards(&mut db).expect("cards.json einspielen");
         tracing::info!("Dummy-Daten eingespielt ({})", cfg.db_path);
+    }
+    match &cfg.images_dir {
+        Some(dir) => tracing::info!("Kartenbilder aus {}", dir.display()),
+        None => tracing::warn!("CARD_IMAGES_DIR nicht gesetzt oder leer – Platzhalterbilder"),
     }
 
     let addr = format!("0.0.0.0:{}", cfg.port);
@@ -135,7 +163,8 @@ async fn main() {
         .route("/", get(login_page))
         .route("/health", get(|| async { "OK" }))
         .route("/login/:user_id", get(login))
-        .route("/images/card/:file", get(card_image))
+        .route("/images/card/*path", get(card_image))
+        .route("/images/placeholder/:file", get(placeholder_image))
         .route("/api/getsettings", get(get_settings))
         .route("/api/getuserprofile", get(get_user_profile))
         .route("/api/getuserdecks", get(get_user_decks))
@@ -150,6 +179,122 @@ async fn main() {
 
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
+}
+
+// ==================== Karten aus cards.json ====================
+
+#[derive(Deserialize)]
+struct CardDef {
+    name: String,
+    set: String,
+    stats: CardStats,
+    /// Version (`common`, `rainbow_rare_holo`, `artwork`, ...) → Bildpfad relativ zu `CARD_IMAGES_DIR`
+    versions: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct CardStats {
+    rep: i64,
+    dip: i64,
+    agg: i64,
+    end: i64,
+    tac: i64,
+    act: i64,
+}
+
+/// Reihenfolge der Varianten im Deck-Editor (die erste kommt in die Startdecks); unbekannte danach alphabetisch
+const VARIANT_ORDER: [&str; 9] = [
+    "common",
+    "common_holo",
+    "semi_rare",
+    "semi_rare_holo",
+    "rainbow_rare",
+    "rainbow_rare_holo",
+    "gold",
+    "artwork",
+    "artwork_holo",
+];
+
+/// Basiskarten, Stats und Varianten aus `cards.json`. Jeder User besitzt jede Variante einmal.
+/// Startdecks: Testspieler1 Basiskarten 1-15, Testspieler2 6-20 (Überschneidung gewollt), jeweils die erste Variante.
+fn seed_cards(db: &mut Connection) -> Result<(), Box<dyn std::error::Error>> {
+    let cards: Vec<CardDef> = serde_json::from_str(CARDS)?;
+    let tx = db.transaction()?;
+    let users: Vec<i64> = tx
+        .prepare("SELECT id FROM users ORDER BY id")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+
+    for (i, card) in cards.iter().enumerate() {
+        let base_id = i as i64 + 1;
+        tx.execute("INSERT INTO base_cards (id, name, card_set) VALUES (?1, ?2, ?3)", params![base_id, card.name, card.set])?;
+        let s = &card.stats;
+        for (unit, value) in [("REP", s.rep), ("DIP", s.dip), ("AGG", s.agg), ("END", s.end), ("TAC", s.tac), ("ACT", s.act)] {
+            tx.execute(
+                "INSERT INTO base_card_stats (base_card_id, unit, value) VALUES (?1, ?2, ?3)",
+                params![base_id, unit, value],
+            )?;
+        }
+        let mut versions: Vec<_> = card.versions.iter().collect();
+        versions.sort_by_key(|(v, _)| (VARIANT_ORDER.iter().position(|o| *o == v.as_str()).unwrap_or(usize::MAX), v.as_str()));
+        for (variant, path) in versions {
+            tx.execute(
+                "INSERT INTO card_variants (base_card_id, variant, image_path) VALUES (?1, ?2, ?3)",
+                params![base_id, variant, path],
+            )?;
+            let variant_id = tx.last_insert_rowid();
+            for user in &users {
+                tx.execute("INSERT INTO user_cards (user_id, variant_id) VALUES (?1, ?2)", params![user, variant_id])?;
+            }
+        }
+    }
+
+    for (deck_id, user_id, name, first, last) in
+        [(1, 1001, "Starterdeck Testspieler1", 1, 15), (2, 1002, "Starterdeck Testspieler2", 6, 20)]
+    {
+        tx.execute("INSERT INTO decks (id, user_id, name) VALUES (?1, ?2, ?3)", params![deck_id, user_id, name])?;
+        tx.execute(
+            "INSERT INTO deck_cards (deck_id, user_card_id)
+             SELECT ?1, MIN(uc.id) FROM user_cards uc JOIN card_variants cv ON cv.id = uc.variant_id
+              WHERE uc.user_id = ?2 AND cv.base_card_id BETWEEN ?3 AND ?4 GROUP BY cv.base_card_id",
+            params![deck_id, user_id, first, last],
+        )?;
+    }
+    tx.commit()?;
+    tracing::info!("{} Karten aus cards.json eingespielt", cards.len());
+    Ok(())
+}
+
+/// Öffentliche Bild-URL einer Variante (Platzhalter, wenn keine Bilder vorhanden sind).
+fn image_url(cfg: &Config, base_id: i64, path: &str) -> String {
+    if cfg.images_dir.is_none() {
+        return format!("{}/images/placeholder/{base_id}.svg", cfg.public_url);
+    }
+    // Dateinamen enthalten Leerzeichen, &, Umlaute, ... → jedes Pfadsegment prozent-kodieren
+    let encoded: Vec<String> = path
+        .split('/')
+        .map(|seg| {
+            seg.bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+                    _ => format!("%{b:02X}"),
+                })
+                .collect()
+        })
+        .collect();
+    format!("{}/images/card/{}", cfg.public_url, encoded.join("/"))
+}
+
+/// `rainbow_rare_holo` → `Rainbow Rare Holo` (Anzeige im Deck-Editor)
+fn variant_label(variant: &str) -> String {
+    variant
+        .split('_')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+        })
+        .collect::<Vec<String>>()
+        .join(" ")
 }
 
 // ==================== Antworten im pr0data-Format ====================
@@ -275,7 +420,41 @@ async fn login(State(s): State<Shared>, Path(user_id): Path<i64>, headers: Heade
 
 // ==================== Bilder ====================
 
-async fn card_image(State(s): State<Shared>, Path(file): Path<String>) -> Response {
+/// Kartenbild aus `CARD_IMAGES_DIR`. Ausgeliefert werden nur Pfade, die in `card_variants` stehen.
+async fn card_image(State(s): State<Shared>, Path(path): Path<String>) -> Response {
+    let Some(dir) = &s.cfg.images_dir else { return StatusCode::NOT_FOUND.into_response() };
+    let known: bool = s
+        .db
+        .lock()
+        .unwrap()
+        .query_row("SELECT count(*) > 0 FROM card_variants WHERE image_path = ?1", [&path], |r| r.get(0))
+        .unwrap_or(false);
+    if !known {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let content_type = match path.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("gif") => "image/gif",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        _ => "application/octet-stream",
+    };
+    // Auf Windows-Platten (per WSL/rsync kopiert) steht ":" im Dateinamen als Ersatzzeichen U+F03A
+    let read = match tokio::fs::read(dir.join(&path)).await {
+        Err(_) if path.contains(':') => tokio::fs::read(dir.join(path.replace(':', "\u{f03a}"))).await,
+        r => r,
+    };
+    match read {
+        Ok(bytes) => {
+            ([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "public, max-age=86400")], bytes).into_response()
+        }
+        Err(e) => {
+            tracing::warn!("Kartenbild {path} nicht lesbar: {e}");
+            StatusCode::NOT_FOUND.into_response()
+        }
+    }
+}
+
+async fn placeholder_image(State(s): State<Shared>, Path(file): Path<String>) -> Response {
     let Some(id) = file.strip_suffix(".svg").and_then(|n| n.parse::<i64>().ok()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -367,12 +546,13 @@ async fn get_user_decks(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
 }
 
 /// Karten eines Decks im pr0data-Format (`combat_values` mit Werten als String).
-fn deck_cards(db: &Connection, public_url: &str, deck_id: i64) -> rusqlite::Result<Vec<Value>> {
+fn deck_cards(db: &Connection, cfg: &Config, deck_id: i64) -> rusqlite::Result<Vec<Value>> {
     let mut stmt = db.prepare(
-        "SELECT uc.id, bc.id, bc.name, bc.image_url
+        "SELECT uc.id, bc.id, bc.name, cv.image_path
            FROM deck_cards dc
            JOIN user_cards uc ON uc.id = dc.user_card_id
-           JOIN base_cards bc ON bc.id = uc.base_card_id
+           JOIN card_variants cv ON cv.id = uc.variant_id
+           JOIN base_cards bc ON bc.id = cv.base_card_id
           WHERE dc.deck_id = ?1 ORDER BY uc.id",
     )?;
     let rows: Vec<(i64, i64, String, String)> = stmt
@@ -388,7 +568,7 @@ fn deck_cards(db: &Connection, public_url: &str, deck_id: i64) -> rusqlite::Resu
                 })?
                 .collect::<Result<_, _>>()?;
             Ok(json!({ "id": id, "card_name": name, "base_card_id": base_id,
-                       "image_url": format!("{public_url}{image}"), "combat_values": combat_values }))
+                       "image_url": image_url(cfg, base_id, &image), "combat_values": combat_values }))
         })
         .collect()
 }
@@ -396,7 +576,7 @@ fn deck_cards(db: &Connection, public_url: &str, deck_id: i64) -> rusqlite::Resu
 async fn get_deck_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Query<DeckIdQuery>) -> ApiResult {
     require_server_key(&s, &headers)?;
     let db = s.db.lock().unwrap();
-    Ok(ok("getdeckcards", deck_cards(&db, &s.cfg.public_url, q.deck_id).map_err(db_err)?))
+    Ok(ok("getdeckcards", deck_cards(&db, &s.cfg, q.deck_id).map_err(db_err)?))
 }
 
 /// Zufälliges Deck eines **anderen** Users (für KI-Gegner).
@@ -428,15 +608,18 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
     let db = s.db.lock().unwrap();
     let mut stmt = db
         .prepare(
-            "SELECT uc.id, bc.name, bc.id, bc.image_url FROM user_cards uc
-               JOIN base_cards bc ON bc.id = uc.base_card_id WHERE uc.user_id = ?1 ORDER BY uc.id",
+            "SELECT uc.id, bc.name, bc.id, cv.variant, cv.image_path FROM user_cards uc
+               JOIN card_variants cv ON cv.id = uc.variant_id
+               JOIN base_cards bc ON bc.id = cv.base_card_id WHERE uc.user_id = ?1 ORDER BY uc.id",
         )
         .map_err(db_err)?;
     let cards: Vec<Value> = stmt
         .query_map([user_id], |r| {
-            Ok(json!({ "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?, "internal_name": null,
-                       "base_card_id": r.get::<_, i64>(2)?,
-                       "thumbnail_url": format!("{}{}", s.cfg.public_url, r.get::<_, String>(3)?) }))
+            let base_id: i64 = r.get(2)?;
+            Ok(json!({ "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?,
+                       "internal_name": variant_label(&r.get::<_, String>(3)?),
+                       "base_card_id": base_id,
+                       "thumbnail_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?) }))
         })
         .map_err(db_err)?
         .collect::<Result<_, _>>()

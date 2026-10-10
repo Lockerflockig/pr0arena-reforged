@@ -38,6 +38,19 @@ const bonus = computed(() => Number(extra.value.overload_bonus ?? 0))
 const used = computed(() => (extra.value.used ?? [null, null]) as (Ability | null)[])
 const scanning = computed(() => extra.value.scanning === true)
 
+// ---------- Scan: Gegnerkarte anklicken → Werte ansehen ----------
+const canInspect = computed(() => scanning.value && !game.isSpectator && !!opp.value.hand)
+const inspected = ref<CardId | null>(null)
+const inspectedCard = computed<Card | null>(() =>
+  canInspect.value ? (opp.value.hand?.find((c) => c.id === inspected.value) ?? null) : null,
+)
+watch(canInspect, (on) => {
+  if (!on) inspected.value = null
+})
+function onOppCardClick(card: Card) {
+  inspected.value = inspected.value === card.id ? null : card.id
+}
+
 // ---------- lokale Auswahl ----------
 // Zurückgesetzt wird nur, wenn sich *für dich* etwas ändert (Phase, Zug, Runde, Aktion) –
 // nicht bei jeder neuen Version (z.B. wenn der Gegner seine Starthand bestätigt).
@@ -139,6 +152,7 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     picked.value = null
     ability.value = null
+    inspected.value = null
     return
   }
   if (e.key === 'Enter') {
@@ -217,7 +231,16 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
     <section class="hand opp" :class="{ scanned: scanning }">
       <span v-if="scanning" class="scan-tag">◎ Scan</span>
       <template v-if="opp.hand">
-        <GameCard v-for="c in opp.hand" :key="c.id" :card="c" small />
+        <GameCard
+          v-for="c in opp.hand"
+          :key="c.id"
+          :card="c"
+          small
+          zoom="down"
+          :interactive="canInspect"
+          :selected="inspected === c.id"
+          @click="onOppCardClick(c)"
+        />
       </template>
       <template v-else>
         <CardBack v-for="n in opp.hand_count" :key="n" />
@@ -229,6 +252,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
       <div v-if="tableCard" class="played">
         <GameCard
           :card="tableCard"
+          zoom="center"
           :highlighted-stat="view.stat"
           :bonus="used[attacker] === 'overload' ? bonus : 0"
         />
@@ -241,6 +265,12 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
       </div>
 
       <div class="actions">
+        <!-- Scan: Werte der angeklickten Gegnerkarte (nur ansehen) -->
+        <div v-if="inspectedCard" class="inspect">
+          <span class="label">Gegnerkarte · {{ inspectedCard.name }}</span>
+          <StatPicker :card="inspectedCard" readonly />
+        </div>
+
         <!-- Starthand -->
         <button v-if="main?.kind === 'mulligan'" class="primary" @click="confirmMulligan">
           {{ mulligan.size ? `${mulligan.size} tauschen` : 'Behalten' }}
@@ -290,6 +320,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
         v-for="c in me.hand ?? []"
         :key="c.id"
         :card="c"
+        zoom="up"
         :selected="picked === c.id || mulligan.has(c.id)"
         :interactive="clickable.has(c.id)"
         :dimmed="choosingCard && !clickable.has(c.id)"
@@ -306,7 +337,6 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
         :player="me"
         :score-label="mode.scoreLabel"
         :active="!view.outcome && view.turn === game.me"
-        :is-you="!game.isSpectator"
         :energy="energyOf(game.me)"
       />
     </footer>
@@ -318,19 +348,25 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 
 <style scoped>
 .board {
+  /* Kartengröße passt sich dem Fenster an (Desktop). Höhe: Gegnerhand + Tisch + eigene Hand
+     (~3,9 Kartenbreiten bei 2:3) plus ~240px für Kopf, Fuß und Abstände; Breite: Platz für ~5 Handkarten. */
+  --card-base: clamp(120px, min(calc(25vh - 60px), 15vw), 320px);
+  --card-w: var(--card-base);
+  --card-w-small: calc(var(--card-base) * 0.6);
+  --card-back-w: calc(var(--card-base) * 0.45);
   min-height: 100vh;
   display: grid;
   grid-template-rows: auto auto 1fr auto auto;
   gap: 14px;
   padding: 14px 18px;
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto;
 }
 @media (min-width: 1101px) {
   .board.panel-auto,
   .board.panel-panel {
     padding-right: 320px;
-    max-width: 1520px;
+    max-width: 1920px;
   }
 }
 /* Während eine Aktion unterwegs ist: kein zweiter Klick */
@@ -388,8 +424,12 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   position: relative;
 }
 .hand.mine {
+  /* eigene Handkarten etwas kleiner als die Tischkarte */
+  --card-w: calc(var(--card-base) * 0.9);
   gap: 14px;
   padding-top: 14px;
+  /* Abstand zur Spielerleiste (Wert-Badge ragt unten aus der Karte) */
+  padding-bottom: 20px;
 }
 .hand.opp.scanned {
   padding: 10px;
@@ -424,6 +464,8 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   gap: 8px;
 }
 .played-info {
+  /* Platz für das Wert-Badge an der Kartenunterkante */
+  margin-top: 8px;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -441,6 +483,15 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   flex-direction: column;
   align-items: center;
   gap: 12px;
+}
+.inspect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.inspect .label {
+  color: var(--ability);
 }
 .actions > button.primary {
   min-width: 160px;

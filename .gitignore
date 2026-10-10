@@ -17,3 +17,7 @@ secrets/
 .idea/
 .vscode/*
 !frontend/.vscode/extensions.json
+
+# Kartenbilder der devapi (Ordner pr0game-TCG-Cards, nicht im Repo)
+devapi/card-images/
+deploy/testserver/card-images/

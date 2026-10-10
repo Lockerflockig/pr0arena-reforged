@@ -28,7 +28,7 @@ export function modeUi(id: string | undefined): ModeUi {
 /** Chaos-Fähigkeiten: Anzeige */
 export const ABILITIES: Record<Ability, { label: string; icon: string; hint: string }> = {
   scan: { label: 'Scan', icon: '◎', hint: 'Gegnerhand für diese Runde ansehen' },
-  overload: { label: 'Rapidfire', icon: '⚡', hint: 'Deine Karte +{bonus}' },
-  shield: { label: 'Schild', icon: '⛉', hint: 'Verlierst du, bekommt der Gegner keinen Punkt' },
+  overload: { label: 'Rapidfire', icon: '⚡', hint: 'Angriff: deine Karte +{bonus}' },
+  shield: { label: 'Schild', icon: '⛉', hint: 'Konter: verlierst du, bekommt der Gegner keinen Punkt' },
 }
 

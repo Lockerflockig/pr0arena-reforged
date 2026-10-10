@@ -40,12 +40,12 @@ const DETAILS: Record<Ability, () => string[]> = {
     'Nur als Angreifer und nur, wenn du nach Punkten hinten liegst. Einmal pro Runde.',
   ],
   overload: () => [
-    `Deine Karte bekommt in dieser Runde +${bonus.value} auf den gewählten Wert (max. 99).`,
-    'Beim Angriff oder Konter mit auswählen. Setzt du sie als Angreifer ein, sieht der Gegner das.',
+    `Deine Angriffskarte bekommt in dieser Runde +${bonus.value} auf den gewählten Wert (max. 99).`,
+    'Nur beim Angriff mit auswählen. Der Gegner sieht, dass du sie eingesetzt hast.',
   ],
   shield: () => [
     'Verlierst du diese Runde, bekommt der Gegner keinen Punkt.',
-    'Beim Angriff oder Konter mit auswählen. Pro Runde nur eine Fähigkeit (Rapidfire oder Schild).',
+    'Nur beim Kontern mit auswählen.',
   ],
 }
 
@@ -61,8 +61,8 @@ function reason(a: Ability): string | null {
     return 'gerade nicht möglich'
   }
   if (battleOptions.value.includes(a)) return null
-  if (!main.value || (main.value.kind !== 'attack' && main.value.kind !== 'defend'))
-    return 'nur bei Angriff oder Konter'
+  if (a === 'overload' && main.value?.kind !== 'attack') return 'nur beim Angriff'
+  if (a === 'shield' && main.value?.kind !== 'defend') return 'nur beim Kontern'
   if (used.value) return 'diese Runde schon eingesetzt'
   if (energy.value < costs.value[a]) return `braucht ${costs.value[a]} Energie`
   return 'gerade nicht möglich'

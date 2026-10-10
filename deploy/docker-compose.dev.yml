@@ -14,7 +14,11 @@ services:
       FRONTEND_URL: http://localhost:8081    # Weiterleitung nach dem Dummy-Login
       JWT_SECRET_FILE: /run/secrets/jwt_secret
       ARENA_KEY_FILE: /run/secrets/pr0data_api_key
+      CARD_IMAGES_DIR: /cards
     secrets: [jwt_secret, pr0data_api_key]
+    volumes:
+      # Kartenbilder (Ordner pr0game-TCG-Cards); Pfad in deploy/.env setzen, sonst Platzhalterbilder
+      - ${CARD_IMAGES_DIR:-../devapi/card-images}:/cards:ro
     ports: ["8090:8090"]
 
   backend:

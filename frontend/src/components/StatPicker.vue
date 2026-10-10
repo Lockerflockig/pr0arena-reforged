@@ -7,13 +7,21 @@ defineProps<{
   allowed?: string[]
   /** Rapidfire: Bonus auf alle Werte anzeigen */
   bonus?: number
+  /** nur anzeigen, nichts wählbar (z.B. gescannte Gegnerkarte) */
+  readonly?: boolean
 }>()
 
 defineEmits<{ pick: [stat: string] }>()
 </script>
 
 <template>
-  <div class="picker panel">
+  <div v-if="readonly" class="picker panel readonly">
+    <div v-for="s in card.stats" :key="s.name" class="stat">
+      <span>{{ s.name }}</span>
+      <strong class="num">{{ s.value }}</strong>
+    </div>
+  </div>
+  <div v-else class="picker panel">
     <button
       v-for="(s, i) in card.stats"
       :key="s.name"
@@ -47,6 +55,11 @@ defineEmits<{ pick: [stat: string] }>()
 }
 .stat > span {
   color: var(--muted);
+}
+.readonly .stat {
+  display: flex;
+  align-items: center;
+  border: 1px dashed rgba(166, 139, 255, 0.4);
 }
 .stat strong {
   font-size: 1.1rem;

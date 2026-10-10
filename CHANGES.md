@@ -5,6 +5,81 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## KI an neue Adventure-Regeln angepasst · Plan mit offenen Punkten
+
+**Ergebnis:**
+- Die KI nutzt die Fähigkeiten jetzt aktiv: im Schnitt pro Spiel Rapidfire 3,6-mal (vorher 0,03), Scan 2,5-mal, Schild 0,6-mal.
+- Die Aufholquote (Sieg nach 0:2) liegt mit den aktuellen Werten bei 3,6 %. Varianten sind gemessen, die Entscheidung ist offen (`PLAN.md` 4.1, E1).
+- `PLAN.md` hat einen neuen Abschnitt 4 mit allen offenen Punkten.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/bots.rs` | Scan, wenn danach Rapidfire bezahlbar bleibt. Rapidfire im Angriff, wenn der Bot hinten liegt, die Energie voll ist oder danach noch ein Schild bezahlbar bleibt. Schild nur bei Matchball, wenn der Gegner führt, oder bei voller Energie. Konter-Rapidfire entfernt. |
+| `backend/src/modes/chaos.rs` | Balance-Bericht mit neuen Vergleichsvarianten (Schild 1/3, Schild nicht führend, Rapidfire +20, Energie +2/Punkt, Start 0 Energie). |
+| `PLAN.md` | Simulationstabelle; neuer Abschnitt 4 „Offene Punkte und nächste Schritte“; Stand aktualisiert. |
+
+---
+
+## Adventure: Rapidfire nur Angriff, Schild nur Konter · Spielbrett-Feinschliff
+
+**Ergebnis:**
+- Rapidfire geht nur noch beim Angriff, Schild nur noch beim Kontern. Der Server prüft das, und die Texte sind angepasst.
+- Hover-Zoom kleiner: 1,2-fach, kleine Karten 1,6-fach.
+- Der zusätzliche Kartenrahmen (Seltenheitsrand, Holo-Glanz) ist weg, nur noch das Kartenbild.
+- Eigene Handkarten sind 10 % kleiner, mit mehr Abstand zur Spielerleiste.
+- Spielerleiste: „DU“ entfernt. Beim Überfahren von „Deck · N“ steht der Deckname, bei der KI mit Besitzer.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/modes/chaos.rs` | `check_battle_ability` mit erlaubter Fähigkeit je Aktion. Angriff bietet nur `overload`, Konter nur `shield` an. Tests angepasst, neuer Test für die falsche Seite. |
+| `backend/src/net/protocol.rs`, `game/actor.rs`, `hub.rs`, `data.rs`, `api/types.rs`, `game/result.rs`, `tests/ws.rs` | `deck_name` in `PlayerInfo`. Mensch: aus `user_decks`, KI: aus `getrandomdeck` (`name`, optional). |
+| `frontend/src/components/AbilityBar.vue`, `modes/index.ts` | Beschreibungen und Gründe: „nur beim Angriff“ / „nur beim Kontern“. |
+| `frontend/src/components/GameCard.vue` | Seltenheitsrahmen und Holo-Effekt entfernt, Zoom 1,2 / 1,6. |
+| `frontend/src/components/PlayerBar.vue`, `protocol.ts`, `views/GameView.vue` | „DU“ entfernt, Deckname als Tooltip, Handkarten 90 % (`--card-base`), Abstand unten. |
+| `PLAN.md` | Fähigkeiten-Tabelle und neue Simulationswerte. |
+
+---
+
+## Spielbrett (Desktop): größere Karten, Hover-Zoom, Scan-Werte
+
+**Ergebnis:**
+- Die Kartengröße richtet sich nach dem Fenster: `clamp(120px, min(25vh − 60px, 15vw), 320px)`. Gegnerhand und Kartenrücken skalieren mit.
+- Karten werden nicht mehr beschnitten: Rahmen 2:3 statt 5:7, Bild mit `contain`.
+- Hover-Zoom: Beim Überfahren mit der Maus wird die Karte an Ort und Stelle größer (1,7-fach, kleine Karten 2,4-fach). Die eigene Hand wächst nach oben, die Gegnerhand nach unten, die Tischkarte zur Mitte. Nur bei Maus, nicht bei Touch.
+- Scan aktiv: Ein Klick auf eine Gegnerkarte zeigt ihre Werte zum Ansehen. Erneuter Klick oder Esc schließt das Panel.
+- Das Wert-Badge sitzt jetzt an der Kartenunterkante, damit es den Namen nicht verdeckt.
+- Mobile-Variante steht noch aus.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/GameCard.vue` | Größe über `--card-w`/`--card-w-small`, Seitenverhältnis 2:3, `object-fit: contain`, Prop `zoom` (`up`/`down`/`center`: Vergrößern per `scale` mit 120 ms Verzögerung, nur bei `hover: hover`), Lift über `--lift`, Badge unten. |
+| `frontend/src/components/CardBack.vue` | Größe über `--card-back-w`, Seitenverhältnis 2:3. |
+| `frontend/src/components/StatPicker.vue` | Prop `readonly`: zeigt nur die Werte, nichts wählbar. |
+| `frontend/src/components/BattlePanel.vue` | Feste Kartengröße in der Seitenleiste. |
+| `frontend/src/views/GameView.vue` | Kartengrößen als CSS-Variablen, breiteres Brett (1600 bzw. 1920 px), Zoom für Hand, Gegnerhand und Tisch, Gegnerkarte bei Scan anklickbar (Werte-Panel über den Aktionen), Abstand unter der Tischkarte. |
+
+---
+
+## devapi: echte Karten statt Dummies
+
+**Ergebnis:**
+- Die 20 Dummy-Karten sind weg. Die devapi spielt die 133 echten Karten aus `devapi/cards.json` ein.
+- Jede Version einer Karte (Common, Holo, Rainbow Rare, Artwork, Gold, …) ist eine Variante derselben Basiskarte. Sie erscheint im Deck-Editor im Varianten-Auswahlfeld.
+- Die Stats heißen REP, DIP, AGG, END, TAC, ACT.
+- Die Kartenbilder kommen aus einem eingehängten Ordner (`CARD_IMAGES_DIR`) und liegen nicht im Repo. Ohne den Ordner gibt es weiter Platzhalterbilder.
+
+| Datei | Änderung |
+|---|---|
+| `devapi/cards.json` | **Neu:** Kartenkatalog: Name, Set, Overall, Stats, Bildpfad je Version. |
+| `devapi/seed.sql` | Dummy-Karten, Sammlungen und Decks entfernt. Neue Tabelle `card_variants`, `user_cards` zeigt auf die Variante, `base_cards` hat `card_set` statt `image_url`. |
+| `devapi/src/main.rs` | `seed_cards`: Karten, Stats, Varianten, Sammlungen (jeder User jede Variante) und Startdecks aus `cards.json`. Alte DB ohne `card_variants` wird beim Start verworfen und neu befüllt. `/images/card/<pfad>` liefert Bilder aus `CARD_IMAGES_DIR`, aber nur Pfade aus der DB. Platzhalter liegen jetzt unter `/images/placeholder/N.svg`. `getusercards` liefert die Variante als `internal_name`. |
+| `devapi/Dockerfile`, `.dockerignore` | `cards.json` ins Image, `card-images/` nicht in den Build-Kontext. |
+| `deploy/docker-compose.dev.yml`, `deploy/testserver/docker-compose.yml`, `deploy/testserver/.env.example` | Bilderordner als Volume `/cards` (Pfad per `CARD_IMAGES_DIR`). |
+| `.gitignore` | `devapi/card-images/`, `deploy/testserver/card-images/`. |
+| `deploy/README.md`, `deploy/testserver/README.md`, `PLAN.md` | Doku zu `cards.json` und Kartenbildern. |
+
+---
+
 ## Adventure: Expedition entfernt, Anzeige entschlackt
 
 | Datei | Änderung |

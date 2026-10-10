@@ -2,8 +2,8 @@
 //!
 //! - Energie: Start 1, max. 3, +1 wenn der Gegner einen Punkt macht (Aufholmechanik)
 //! - Scan (1, nur wer hinten liegt): Angreifer sieht vor dem Angriff die gegnerische Hand
-//! - Rapidfire (intern `overload`, 1): eigene Karte +10 in dieser Runde (Angreifer sichtbar / Verteidiger)
-//! - Schild (2): verliert man die Runde, bekommt der Gegner keinen Punkt
+//! - Rapidfire (intern `overload`, 1, nur Angreifer): eigene Karte +10 in dieser Runde, für den Gegner sichtbar
+//! - Schild (2, nur Verteidiger): verliert man die Runde, bekommt der Gegner keinen Punkt
 //!
 //! Baut auf `ClassicGame` auf – die Grundregeln stehen nur dort.
 
@@ -149,13 +149,22 @@ impl ChaosGame {
     }
 
     /// Prüft eine mit Angriff/Konter eingesetzte Fähigkeit (ohne etwas zu ändern).
-    fn check_battle_ability(&self, seat: Seat, ability: &Option<String>) -> Result<Option<&'static str>, RuleError> {
+    /// `allowed_here`: die Fähigkeit, die zu dieser Aktion passt (Angriff → Rapidfire, Konter → Schild).
+    fn check_battle_ability(
+        &self,
+        seat: Seat,
+        ability: &Option<String>,
+        allowed_here: &'static str,
+    ) -> Result<Option<&'static str>, RuleError> {
         let Some(name) = ability else { return Ok(None) };
         let ability = match name.as_str() {
             OVERLOAD => OVERLOAD,
             SHIELD => SHIELD,
             _ => return Err(RuleError::UnknownAbility(name.clone())),
         };
+        if ability != allowed_here {
+            return Err(RuleError::ActionNotAllowed);
+        }
         if self.used[seat.index()].is_some() {
             return Err(RuleError::AlreadyUsed);
         }
@@ -232,10 +241,10 @@ impl ChaosGame {
             .into_iter()
             .map(|a| match a {
                 AllowedAction::Attack { card_ids, .. } => {
-                    AllowedAction::Attack { card_ids, abilities: self.affordable(seat, &[OVERLOAD, SHIELD]) }
+                    AllowedAction::Attack { card_ids, abilities: self.affordable(seat, &[OVERLOAD]) }
                 }
                 AllowedAction::Defend { card_ids, .. } => {
-                    AllowedAction::Defend { card_ids, abilities: self.affordable(seat, &[OVERLOAD, SHIELD]) }
+                    AllowedAction::Defend { card_ids, abilities: self.affordable(seat, &[SHIELD]) }
                 }
                 other => other,
             })
@@ -259,7 +268,7 @@ impl Game for ChaosGame {
             Action::Special { name } if name == SCAN => self.scan(seat),
             Action::Special { name } => Err(RuleError::UnknownAbility(name)),
             Action::Attack { card_id, stat, ability } => {
-                let ability = self.check_battle_ability(seat, &ability)?;
+                let ability = self.check_battle_ability(seat, &ability, OVERLOAD)?;
                 let mut events = self.inner.attack(seat, card_id, stat)?;
                 if let Some(a) = ability {
                     self.spend(seat, a, &mut events);
@@ -267,7 +276,7 @@ impl Game for ChaosGame {
                 Ok(events)
             }
             Action::Defend { card_id, ability } => {
-                let ability = self.check_battle_ability(seat, &ability)?;
+                let ability = self.check_battle_ability(seat, &ability, SHIELD)?;
                 self.inner.check_defend(seat, card_id)?;
                 let mut events = Vec::new();
                 if let Some(a) = ability {
@@ -369,13 +378,22 @@ mod tests {
 
     #[test]
     fn overload_turns_a_loss_into_a_win() {
-        let mut g = duel(50, 45, rich());
+        let mut g = duel(45, 50, rich());
+        let ev = attack(&mut g, Some(OVERLOAD)).unwrap();
+        assert!(ev.iter().any(|e| matches!(e, Event::AbilityUsed { seat: Seat::One, .. })));
+        let ev = defend(&mut g, None).unwrap();
+        assert!(ev.iter().any(|e| matches!(e, Event::Battle { winner: Some(Seat::One), values: [55, 50], .. })));
+        assert_eq!(g.inner.t.scores(), [1, 0]);
+        assert_eq!(g.energy[0], 2, "3 − 1 Energie");
+    }
+
+    #[test]
+    fn overload_only_for_attack_and_shield_only_for_defence() {
+        let mut g = duel(50, 50, rich());
+        assert_eq!(attack(&mut g, Some(SHIELD)), Err(RuleError::ActionNotAllowed));
         attack(&mut g, None).unwrap();
-        let ev = defend(&mut g, Some(OVERLOAD)).unwrap();
-        assert!(matches!(ev[0], Event::AbilityUsed { seat: Seat::Two, .. }));
-        assert!(ev.iter().any(|e| matches!(e, Event::Battle { winner: Some(Seat::Two), values: [50, 55], .. })));
-        assert_eq!(g.inner.t.scores(), [0, 1]);
-        assert_eq!(g.energy[1], 2, "3 − 1 Energie");
+        assert_eq!(defend(&mut g, Some(OVERLOAD)), Err(RuleError::ActionNotAllowed));
+        assert_eq!(g.inner.t.phase, Phase::Defend, "Fehler ändern nichts");
     }
 
     #[test]
@@ -408,8 +426,8 @@ mod tests {
 
     #[test]
     fn costs_and_limits_are_enforced() {
-        let mut g = duel(50, 50, ChaosConfig::default()); // 1 Energie
-        assert_eq!(attack(&mut g, Some(SHIELD)), Err(RuleError::NotEnoughEnergy));
+        let mut g = duel(50, 50, ChaosConfig { start_energy: 0, ..Default::default() });
+        assert_eq!(attack(&mut g, Some(OVERLOAD)), Err(RuleError::NotEnoughEnergy));
         // Standard: Scan nur, wer hinten liegt – bei 0:0 nicht
         assert_eq!(g.apply(Seat::One, Action::Special { name: SCAN.into() }), Err(RuleError::ActionNotAllowed));
         assert!(!g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN)));
@@ -442,12 +460,15 @@ mod tests {
     #[test]
     fn attacker_ability_is_public() {
         let mut g = duel(50, 50, rich());
-        attack(&mut g, Some(SHIELD)).unwrap();
+        let v = g.view(Viewer::Player(Seat::One));
+        let AllowedAction::Attack { abilities, .. } = &v.allowed[0] else { panic!() };
+        assert_eq!(abilities, &vec![OVERLOAD.to_string()], "Angreifer: nur Rapidfire");
+        attack(&mut g, Some(OVERLOAD)).unwrap();
         let v = g.view(Viewer::Player(Seat::Two));
-        assert_eq!(v.extra["used"][0], SHIELD);
+        assert_eq!(v.extra["used"][0], OVERLOAD);
         assert_eq!(v.allowed.len(), 1);
         let AllowedAction::Defend { abilities, .. } = &v.allowed[0] else { panic!() };
-        assert_eq!(abilities, &vec![OVERLOAD.to_string(), SHIELD.to_string()]);
+        assert_eq!(abilities, &vec![SHIELD.to_string()], "Verteidiger: nur Schild");
     }
 }
 
@@ -589,8 +610,12 @@ mod balance {
         // Varianten zum Vergleich (nur Chaos, gleiche Decks)
         for (label, cfg) in [
             ("Scan immer", serde_json::json!({ "scan_only_if_behind": false })),
-            ("Scan immer, Schild 3", serde_json::json!({ "scan_only_if_behind": false, "shield_cost": 3 })),
+            ("Schild 1", serde_json::json!({ "shield_cost": 1 })),
             ("Schild 3", serde_json::json!({ "shield_cost": 3 })),
+            ("Schild nicht führend", serde_json::json!({ "shield_only_if_not_leading": true })),
+            ("Rapidfire +20", serde_json::json!({ "overload_bonus": 20 })),
+            ("Energie +2/Punkt", serde_json::json!({ "energy_per_point_conceded": 2 })),
+            ("Start 0 Energie", serde_json::json!({ "start_energy": 0 })),
         ] {
             let st = run_with("chaos", true, n, cfg);
             println!(

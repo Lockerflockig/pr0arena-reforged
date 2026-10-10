@@ -86,7 +86,7 @@ impl DataSource for FakeData {
         Ok(cards(deck_id as u32))
     }
     async fn random_deck(&self, _exclude_user: i64) -> Result<BotDeck, ApiError> {
-        Ok(BotDeck { deck_id: 990, owner_id: 99, owner_name: "Botbesitzer".into(), owner_avatar: String::new(), cards: cards(99) })
+        Ok(BotDeck { deck_id: 990, deck_name: "Botdeck".into(), owner_id: 99, owner_name: "Botbesitzer".into(), owner_avatar: String::new(), cards: cards(99) })
     }
     async fn submit_result(&self, result: &GameResult) -> Result<(), ApiError> {
         self.results.lock().unwrap().push(result.clone());

@@ -13,11 +13,13 @@ docker compose -f deploy/docker-compose.dev.yml up --build
 | Frontend | http://localhost:8081 | Spiel (nginx, leitet `/ws` an das Backend weiter) |
 | Backend | nur intern | erreichbar über `/ws` des Frontends |
 
-Dummy-Daten ändern: `devapi/seed.sql`, danach `docker compose … up --build devapi`.
+Dummy-Daten ändern: `devapi/seed.sql` (User, Spieleinstellungen) bzw. `devapi/cards.json` (Karten: Name, Set, Stats, Bildpfade je Version), danach `docker compose … up --build devapi`.
+
+Kartenbilder: Die Bilder (~2 GB) liegen nicht im Repo. Den Ordner `pr0game-TCG-Cards` in `deploy/.env` eintragen, z.B. `CARD_IMAGES_DIR=E:/media/cards/pr0game-TCG-Cards`. Ohne Eintrag wird `devapi/card-images/` verwendet; ist der Ordner leer, zeigt die devapi Platzhalterbilder.
 
 Ohne Docker (schneller beim Entwickeln):
 ```bash
-cd devapi  && JWT_SECRET_FILE=../deploy/dev-secrets/jwt_secret ARENA_KEY_FILE=../deploy/dev-secrets/pr0data_api_key cargo run
+cd devapi  && JWT_SECRET_FILE=../deploy/dev-secrets/jwt_secret ARENA_KEY_FILE=../deploy/dev-secrets/pr0data_api_key CARD_IMAGES_DIR=<pfad zu pr0game-TCG-Cards> cargo run
 cd backend && cp .env.example .env   # API_BASE_URL=http://localhost:8090, *_FILE auf ../deploy/dev-secrets/…
 cargo run
 cd frontend && npm install && npm run dev

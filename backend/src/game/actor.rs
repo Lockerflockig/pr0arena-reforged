@@ -21,9 +21,9 @@ use super::result;
 
 #[derive(Debug, Clone)]
 pub enum Participant {
-    Human { user_id: i64, name: String, avatar: String, deck_id: i64 },
+    Human { user_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String },
     /// Bot spielt mit dem Deck eines anderen Users und tritt unter dessen Namen auf
-    Bot { owner_id: i64, name: String, avatar: String, deck_id: i64 },
+    Bot { owner_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String },
 }
 
 impl Participant {
@@ -54,19 +54,21 @@ impl Participant {
     /// Öffentliche Infos: KI heißt „KI“, der Deck-Besitzer steht dabei
     pub fn public_info(&self) -> PlayerInfo {
         match self {
-            Participant::Human { name, avatar, .. } => PlayerInfo {
+            Participant::Human { name, avatar, deck_name, .. } => PlayerInfo {
                 name: name.clone(),
                 avatar: avatar.clone(),
                 bot: false,
                 deck_owner: None,
+                deck_name: deck_name.clone(),
                 connected: true,
                 forfeits_in: None,
             },
-            Participant::Bot { name, .. } => PlayerInfo {
+            Participant::Bot { name, deck_name, .. } => PlayerInfo {
                 name: "KI".into(),
                 avatar: String::new(),
                 bot: true,
                 deck_owner: Some(name.clone()),
+                deck_name: deck_name.clone(),
                 connected: true,
                 forfeits_in: None,
             },

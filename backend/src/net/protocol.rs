@@ -75,6 +75,8 @@ pub struct PlayerInfo {
     /// Bei KI: wessen Deck sie spielt
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deck_owner: Option<String>,
+    /// Name des gespielten Decks
+    pub deck_name: String,
     pub connected: bool,
     /// Sekunden, bis ein getrennter Spieler automatisch verliert
     #[serde(skip_serializing_if = "Option::is_none")]

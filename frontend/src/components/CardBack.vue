@@ -8,9 +8,9 @@ defineProps<{ small?: boolean }>()
 
 <style scoped>
 .back {
-  --w: 64px;
+  --w: var(--card-back-w, 64px);
   width: var(--w);
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 2 / 3;
   border-radius: var(--card-radius);
   background:
     radial-gradient(circle at 30% 25%, rgba(94, 231, 255, 0.18), transparent 55%),

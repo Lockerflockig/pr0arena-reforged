@@ -31,6 +31,7 @@ pub struct OwnedCard {
 #[derive(Debug, Clone)]
 pub struct BotDeck {
     pub deck_id: i64,
+    pub deck_name: String,
     pub owner_id: i64,
     pub owner_name: String,
     pub owner_avatar: String,
@@ -88,6 +89,7 @@ impl DataSource for Pr0Data {
         let cards = self.deck_cards(info.id).await?;
         Ok(BotDeck {
             deck_id: info.id,
+            deck_name: info.name,
             owner_id: info.user.id,
             owner_name: info.user.username,
             owner_avatar: info.user.avatar,

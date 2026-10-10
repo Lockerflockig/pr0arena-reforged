@@ -1,6 +1,6 @@
 # pr0arena – Umbauplan
 
-Stand: 2026-10-08 · Status: **v3 – Entscheidungen getroffen, Umsetzung startet**
+Stand: 2026-10-10 · Status: **Phasen 0–7 umgesetzt; offene Punkte in Abschnitt 4**
 
 ## 0. Ausgangslage
 
@@ -170,10 +170,10 @@ pr0arena/
 Die Admin-Endpoints sind nur intern erreichbar und zusätzlich mit `ADMIN_TOKEN` geschützt.
 
 ### 1.9 Lokale Entwicklung: `devapi/` (Dummy-pr0data)
-Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und Antwortformate, Daten aus SQLite (`devapi/seed.sql`).
-- **Daten:** 2 User (`Testspieler1` = 1001, `Testspieler2` = 1002), 20 Karten mit je 5 Eigenschaften, jeder User besitzt alle Karten und hat 1 Deck mit 15 Karten.
+Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und Antwortformate, Daten aus SQLite (`devapi/seed.sql` + `devapi/cards.json`).
+- **Daten:** User `Testspieler1` (1001), `Testspieler2` (1002), `Claude-Test` (1099). Die echten Karten (133, Sets classic, allstars, u1l, u6heroes, unbreakable_bonds) mit je 6 Eigenschaften (REP, DIP, AGG, END, TAC, ACT) stehen in `cards.json`. Jede Version (common, holo, rainbow, artwork, …) ist eine Variante derselben Basiskarte. Jeder User besitzt jede Variante. Testspieler1/2 haben je 1 Startdeck mit 15 Karten, Claude-Test hat keins.
 - **Login:** `http://localhost:8090/` → User wählen → echtes JWT (HS256, gleiche Claims wie pr0data) → Weiterleitung ans Frontend mit `?userToken=`.
-- **Bilder:** generierte SVG-Platzhalter unter `/images/card/N.svg`.
+- **Bilder:** echte Kartenbilder aus `CARD_IMAGES_DIR` unter `/images/card/<pfad>` (nur Pfade aus `cards.json`). Ohne Bilderordner SVG-Platzhalter unter `/images/placeholder/N.svg`.
 - Standardmäßig läuft die DB im RAM und wird bei jedem Start neu befüllt. Mit `DB_PATH=/data/dev.db` bleibt sie erhalten.
 - Das Backend nutzt im Dev-Betrieb exakt denselben Code wie in Produktion, nur `API_BASE_URL` zeigt auf die devapi. Kein `TEST_USER` mehr.
 - Läuft nur im Dev-Compose, ist nie Teil des Produktions-Stacks.
@@ -238,12 +238,28 @@ max_rounds = 60
 | Fähigkeit | Kosten | Wer / wann | Wirkung |
 |---|---|---|---|
 | **Scan** | 1 | Angreifer, vor dem Angriff – **nur wer hinten liegt** | Zeigt dir für diese Runde die Hand des Gegners → Eigenschaft gezielt wählen |
-| **Rapidfire** (intern `overload`) | 1 | Angreifer (mit dem Angriff, für den Gegner sichtbar) oder Verteidiger (mit dem Konter) | Deine Karte +10 in dieser Runde (max. 99) |
-| **Schild** | 2 | Angreifer (sichtbar) oder Verteidiger | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
+| **Rapidfire** (intern `overload`) | 1 | **Nur Angreifer** (mit dem Angriff, für den Gegner sichtbar) | Deine Karte +10 in dieser Runde (max. 99) |
+| **Schild** | 2 | **Nur Verteidiger** (mit dem Konter) | Verlierst du die Runde, bekommt der Gegner **keinen** Punkt |
+
+Änderung 2026-10-10: Rapidfire nur noch beim Angriff, Schild nur noch beim Kontern (vorher beide für beide Seiten). Bot angepasst: Scan, wenn danach Rapidfire bezahlbar bleibt; Rapidfire im Angriff, wenn hinten, Energie voll oder danach noch ein Schild bezahlbar; Schild nur bei Matchball, wenn der Gegner führt, oder bei voller Energie.
+
+Simulation danach (Wende = Sieg nach 0:2-Rückstand; in Klammern die Zahl der Partien mit 0:2 – kleine Zahlen sind ungenau):
+
+| Variante | Startspieler | Wende nach 0:2 | Fähigkeiten/Spiel |
+|---|---|---|---|
+| Classic | 63,4 % | 16,3 % (886) | – |
+| **Adventure, Standard** | 62,8 % | **3,6 %** (139) | Rapidfire 3,6 · Scan 2,5 · Schild 0,6 |
+| Schild 1 | 61,5 % | 7,4 % (95) | |
+| Schild 3 | 60,5 % | 8,3 % (629) | |
+| Rapidfire +20 | 70,7 % | 1,2 % (86) | |
+| **Energie +2 pro kassiertem Punkt** | 61,8 % | **17,9 %** (95) | Rapidfire 4,4 · Scan 3,5 · Schild 1,9 |
+| Start mit 0 Energie | 67,5 % | 13,8 % (679) | |
+
+Folgerung: Rapidfire im Angriff hilft vor allem dem, der gerade angreift – nicht gezielt dem Zurückliegenden. Aufholen klappt wieder, wenn der Zurückliegende mehr Energie bekommt. **Offen: Entscheidung über die Standardwerte.**
 
 Die frühere 4. Fähigkeit „Expedition“ (zufälliges Ereignis) wurde wieder entfernt.
 
-- Pro Aktion höchstens **eine** von Rapidfire/Schild; Scan zusätzlich möglich.
+- Pro Aktion höchstens eine Fähigkeit (Angriff: Rapidfire, Konter: Schild); Scan zusätzlich möglich.
 - Alles geschieht auf dem Server, nichts ist zufällig, nichts entscheidet der Client.
 - Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` einstellbar. Von pr0data werden `enabled_modes.chaos`, `max_score`, `initial_hand_size` und `chaos.chaos_counter_bonus` (als Rapidfire-Bonus) übernommen.
 - `scan_only_if_behind` (Standard: an) macht Scan zum reinen Aufholwerkzeug – in echten Partien wäre er sonst vermutlich zu stark. `shield_only_if_not_leading` (Standard: aus) wäre das Gegenstück für den Schild.
@@ -270,3 +286,48 @@ Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte z
 ### Später
 - Rundentimer
 - Multi-Account-Erkennung und Spieler-Einstellung „Karten vor Zuschauern verbergen“. Für die Einstellung braucht es dauerhafte Speicherung: Entweder bietet die pr0data-API das an, oder wir brauchen eine eigene kleine DB (z.B. SQLite-Volume).
+
+---
+
+## 4. Offene Punkte und nächste Schritte (Stand 2026-10-10)
+
+Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Änderungen. Reihenfolge = Vorschlag.
+
+### 4.1 Entscheidungen (blockieren nichts, aber die Werte sind vorläufig)
+| # | Punkt | Stand |
+|---|---|---|
+| E1 | **Adventure-Balance** nach „Rapidfire nur Angriff, Schild nur Konter“ | Aufholquote fiel auf 3,6 %. Kandidat: „Energie +2 pro kassiertem Punkt“ (17,9 %, siehe Tabelle oben). Danach mit Menschen testen. |
+| E2 | **Unklare Karten** in `devapi/cards.json` | Bambi, Kreischfluch, vretippt (Platzhalter-Stats 0/1), SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 → manuell pflegen |
+| E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten |
+| E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | so lassen oder angleichen |
+
+### 4.2 Vor dem Testserver / Livegang
+| # | Punkt | Woher |
+|---|---|---|
+| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (Antwortformate, JWT `iss`/`aud`, Modusnamen in der Historie, KI-Ergebnisse, `getrandomdeck`, Deck-Regeln) – z.B. zweites Backend mit echten Keys | AUDIT U1–U8 |
+| L2 | Deckname der KI: pr0data liefert in `getrandomdeck` evtl. kein `name` → Tooltip zeigt dann nur den Besitzer | neu |
+| L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr (Rahmen entfernt, Name enthält keine Variante). Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | neu |
+| L4 | **Mobile-Variante des Spielbretts** (Kartengröße, Zoom per Tippen statt Hover, Fähigkeiten-Leiste) | angekündigt, AUDIT |
+| L5 | Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt | neu |
+| L6 | Verbindungen pro IP im Reverse-Proxy begrenzen | AUDIT |
+
+### 4.3 Qualität und Betrieb
+| Prio | Punkt | Woher |
+|---|---|---|
+| hoch | **CI**: `cargo test`, `cargo clippy`, `cargo audit`, `npm run build`, `npm audit --omit=dev` | AUDIT |
+| hoch | **Frontend-Tests** (Vitest für Stores, Playwright für Lobby → Spiel → Ende) | AUDIT |
+| hoch | **Protokoll-Typen generieren** (`ts-rs`) statt `protocol.ts` von Hand – zuletzt wieder von Hand ergänzt (`deck_name`) | AUDIT |
+| mittel | Basis-Images per Digest pinnen | AUDIT |
+| mittel | Dialoge: Fokusfalle und Fokus-Rückgabe | AUDIT |
+| niedrig | Tastenkürzel (1–9, Enter, Esc) im Spiel erklären | AUDIT |
+| niedrig | Fehlgeschlagene Ergebnismeldungen nachmelden statt nur loggen | AUDIT |
+
+### 4.4 Später (Features)
+- Rundentimer
+- Multi-Account-Erkennung und Einstellung „Karten vor Zuschauern verbergen“ (braucht dauerhafte Speicherung)
+- Persistente Spielstände (Neustart ohne Spielabbruch)
+- Sitzungen widerrufbar (Sperrliste)
+
+### 4.5 Aufräumen
+- Die Änderungen seit „devapi: echte Karten statt Dummies“ sind **noch nicht committet** (alles auf `main`, ungespeichert) → auf einen Branch committen.
+- `AUDIT.md`: Hinweis zu `@property`/`mask-composite` (Holo-Rand) ist veraltet, der Effekt ist entfernt.

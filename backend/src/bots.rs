@@ -8,7 +8,10 @@ use crate::engine::{Action, AllowedAction, Card, GameView};
 
 /// Unter diesem Bestwert wird eine Karte beim Mulligan getauscht.
 const MULLIGAN_THRESHOLD: u32 = 45;
-// Chaos: Energie zuerst für Rapidfire/Schild aufheben – Scan nur bei voller Energie (siehe `choose`)
+// Chaos (Rapidfire nur Angriff, Schild nur Konter):
+// - Scan, wenn danach noch Rapidfire bezahlbar ist (oder die Energie voll ist)
+// - Rapidfire im Angriff, wenn man hinten liegt, die Energie voll ist oder danach noch ein Schild bezahlbar bleibt
+// - Schild nur, wenn der Punkt zählt (Matchball, Gegner führt) oder die Energie sonst verfällt
 
 const SCAN: &str = "scan";
 const OVERLOAD: &str = "overload";
@@ -29,10 +32,14 @@ pub fn choose(view: &GameView) -> Option<Action> {
     let energy = num(&view.extra["energy"][me.index()]);
     let max_energy = num(&view.extra["max_energy"]);
     let bonus = num(&view.extra["overload_bonus"]);
+    let cost = |a: &str| num(&view.extra["costs"][a]);
+    let full = max_energy > 0 && energy >= max_energy;
     let has = |list: &[String], a: &str| list.iter().any(|x| x == a);
+    let (my_score, opp_score) = (view.players[me.index()].score, view.players[opp.index()].score);
+    let max_score = num(&view.extra["max_score"]);
 
     let can_scan = view.allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN));
-    if can_scan && max_energy > 0 && energy >= max_energy && opp_hand.is_none() {
+    if can_scan && opp_hand.is_none() && (full || energy >= cost(SCAN) + cost(OVERLOAD)) {
         return Some(Action::Special { name: SCAN.into() });
     }
 
@@ -64,26 +71,24 @@ pub fn choose(view: &GameView) -> Option<Action> {
                             (c, s.name.clone(), s.value as i64 - best_opp as i64)
                         })
                         .max_by_key(|(_, _, m)| *m)?;
-                    let ability = if margin <= 0 && margin + bonus as i64 > 0 && has(abilities, OVERLOAD) {
-                        Some(OVERLOAD.to_string())
-                    } else if margin <= 0 && has(abilities, SHIELD) {
-                        Some(SHIELD.to_string())
-                    } else {
-                        None
-                    };
+                    // Rapidfire nur, wenn es aus einem Unentschieden/einer Niederlage einen Sieg macht
+                    let ability = (margin <= 0 && margin + bonus as i64 > 0 && has(abilities, OVERLOAD))
+                        .then(|| OVERLOAD.to_string());
                     Some(Action::Attack { card_id: card.id, stat, ability })
                 }
                 // Sonst: stärkste Eigenschaft der stärksten Karte
                 None => {
                     let card = cards.into_iter().max_by_key(|c| best_stat(c).1)?;
-                    // Volle Energie nicht verfallen lassen
-                    let ability = (energy >= max_energy && max_energy > 0 && has(abilities, OVERLOAD)).then(|| OVERLOAD.to_string());
-                    Some(Action::Attack { card_id: card.id, stat: best_stat(card).0, ability })
+                    let (stat, value) = best_stat(card);
+                    let keeps_shield = energy >= cost(OVERLOAD) + cost(SHIELD);
+                    let ability = (has(abilities, OVERLOAD) && value < 99 && (my_score < opp_score || full || keeps_shield))
+                        .then(|| OVERLOAD.to_string());
+                    Some(Action::Attack { card_id: card.id, stat, ability })
                 }
             }
         }
 
-        // Knappster Sieg; sonst Rapidfire, Schild oder schwächste Karte opfern
+        // Knappster Sieg; sonst schwächste Karte opfern, mit Schild, wenn der Punkt zählt
         AllowedAction::Defend { card_ids, abilities } => {
             let stat = view.stat.as_deref()?;
             let attacker = view.players[opp.index()].played.as_ref()?;
@@ -96,13 +101,9 @@ pub fn choose(view: &GameView) -> Option<Action> {
             if let Some(c) = candidates.iter().filter(|c| value(c) > to_beat).min_by_key(|c| value(c)) {
                 return Some(Action::Defend { card_id: c.id, ability: None });
             }
-            if has(abilities, OVERLOAD)
-                && let Some(c) = candidates.iter().filter(|c| (value(c) + bonus).min(99) > to_beat).min_by_key(|c| value(c))
-            {
-                return Some(Action::Defend { card_id: c.id, ability: Some(OVERLOAD.into()) });
-            }
             let weakest = candidates.iter().min_by_key(|c| value(c))?;
-            let ability = has(abilities, SHIELD).then(|| SHIELD.to_string());
+            let point_matters = opp_score + 1 >= max_score || opp_score > my_score;
+            let ability = (has(abilities, SHIELD) && (point_matters || full)).then(|| SHIELD.to_string());
             Some(Action::Defend { card_id: weakest.id, ability })
         }
 

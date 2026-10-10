@@ -4,7 +4,7 @@
 FROM rust:1-slim-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock* ./
-COPY seed.sql ./
+COPY seed.sql cards.json ./
 COPY src ./src
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=devapi-target,target=/src/target \

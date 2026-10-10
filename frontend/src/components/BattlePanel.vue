@@ -103,6 +103,8 @@ onUnmounted(() => timer && clearTimeout(timer))
 
 <style scoped>
 .side {
+  /* feste Kartengröße in der Seitenleiste, unabhängig vom Spielbrett */
+  --card-w-small: 96px;
   position: fixed;
   top: 14px;
   right: 14px;

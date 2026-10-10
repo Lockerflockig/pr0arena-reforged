@@ -127,6 +127,8 @@ export interface PlayerInfo {
   bot: boolean
   /** Bei KI: wessen Deck sie spielt */
   deck_owner?: string
+  /** Name des gespielten Decks (leer, falls unbekannt) */
+  deck_name: string
   connected: boolean
   /** Sekunden, bis ein getrennter Spieler verliert */
   forfeits_in?: number

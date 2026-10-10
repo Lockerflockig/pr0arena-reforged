@@ -47,6 +47,9 @@ pub struct RandomDeckUser {
 #[derive(Debug, Clone, Deserialize)]
 pub struct RandomDeckInfo {
     pub id: i64,
+    /// Deckname (fehlt er in der Antwort, bleibt er leer)
+    #[serde(default)]
+    pub name: String,
     pub user: RandomDeckUser,
 }
 
