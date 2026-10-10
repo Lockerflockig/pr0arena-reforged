@@ -6,8 +6,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock* ./
 COPY seed.sql ./
 COPY src ./src
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=devapi-target,target=/src/target \
     cargo build --release && cp target/release/pr0arena_devapi /devapi
 
 FROM gcr.io/distroless/cc-debian12:nonroot
