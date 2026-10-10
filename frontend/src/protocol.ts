@@ -55,9 +55,7 @@ export interface RoundRecord {
 }
 
 /** Chaos-Fähigkeiten (andere Modi haben keine) */
-export type Ability = 'scan' | 'overload' | 'shield' | 'expedition'
-
-export type ExpeditionResult = 'nothing' | 'resources' | 'ships' | 'pirates' | 'aliens' | 'black_hole'
+export type Ability = 'scan' | 'overload' | 'shield'
 
 export type AllowedAction =
   | { kind: 'mulligan'; card_ids: CardId[] }
@@ -103,7 +101,6 @@ export type GameEvent =
       blocked?: boolean
     }
   | { kind: 'ability_used'; seat: Seat; ability: Ability }
-  | { kind: 'expedition'; seat: Seat; result: ExpeditionResult }
   | { kind: 'cards_drawn'; seat: Seat; count: number }
   | { kind: 'game_over'; outcome: Outcome }
 

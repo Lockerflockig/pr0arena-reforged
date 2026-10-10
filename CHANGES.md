@@ -5,6 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Adventure: Expedition entfernt, Anzeige entschlackt
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/modes/chaos.rs`, `bots.rs`, `engine/event.rs`, `settings.toml` | Fähigkeit „Expedition“ komplett entfernt (Konfiguration, Spiellogik, Event, Bot, Tests). |
+| `frontend/src/components/AbilityBar.vue`, `modes/index.ts`, `protocol.ts`, `stores/game.ts`, `views/GameView.vue`, `utils/audio.ts` | Expedition aus Leiste, Tooltip, Protokoll und Sounds entfernt. |
+| `frontend/src/components/PlayerBar.vue` | „Deck · 12“ statt „Deck von … · 12 im Stapel“. |
+| `frontend/src/modes/ClassicInfo.vue` | Nur noch „Runde X“ (ohne Punktziel). |
+| `frontend/src/components/ResultOverlay.vue`, `stores/game.ts` | Sieg-/Niederlagen-Sound erst, wenn das Ergebnis-Overlay erscheint. Grund nur, wenn du gewonnen hast, weil der Gegner aufgegeben hat, getrennt oder inaktiv war. |
+
+---
+
 ## Audit + Testserver (Details: `AUDIT.md`)
 
 **Ergebnis:**

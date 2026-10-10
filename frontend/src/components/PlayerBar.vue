@@ -49,7 +49,7 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
         getrennt<template v-if="left != null"> · verliert in {{ left }}s</template>
       </div>
       <div v-else class="meta num">
-        <template v-if="info.deck_owner">Deck von {{ info.deck_owner }} · </template>{{ player.deck_count }} im Stapel
+        Deck · {{ player.deck_count }}
       </div>
     </div>
 

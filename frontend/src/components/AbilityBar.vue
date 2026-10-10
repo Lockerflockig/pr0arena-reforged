@@ -3,8 +3,7 @@
 // eine gerade nicht geht, stehen im Tooltip. Die Regeln selbst prüft der Server; hier wird nur erklärt.
 import { computed } from 'vue'
 import type { Ability, GameView, Seat } from '../protocol'
-import { ABILITIES, EXPEDITION_RESULTS } from '../modes'
-import type { ExpeditionResult } from '../protocol'
+import { ABILITIES } from '../modes'
 
 const props = defineProps<{
   view: GameView
@@ -13,7 +12,7 @@ const props = defineProps<{
   selected: Ability | null
 }>()
 
-const emit = defineEmits<{ scan: []; expedition: []; toggle: [ability: Ability] }>()
+const emit = defineEmits<{ scan: []; toggle: [ability: Ability] }>()
 
 const extra = computed(() => props.view.extra as Record<string, unknown>)
 const energy = computed(() => Number((extra.value.energy as number[])[props.me] ?? 0))
@@ -30,39 +29,6 @@ const battleOptions = computed<Ability[]>(() => {
 const scanAllowed = computed(() =>
   props.view.allowed.some((a) => a.kind === 'special' && a.name === 'scan'),
 )
-
-const expedition = computed(
-  () =>
-    (extra.value.expedition ?? {}) as {
-      enabled?: boolean
-      used?: boolean[]
-      chances?: Record<string, number>
-      resources_energy?: number
-      pirates_energy?: number
-      ships_cards?: number
-    },
-)
-const expeditionAllowed = computed(() =>
-  props.view.allowed.some((a) => a.kind === 'special' && a.name === 'expedition'),
-)
-/** Tooltip: alle Ereignisse mit Chance und Wirkung */
-const expeditionOdds = computed(() => {
-  const exp = expedition.value
-  const n: Partial<Record<ExpeditionResult, number | undefined>> = {
-    resources: exp.resources_energy,
-    pirates: exp.pirates_energy,
-    ships: exp.ships_cards,
-  }
-  return (Object.keys(EXPEDITION_RESULTS) as ExpeditionResult[])
-    .filter((k) => exp.chances?.[k] !== undefined)
-    .map((k) => ({
-      key: k,
-      label: EXPEDITION_RESULTS[k].label,
-      effect: EXPEDITION_RESULTS[k].effect.replace('{n}', String(n[k] ?? '')),
-      chance: exp.chances![k]!,
-      good: EXPEDITION_RESULTS[k].good,
-    }))
-})
 
 const scores = computed(() => [props.view.players[0].score, props.view.players[1].score])
 const behind = computed(() => scores.value[props.me]! < scores.value[props.me === 0 ? 1 : 0]!)
@@ -81,20 +47,11 @@ const DETAILS: Record<Ability, () => string[]> = {
     'Verlierst du diese Runde, bekommt der Gegner keinen Punkt.',
     'Beim Angriff oder Konter mit auswählen. Pro Runde nur eine Fähigkeit (Rapidfire oder Schild).',
   ],
-  expedition: () => [
-    'Einmal pro Spiel vor deinem Angriff, kostet keine Energie. Löst ein zufälliges Ereignis aus:',
-  ],
 }
 
 /** null = einsetzbar, sonst Grund */
 function reason(a: Ability): string | null {
   if (props.view.outcome) return 'Spiel vorbei'
-  if (a === 'expedition') {
-    if (expeditionAllowed.value) return null
-    if (expedition.value.used?.[props.me]) return 'schon unterwegs gewesen'
-    if (main.value?.kind !== 'attack') return 'nur vor deinem Angriff'
-    return 'gerade nicht möglich'
-  }
   if (a === 'scan') {
     if (scanAllowed.value) return null
     if (scanning.value) return 'diese Runde schon gescannt'
@@ -114,15 +71,10 @@ function reason(a: Ability): string | null {
 function click(a: Ability) {
   if (reason(a)) return
   if (a === 'scan') emit('scan')
-  else if (a === 'expedition') emit('expedition')
   else emit('toggle', a)
 }
 
-const list = computed<Ability[]>(() =>
-  expedition.value.enabled
-    ? ['scan', 'overload', 'shield', 'expedition']
-    : ['scan', 'overload', 'shield'],
-)
+const list: Ability[] = ['scan', 'overload', 'shield']
 </script>
 
 <template>
@@ -138,29 +90,15 @@ const list = computed<Ability[]>(() =>
       >
         <span class="icon">{{ ABILITIES[a].icon }}</span>
         <span class="name">{{ ABILITIES[a].label }}</span>
-        <span class="cost num">{{ a === 'expedition' ? '1×' : costs[a] }}</span>
+        <span class="cost num">{{ costs[a] }}</span>
       </button>
       <div :id="`ability-tip-${a}`" class="tip" role="tooltip">
         <div class="tip-head">
           <span class="icon">{{ ABILITIES[a].icon }}</span>
           <strong>{{ ABILITIES[a].label }}</strong>
-          <span class="tip-cost">{{
-            a === 'expedition' ? 'einmal pro Spiel' : `${costs[a]} Energie`
-          }}</span>
+          <span class="tip-cost">{{ costs[a] }} Energie</span>
         </div>
         <p v-for="(line, i) in DETAILS[a]()" :key="i">{{ line }}</p>
-        <ul v-if="a === 'expedition'" class="odds">
-          <li
-            v-for="o in expeditionOdds"
-            :key="o.key"
-            :class="{ good: o.good === true, bad: o.good === false }"
-          >
-            <span>
-              {{ o.label }} <span class="faint">– {{ o.effect }}</span>
-            </span>
-            <span class="num">{{ o.chance }}%</span>
-          </li>
-        </ul>
         <p class="status" :class="{ blocked: !!reason(a) }">
           {{ reason(a) ? `Gerade nicht möglich: ${reason(a)}` : 'Jetzt einsetzbar' }}
         </p>
@@ -280,25 +218,6 @@ const list = computed<Ability[]>(() =>
 .tip p {
   margin: 0 0 6px;
   color: var(--muted);
-}
-.odds {
-  list-style: none;
-  margin: 0 0 6px;
-  padding: 0;
-}
-.odds li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.odds li.good > span:first-child {
-  color: var(--good);
-}
-.odds li.bad > span:first-child {
-  color: var(--bad);
-}
-.faint {
-  color: var(--faint);
 }
 .tip .status {
   margin: 0;

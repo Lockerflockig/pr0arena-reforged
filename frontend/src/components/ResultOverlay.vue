@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { EndReason } from '../protocol'
 import { useGameStore } from '../stores/game'
+import { playSfx } from '../utils/audio'
 
 defineEmits<{ leave: [] }>()
 
@@ -19,21 +20,30 @@ watch(
   (ended) => {
     if (timer) clearTimeout(timer)
     visible.value = false
-    if (ended) timer = setTimeout(() => (visible.value = true), DELAY_MS)
+    if (ended)
+      timer = setTimeout(() => {
+        visible.value = true
+        // Sound erst mit dem Overlay, nicht schon beim Spielende
+        const sfx = game.endSfx
+        game.endSfx = null
+        if (sfx) void nextTick(() => playSfx(sfx))
+      }, DELAY_MS)
   },
   { immediate: true },
 )
 onUnmounted(() => timer && clearTimeout(timer))
 
-const REASONS: Record<EndReason, string> = {
-  score_reached: 'Punktziel erreicht',
-  out_of_cards: 'Keine Karten mehr',
-  round_limit: 'Rundenlimit erreicht',
-  forfeit: 'Aufgegeben',
-  disconnect: 'Verbindung zu lange getrennt',
-  inactivity: 'Zu lange inaktiv',
-  aborted: 'Spiel abgebrochen',
+/** Grund nur zeigen, wenn du gewonnen hast, weil der Gegner aufgegeben hat oder rausgeflogen ist */
+const OPPONENT_LOST: Partial<Record<EndReason, string>> = {
+  forfeit: 'Gegner hat aufgegeben',
+  disconnect: 'Gegner war zu lange getrennt',
+  inactivity: 'Gegner war zu lange inaktiv',
 }
+const reason = computed(() => {
+  const o = outcome.value
+  if (!o || game.isSpectator || o.winner !== game.me) return ''
+  return OPPONENT_LOST[o.reason] ?? ''
+})
 
 const title = computed(() => {
   const o = outcome.value
@@ -61,7 +71,7 @@ const score = computed(() => {
       <div class="box panel" :class="tone">
         <h2>{{ title }}</h2>
         <div class="score num">{{ score }}</div>
-        <div class="muted">{{ REASONS[outcome.reason] }}</div>
+        <div v-if="reason" class="muted">{{ reason }}</div>
         <button class="primary" autofocus @click="$emit('leave')">Zur Lobby</button>
         <div v-if="!game.closed" class="saving muted">Ergebnis wird gespeichert…</div>
       </div>
