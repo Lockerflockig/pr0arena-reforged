@@ -6,7 +6,7 @@ import { useGameStore } from './stores/game'
 import { useLobbyStore } from './stores/lobby'
 import { useSettingsStore } from './stores/settings'
 import { setMusic } from './utils/audio'
-import { assembleFromCenter, motionAllowed, playWarp } from './utils/warp'
+import { assembleFromCenter, motionAllowed, playWarp, riseFromCenter } from './utils/warp'
 import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
@@ -34,26 +34,34 @@ watch(
   { immediate: true },
 )
 
-// ---------- Test: Warp-Übergang Lobby → Spiel ----------
-// Angezeigt wird `shown`: Beim Wechsel ins Spiel bleibt die Lobby stehen, bis der Warp aufblitzt;
-// dann erscheint das Spielbrett und baut sich aus der Bildmitte auf.
+// ---------- Test: Warp-Übergänge ----------
+// Angezeigt wird `shown`. Lobby → Spiel: Die Lobby bleibt stehen, bis der Warp aufblitzt; dann erscheint
+// das Spielbrett und baut sich aus der Bildmitte auf. Spiel → Lobby: Warp rückwärts, im Dunkeln wird
+// getauscht, die Lobby baut sich ebenso auf. Bei einer Revanche (startingGame) kein Rückwärts-Warp.
 const shown = ref(screen.value)
 const arrivedByWarp = ref(false)
 watch(screen, async (next, prev) => {
-  const warp = next === 'game' && (prev === 'lobby' || prev === 'decks') && settings.warp && motionAllowed()
-  if (!warp) {
+  const forward = next === 'game' && (prev === 'lobby' || prev === 'decks')
+  const back = prev === 'game' && next === 'lobby' && !lobby.startingGame
+  if (!(forward || back) || !settings.fx || !motionAllowed()) {
     arrivedByWarp.value = false
     shown.value = next
     return
   }
-  await playWarp()
+  await playWarp({ reverse: back })
   // Inzwischen kann sich der Bildschirm schon wieder geändert haben (z.B. Spiel sofort beendet)
-  arrivedByWarp.value = screen.value === 'game'
+  arrivedByWarp.value = screen.value === next
   shown.value = screen.value
   if (!arrivedByWarp.value) return
   await nextTick()
-  const board = document.querySelector('.board')
-  if (board) assembleFromCenter(board)
+  // Spiel: Teile einzeln aus der Mitte. Lobby: als Ganzes aus der Mitte nach oben, erst wenn der Warp ausblendet.
+  if (next === 'game') {
+    const board = document.querySelector('.board')
+    if (board) assembleFromCenter(board)
+  } else {
+    const lobbyEl = document.querySelector<HTMLElement>('.screen > *')
+    if (lobbyEl) riseFromCenter(lobbyEl, 180)
+  }
 })
 
 onMounted(() => {

@@ -321,6 +321,21 @@ select option {
   }
 }
 
+/* Lobby nach dem Rückwärts-Warp: als Ganzes klein aus der Mitte nach oben an den Platz */
+.rise-in {
+  transform-origin: 50% 0;
+  animation: rise-in 750ms cubic-bezier(0.16, 1, 0.3, 1) var(--rise-delay, 0ms) backwards;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(40vh) scale(0.2);
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
 /* Bewegung reduzieren */
 @media (prefers-reduced-motion: reduce) {
   *,

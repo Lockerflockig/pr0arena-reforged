@@ -3,7 +3,7 @@
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { Ability, GameEvent, GameMsg, Seat } from '../protocol'
+import type { Ability, Card, GameEvent, GameMsg, Seat } from '../protocol'
 import { playSfx, type SfxHandle, type SfxName } from '../utils/audio'
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
@@ -30,6 +30,15 @@ export const useGameStore = defineStore('game', () => {
   /** Aktion gesendet, Antwort steht aus (Schutz vor Doppel-Klicks). Jede Spiel- oder
    *  Fehlernachricht vom Server hebt das wieder auf. */
   const waiting = ref(false)
+  // ---------- für den Ergebnis-Bildschirm ----------
+  /** Spielbeginn (lokale Uhr) – für die Spieldauer */
+  const startedAt = ref(0)
+  /** Im Kampf gesehene Karten je Basiskarte – das Rundenprotokoll enthält nur IDs */
+  const seenCards = new Map<number, Card>()
+  /** Eingesetzte Fähigkeiten je Sitzplatz */
+  const abilityCounts = ref<[Partial<Record<Ability, number>>, Partial<Record<Ability, number>>]>([{}, {}])
+  const cardByBase = (baseId: number) => seenCards.get(baseId) ?? null
+
   /** Fähigkeiten seit dem letzten Kampf – werden dem nächsten Kampf zugeordnet */
   let roundAbilities: [Ability[], Ability[]] = [[], []]
   /** Zuletzt gestarteter Fähigkeits-Sound (für die Abfolge Fähigkeit → Kampf) */
@@ -72,6 +81,9 @@ export const useGameStore = defineStore('game', () => {
     if (sameGame && msg.version < prev.version) return
 
     if (!sameGame) {
+      startedAt.value = Date.now()
+      seenCards.clear()
+      abilityCounts.value = [{}, {}]
       lastBattle.value = null
       roundAbilities = [[], []]
       abilitySound = null
@@ -85,6 +97,7 @@ export const useGameStore = defineStore('game', () => {
     for (const ev of msg.events) {
       switch (ev.kind) {
         case 'battle':
+          for (const c of ev.cards) seenCards.set(c.base_card_id, c)
           lastBattle.value = { ...ev, abilities: roundAbilities }
           roundAbilities = [[], []]
           battleSeq.value++
@@ -92,6 +105,7 @@ export const useGameStore = defineStore('game', () => {
           break
         case 'ability_used':
           roundAbilities[ev.seat].push(ev.ability)
+          abilityCounts.value[ev.seat][ev.ability] = (abilityCounts.value[ev.seat][ev.ability] ?? 0) + 1
           if (you !== null && ev.seat === you && ownAbilityPlayed === ev.ability) ownAbilityPlayed = null
           else if (ABILITY_SFX[ev.ability]) abilitySound = { handle: playSfx(ABILITY_SFX[ev.ability]!), at: performance.now() }
           break
@@ -120,5 +134,5 @@ export const useGameStore = defineStore('game', () => {
     endSfx.value = null
   }
 
-  return { current, closed, lastBattle, battleSeq, endSfx, waiting, view, players, me, opp, isSpectator, apply, playOwnAbility, markClosed, clear }
+  return { current, closed, lastBattle, battleSeq, endSfx, waiting, view, players, me, opp, isSpectator, startedAt, abilityCounts, cardByBase, apply, playOwnAbility, markClosed, clear }
 })

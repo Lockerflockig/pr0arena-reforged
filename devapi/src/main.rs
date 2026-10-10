@@ -444,9 +444,16 @@ async fn card_image(State(s): State<Shared>, Path(path): Path<String>) -> Respon
         r => r,
     };
     match read {
-        Ok(bytes) => {
-            ([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "public, max-age=86400")], bytes).into_response()
-        }
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "public, max-age=86400"),
+                // Das Frontend liest die Bilder per Canvas aus (Hintergrundfarbe hinter den Werten)
+                (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            ],
+            bytes,
+        )
+            .into_response(),
         Err(e) => {
             tracing::warn!("Kartenbild {path} nicht lesbar: {e}");
             StatusCode::NOT_FOUND.into_response()

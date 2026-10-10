@@ -4,6 +4,7 @@
 // Größe: `--card-w` / `--card-w-small` vom Elternelement (Spielbrett), sonst feste Werte.
 import { computed, onUnmounted, ref } from 'vue'
 import type { Card } from '../protocol'
+import StatOverlay from './StatOverlay.vue'
 
 const props = defineProps<{
   card: Card
@@ -86,6 +87,7 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
     @contextmenu="zoom && $event.preventDefault()"
   >
     <img :src="card.image_url" :alt="card.name" draggable="false" loading="lazy" />
+    <StatOverlay :card="card" />
     <div v-if="value !== null" class="badge num">
       <span>{{ highlightedStat }}</span>
       <template v-if="bonus">
@@ -96,7 +98,10 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
     </div>
     <Teleport to="body">
       <div v-if="enlarged" class="enlarged" role="dialog" :aria-label="card.name" @click="enlarged = false">
-        <img :src="card.image_url" :alt="card.name" draggable="false" />
+        <div class="enlarged-card">
+          <img :src="card.image_url" :alt="card.name" draggable="false" />
+          <StatOverlay :card="card" />
+        </div>
         <span class="close-hint">Tippen zum Schließen</span>
       </div>
     </Teleport>
@@ -253,6 +258,10 @@ img {
   background: rgba(2, 3, 8, 0.88);
   backdrop-filter: blur(4px);
   animation: enlarge-in var(--fast) var(--ease);
+}
+.enlarged-card {
+  position: relative;
+  max-width: 100%;
 }
 .enlarged img {
   width: auto;

@@ -16,8 +16,12 @@ interface Saved {
   /** an/aus unabhängig von der Lautstärke (die bleibt beim Ausschalten erhalten) */
   sfxOn?: boolean
   musicOn?: boolean
-  /** Test: Warp-Übergang Lobby → Spiel */
+  /** Test: Animationen (Warp-Übergang, Effekte beim Spielende) */
+  fx?: boolean
+  /** alt: nur Warp */
   warp?: boolean
+  /** Test: aktuelle Kartenwerte über die aufgedruckten legen */
+  statOverlay?: boolean
   /** alt: Sounds an/aus */
   sound?: boolean
 }
@@ -39,14 +43,15 @@ export const useSettingsStore = defineStore('settings', () => {
   const musicVolume = ref(clamp(saved.musicVolume, 0.4))
   const sfxOn = ref(saved.sfxOn !== false)
   const musicOn = ref(saved.musicOn !== false)
-  const warp = ref(saved.warp !== false)
+  const fx = ref((saved.fx ?? saved.warp) !== false)
+  const statOverlay = ref(saved.statOverlay !== false)
   const open = ref(false)
 
   /** Lautstärken, die tatsächlich gelten (ausgeschaltet = 0) */
   const applyVolumes = () => setVolumes(sfxOn.value ? sfxVolume.value : 0, musicOn.value ? musicVolume.value : 0)
   applyVolumes()
 
-  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, warp], () => {
+  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay], () => {
     applyVolumes()
     try {
       localStorage.setItem(
@@ -57,7 +62,8 @@ export const useSettingsStore = defineStore('settings', () => {
           musicVolume: musicVolume.value,
           sfxOn: sfxOn.value,
           musicOn: musicOn.value,
-          warp: warp.value,
+          fx: fx.value,
+          statOverlay: statOverlay.value,
         }),
       )
     } catch {
@@ -65,5 +71,5 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   })
 
-  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, warp, open, applyVolumes }
+  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, open, applyVolumes }
 })

@@ -5,6 +5,60 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Test: Kartenwerte überschreiben (Balancing) · Lobby fliegt nach oben ein
+
+**Ergebnis:**
+- Über die aufgedruckten Werte der Classic-Karten (Common und Common-Holo) legt sich ein Overlay mit den aktuellen Werten aus den Kartendaten. Ändert man Werte in `cards.json` bzw. später bei pr0data, zeigen die Karten die neuen Werte.
+- Die Koordinaten der sechs Wertfelder sind einmal von Hand vermessen. Sie sind bei allen geprüften Classic-Karten pixelgenau gleich, ein Layout reicht für das ganze Set.
+- Die Hintergrundfarbe wird je Feld aus dem Bild gemessen: Median links und rechts neben dem Feld, ohne den leuchtenden Kastenrand. Das braucht CORS auf den Bildern; ohne CORS gilt eine Rückfallfarbe.
+- Schrift Segoe UI Semibold in Originalfarbe, skaliert mit der Kartengröße (Container-Einheiten). Liegt als HTML über dem Bild, deshalb laufen Holo-GIFs weiter und Zoom/Vollbild skalieren mit.
+- Weitere Vorlagen: **Allstars, U6 Heroes, Unbreakable Bonds** (eine gemeinsame Vorlage für Common, Semi-Rare, Rainbow und Holo) und **U1L Common/Common-Holo**. Deren eckige Techno-Schrift wird mit Orbitron Bold nachgebaut (frei, als `@fontsource/orbitron` gebündelt).
+- Fix: Die Werte saßen zu weit rechts. Der Textabstand war als Prozent der Feldbreite gedacht, CSS rechnet `padding` in Prozent aber von der Bildbreite.
+- Zum Test geändert: Cornag REP 98→85, S2PID ACT 98→80, Cheesus TAC 91→70, Messias AGG 98→77, Aalmann ACT 90→60, Atain AGG 30→60, Anda TAC 92→60, Cornag & Rolf END 72→60.
+- Abschaltbar: Einstellung „Aktuelle Kartenwerte anzeigen (Test)“.
+- Lobby nach dem Rückwärts-Warp: fliegt als Ganzes klein aus der Bildmitte nach oben an ihren Platz.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/cardLayouts.ts` | **Neu:** Kartenvorlagen mit Wertfeldern (Prozent des Bildes), Schrift, Farben; `layoutFor(url)`. Vorlagen `classic-common`, `modern`, `u1l-common`. |
+| `frontend/package.json` | `@fontsource/orbitron`. |
+| `frontend/src/utils/cardBackground.ts` | **Neu:** Hintergrundfarbe je Wertfeld aus dem Bild (Canvas, eigener Cache-Eintrag mit `cors=1`). |
+| `frontend/src/components/StatOverlay.vue` | **Neu:** Overlay deckungsgleich über dem Bild. |
+| `frontend/src/components/GameCard.vue` | Overlay auf Karte und Vollbild-Ansicht. |
+| `frontend/src/stores/settings.ts`, `components/SettingsDialog.vue` | Schalter `statOverlay`. |
+| `devapi/src/main.rs` | Kartenbilder mit `Access-Control-Allow-Origin: *`. |
+| `devapi/cards.json` | Acht Werte zum Test geändert (s.o.). |
+| `frontend/src/utils/warp.ts`, `App.vue`, `style.css` | `riseFromCenter` für die Lobby nach dem Rückwärts-Warp. |
+
+---
+
+## Test: Spielende mit Effekten · Revanche · Warp zurück zur Lobby
+
+**Ergebnis:**
+- **Sieg „Supernova“:** Das Brett leuchtet kurz auf. Danach erscheint der Ergebnis-Kasten mit gelblich-weißen Funken und zwei Schockwellen-Ringen aus der Bildmitte. Der Titel „SIEG“ tippt sich Buchstabe für Buchstabe auf.
+- **Niederlage „Systemausfall“:** Das Brett glitcht (verschobene Streifen, Farbversatz) und wird grau und dunkel. Die eigenen Handkarten fallen nach unten aus dem Bild. Der Kasten hat Scanlines, der Titel „NIEDERLAGE“ flackert kurz.
+- **Unentschieden, Abbruch, Zuschauer:** neutral, ohne Effekte.
+- **Inhalt:**
+  - Rundenverlauf als Kästchen (gewonnen, verloren, ⛉ geblockt)
+  - beste Karte (meiste gewonnene Runden)
+  - bis zu 4 Highlights: Comeback, zu null, stärkster Angriff, Fähigkeiten, Runden/Dauer
+- **Revanche gegen die KI:** sofort ein neues Spiel mit demselben Modus und Deck, wieder mit Warp. Aktiv, sobald das Ergebnis gespeichert ist.
+- **Zur Lobby:** Warp rückwärts, die Streifen laufen bremsend in die Mitte. Die Fläche bleibt bis 72 % dunkel, erst dann wird getauscht. Die Lobby baut sich mit 180 ms Verzögerung aus der Mitte auf, während der Warp ausblendet.
+- Musik während des Ergebnis-Bildschirms auf 35 %.
+- Die Einstellung heißt jetzt „Animationen (Test)“ und gilt für Warp und Spielende.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/ResultOverlay.vue` | Neu aufgebaut: Titel, Rundenverlauf, beste Karte, Highlights, Revanche; Supernova-Fläche; Effekte nur mit Einstellung. |
+| `frontend/src/views/GameView.vue` | Klassen `end-win` / `end-loss` am Brett: Glitch und Entsättigen nur auf Leisten und Abschnitten (nicht auf dem Overlay), fallende Handkarten. |
+| `frontend/src/utils/warp.ts` | `playWarp({ reverse })`, `playSupernova` (Standardfarbe gelblich-weiß), `assembleFromCenter(…, startDelayMs)`. |
+| `frontend/src/App.vue` | Warp auch Spiel → Lobby (nicht bei Revanche); Lobby baut sich danach auf. |
+| `frontend/src/stores/game.ts` | Gesehene Karten je Basiskarte, eingesetzte Fähigkeiten, Spielbeginn. |
+| `frontend/src/utils/audio.ts` | `duckMusic`: Musik weich leiser/lauter. |
+| `frontend/src/stores/settings.ts`, `components/SettingsDialog.vue` | Einstellung `fx` (vorher `warp`, alter Wert wird übernommen). |
+
+---
+
 ## Test: Warp-Übergang Lobby → Spiel
 
 **Ergebnis:**

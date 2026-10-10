@@ -21,7 +21,8 @@ const current = () => ({
   musicVolume: settings.musicVolume,
   sfxOn: settings.sfxOn,
   musicOn: settings.musicOn,
-  warp: settings.warp,
+  fx: settings.fx,
+  statOverlay: settings.statOverlay,
 })
 const draft = reactive(current())
 
@@ -140,9 +141,23 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 
         <div class="row">
           <div class="label">
-            <span>Warp-Übergang ins Spiel <span class="muted">(Test)</span></span>
-            <button class="chip toggle" :class="{ on: draft.warp }" :aria-pressed="draft.warp" @click="draft.warp = !draft.warp">
-              {{ draft.warp ? 'An' : 'Aus' }}
+            <span>Animationen <span class="muted">(Test)</span></span>
+            <button class="chip toggle" :class="{ on: draft.fx }" :aria-pressed="draft.fx" @click="draft.fx = !draft.fx">
+              {{ draft.fx ? 'An' : 'Aus' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <span>Aktuelle Kartenwerte anzeigen <span class="muted">(Test)</span></span>
+            <button
+              class="chip toggle"
+              :class="{ on: draft.statOverlay }"
+              :aria-pressed="draft.statOverlay"
+              @click="draft.statOverlay = !draft.statOverlay"
+            >
+              {{ draft.statOverlay ? 'An' : 'Aus' }}
             </button>
           </div>
         </div>

@@ -323,7 +323,15 @@ Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Ände
 | niedrig | Fehlgeschlagene Ergebnismeldungen nachmelden statt nur loggen | AUDIT |
 
 ### 4.4 Später (Features)
-- **Kartenwerte anpassbar machen (Balancing).** Problem: Die Karten sind reine PNG/GIF-Bilder, die Werte stehen im Bild. Idee: pro Kartenlayout die Koordinaten der Wertefelder markieren, die Hintergrundfarbe dort ermitteln und ein Panel mit den neuen Werten darüberlegen. Bewusst nach hinten geschoben (Wunsch 2026-10-10).
+- **Kartenwerte anpassbar machen (Balancing).** Test läuft (2026-10-10) für Classic Common/Common-Holo: `frontend/src/cardLayouts.ts` + `StatOverlay.vue`. Offen:
+  - Vermessen: Classic Common, Allstars/U6 Heroes/Unbreakable Bonds (alle Versionen außer Gold), U1L Common. Noch offen: Classic Rainbow/Semi-Rare, U1L Rainbow/Semi-Rare, U6 Gold.
+  - **Artworks und Promos:** meist Einzelstücke mit eigener Anordnung → Koordinaten je Karte (Eintrag mit genauem Dateinamen). Ein Klick-Werkzeug zum Markieren der Felder würde das stark beschleunigen.
+  - **Signed:** von der Community neu gezeichnet, teils mit anderen Stats. Kein Overlay; als Werte gilt die Originalkarte (nicht signiert).
+  - Wo die Balancing-Werte herkommen: heute aus den Kartendaten (devapi `cards.json`). Für pr0data: dort ändern oder eigene Override-Datei im Backend.
+  - Nur geänderte Werte überdecken (statt alle sechs) – dafür müsste der Client die aufgedruckten Werte kennen.
+  - Deck-Editor und „Beste Karte“ zeigen noch die Bilder ohne Overlay.
+  - CORS der echten Bildquelle prüfen (ohne CORS keine Farbmessung → Rückfallfarbe).
+  - Schrift: Segoe UI gibt es nur unter Windows; auf anderen Systemen weicht die Schrift ab.
 - Rundentimer
 - Multi-Account-Erkennung und Einstellung „Karten vor Zuschauern verbergen“ (braucht dauerhafte Speicherung)
 - Persistente Spielstände (Neustart ohne Spielabbruch)

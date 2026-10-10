@@ -32,6 +32,10 @@ export type MusicTrack = 'lobby' | 'game'
 
 let sfxVolume = 0.8
 let musicVolume = 0.4
+/** Musik vorübergehend leiser (z.B. während des Ergebnis-Bildschirms), 1 = normal */
+let musicDuck = 1
+/** Tatsächliche Musiklautstärke */
+const musicLevel = () => musicVolume * musicDuck
 
 /** Gefundene Datei je Effekt (`null` = keine vorhanden) */
 const resolved = new Map<SfxName, string | null>()
@@ -275,7 +279,7 @@ async function loadPlaylists(): Promise<Playlists> {
 /** Lautstärke von 0 auf die eingestellte Musiklautstärke hochziehen (folgt Änderungen in den Einstellungen) */
 function fadeIn(a: HTMLAudioElement, secs: number) {
   if (secs <= 0) {
-    a.volume = musicVolume
+    a.volume = musicLevel()
     return
   }
   fading = a
@@ -284,7 +288,7 @@ function fadeIn(a: HTMLAudioElement, secs: number) {
     if (fading !== a || music !== a) return
     const t = Math.min(1, (now - begin) / (secs * 1000))
     // leicht beschleunigt einblenden – klingt natürlicher als linear
-    a.volume = musicVolume * t * t
+    a.volume = musicLevel() * t * t
     if (t < 1) requestAnimationFrame(step)
     else fading = null
   }
@@ -313,7 +317,7 @@ function playIndex(list: Track[]) {
   if (music) fadeOutAndStop(music, SWITCH_FADE_OUT_MS)
   const track = list[index % list.length]!
   const a = new Audio(MUSIC_DIR + track.file)
-  a.volume = track.fade > 0 ? 0 : musicVolume
+  a.volume = track.fade > 0 ? 0 : musicLevel()
   // Einstiegspunkt setzen, sobald die Länge bekannt ist (liegt er hinter dem Ende: von vorn)
   if (track.start > 0) {
     a.addEventListener(
@@ -351,7 +355,7 @@ async function startWanted() {
   }
   if (music && playing === wanted) {
     // während des Einblendens übernimmt fadeIn die Lautstärke
-    if (fading !== music) music.volume = musicVolume
+    if (fading !== music) music.volume = musicLevel()
     if (music.paused) music.play().catch(() => {})
     return
   }
@@ -380,6 +384,24 @@ export function setVolumes(sfx: number, mus: number) {
   sfxVolume = sfx
   musicVolume = mus
   void startWanted()
+}
+
+/** Musik weich leiser/lauter stellen (Faktor 0..1 auf die eingestellte Lautstärke) */
+export function duckMusic(factor: number, ms = 600) {
+  const from = musicDuck
+  const to = Math.min(1, Math.max(0, factor))
+  const begin = performance.now()
+  const step = (now: number) => {
+    const t = Math.min(1, (now - begin) / ms)
+    musicDuck = from + (to - from) * t
+    if (music && fading !== music) music.volume = musicLevel()
+    if (t < 1) requestAnimationFrame(step)
+  }
+  // Im Hintergrund-Tab läuft requestAnimationFrame nicht – dann direkt setzen
+  if (document.hidden) {
+    musicDuck = to
+    if (music && fading !== music) music.volume = musicLevel()
+  } else requestAnimationFrame(step)
 }
 
 /** Browser erlauben Audio erst nach einer Nutzeraktion */

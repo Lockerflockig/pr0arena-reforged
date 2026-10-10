@@ -198,10 +198,17 @@ const hint = computed(() => {
   return v.phase === 'mulligan' ? 'Warte auf Gegner' : 'Gegner ist dran'
 })
 const yourMove = computed(() => !!main.value && !view.value.outcome)
+
+/** Spielende (Test-Animationen): Niederlage = „Systemausfall“ auf dem Brett, Sieg = Effekt im Ergebnis-Overlay */
+const endClass = computed(() => {
+  const o = view.value.outcome
+  if (!o || game.isSpectator || o.winner === null || !settings.fx) return ''
+  return o.winner === game.me ? 'end-win' : 'end-loss'
+})
 </script>
 
 <template>
-  <div class="board" :class="[`panel-${settings.battleDisplay}`, { waiting: game.waiting }]">
+  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting }]">
     <!-- Kopf -->
     <header class="top">
       <PlayerBar
@@ -505,6 +512,89 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 .bottom {
   display: flex;
   justify-content: center;
+}
+
+/* ---------- Spielende (Test) ----------
+   Niederlage: Bild glitcht (Streifen verschoben, Farbversatz), danach entsättigt und dunkel;
+   die eigenen Handkarten fallen nacheinander aus dem Bild. Bleibt so, bis man das Spiel verlässt. */
+/* nur die Teile des Bretts – ein Filter auf .board träfe auch das Ergebnis-Overlay darin */
+.board.end-loss > header,
+.board.end-loss > section,
+.board.end-loss > footer {
+  animation: board-glitch 1100ms steps(1) both;
+}
+@keyframes board-glitch {
+  0% {
+    transform: translate(-6px, 0);
+    filter: hue-rotate(80deg) saturate(2);
+    clip-path: inset(10% 0 55% 0);
+  }
+  10% {
+    transform: translate(5px, 2px);
+    filter: none;
+    clip-path: inset(40% 0 20% 0);
+  }
+  20% {
+    transform: translate(-3px, -2px);
+    filter: hue-rotate(-60deg) contrast(1.6);
+    clip-path: none;
+  }
+  32% {
+    transform: translate(4px, 0);
+    filter: brightness(1.8);
+    clip-path: inset(0 0 70% 0);
+  }
+  44% {
+    transform: none;
+    filter: none;
+    clip-path: none;
+  }
+  56% {
+    transform: translate(-2px, 1px);
+    filter: hue-rotate(40deg);
+    clip-path: inset(60% 0 5% 0);
+  }
+  70% {
+    transform: none;
+    filter: grayscale(0.6) brightness(0.8);
+    clip-path: none;
+  }
+  100% {
+    transform: none;
+    filter: grayscale(1) brightness(0.5);
+    clip-path: none;
+  }
+}
+.board.end-loss .hand.mine :deep(.card) {
+  animation: card-fall 1300ms cubic-bezier(0.55, 0, 0.75, 0.2) 500ms forwards;
+}
+.board.end-loss .hand.mine :deep(.card:nth-child(2)) {
+  animation-delay: 650ms;
+  --fall-rot: -14deg;
+}
+.board.end-loss .hand.mine :deep(.card:nth-child(3)) {
+  animation-delay: 800ms;
+  --fall-rot: 22deg;
+}
+@keyframes card-fall {
+  to {
+    transform: translateY(110vh) rotate(var(--fall-rot, 9deg));
+    opacity: 0.2;
+  }
+}
+/* Sieg: Brett leuchtet kurz auf, bevor das Ergebnis erscheint */
+.board.end-win > header,
+.board.end-win > section,
+.board.end-win > footer {
+  animation: board-win 1200ms ease both;
+}
+@keyframes board-win {
+  30% {
+    filter: brightness(1.35) saturate(1.2);
+  }
+  100% {
+    filter: brightness(0.85);
+  }
 }
 
 /* ---------- Handy (Hochformat) ----------

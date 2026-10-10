@@ -4,7 +4,7 @@
     "set": "classic",
     "overall": 93,
     "stats": {
-      "rep": 98,
+      "rep": 85,
       "dip": 98,
       "agg": 92,
       "end": 72,
@@ -31,7 +31,7 @@
       "agg": 95,
       "end": 76,
       "tac": 94,
-      "act": 98
+      "act": 80
     },
     "versions": {
       "common": "common/Folie10.PNG",
@@ -52,7 +52,7 @@
       "dip": 84,
       "agg": 50,
       "end": 90,
-      "tac": 91,
+      "tac": 70,
       "act": 89
     },
     "versions": {
@@ -72,7 +72,7 @@
     "stats": {
       "rep": 96,
       "dip": 90,
-      "agg": 98,
+      "agg": 77,
       "end": 80,
       "tac": 93,
       "act": 95
@@ -632,7 +632,7 @@
       "agg": 70,
       "end": 87,
       "tac": 82,
-      "act": 90
+      "act": 60
     },
     "versions": {
       "artwork": "allstars/723.PNG",
@@ -995,7 +995,7 @@
     "stats": {
       "rep": 92,
       "dip": 90,
-      "agg": 30,
+      "agg": 60,
       "end": 89,
       "tac": 91,
       "act": 87
@@ -1769,7 +1769,7 @@
       "dip": 90,
       "agg": 96,
       "end": 99,
-      "tac": 92,
+      "tac": 60,
       "act": 96
     },
     "versions": {
@@ -2601,7 +2601,7 @@
       "rep": 99,
       "dip": 98,
       "agg": 99,
-      "end": 72,
+      "end": 60,
       "tac": 99,
       "act": 98
     },
