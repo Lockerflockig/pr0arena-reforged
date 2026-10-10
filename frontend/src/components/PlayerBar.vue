@@ -165,4 +165,22 @@ const deckTitle = computed(() => {
   font-size: 0.6rem;
   margin-top: 2px;
 }
+
+@media (max-width: 760px) {
+  .bar {
+    min-width: 0;
+    gap: 8px;
+    padding: 6px 10px 6px 8px;
+  }
+  .avatar {
+    width: 28px;
+    height: 28px;
+  }
+  .score {
+    min-width: 32px;
+  }
+  .score strong {
+    font-size: 1.3rem;
+  }
+}
 </style>

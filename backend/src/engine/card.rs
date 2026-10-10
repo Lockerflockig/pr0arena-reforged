@@ -39,6 +39,8 @@ pub struct CardTemplate {
     pub name: String,
     pub image_url: String,
     pub stats: Vec<Stat>,
+    /// Kartenset (nur fürs Ein-/Ausschalten von Sets, im Spiel ohne Bedeutung)
+    pub set: Option<String>,
 }
 
 impl CardTemplate {

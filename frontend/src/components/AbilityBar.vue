@@ -83,7 +83,7 @@ const list: Ability[] = ['scan', 'overload', 'shield']
       <button
         class="ability"
         :class="{ on: selected === a, active: a === 'scan' && scanning, off: !!reason(a) }"
-        :disabled="!!reason(a)"
+        :aria-disabled="!!reason(a)"
         :aria-pressed="a === 'scan' ? undefined : selected === a"
         :aria-describedby="`ability-tip-${a}`"
         @click="click(a)"
@@ -124,7 +124,7 @@ const list: Ability[] = ['scan', 'overload', 'shield']
   min-width: 120px;
   text-align: left;
 }
-.ability:hover:not(:disabled) {
+.ability:hover:not(.off) {
   border-color: var(--ability);
   background: rgba(166, 139, 255, 0.24);
 }
@@ -134,11 +134,11 @@ const list: Ability[] = ['scan', 'overload', 'shield']
   background: rgba(166, 139, 255, 0.32);
   box-shadow: 3px 3px 0 rgba(166, 139, 255, 0.3);
 }
-.ability.off,
-.ability:disabled {
-  opacity: 1;
+/* nicht nutzbar: bleibt antippbar, damit der Tooltip den Grund zeigt (auch auf Touch-Geräten) */
+.ability.off {
   background: transparent;
   border-color: var(--line);
+  cursor: default;
 }
 .ability.off .icon,
 .ability.off .name {
@@ -227,5 +227,39 @@ const list: Ability[] = ['scan', 'overload', 'shield']
 }
 .tip .status.blocked {
   color: var(--faint);
+}
+
+/* Handy: kompakte Leiste in einer Zeile, Tooltip mittig über der ganzen Leiste */
+@media (max-width: 760px) {
+  .abilities {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+  }
+  .slot {
+    position: static;
+    flex: 1;
+    min-width: 0;
+  }
+  .ability {
+    width: 100%;
+    min-width: 0;
+    gap: 4px;
+    padding: 8px 6px;
+  }
+  .name {
+    font-size: 0.75rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .icon {
+    width: auto;
+  }
+  .tip {
+    width: 100%;
+    max-width: none;
+  }
 }
 </style>

@@ -188,7 +188,7 @@ function handle(msg: ServerMsg) {
       lobby.history = msg.matches
       break
     case 'collection':
-      useDeckStore().collection = msg.cards
+      useDeckStore().setCollection(msg.cards, msg.disabled_sets)
       break
     case 'deck':
       useDeckStore().loaded(msg.deck)

@@ -54,6 +54,10 @@ services:
       ALLOWED_ORIGIN: https://${ARENA_DOMAIN}
       RUST_LOG: ${RUST_LOG:-info}
     secrets: [pr0data_api_key, jwt_secret, admin_token]
+    volumes:
+      # Spieleinstellungen (Modi, Adventure-Werte, Kartensets) ohne neues Image ändern:
+      # Datei bearbeiten, dann `docker compose restart backend`
+      - ../../backend/settings.toml:/app/settings.toml:ro
     depends_on: [devapi]
 
   frontend:

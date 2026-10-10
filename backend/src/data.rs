@@ -25,6 +25,8 @@ pub struct OwnedCard {
     /// Variante, z.B. „Common“, „Holo“ (falls pr0data sie liefert)
     pub variant: Option<String>,
     pub image_url: String,
+    /// Kartenset (falls pr0data es liefert)
+    pub set: Option<String>,
 }
 
 /// Deck für einen Bot-Gegner, inkl. Besitzer (wird als Gegnername angezeigt).
@@ -115,6 +117,7 @@ impl DataSource for Pr0Data {
                 name: c.name,
                 variant: c.internal_name,
                 image_url: c.thumbnail_url,
+                set: c.card_set,
             })
             .collect())
     }
@@ -160,6 +163,7 @@ pub fn to_template(card: ApiCard) -> CardTemplate {
         name: card.card_name,
         image_url: card.image_url,
         stats,
+        set: card.card_set,
     }
 }
 

@@ -26,6 +26,9 @@ pub struct ApiCard {
     pub image_url: String,
     #[serde(default)]
     pub combat_values: Vec<ApiCombatValue>,
+    /// Kartenset (z.B. `classic`, `u6heroes`); fehlt es, gilt die Karte als immer aktiv
+    #[serde(default)]
+    pub card_set: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -113,6 +116,8 @@ pub struct UserCard {
     pub internal_name: Option<String>,
     pub base_card_id: i64,
     pub thumbnail_url: String,
+    #[serde(default)]
+    pub card_set: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

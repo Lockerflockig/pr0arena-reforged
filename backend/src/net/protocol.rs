@@ -125,6 +125,8 @@ pub enum ServerMsg {
     /// Alle Karten des Users (Deck-Editor)
     Collection {
         cards: Vec<OwnedCard>,
+        /// Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
+        disabled_sets: Vec<String>,
     },
     Deck {
         deck: DeckDetail,

@@ -548,26 +548,26 @@ async fn get_user_decks(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
 /// Karten eines Decks im pr0data-Format (`combat_values` mit Werten als String).
 fn deck_cards(db: &Connection, cfg: &Config, deck_id: i64) -> rusqlite::Result<Vec<Value>> {
     let mut stmt = db.prepare(
-        "SELECT uc.id, bc.id, bc.name, cv.image_path
+        "SELECT uc.id, bc.id, bc.name, cv.image_path, bc.card_set
            FROM deck_cards dc
            JOIN user_cards uc ON uc.id = dc.user_card_id
            JOIN card_variants cv ON cv.id = uc.variant_id
            JOIN base_cards bc ON bc.id = cv.base_card_id
           WHERE dc.deck_id = ?1 ORDER BY uc.id",
     )?;
-    let rows: Vec<(i64, i64, String, String)> = stmt
-        .query_map([deck_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+    let rows: Vec<(i64, i64, String, String, String)> = stmt
+        .query_map([deck_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
         .collect::<Result<_, _>>()?;
 
     let mut stats = db.prepare("SELECT unit, value FROM base_card_stats WHERE base_card_id = ?1 ORDER BY rowid")?;
     rows.into_iter()
-        .map(|(id, base_id, name, image)| {
+        .map(|(id, base_id, name, image, set)| {
             let combat_values: Vec<Value> = stats
                 .query_map([base_id], |r| {
                     Ok(json!({ "unit": r.get::<_, String>(0)?, "value": r.get::<_, i64>(1)?.to_string() }))
                 })?
                 .collect::<Result<_, _>>()?;
-            Ok(json!({ "id": id, "card_name": name, "base_card_id": base_id,
+            Ok(json!({ "id": id, "card_name": name, "base_card_id": base_id, "card_set": set,
                        "image_url": image_url(cfg, base_id, &image), "combat_values": combat_values }))
         })
         .collect()
@@ -608,7 +608,7 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
     let db = s.db.lock().unwrap();
     let mut stmt = db
         .prepare(
-            "SELECT uc.id, bc.name, bc.id, cv.variant, cv.image_path FROM user_cards uc
+            "SELECT uc.id, bc.name, bc.id, cv.variant, cv.image_path, bc.card_set FROM user_cards uc
                JOIN card_variants cv ON cv.id = uc.variant_id
                JOIN base_cards bc ON bc.id = cv.base_card_id WHERE uc.user_id = ?1 ORDER BY uc.id",
         )
@@ -618,7 +618,7 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
             let base_id: i64 = r.get(2)?;
             Ok(json!({ "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?,
                        "internal_name": variant_label(&r.get::<_, String>(3)?),
-                       "base_card_id": base_id,
+                       "base_card_id": base_id, "card_set": r.get::<_, String>(5)?,
                        "thumbnail_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?) }))
         })
         .map_err(db_err)?

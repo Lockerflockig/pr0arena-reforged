@@ -6,7 +6,7 @@
 //! Wird regelmäßig neu geladen. Schlägt das Laden fehl, bleibt der letzte gültige Stand.
 //! Laufende Spiele behalten ihre Regeln; nur neue Spiele bekommen neue Einstellungen.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, RwLock};
 
 use serde_json::{json, Value};
@@ -19,6 +19,8 @@ use crate::modes::Registry;
 pub struct Snapshot {
     pub registry: Registry,
     pub bots_enabled: bool,
+    /// Ausgeschaltete Kartensets (`[sets] name = false`); Karten ohne Set sind immer aktiv
+    pub disabled_sets: BTreeSet<String>,
     /// Woher die Werte stammen – fürs Logging/Admin
     pub source: &'static str,
 }
@@ -26,6 +28,10 @@ pub struct Snapshot {
 impl Snapshot {
     pub fn modes(&self) -> Vec<ModeInfo> {
         self.registry.list()
+    }
+
+    pub fn set_enabled(&self, set: Option<&str>) -> bool {
+        set.is_none_or(|s| !self.disabled_sets.contains(s))
     }
 }
 
@@ -107,6 +113,10 @@ fn from_pr0data(api: &Value) -> Value {
     if !em["ai"].is_null() {
         out["bots"]["enabled"] = em["ai"].clone();
     }
+    // Kartensets: { "classic": true, "allstars": false, ... } (noch nicht bei pr0data, aber vorbereitet)
+    if cs["enabled_sets"].is_object() {
+        out["sets"] = cs["enabled_sets"].clone();
+    }
 
     let mut set_mode = |mode: &str, key: &str, value: &Value| {
         if !value.is_null() {
@@ -155,8 +165,27 @@ fn build(file: &Value, api: Option<&Value>, source: &'static str) -> Result<Snap
         Value::Bool(b) => *b,
         other => return Err(SettingsError::Invalid(format!("bots.enabled muss true/false sein, nicht {other}"))),
     };
+    let disabled_sets = match &effective["sets"] {
+        Value::Null => BTreeSet::new(),
+        Value::Object(sets) => {
+            let mut off = BTreeSet::new();
+            for (name, on) in sets {
+                match on {
+                    Value::Bool(true) => {}
+                    Value::Bool(false) => {
+                        off.insert(name.clone());
+                    }
+                    other => {
+                        return Err(SettingsError::Invalid(format!("sets.{name} muss true/false sein, nicht {other}")));
+                    }
+                }
+            }
+            off
+        }
+        _ => return Err(SettingsError::Invalid("[sets] muss eine Tabelle sein".into())),
+    };
 
-    Ok(Snapshot { registry, bots_enabled, source })
+    Ok(Snapshot { registry, bots_enabled, disabled_sets, source })
 }
 
 #[cfg(test)]
@@ -211,6 +240,25 @@ mod tests {
         assert_eq!(snap.registry.list().len(), 3);
         let empty = build(&json!({}), None, "standard").unwrap();
         assert!(empty.bots_enabled);
+    }
+
+    #[test]
+    fn sets_from_file_and_api() {
+        let t: toml::Table = "[sets]\nclassic = true\nallstars = false\nu1l = false".parse().unwrap();
+        let file = serde_json::to_value(t).unwrap();
+        let snap = build(&file, None, "datei").unwrap();
+        assert_eq!(snap.disabled_sets.iter().collect::<Vec<_>>(), ["allstars", "u1l"]);
+        assert!(snap.set_enabled(Some("classic")));
+        assert!(!snap.set_enabled(Some("allstars")));
+        assert!(snap.set_enabled(Some("unbekannt")), "nicht genannt → aktiv");
+        assert!(snap.set_enabled(None), "Karte ohne Set → aktiv");
+
+        let api = json!({ "combat_settings": { "enabled_sets": { "u1l": true } } });
+        let snap = build(&file, Some(&api), "pr0data").unwrap();
+        assert_eq!(snap.disabled_sets.iter().collect::<Vec<_>>(), ["allstars"], "API schaltet u1l wieder ein");
+
+        let bad: toml::Table = "[sets]\nclassic = \"ja\"".parse().unwrap();
+        assert!(build(&serde_json::to_value(bad).unwrap(), None, "datei").is_err());
     }
 
     #[test]

@@ -307,8 +307,8 @@ Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Ände
 | L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (Antwortformate, JWT `iss`/`aud`, Modusnamen in der Historie, KI-Ergebnisse, `getrandomdeck`, Deck-Regeln) – z.B. zweites Backend mit echten Keys | AUDIT U1–U8 |
 | L2 | Deckname der KI: pr0data liefert in `getrandomdeck` evtl. kein `name` → Tooltip zeigt dann nur den Besitzer | neu |
 | L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr (Rahmen entfernt, Name enthält keine Variante). Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | neu |
-| L4 | **Mobile-Variante des Spielbretts** (Kartengröße, Zoom per Tippen statt Hover, Fähigkeiten-Leiste) | angekündigt, AUDIT |
-| L5 | Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt | neu |
+| ~~L4~~ | ~~Mobile-Variante des Spielbretts~~ – erledigt 2026-10-10 (Hochformat; Querformat und echte Geräte noch beim Gruppentest prüfen) | angekündigt, AUDIT |
+| L5 | Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt. Sets/Werte über `backend/settings.toml` (eingehängt, `restart backend`) | neu |
 | L6 | Verbindungen pro IP im Reverse-Proxy begrenzen | AUDIT |
 
 ### 4.3 Qualität und Betrieb
@@ -323,11 +323,11 @@ Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Ände
 | niedrig | Fehlgeschlagene Ergebnismeldungen nachmelden statt nur loggen | AUDIT |
 
 ### 4.4 Später (Features)
+- **Kartenwerte anpassbar machen (Balancing).** Problem: Die Karten sind reine PNG/GIF-Bilder, die Werte stehen im Bild. Idee: pro Kartenlayout die Koordinaten der Wertefelder markieren, die Hintergrundfarbe dort ermitteln und ein Panel mit den neuen Werten darüberlegen. Bewusst nach hinten geschoben (Wunsch 2026-10-10).
 - Rundentimer
 - Multi-Account-Erkennung und Einstellung „Karten vor Zuschauern verbergen“ (braucht dauerhafte Speicherung)
 - Persistente Spielstände (Neustart ohne Spielabbruch)
 - Sitzungen widerrufbar (Sperrliste)
 
 ### 4.5 Aufräumen
-- Die Änderungen seit „devapi: echte Karten statt Dummies“ sind **noch nicht committet** (alles auf `main`, ungespeichert) → auf einen Branch committen.
 - `AUDIT.md`: Hinweis zu `@property`/`mask-composite` (Holo-Rand) ist veraltet, der Effekt ist entfernt.

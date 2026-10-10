@@ -2,7 +2,7 @@
 // Karte, minimalistisch: nur das Kartenbild (der Rahmen ist Teil des Bildes).
 // Die alten, aufwendigen Effekte liegen in .old/v2.
 // Größe: `--card-w` / `--card-w-small` vom Elternelement (Spielbrett), sonst feste Werte.
-import { computed } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import type { Card } from '../protocol'
 
 const props = defineProps<{
@@ -17,11 +17,47 @@ const props = defineProps<{
   highlightedStat?: string | null
   /** zusätzlicher Bonus auf den Badge-Wert (z.B. Rapidfire) */
   bonus?: number
-  /** beim Überfahren mit der Maus an Ort und Stelle vergrößern (nur Desktop), in diese Richtung wachsen */
+  /** Maus: beim Überfahren an Ort und Stelle vergrößern, in diese Richtung wachsen.
+   *  Touch: lange drücken → Karte bildschirmfüllend */
   zoom?: 'up' | 'down' | 'center'
 }>()
 
-defineEmits<{ click: [] }>()
+const emit = defineEmits<{ click: [] }>()
+
+// ---------- Touch: lange drücken = groß ansehen ----------
+const LONG_PRESS_MS = 350
+const MOVE_TOLERANCE_PX = 10
+const enlarged = ref(false)
+let pressTimer: ReturnType<typeof setTimeout> | undefined
+let pressStart: { x: number; y: number } | null = null
+/** Nach einem langen Druck den folgenden Klick verschlucken (sonst würde die Karte zusätzlich gewählt) */
+let swallowClick = false
+
+function onPointerDown(e: PointerEvent) {
+  if (!props.zoom || e.pointerType === 'mouse') return
+  swallowClick = false
+  pressStart = { x: e.clientX, y: e.clientY }
+  clearTimeout(pressTimer)
+  pressTimer = setTimeout(() => {
+    swallowClick = true
+    enlarged.value = true
+  }, LONG_PRESS_MS)
+}
+function onPointerMove(e: PointerEvent) {
+  if (pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE_PX) cancelPress()
+}
+function cancelPress() {
+  clearTimeout(pressTimer)
+  pressStart = null
+}
+function onClick() {
+  if (swallowClick) {
+    swallowClick = false
+    return
+  }
+  if (props.interactive) emit('click')
+}
+onUnmounted(() => clearTimeout(pressTimer))
 
 const base = computed(() => {
   if (!props.highlightedStat) return null
@@ -39,9 +75,15 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
     :tabindex="interactive ? 0 : undefined"
     :aria-label="card.name"
     :aria-pressed="interactive ? !!selected : undefined"
-    @click="interactive && $emit('click')"
-    @keydown.enter.prevent="interactive && $emit('click')"
-    @keydown.space.prevent="interactive && $emit('click')"
+    @click="onClick"
+    @keydown.enter.prevent="interactive && emit('click')"
+    @keydown.space.prevent="interactive && emit('click')"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="cancelPress"
+    @pointercancel="cancelPress"
+    @pointerleave="cancelPress"
+    @contextmenu="zoom && $event.preventDefault()"
   >
     <img :src="card.image_url" :alt="card.name" draggable="false" loading="lazy" />
     <div v-if="value !== null" class="badge num">
@@ -52,6 +94,12 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
       </template>
       <strong v-else>{{ value }}</strong>
     </div>
+    <Teleport to="body">
+      <div v-if="enlarged" class="enlarged" role="dialog" :aria-label="card.name" @click="enlarged = false">
+        <img :src="card.image_url" :alt="card.name" draggable="false" />
+        <span class="close-hint">Tippen zum Schließen</span>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -70,6 +118,9 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
     box-shadow var(--fast) var(--ease),
     filter var(--med);
   user-select: none;
+  -webkit-user-select: none;
+  /* kein Bild-Menü bei langem Druck (iOS) */
+  -webkit-touch-callout: none;
 }
 .card.small {
   --w: var(--card-w-small, 96px);
@@ -169,12 +220,35 @@ img {
   border-color: var(--ability);
 }
 
-@media (max-width: 700px) {
-  .card {
-    --w: 110px;
-  }
-  .card.small {
-    --w: 72px;
+/* Touch: Karte groß über dem ganzen Bildschirm */
+.enlarged {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  background: rgba(2, 3, 8, 0.88);
+  backdrop-filter: blur(4px);
+  animation: enlarge-in var(--fast) var(--ease);
+}
+.enlarged img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100svh - 64px);
+}
+.close-hint {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+@keyframes enlarge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
   }
 }
 </style>

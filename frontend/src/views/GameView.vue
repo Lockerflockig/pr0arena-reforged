@@ -503,17 +503,67 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   justify-content: center;
 }
 
+/* ---------- Handy (Hochformat) ----------
+   Alles soll ohne Scrollen auf den Bildschirm passen: Kartenbreite aus Bildschirmbreite (3 Handkarten)
+   und -höhe (Gegnerhand + Tisch + eigene Hand ≈ 4,2 Kartenbreiten plus ~300px für Leisten und Knöpfe). */
 @media (max-width: 760px) {
   .board {
-    padding: 10px;
-    gap: 10px;
+    --card-base: clamp(70px, min(calc((100vw - 40px) / 3), calc((100svh - 300px) / 4.2)), 160px);
+    --card-back-w: calc(var(--card-base) * 0.4);
+    min-height: 100svh;
+    padding: 8px;
+    gap: 8px;
+    overflow-x: hidden;
   }
   .top {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
   }
   .center-info {
     grid-column: 1 / -1;
     order: 3;
+  }
+  .hint {
+    font-size: 0.95rem;
+    padding: 4px 12px;
+  }
+  .menu {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .menu button {
+    padding: 6px 10px;
+  }
+  /* „Wirklich aufgeben?“ bekommt eine eigene Zeile, statt die Gegnerleiste zu quetschen */
+  .menu:has(.confirm) {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .hand {
+    gap: 6px;
+    min-height: 0;
+  }
+  .hand.mine {
+    /* auf dem Handy sind die Handkarten das Wichtigste → volle Breite */
+    --card-w: var(--card-base);
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 16px;
+  }
+  .hand.opp.scanned {
+    padding: 12px 6px 6px;
+  }
+  .table {
+    gap: 10px;
+    padding: 4px 0;
+  }
+  .actions {
+    width: 100%;
+    gap: 8px;
+  }
+  .actions > button.primary {
+    min-width: 0;
+    width: min(100%, 320px);
   }
 }
 </style>

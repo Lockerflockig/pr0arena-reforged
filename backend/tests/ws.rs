@@ -46,6 +46,7 @@ fn collection(user_id: i64) -> Vec<OwnedCard> {
             name: format!("Karte {}", i % 4),
             variant: None,
             image_url: String::new(),
+            set: None,
         })
         .collect()
 }
@@ -56,6 +57,7 @@ fn cards(salt: u32) -> Vec<CardTemplate> {
             base_card_id: salt * 100 + i,
             name: format!("Karte {i}"),
             image_url: String::new(),
+            set: None,
             stats: ["Reputation", "Diplomatie"]
                 .iter()
                 .enumerate()

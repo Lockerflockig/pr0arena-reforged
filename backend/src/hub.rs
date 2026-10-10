@@ -290,7 +290,21 @@ impl Hub {
         Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name }, cards))
     }
 
+    /// Lädt Spieler + Deck. Karten aus ausgeschalteten Sets werden herausgenommen.
     async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), String> {
+        let (who, mut cards) = self.load_seat_raw(seat).await?;
+        let settings = self.settings.get();
+        cards.retain(|c| settings.set_enabled(c.set.as_deref()));
+        if cards.is_empty() {
+            return Err(match seat {
+                Seat::Human { .. } => "Dein Deck enthält nur Karten aus ausgeschalteten Sets".into(),
+                Seat::Bot { .. } => "Das KI-Deck enthält nur Karten aus ausgeschalteten Sets – bitte erneut versuchen".into(),
+            });
+        }
+        Ok((who, cards))
+    }
+
+    async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), String> {
         match *seat {
             Seat::Human { user_id, deck_id } => self.load_human(user_id, deck_id).await,
             Seat::Bot { opponent_of } => {

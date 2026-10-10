@@ -9,6 +9,8 @@ export const MAX_NAME_CHARS = 40
 
 export const useDeckStore = defineStore('decks', () => {
   const collection = ref<OwnedCard[] | null>(null)
+  /** Ausgeschaltete Kartensets (vom Server) */
+  const disabledSets = ref<Set<string>>(new Set())
   /** `null` = neues Deck */
   const deckId = ref<number | null>(null)
   const name = ref('')
@@ -21,6 +23,16 @@ export const useDeckStore = defineStore('decks', () => {
   const byId = computed(() => new Map((collection.value ?? []).map((c) => [c.id, c])))
   const cards = computed(() => cardIds.value.map((id) => byId.value.get(id)).filter((c): c is OwnedCard => !!c))
 
+  const isDisabled = (c: OwnedCard) => !!c.set && disabledSets.value.has(c.set)
+
+  function setCollection(cards: OwnedCard[], disabled: string[]) {
+    collection.value = cards
+    disabledSets.value = new Set(disabled)
+  }
+
+  /** Karten im Deck aus ausgeschalteten Sets */
+  const disabledCount = computed(() => cards.value.filter(isDisabled).length)
+
   const dirty = computed(
     () =>
       name.value !== original.value.name ||
@@ -32,6 +44,8 @@ export const useDeckStore = defineStore('decks', () => {
     if (!name.value.trim()) return 'Name fehlt'
     if (name.value.trim().length > MAX_NAME_CHARS) return `Name zu lang (max. ${MAX_NAME_CHARS})`
     if (cardIds.value.length === 0) return 'Noch keine Karten'
+    const off = disabledCount.value
+    if (off) return `${off} Karte${off === 1 ? '' : 'n'} aus ausgeschalteten Sets – bitte entfernen`
     return null
   })
 
@@ -65,6 +79,7 @@ export const useDeckStore = defineStore('decks', () => {
 
   /** Basiskarte ins Deck (gewählte Variante) bzw. wieder heraus */
   function toggle(card: OwnedCard) {
+    if (isDisabled(card) && !cardIds.value.includes(card.id)) return
     const inDeck = cards.value.find((c) => c.base_card_id === card.base_card_id)
     if (inDeck?.id === card.id) {
       cardIds.value = cardIds.value.filter((id) => id !== card.id)
@@ -82,6 +97,10 @@ export const useDeckStore = defineStore('decks', () => {
 
   return {
     collection,
+    disabledSets,
+    isDisabled,
+    disabledCount,
+    setCollection,
     deckId,
     name,
     cardIds,

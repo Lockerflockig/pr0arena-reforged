@@ -155,6 +155,8 @@ export interface OwnedCard {
   name: string
   variant: string | null
   image_url: string
+  /** Kartenset (fehlt, wenn pr0data keins liefert) */
+  set: string | null
 }
 
 export interface DeckDetail {
@@ -220,7 +222,7 @@ export type ServerMsg =
   | { type: 'spectate_left' }
   | { type: 'decks'; decks: DeckInfo[] }
   | { type: 'history'; matches: MatchResult[] }
-  | { type: 'collection'; cards: OwnedCard[] }
+  | { type: 'collection'; cards: OwnedCard[]; disabled_sets: string[] }
   | { type: 'deck'; deck: DeckDetail }
   | { type: 'deck_saved'; deck_id: number }
   | { type: 'deck_deleted'; deck_id: number }

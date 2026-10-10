@@ -18,6 +18,7 @@ pub fn card(base_card_id: u32, value: u32) -> CardTemplate {
         name: format!("Karte {base_card_id}"),
         image_url: String::new(),
         stats: (0..STATS).map(|i| Stat { name: stat_name(i), value }).collect(),
+        set: None,
     }
 }
 

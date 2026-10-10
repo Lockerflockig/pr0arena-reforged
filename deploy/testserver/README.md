@@ -32,6 +32,8 @@ docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
 
 Testdaten stehen in `devapi/seed.sql` (User, Spieleinstellungen) und `devapi/cards.json` (Karten mit Stats und Bildpfaden). Jeder Testspieler besitzt jede Kartenvariante.
 
+Spieleinstellungen (Modi, Adventure-Werte, **Kartensets ein/aus**) stehen in `backend/settings.toml`. Die Datei ist eingehängt: ändern, dann `docker compose restart backend`.
+
 Kartenbilder: den Ordner `pr0game-TCG-Cards` auf den Server kopieren und in `.env` als `CARD_IMAGES_DIR` eintragen (Standard: `deploy/testserver/card-images`). Fehlt der Ordner, zeigt die devapi Platzhalterbilder.
 
 Die Datenbank liegt im Volume `devapi_data` und überlebt Neustarts. Eine DB aus der Zeit vor `cards.json` wird beim Start automatisch verworfen und neu befüllt. Neu befüllen:

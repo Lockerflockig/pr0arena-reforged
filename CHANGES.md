@@ -5,6 +5,37 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kartensets ein-/ausschaltbar · Deck-Editor nach Sets · Mobile-Ansicht
+
+**Ergebnis:**
+- **Kartensets:** Jede Karte trägt ihr Set (`card_set`). In `backend/settings.toml` gibt es `[sets]` mit `name = true/false`. pr0data kann das über `combat_settings.enabled_sets` überschreiben.
+  - Karten aus ausgeschalteten Sets können nicht ins Deck; der Server lehnt das Speichern ab.
+  - Beim Spielstart fallen sie aus dem Deck. Bleibt nichts übrig, startet das Spiel nicht und zeigt eine Meldung.
+  - Karten ohne Set-Angabe (falls pr0data keins liefert) sind immer aktiv.
+- **Deck-Editor:** Filter nach Set, Sortierung nach Set (mit Überschriften) oder Name. Karten aus ausgeschalteten Sets sind ausgegraut. Im Deck sind sie orange markiert, mit dem Hinweis „bitte entfernen“.
+- **Mobile (Hochformat):** Das Spielbrett passt ohne Scrollen auf den Bildschirm. Die Kartengröße richtet sich nach Breite und Höhe, die Handkarten sind auf dem Handy volle Größe.
+  - Langes Drücken auf eine Karte zeigt sie bildschirmfüllend, Antippen schließt.
+  - Kompakte Fähigkeiten-Leiste. Gesperrte Fähigkeiten lassen sich antippen und zeigen den Grund.
+  - Aufgeben-Bestätigung in eigener Zeile. Deck-Editor mit waagrechter Deckliste.
+- `settings.toml` ist im Dev- und Testserver-Compose eingehängt: ändern, dann `restart backend`.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/api/types.rs`, `data.rs`, `engine/card.rs`, `engine/testutil.rs`, `tests/ws.rs` | `card_set` aus der API → `CardTemplate.set` / `OwnedCard.set`. |
+| `backend/src/settings.rs`, `settings.toml` | `[sets]` und `combat_settings.enabled_sets`; `Snapshot::disabled_sets`, `set_enabled`. Test. |
+| `backend/src/decks.rs` | Speichern lehnt Karten aus ausgeschalteten Sets ab. Test. |
+| `backend/src/hub.rs` | Beim Spielstart werden Karten aus ausgeschalteten Sets entfernt; leeres Deck → Fehler. |
+| `backend/src/net/ws.rs`, `net/protocol.rs` | `collection` enthält `disabled_sets`. |
+| `devapi/src/main.rs` | `card_set` in `getdeckcards` und `getusercards`. |
+| `frontend/src/sets.ts` | **Neu:** Anzeigenamen und Reihenfolge der Sets. |
+| `frontend/src/views/DeckEditorView.vue`, `stores/decks.ts`, `protocol.ts`, `services/connection.ts` | Set-Filter, Sortierung, Abschnitte je Set, ausgeschaltete Sets; Mobile-Layout. |
+| `frontend/src/components/GameCard.vue` | Langes Drücken → Vollbild-Ansicht (Touch), feste Mobile-Größen entfernt. |
+| `frontend/src/views/GameView.vue`, `components/PlayerBar.vue`, `components/AbilityBar.vue` | Mobile-Layout; Fähigkeiten mit `aria-disabled` statt `disabled` (Grund per Tippen). |
+| `deploy/docker-compose.dev.yml`, `deploy/testserver/docker-compose.yml`, `deploy/testserver/README.md` | `settings.toml` eingehängt. |
+| `PLAN.md` | Mobile erledigt; „Kartenwerte anpassbar (Overlay)“ unter „Später“. |
+
+---
+
 ## KI an neue Adventure-Regeln angepasst · Plan mit offenen Punkten
 
 **Ergebnis:**

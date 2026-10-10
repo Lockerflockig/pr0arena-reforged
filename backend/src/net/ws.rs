@@ -297,7 +297,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         },
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
             Ok(cards) => {
-                out.send(ServerMsg::Collection { cards });
+                let disabled_sets = hub.settings.get().disabled_sets.iter().cloned().collect();
+                out.send(ServerMsg::Collection { cards, disabled_sets });
                 Ok(())
             }
             Err(e) => {
@@ -309,7 +310,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             out.send(ServerMsg::Deck { deck });
         }),
         ClientMsg::SaveDeck { deck_id, name, card_ids } => {
-            match decks::save(hub.data.as_ref(), user.id, deck_id, &name, &card_ids).await {
+            let settings = hub.settings.get();
+            match decks::save(hub.data.as_ref(), &settings, user.id, deck_id, &name, &card_ids).await {
                 Ok(deck_id) => {
                     out.send(ServerMsg::DeckSaved { deck_id });
                     send_decks(app, user, out).await;

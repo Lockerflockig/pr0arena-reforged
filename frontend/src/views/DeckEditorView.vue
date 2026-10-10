@@ -5,12 +5,16 @@ import { send } from '../services/connection'
 import { MAX_NAME_CHARS, useDeckStore } from '../stores/decks'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
+import { setLabel, setOrder } from '../sets'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
 const deck = useDeckStore()
 
 const filter = ref('')
+/** Set-Filter: '' = alle */
+const setFilter = ref('')
+const sortBy = ref<'name' | 'set'>('set')
 const confirmDelete = ref(false)
 
 onMounted(() => {
@@ -22,10 +26,18 @@ onMounted(() => {
 interface Group {
   baseId: number
   name: string
+  set: string | null
+  /** Set ist ausgeschaltet → kann nicht ins Deck */
+  off: boolean
   variants: OwnedCard[]
   /** Variante, die im Deck ist (falls) */
   chosen: OwnedCard | null
 }
+
+/** Alle Sets der Sammlung (für den Filter) */
+const sets = computed(() =>
+  [...new Set((deck.collection ?? []).map((c) => c.set ?? ''))].sort((a, b) => setOrder(a) - setOrder(b)),
+)
 
 const groups = computed<Group[]>(() => {
   const map = new Map<number, OwnedCard[]>()
@@ -33,15 +45,35 @@ const groups = computed<Group[]>(() => {
     map.set(c.base_card_id, [...(map.get(c.base_card_id) ?? []), c])
   }
   const q = filter.value.trim().toLowerCase()
+  const byName = (a: Group, b: Group) => a.name.localeCompare(b.name, 'de')
   return [...map.entries()]
     .map(([baseId, variants]) => ({
       baseId,
       name: variants[0]!.name,
+      set: variants[0]!.set,
+      off: deck.isDisabled(variants[0]!),
       variants,
       chosen: deck.cards.find((c) => c.base_card_id === baseId) ?? null,
     }))
     .filter((g) => !q || g.name.toLowerCase().includes(q))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+    .filter((g) => !setFilter.value || (g.set ?? '') === setFilter.value)
+    .sort(sortBy.value === 'set' ? (a, b) => setOrder(a.set) - setOrder(b.set) || byName(a, b) : byName)
+})
+
+/** Bei Sortierung nach Set: Abschnitte mit Überschrift, sonst ein Abschnitt */
+const sections = computed(() => {
+  if (sortBy.value !== 'set') return [{ key: 'alle', title: '', off: false, groups: groups.value }]
+  const out: { key: string; title: string; off: boolean; groups: Group[] }[] = []
+  for (const g of groups.value) {
+    const key = g.set ?? ''
+    let s = out[out.length - 1]
+    if (!s || s.key !== key) {
+      s = { key, title: setLabel(g.set), off: g.off, groups: [] }
+      out.push(s)
+    }
+    s.groups.push(g)
+  }
+  return out
 })
 
 /** Pro Gruppe gemerkte Variante, solange sie noch nicht im Deck ist */
@@ -125,7 +157,7 @@ function back() {
           />
           <div class="actions">
             <span class="hint">{{ deck.cardIds.length }} Karten</span>
-            <span v-if="deck.dirty && deck.problem" class="hint warn">{{ deck.problem }}</span>
+            <span v-if="(deck.dirty || deck.disabledCount) && deck.problem" class="hint warn">{{ deck.problem }}</span>
             <button class="primary" :disabled="!deck.dirty || !!deck.problem || deck.busy" @click="save">Speichern</button>
             <template v-if="deck.deckId !== null">
               <button v-if="!confirmDelete" class="danger" :disabled="deck.busy" @click="confirmDelete = true">Löschen</button>
@@ -142,7 +174,14 @@ function back() {
           <h2>Im Deck</h2>
           <p v-if="deck.cards.length === 0" class="hint">leer – klicke unten auf Karten, um sie hinzuzufügen</p>
           <div class="strip">
-            <button v-for="c in deck.cards" :key="c.id" class="mini" :title="`${c.name} entfernen`" @click="deck.remove(c.id)">
+            <button
+              v-for="c in deck.cards"
+              :key="c.id"
+              class="mini"
+              :class="{ off: deck.isDisabled(c) }"
+              :title="deck.isDisabled(c) ? `${c.name}: Set ausgeschaltet – entfernen` : `${c.name} entfernen`"
+              @click="deck.remove(c.id)"
+            >
               <img :src="c.image_url" :alt="c.name" />
               <span>{{ c.name }}</span>
             </button>
@@ -152,28 +191,52 @@ function back() {
         <section>
           <div class="collection-head">
             <h2>Sammlung</h2>
-            <input v-model="filter" class="filter" placeholder="Suchen…" aria-label="Karten suchen" />
+            <div class="tools">
+              <input v-model="filter" class="filter" placeholder="Suchen…" aria-label="Karten suchen" />
+              <select v-model="setFilter" aria-label="Set filtern">
+                <option value="">Alle Sets</option>
+                <option v-for="s in sets" :key="s" :value="s">
+                  {{ setLabel(s) }}{{ deck.disabledSets.has(s) ? ' (aus)' : '' }}
+                </option>
+              </select>
+              <select v-model="sortBy" aria-label="Sortierung">
+                <option value="set">nach Set</option>
+                <option value="name">nach Name</option>
+              </select>
+            </div>
           </div>
           <p v-if="deck.collection === null" class="hint">
             Lädt…
             <button class="ghost" @click="send({ type: 'get_collection' })">erneut versuchen</button>
           </p>
           <p v-else-if="groups.length === 0" class="hint">leer</p>
-          <div class="grid">
-            <div v-for="g in groups" :key="g.baseId" class="tile" :class="{ in: !!g.chosen }">
-              <button class="pick" :aria-pressed="!!g.chosen" @click="deck.toggle(shown(g))">
-                <img :src="shown(g).image_url" :alt="g.name" loading="lazy" />
-                <span class="badge" v-if="g.chosen">✓</span>
-              </button>
-              <div class="label">{{ g.name }}</div>
-              <select
-                v-if="g.variants.length > 1"
-                :value="shown(g).id"
-                aria-label="Variante"
-                @change="chooseVariant(g, Number(($event.target as HTMLSelectElement).value))"
-              >
-                <option v-for="(v, i) in g.variants" :key="v.id" :value="v.id">{{ variantLabel(v, i) }}</option>
-              </select>
+          <div v-for="s in sections" :key="s.key" class="set-section">
+            <h3 v-if="s.title" class="set-title">
+              {{ s.title }} <span class="hint">· {{ s.groups.length }}</span>
+              <span v-if="s.off" class="hint warn">· ausgeschaltet</span>
+            </h3>
+            <div class="grid">
+              <div v-for="g in s.groups" :key="g.baseId" class="tile" :class="{ in: !!g.chosen, off: g.off }">
+                <button
+                  class="pick"
+                  :aria-pressed="!!g.chosen"
+                  :disabled="g.off && !g.chosen"
+                  :title="g.off ? 'Set ausgeschaltet' : undefined"
+                  @click="deck.toggle(shown(g))"
+                >
+                  <img :src="shown(g).image_url" :alt="g.name" loading="lazy" />
+                  <span class="badge" v-if="g.chosen">✓</span>
+                </button>
+                <div class="label">{{ g.name }}</div>
+                <select
+                  v-if="g.variants.length > 1"
+                  :value="shown(g).id"
+                  aria-label="Variante"
+                  @change="chooseVariant(g, Number(($event.target as HTMLSelectElement).value))"
+                >
+                  <option v-for="(v, i) in g.variants" :key="v.id" :value="v.id">{{ variantLabel(v, i) }}</option>
+                </select>
+              </div>
             </div>
           </div>
         </section>
@@ -295,11 +358,30 @@ input {
   border-color: var(--bad);
   text-decoration: line-through;
 }
+.mini.off {
+  border-color: var(--warn);
+  color: var(--warn);
+}
 .collection-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 10px;
+}
+.tools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.set-section + .set-section {
+  margin-top: 18px;
+}
+.set-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 8px;
 }
 .collection-head h2 {
   margin: 0;
@@ -321,6 +403,13 @@ input {
 .tile.in {
   opacity: 1;
 }
+.tile.off {
+  opacity: 0.35;
+  filter: grayscale(0.8);
+}
+.tile.off.in {
+  opacity: 0.7;
+}
 .pick {
   position: relative;
   padding: 0;
@@ -335,8 +424,11 @@ input {
 .pick img {
   width: 100%;
   display: block;
-  aspect-ratio: 5 / 7;
-  object-fit: cover;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+.pick:disabled {
+  cursor: not-allowed;
 }
 .badge {
   position: absolute;
@@ -358,15 +450,38 @@ input {
 select {
   font: inherit;
   font-size: 0.8rem;
-  padding: 4px;
+  padding: 6px;
   border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.35);
   color: inherit;
   border: 1px solid var(--line);
 }
 @media (max-width: 760px) {
+  .editor {
+    padding: 12px 10px 32px;
+  }
   .layout {
     grid-template-columns: 1fr;
+  }
+  /* Deckliste als waagrechte Leiste statt Spalte */
+  aside ul {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+  }
+  .deck {
+    white-space: nowrap;
+  }
+  .name {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: 8px;
   }
 }
 </style>
