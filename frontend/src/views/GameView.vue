@@ -358,7 +358,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   font-size: 1.05rem;
   font-weight: 600;
   padding: 6px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   border: 1px solid var(--line);
   transition:
@@ -407,7 +407,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   left: 12px;
   font-size: 0.72rem;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   border: 1px solid var(--ability);
   color: var(--ability);
@@ -435,7 +435,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 .ability-tag {
   font-size: 0.75rem;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--ability-soft);
   border: 1px solid var(--ability);
   color: var(--ability);

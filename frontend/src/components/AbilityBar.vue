@@ -194,7 +194,7 @@ const list = computed<Ability[]>(() =>
 .ability.active {
   border-color: var(--ability);
   background: rgba(166, 139, 255, 0.32);
-  box-shadow: 0 0 16px rgba(166, 139, 255, 0.35);
+  box-shadow: 3px 3px 0 rgba(166, 139, 255, 0.3);
 }
 .ability.off,
 .ability:disabled {
@@ -223,7 +223,7 @@ const list = computed<Ability[]>(() =>
   height: 18px;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: rgba(166, 139, 255, 0.25);
   color: var(--ability);
 }
@@ -243,9 +243,9 @@ const list = computed<Ability[]>(() =>
   max-width: calc(100vw - 32px);
   padding: 10px 12px;
   border: 1px solid rgba(166, 139, 255, 0.45);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: #11121c;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--hard-shadow);
   font-size: 0.78rem;
   line-height: 1.4;
   text-align: left;

@@ -294,7 +294,7 @@ async fn card_image(State(s): State<Shared>, Path(file): Path<String>) -> Respon
         r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
 <stop offset="0" stop-color="hsl({hue},60%,45%)"/><stop offset="1" stop-color="hsl({hue},60%,20%)"/></linearGradient></defs>
-<rect width="300" height="420" rx="18" fill="url(#g)"/>
+<rect width="300" height="420" fill="url(#g)"/>
 <circle cx="150" cy="170" r="80" fill="rgba(255,255,255,.15)"/>
 <text x="150" y="195" font-family="sans-serif" font-size="72" text-anchor="middle" fill="#fff">#{id}</text>
 <text x="150" y="360" font-family="sans-serif" font-size="22" text-anchor="middle" fill="#fff">{name}</text>

@@ -87,7 +87,7 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
   top: 10px;
   bottom: 10px;
   width: 3px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
 }
 .bar.offline {
@@ -143,7 +143,7 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
 .pip {
   width: 8px;
   height: 14px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   background: rgba(166, 139, 255, 0.15);
   border: 1px solid rgba(166, 139, 255, 0.35);
   transition:

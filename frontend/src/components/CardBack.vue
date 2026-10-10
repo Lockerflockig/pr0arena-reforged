@@ -11,7 +11,7 @@ defineProps<{ small?: boolean }>()
   --w: 64px;
   width: var(--w);
   aspect-ratio: 5 / 7;
-  border-radius: 8px;
+  border-radius: var(--card-radius);
   background:
     radial-gradient(circle at 30% 25%, rgba(94, 231, 255, 0.18), transparent 55%),
     radial-gradient(circle at 75% 80%, rgba(166, 139, 255, 0.2), transparent 55%),
