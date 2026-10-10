@@ -69,7 +69,7 @@ const rarity = computed(() => {
   position: relative;
   width: var(--w);
   aspect-ratio: 5 / 7;
-  border-radius: 10px;
+  border-radius: var(--card-radius);
   background: #0b0d16;
   box-shadow:
     0 0 0 1px var(--ring),
@@ -87,7 +87,7 @@ img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: var(--card-radius);
   display: block;
 }
 
@@ -109,7 +109,7 @@ img {
   content: '';
   position: absolute;
   inset: -1px;
-  border-radius: 11px;
+  border-radius: var(--card-radius);
   padding: 1px;
   background: conic-gradient(from var(--a, 0deg), #5ee7ff, #a68bff, #ff7ac8, #ffc857, #5ee7ff);
   mask:
@@ -160,7 +160,7 @@ img {
   align-items: baseline;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: rgba(4, 5, 10, 0.9);
   border: 1px solid var(--accent);
   font-size: 0.72rem;

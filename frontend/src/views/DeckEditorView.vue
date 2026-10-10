@@ -204,7 +204,7 @@ section {
   background: var(--surface);
   border: 1px solid var(--line);
   backdrop-filter: blur(6px);
-  border-radius: 14px;
+  border-radius: var(--radius);
   padding: 16px;
 }
 aside {
@@ -249,7 +249,7 @@ h2 {
 }
 input {
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.35);
   color: inherit;
   border: 1px solid var(--line);
@@ -289,7 +289,7 @@ input {
   width: 28px;
   height: 38px;
   object-fit: cover;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .mini:hover {
   border-color: var(--bad);
@@ -325,7 +325,7 @@ input {
   position: relative;
   padding: 0;
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--card-radius);
   overflow: hidden;
   background: none;
 }
@@ -359,7 +359,7 @@ select {
   font: inherit;
   font-size: 0.8rem;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.35);
   color: inherit;
   border: 1px solid var(--line);

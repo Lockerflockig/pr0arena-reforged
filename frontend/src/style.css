@@ -27,10 +27,14 @@
   --warn: #ffc857;
 
   /* Form */
-  --radius: 12px;
-  --radius-sm: 8px;
-  /* Buttons eckig (0) – an einer Stelle änderbar */
+  /* Retro: alles eckig (Panels, Buttons, Badges, Karten) – an einer Stelle änderbar */
+  --radius: 0px;
+  --radius-sm: 0px;
   --btn-radius: 0px;
+  --card-radius: 0px;
+  /* Harter Pixel-Schatten statt weichem Glow */
+  --hard-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
+  --accent-shadow: 4px 4px 0 rgba(94, 231, 255, 0.28);
   --gap: 16px;
 
   /* Tempo: kurz und knackig */
@@ -39,6 +43,8 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --font: 'Space Grotesk Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Terminal-Look für Labels, Zahlen, Tags */
+  --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   color-scheme: dark;
 }
@@ -134,13 +140,15 @@ body {
 }
 
 .label {
-  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 .num {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -204,6 +212,13 @@ a.button.primary {
   border-color: var(--accent);
   color: var(--accent-ink);
   font-weight: 600;
+  box-shadow: var(--accent-shadow);
+}
+
+button.primary:active:not(:disabled),
+a.button.primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgba(94, 231, 255, 0.28);
 }
 
 button.primary:hover:not(:disabled),

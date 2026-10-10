@@ -13,7 +13,6 @@ const MULLIGAN_THRESHOLD: u32 = 45;
 const SCAN: &str = "scan";
 const OVERLOAD: &str = "overload";
 const SHIELD: &str = "shield";
-const EXPEDITION: &str = "expedition";
 
 fn num(v: &Value) -> u32 {
     v.as_u64().unwrap_or(0) as u32
@@ -31,13 +30,6 @@ pub fn choose(view: &GameView) -> Option<Action> {
     let max_energy = num(&view.extra["max_energy"]);
     let bonus = num(&view.extra["overload_bonus"]);
     let has = |list: &[String], a: &str| list.iter().any(|x| x == a);
-
-    // Chaos-Expedition: Glücksspiel – lohnt sich vor allem im Rückstand
-    let behind = view.players[me.index()].score < view.players[opp.index()].score;
-    let can_expedition = view.allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == EXPEDITION));
-    if can_expedition && behind {
-        return Some(Action::Special { name: EXPEDITION.into() });
-    }
 
     let can_scan = view.allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN));
     if can_scan && max_energy > 0 && energy >= max_energy && opp_hand.is_none() {

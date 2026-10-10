@@ -27,16 +27,3 @@ shield_cost = 2
 shield_only_if_not_leading = false
 # Scan nur, wenn man hinten liegt (bei Gleichstand nicht)
 scan_only_if_behind = true
-# Expedition: einmal pro Spiel vor dem eigenen Angriff, zufälliges Ereignis
-expedition_enabled = true
-expedition_resources_energy = 2
-expedition_pirates_energy = 1
-expedition_ships_cards = 1
-
-[modes.chaos.expedition_weights]
-nothing = 30
-resources = 25
-ships = 10
-pirates = 15
-aliens = 12
-black_hole = 8

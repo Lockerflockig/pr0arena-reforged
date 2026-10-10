@@ -176,7 +176,7 @@ onUnmounted(() => timer && clearTimeout(timer))
 .tag {
   font-size: 0.7rem;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--ability);
   color: var(--ability);
   background: var(--ability-soft);
@@ -214,7 +214,7 @@ onUnmounted(() => timer && clearTimeout(timer))
   grid-template-columns: 22px 1fr auto;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
 }
 .log li:nth-child(odd) {
@@ -243,7 +243,7 @@ onUnmounted(() => timer && clearTimeout(timer))
   gap: 12px;
   align-items: center;
   padding: 8px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   cursor: pointer;
   background: rgba(8, 10, 18, 0.92);

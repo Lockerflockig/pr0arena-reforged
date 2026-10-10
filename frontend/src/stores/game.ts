@@ -5,15 +5,13 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { Ability, GameEvent, GameMsg, Seat } from '../protocol'
 import { playSfx, type SfxName } from '../utils/audio'
-import { useSessionStore } from './session'
-import { EXPEDITION_RESULTS } from '../modes'
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
   /** In dieser Runde eingesetzte Fähigkeiten je Sitzplatz (Chaos) */
   abilities?: [Ability[], Ability[]]
 }
 
-const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield', expedition: 'expedition' }
+const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload', shield: 'shield' }
 
 export const useGameStore = defineStore('game', () => {
   const current = ref<GameMsg | null>(null)
@@ -23,6 +21,8 @@ export const useGameStore = defineStore('game', () => {
   const lastBattle = ref<BattleEvent | null>(null)
   /** Zählt Kämpfe hoch – damit die Anzeige auch bei gleichem Inhalt neu aufleuchtet */
   const battleSeq = ref(0)
+  /** Sieg-/Niederlagen-Sound, den das Ergebnis-Overlay beim Erscheinen abspielt */
+  const endSfx = ref<SfxName | null>(null)
   /** Aktion gesendet, Antwort steht aus (Schutz vor Doppel-Klicks). Jede Spiel- oder
    *  Fehlernachricht vom Server hebt das wieder auf. */
   const waiting = ref(false)
@@ -46,6 +46,7 @@ export const useGameStore = defineStore('game', () => {
       lastBattle.value = null
       roundAbilities = [[], []]
       closed.value = false
+      endSfx.value = null
       if (msg.view.you !== null) playSfx('match')
     }
     current.value = msg
@@ -63,20 +64,12 @@ export const useGameStore = defineStore('game', () => {
           roundAbilities[ev.seat].push(ev.ability)
           if (ABILITY_SFX[ev.ability]) playSfx(ABILITY_SFX[ev.ability]!)
           break
-        case 'expedition': {
-          // Für alle sichtbar: wer hat was gefunden
-          const r = EXPEDITION_RESULTS[ev.result]
-          const exp = (msg.view.extra.expedition ?? {}) as Record<string, number>
-          const n = ev.result === 'resources' ? exp.resources_energy : ev.result === 'pirates' ? exp.pirates_energy : exp.ships_cards
-          const who = ev.seat === you ? 'Deine Expedition' : `Expedition von ${msg.players[ev.seat].name}`
-          useSessionStore().notify(`🚀 ${who}: ${r.label} – ${r.effect.replace('{n}', String(n ?? ''))}`, r.good === false ? 'error' : 'info')
-          break
-        }
         case 'turn_started':
           if (you !== null && ev.seat === you) playSfx('turn')
           break
         case 'game_over':
-          if (you !== null && ev.outcome.winner !== null) playSfx(ev.outcome.winner === you ? 'win' : 'loss')
+          // Sound spielt erst, wenn das Ergebnis-Overlay erscheint (siehe ResultOverlay)
+          if (you !== null && ev.outcome.winner !== null) endSfx.value = ev.outcome.winner === you ? 'win' : 'loss'
           break
       }
     }
@@ -91,7 +84,8 @@ export const useGameStore = defineStore('game', () => {
     current.value = null
     closed.value = false
     lastBattle.value = null
+    endSfx.value = null
   }
 
-  return { current, closed, lastBattle, battleSeq, waiting, view, players, me, opp, isSpectator, apply, markClosed, clear }
+  return { current, closed, lastBattle, battleSeq, endSfx, waiting, view, players, me, opp, isSpectator, apply, markClosed, clear }
 })

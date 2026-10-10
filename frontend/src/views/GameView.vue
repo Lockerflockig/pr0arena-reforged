@@ -63,7 +63,7 @@ const clickable = computed<Set<CardId>>(() => {
   return a && 'card_ids' in a ? new Set(a.card_ids) : new Set()
 })
 const choosingCard = computed(() => clickable.value.size > 0)
-// Auswahl bereinigen, wenn Karten/Fähigkeiten nicht mehr gültig sind (z.B. nach einer Expedition)
+// Auswahl bereinigen, wenn Karten/Fähigkeiten nicht mehr gültig sind
 watch(clickable, (ids) => {
   if (picked.value !== null && !ids.has(picked.value)) picked.value = null
   if ([...mulligan.value].some((id) => !ids.has(id))) mulligan.value = new Set([...mulligan.value].filter((id) => ids.has(id)))
@@ -119,9 +119,6 @@ function chooseStat(stat: string) {
 }
 function scan() {
   act({ type: 'action', action: { kind: 'special', name: 'scan' } })
-}
-function expedition() {
-  act({ type: 'action', action: { kind: 'special', name: 'expedition' } })
 }
 function forfeit() {
   confirmForfeit.value = false
@@ -256,7 +253,6 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
           :me="game.me"
           :selected="ability"
           @scan="scan"
-          @expedition="expedition"
           @toggle="toggleAbility"
         />
 
@@ -358,7 +354,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   font-size: 1.05rem;
   font-weight: 600;
   padding: 6px 16px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   border: 1px solid var(--line);
   transition:
@@ -407,7 +403,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
   left: 12px;
   font-size: 0.72rem;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   border: 1px solid var(--ability);
   color: var(--ability);
@@ -435,7 +431,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 .ability-tag {
   font-size: 0.75rem;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--ability-soft);
   border: 1px solid var(--ability);
   color: var(--ability);

@@ -5,8 +5,8 @@ FROM rust:1-slim-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=backend-target,target=/src/target \
     cargo build --release --locked && cp target/release/pr0_arena /pr0_arena
 
 FROM gcr.io/distroless/cc-debian12:nonroot

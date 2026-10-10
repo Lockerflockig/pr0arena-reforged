@@ -27,10 +27,8 @@ pub enum Event {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         blocked: bool,
     },
-    /// Fähigkeit eingesetzt (z.B. Chaos: overload, shield, scan, expedition)
+    /// Fähigkeit eingesetzt (z.B. Chaos: overload, shield, scan)
     AbilityUsed { seat: Seat, ability: String },
-    /// Chaos-Expedition: Ergebnis (öffentlich; zerstörte Karten werden nicht verraten)
-    Expedition { seat: Seat, result: String },
     CardsDrawn { seat: Seat, count: usize },
     GameOver { outcome: Outcome },
 }

@@ -2,7 +2,7 @@
 // Ohne Eintrag funktioniert ein Modus trotzdem (Standard-Anzeige).
 
 import type { Component } from 'vue'
-import type { Ability, ExpeditionResult } from '../protocol'
+import type { Ability } from '../protocol'
 import ClassicInfo from './ClassicInfo.vue'
 import SupertrumpfInfo from './SupertrumpfInfo.vue'
 
@@ -30,15 +30,5 @@ export const ABILITIES: Record<Ability, { label: string; icon: string; hint: str
   scan: { label: 'Scan', icon: '◎', hint: 'Gegnerhand für diese Runde ansehen' },
   overload: { label: 'Rapidfire', icon: '⚡', hint: 'Deine Karte +{bonus}' },
   shield: { label: 'Schild', icon: '⛉', hint: 'Verlierst du, bekommt der Gegner keinen Punkt' },
-  expedition: { label: 'Expedition', icon: '🚀', hint: 'Einmal pro Spiel: zufälliges Ereignis' },
 }
 
-/** Expedition: Ereignisse. `{n}` wird durch den passenden Wert ersetzt. */
-export const EXPEDITION_RESULTS: Record<ExpeditionResult, { label: string; effect: string; good: boolean | null }> = {
-  nothing: { label: 'Nichts gefunden', effect: 'keine Wirkung', good: null },
-  resources: { label: 'Ressourcenfund', effect: '+{n} Energie', good: true },
-  ships: { label: 'Schiffsfund', effect: '+{n} Karte', good: true },
-  pirates: { label: 'Piraten', effect: '−{n} Energie', good: false },
-  aliens: { label: 'Aliens', effect: '1 Handkarte zerstört', good: false },
-  black_hole: { label: 'Schwarzes Loch', effect: 'Totalverlust – ganze Hand weg, neu gezogen', good: false },
-}

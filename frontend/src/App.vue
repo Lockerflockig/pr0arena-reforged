@@ -97,7 +97,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: rgba(255, 200, 87, 0.12);
   border: 1px solid rgba(255, 200, 87, 0.4);
   color: var(--warn);
