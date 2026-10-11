@@ -21,7 +21,11 @@
   th { color: var(--muted); font-weight: 500; }
   .muted { color: var(--muted); } .row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
   .link { font-family: monospace; font-size: 12px; word-break: break-all; }
-  input.stat { width: 52px; text-align: right; }
+  input.stat { width: 52px; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+  input.stat::-webkit-inner-spin-button, input.stat::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .win { color: var(--accent); } .tag { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); }
+  table.rounds { margin-top: 6px; font-size: 13px; } table.rounds td { padding: 3px 8px; }
   input.stat.changed { border-color: var(--accent); }
   img.thumb { width: 36px; height: 54px; object-fit: contain; display: block; }
   #msg { position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); display: none; }
@@ -63,8 +67,12 @@
   </section>
 
   <section id="history">
-    <p><span id="historyCount">–</span> gespeicherte Spielergebnisse (Grundlage für Historie und Bestenliste).</p>
-    <button class="danger" onclick="resetHistory()">Historie zurücksetzen</button>
+    <div class="row">
+      <span><span id="historyCount">–</span> gespeicherte Spielergebnisse (Grundlage für Historie und Bestenliste)</span>
+      <button onclick="loadHistory()">Aktualisieren</button>
+      <button class="danger" onclick="resetHistory()">Alle löschen</button>
+    </div>
+    <table><thead><tr><th>Zeit (UTC)</th><th>Modus</th><th>Sieger</th><th>Verlierer</th><th>Runden</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 </main>
 <div id="msg"></div>
@@ -216,8 +224,40 @@ async function resetCards() {
 }
 
 // ---------- Historie ----------
+const SIDE = { player1: 'Spieler 1', player2: 'Spieler 2', draw: 'unentschieden' }
+
+function roundsTable(rounds) {
+  if (!rounds.length) return el('span', { className: 'muted', textContent: '–' })
+  const body = rounds.map((r) => el('tr', {},
+    el('td', { textContent: r.round }),
+    el('td', { textContent: r.cards[0] }),
+    el('td', { className: 'muted', textContent: 'vs' }),
+    el('td', { textContent: r.cards[1] }),
+    el('td', { textContent: `${r.stat} (gewählt von ${SIDE[r.attacker] ?? r.attacker})` }),
+    el('td', { className: r.winner === 'draw' ? 'muted' : 'win', textContent: SIDE[r.winner] ?? r.winner }),
+  ))
+  return el('details', {}, el('summary', { textContent: `${rounds.length} Runden` }), el('table', { className: 'rounds' }, ...body))
+}
+
 async function loadHistory() {
-  try { document.getElementById('historyCount').textContent = (await api('/history')).count }
+  try {
+    const h = await api('/history')
+    document.getElementById('historyCount').textContent = h.count
+    const player = (p) => `${p.name ?? p.id} (${p.points})`
+    rows('history', h.results.length ? h.results.map((r) => el('tr', {},
+      el('td', { textContent: r.fought_at }),
+      el('td', {}, r.mode || '–', ' ', el('span', { className: 'tag', textContent: r.pvp ? 'PvP' : 'KI' })),
+      el('td', { className: 'win', textContent: player(r.winner) }),
+      el('td', { textContent: player(r.loser) }),
+      el('td', {}, roundsTable(r.rounds)),
+      el('td', {}, el('button', { className: 'danger', textContent: 'Löschen', onclick: () => deleteResult(r) })),
+    )) : [el('tr', {}, el('td', { colSpan: 6, className: 'muted', textContent: 'keine Ergebnisse' }))])
+  } catch (e) { notify(e.message, true) }
+}
+
+async function deleteResult(r) {
+  if (!confirm(`Ergebnis ${r.winner.name} gegen ${r.loser.name} (${r.fought_at}) löschen?`)) return
+  try { await api(`/history/${r.id}`, { method: 'DELETE' }); notify('Ergebnis gelöscht'); loadHistory() }
   catch (e) { notify(e.message, true) }
 }
 

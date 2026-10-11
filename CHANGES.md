@@ -5,6 +5,21 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Admin: ausführliche Historie · Zahlenfelder ohne Pfeile · Auto-Deploy
+
+**Ergebnis:**
+- Historie-Tab: Tabelle der letzten 200 Ergebnisse (Zeit, Modus, PvP/KI, Sieger und Verlierer mit Punkten), aufklappbar mit allen Runden (Karten, gewählte Eigenschaft, Rundensieger). Einzelne Ergebnisse löschbar.
+- Karten-Tab: Zahlenfelder ohne Pfeile.
+- `autodeploy.sh` für cron: neue Commits auf dem Branch → pull und neu bauen. Ein fehlgeschlagener Build wird beim nächsten Lauf erneut versucht.
+
+| Datei | Änderung |
+|---|---|
+| `devapi/src/admin.rs` | `GET /admin/api/history` mit Ergebnissen und Runden, `DELETE /admin/api/history/:id`. |
+| `devapi/admin.html` | Historie-Tabelle, Spinner aus. |
+| `deploy/testserver/autodeploy.sh`, `README.md` | **Neu:** Auto-Deploy, Anleitung. |
+
+---
+
 ## Handy: Kartenvorschau im Hearthstone-Stil
 
 **Ergebnis:** Statt „lange drücken → Vollbild → zum Schließen tippen“:

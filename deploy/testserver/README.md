@@ -72,6 +72,15 @@ Die Secrets nur verschlüsselt bzw. persönlich weitergeben – sie gelten zwar 
 docker compose exec frontend wget -qO- --header "Authorization: Bearer $(cat secrets/admin_token)" http://backend:8080/admin/status
 ```
 
+## Auto-Deploy
+`autodeploy.sh` prüft, ob es auf dem ausgecheckten Branch neue Commits gibt, und baut dann neu (`git pull` + `docker compose up -d --build`). Voraussetzung: `git fetch` läuft ohne Nachfrage (z.B. `git config --global credential.helper store` und einmal von Hand pullen).
+
+Alle 5 Minuten per cron (`crontab -e` als der Benutzer, dem das Repository gehört):
+```
+*/5 * * * * sh $HOME/pr0arena/deploy/testserver/autodeploy.sh >> $HOME/autodeploy.log 2>&1
+```
+Log ansehen: `tail -f ~/autodeploy.log`. Anderer Branch: `DEPLOY_BRANCH=main sh …/autodeploy.sh`.
+
 ## Hinweise
 - Die devapi ist **kein** Ersatz für pr0data in Produktion. Für Produktion: `deploy/stack.yml` (Swarm) und `deploy/README.md`.
 - Updates: `git pull && docker compose up -d --build`.

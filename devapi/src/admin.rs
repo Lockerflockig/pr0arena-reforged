@@ -33,6 +33,7 @@ pub fn routes() -> Router<Shared> {
         .route("/admin/api/cards/reset", post(reset_cards))
         .route("/admin/api/cards/:id", put(update_card))
         .route("/admin/api/history", get(history).delete(reset_history))
+        .route("/admin/api/history/:id", delete(delete_result))
 }
 
 /// `Some(Antwort)` = abgewiesen
@@ -338,12 +339,72 @@ async fn update_card(State(s): State<Shared>, headers: HeaderMap, Path(id): Path
 
 // ==================== Historie ====================
 
+const HISTORY_LIMIT: i64 = 200;
+
+/// Gespeicherte Ergebnisse, neueste zuerst. Kartennamen der Runden aus den Basiskarten.
 async fn history(State(s): State<Shared>, headers: HeaderMap) -> Response {
     if let Some(r) = guard(&s, &headers, false) {
         return r;
     }
-    match s.db.lock().unwrap().query_row("SELECT count(*) FROM match_results", [], |r| r.get::<_, i64>(0)) {
-        Ok(count) => Json(json!({ "count": count })).into_response(),
+    let db = s.db.lock().unwrap();
+    let result = (|| -> rusqlite::Result<Value> {
+        let count: i64 = db.query_row("SELECT count(*) FROM match_results", [], |r| r.get(0))?;
+        let names: BTreeMap<i64, String> = db
+            .prepare("SELECT id, name FROM base_cards")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        let card = |v: &Value| v.as_i64().and_then(|id| names.get(&id)).cloned().unwrap_or_else(|| format!("#{v}"));
+        let rows: Vec<(i64, String, String)> = db
+            .prepare("SELECT id, fought_at, payload FROM match_results ORDER BY id DESC LIMIT ?1")?
+            .query_map([HISTORY_LIMIT], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        let results: Vec<Value> = rows
+            .into_iter()
+            .map(|(id, fought_at, payload)| {
+                let p: Value = serde_json::from_str(&payload).unwrap_or(Value::Null);
+                let rounds: Vec<Value> = p["raw_data"]
+                    .as_array()
+                    .map(|rs| {
+                        rs.iter()
+                            .map(|r| {
+                                json!({
+                                    "round": r["round_number"],
+                                    "cards": [card(&r["player1_card_id"]), card(&r["player2_card_id"])],
+                                    "attacker": r["trait_selector"],
+                                    "stat": r["selected_trait"],
+                                    "winner": r["winner"],
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                json!({
+                    "id": id,
+                    "fought_at": fought_at,
+                    "mode": p["gamemode"],
+                    "pvp": p["pvp_flag"] == 1,
+                    "winner": { "id": p["winner_id"], "name": p["winner_username"], "points": p["winner_points"] },
+                    "loser": { "id": p["loser_id"], "name": p["loser_username"], "points": p["loser_points"] },
+                    "rounds": rounds,
+                })
+            })
+            .collect();
+        Ok(json!({ "count": count, "results": results }))
+    })();
+    match result {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => db_err(e),
+    }
+}
+
+/// Einzelnes Ergebnis löschen (z.B. ein Testspiel, das die Bestenliste verfälscht).
+async fn delete_result(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    match s.db.lock().unwrap().execute("DELETE FROM match_results WHERE id = ?1", [id]) {
+        Ok(0) => fail(StatusCode::NOT_FOUND, "Ergebnis nicht gefunden"),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => db_err(e),
     }
 }
