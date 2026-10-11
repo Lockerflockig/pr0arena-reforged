@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Rapidfire ohne Sound
+
+**Ergebnis:** Rapidfire spielt keinen eigenen Sound mehr (weder beim eigenen Klick noch beim Gegner). Scan und Schild unverändert.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/stores/game.ts`, `frontend/src/utils/audio.ts` | Effekt `overload` entfernt. |
+| `frontend/public/audio/README.md` | Liste angepasst. |
+
+---
+
 ## Admin: Spieler löschen · Kartenwerte zurücksetzen · Originalwerte
 
 **Ergebnis:**

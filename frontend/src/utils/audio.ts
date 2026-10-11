@@ -23,7 +23,6 @@ const SFX = {
   win: { file: 'win', fallback: '/sounds/win.mp3', gain: 0.5 },
   loss: { file: 'loss', fallback: '/sounds/loss.mp3', gain: 0.5 },
   scan: { file: 'scan', fallback: '/sounds/laser.mp3', gain: 0.45 },
-  overload: { file: 'overload', fallback: '/sounds/explosion.mp3', gain: 0.45 },
   shield: { file: 'shield', fallback: '/sounds/swap.mp3', gain: 0.5 },
 } satisfies Record<string, Sfx>
 
