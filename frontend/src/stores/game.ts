@@ -16,6 +16,8 @@ const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'overload
  *  Danach wird er ausgeblendet – manche Effekte sind sehr lang (z.B. Explosion ~4 s). */
 const ABILITY_LEAD_MS = 700
 const ABILITY_FADE_MS = 300
+/** So lange wird das Server-Echo einer schon beim Klick hörbaren eigenen Fähigkeit erwartet */
+const OWN_ECHO_MS = 5000
 
 export const useGameStore = defineStore('game', () => {
   const current = ref<GameMsg | null>(null)
@@ -44,14 +46,14 @@ export const useGameStore = defineStore('game', () => {
   /** Zuletzt gestarteter Fähigkeits-Sound (für die Abfolge Fähigkeit → Kampf) */
   let abilitySound: { handle: SfxHandle; at: number } | null = null
   /** Eigene Fähigkeit, deren Sound schon beim Klick lief – das Echo vom Server spielt ihn nicht nochmal */
-  let ownAbilityPlayed: Ability | null = null
+  let ownAbilityPlayed: { ability: Ability; at: number } | null = null
 
   /** Eigene Fähigkeit sofort hörbar machen (nicht erst, wenn der Server antwortet) */
   function playOwnAbility(ability: Ability) {
     const sfx = ABILITY_SFX[ability]
     if (!sfx) return
     abilitySound = { handle: playSfx(sfx), at: performance.now() }
-    ownAbilityPlayed = ability
+    ownAbilityPlayed = { ability, at: performance.now() }
   }
 
   /** Kampf-Sound nach einem eventuell laufenden Fähigkeits-Sound, nicht gleichzeitig */
@@ -87,6 +89,7 @@ export const useGameStore = defineStore('game', () => {
       lastBattle.value = null
       roundAbilities = [[], []]
       abilitySound = null
+      ownAbilityPlayed = null
       closed.value = false
       endSfx.value = null
       if (msg.view.you !== null) playSfx('match')
@@ -106,7 +109,13 @@ export const useGameStore = defineStore('game', () => {
         case 'ability_used':
           roundAbilities[ev.seat].push(ev.ability)
           abilityCounts.value[ev.seat][ev.ability] = (abilityCounts.value[ev.seat][ev.ability] ?? 0) + 1
-          if (you !== null && ev.seat === you && ownAbilityPlayed === ev.ability) ownAbilityPlayed = null
+          if (
+            you !== null &&
+            ev.seat === you &&
+            ownAbilityPlayed?.ability === ev.ability &&
+            performance.now() - ownAbilityPlayed.at < OWN_ECHO_MS
+          )
+            ownAbilityPlayed = null
           else if (ABILITY_SFX[ev.ability]) abilitySound = { handle: playSfx(ABILITY_SFX[ev.ability]!), at: performance.now() }
           break
         case 'turn_started':
@@ -118,8 +127,6 @@ export const useGameStore = defineStore('game', () => {
           break
       }
     }
-    // Das Echo der eigenen Fähigkeit kommt mit der nächsten Nachricht – danach nicht mehr erwarten
-    ownAbilityPlayed = null
   }
 
   function markClosed(gameId: string) {

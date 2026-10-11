@@ -134,6 +134,19 @@ const list: Ability[] = ['scan', 'overload', 'shield']
   background: rgba(166, 139, 255, 0.32);
   box-shadow: 3px 3px 0 rgba(166, 139, 255, 0.3);
 }
+/* Gewählt: gefüllt und minimal größer */
+.ability.on {
+  background: var(--ability);
+  color: var(--accent-ink);
+  transform: scale(1.05);
+}
+.ability.on .icon,
+.ability.on .cost {
+  color: var(--accent-ink);
+}
+.ability.on .cost {
+  background: rgba(0, 0, 0, 0.2);
+}
 /* nicht nutzbar: bleibt antippbar, damit der Tooltip den Grund zeigt (auch auf Touch-Geräten) */
 .ability.off {
   background: transparent;

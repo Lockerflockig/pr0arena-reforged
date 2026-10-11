@@ -1,9 +1,5 @@
-// Test: Kartenwerte überschreiben (Balancing).
-//
-// Die Karten sind fertige Bilder, die Werte sind aufgedruckt. Damit geänderte Werte (aus den Kartendaten)
-// sichtbar werden, liegt über jedem Wertfeld ein kleines Feld mit dem aktuellen Wert. Dafür braucht
-// jede Kartenvorlage ihre Koordinaten – die werden einmal von Hand vermessen (Pixel im Originalbild).
-// Hintergrundfarbe der Felder: wird aus dem Bild gemessen (cardBackground.ts), sonst `background`.
+// Test (Balancing): Wertfelder je Kartenvorlage, von Hand vermessen. Darüber legt StatOverlay die
+// aktuellen Werte aus den Kartendaten, weil die Werte im Kartenbild aufgedruckt sind.
 
 export interface StatBox {
   /** Position und Größe in Prozent des Bildes */
@@ -17,19 +13,18 @@ export interface CardLayout {
   id: string
   /** Welche Bilder diese Vorlage haben (Pfad der Bild-URL) */
   match: RegExp
-  /** Seitenverhältnis des Bildes (Breite / Höhe) – das Overlay muss genau auf dem Bild liegen */
+  /** Breite / Höhe des Bildes */
   aspect: number
-  /** Wertfeld je Eigenschaft (Schlüssel = Name der Eigenschaft, z.B. "REP") */
+  /** Schlüssel = Name der Eigenschaft, z.B. "REP" */
   boxes: Record<string, StatBox>
   /** Schriftgröße in Prozent der Bildbreite */
   fontSize: number
-  /** Abstand des Textes vom linken Feldrand in Prozent der Bildbreite
-   *  (CSS rechnet padding in % immer von der Breite des umgebenden Elements = Bild, nicht vom Feld) */
+  /** Textabstand zum Feldrand in Prozent der *Bild*breite (CSS-padding in % bezieht sich aufs umgebende Element) */
   textInset: number
   fontFamily: string
   fontWeight: number
   color: string
-  /** Rückfall, falls die Farbe nicht aus dem Bild gemessen werden kann (z.B. fremde Bildquelle ohne CORS) */
+  /** Rückfall, wenn die Farbe nicht messbar ist (Bildquelle ohne CORS) */
   background: string
 }
 

@@ -190,17 +190,7 @@ function playWithElement(name: SfxName, volume: number): SfxHandle {
 }
 
 // ---------- Musik (Playlists) ----------
-//
-// public/audio/music/playlist.json, z.B.:
-//   {
-//     "lobby": ["space-ambient.mp3", { "file": "nebula.mp3", "start": "1:23", "fade": 4 }],
-//     "game": ["battle-1.mp3"]
-//   }
-// Einträge: Dateiname oder Objekt mit
-//   start  Einstiegspunkt in Sekunden (83) oder "m:ss" / "h:mm:ss" – gilt bei jedem Abspielen des Titels
-//   fade   Einblenden in Sekunden (Standard 2, 0 = aus)
-// Titel liegen im selben Ordner. Ohne playlist.json: lobby.mp3 / game.mp3.
-// Die Titel laufen nacheinander (Start bei einem zufälligen), danach wieder von vorn.
+// Format von public/audio/music/playlist.json: siehe public/audio/README.md
 
 const MUSIC_DIR = '/audio/music/'
 const DEFAULT_FADE_S = 2

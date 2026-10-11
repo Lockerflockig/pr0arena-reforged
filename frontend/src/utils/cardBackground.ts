@@ -1,7 +1,5 @@
-// Test: Hintergrundfarbe hinter den aufgedruckten Werten ermitteln.
-// Gemessen wird links und rechts neben jedem Wertfeld auf gleicher Höhe (oben/unten liegt oft ein
-// leuchtender Kastenrand). Median statt Durchschnitt – einzelne helle Sterne fallen so nicht ins Gewicht.
-// Braucht CORS (Bild mit `crossOrigin`), sonst ist die Zeichenfläche „verunreinigt“ → Rückfallfarbe.
+// Hintergrundfarbe hinter den Wertfeldern: Median links/rechts neben dem Feld (oben/unten liegt oft ein
+// leuchtender Rahmen, einzelne Sterne fallen beim Median nicht ins Gewicht). Braucht CORS.
 
 import type { CardLayout } from '../cardLayouts'
 

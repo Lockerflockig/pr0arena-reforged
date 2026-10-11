@@ -308,11 +308,7 @@ const endClass = computed(() => {
         <!-- Kontern -->
         <button v-if="main?.kind === 'defend' && pickedCard" class="primary" @click="defend">
           Kontern
-          <span class="num">
-            {{
-              Math.min(99, (pickedCard.stats.find((s) => s.name === view.stat)?.value ?? 0) + (ability === 'overload' ? bonus : 0))
-            }}
-          </span>
+          <span class="num">{{ pickedCard.stats.find((s) => s.name === view.stat)?.value ?? 0 }}</span>
         </button>
 
         <!-- Supertrumpf -->
@@ -337,7 +333,6 @@ const endClass = computed(() => {
         :dimmed="choosingCard && !clickable.has(c.id)"
         :small="game.isSpectator"
         :highlighted-stat="main?.kind === 'defend' ? view.stat : null"
-        :bonus="main?.kind === 'defend' && picked === c.id && ability === 'overload' ? bonus : 0"
         @click="onCardClick(c)"
       />
     </section>

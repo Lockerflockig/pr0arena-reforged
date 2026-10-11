@@ -5,6 +5,26 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Review vor der Weiterarbeit · Fähigkeitsauswahl sichtbarer
+
+**Geprüft:** Engine, alle drei Modi, Spiel-Actor, Hub, WebSocket-Schicht, Frontend-Verbindung, Stores, Spiel- und Deck-Ansicht, devapi. Ergebnis: keine spielbrechenden Fehler in Backend und Engine. Im Frontend zwei Fehler behoben (s.u.).
+
+**Ergebnis:**
+- Fix: **Revanche** setzte „Starte…“ und leerte das Spiel, bevor feststand, dass die Nachricht rausging. Bei Verbindungsabbruch hing die Lobby dauerhaft auf „Starte…“.
+- Fix: Sound der **eigenen Fähigkeit** konnte doppelt klingen, wenn zwischen Klick und Server-Echo eine andere Nachricht kam. Das Echo wird jetzt 5 s lang erwartet statt nur bis zur nächsten Nachricht.
+- Aufgeräumt: Reste von „Rapidfire beim Kontern“ (Bonus auf Kontern-Wert und Handkarte) entfernt – gibt es seit der Regeländerung nicht mehr. Lange Kopfkommentare gekürzt.
+- **Fähigkeitsauswahl (Adventure):** Gewählte Fähigkeit ist farbig gefüllt und minimal größer (vorher nur ein feiner Rahmen). Bewusst ohne zusätzliche Hinweise.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/ResultOverlay.vue` | Revanche: erst senden, dann Zustand ändern. |
+| `frontend/src/stores/game.ts` | Echo der eigenen Fähigkeit mit Zeitfenster. |
+| `frontend/src/views/GameView.vue` | Rapidfire-Reste beim Kontern entfernt. |
+| `frontend/src/components/AbilityBar.vue` | Gewählte Fähigkeit gefüllt und minimal größer. |
+| `frontend/src/cardLayouts.ts`, `utils/cardBackground.ts`, `utils/audio.ts` | Kommentare gekürzt. |
+
+---
+
 ## Test: Kartenwerte überschreiben (Balancing) · Lobby fliegt nach oben ein
 
 **Ergebnis:**

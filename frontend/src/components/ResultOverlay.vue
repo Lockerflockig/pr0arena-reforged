@@ -1,8 +1,6 @@
 <script setup lang="ts">
-// Ergebnis-Bildschirm (Test-Version mit Effekten):
-// Sieg „Supernova“ (Funken + Schockwelle), Niederlage „Systemausfall“ (Glitch, siehe GameView),
-// Rundenverlauf, beste Karte, Highlights, Revanche gegen die KI.
-// Nichts wartet auf ein Animationsende (AUDIT F10); Effekte nur mit Einstellung „Animationen“.
+// Ergebnis-Bildschirm: Rundenverlauf, beste Karte, Highlights, Revanche gegen die KI.
+// Effekte (Supernova, Glitch in GameView) nur mit Einstellung „Animationen“; nichts wartet aufs Animationsende.
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { Card, EndReason, Seat } from '../protocol'
 import { send } from '../services/connection'
@@ -176,11 +174,11 @@ function rematch() {
   const mode = game.view?.mode
   const deck = session.deckId
   if (!mode || deck === null || !game.closed) return
+  if (!send({ type: 'queue_join', mode, deck_id: deck, vs_bot: true })) return
   playSfx('click')
   // startingGame: kein Rückwärts-Warp in die Lobby, sondern direkt der Warp ins neue Spiel
   lobby.startingGame = true
   game.clear()
-  send({ type: 'queue_join', mode, deck_id: deck, vs_bot: true })
 }
 function leave() {
   emit('leave')
