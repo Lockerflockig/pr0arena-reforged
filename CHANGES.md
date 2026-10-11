@@ -5,6 +5,22 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Handy: Kartenvorschau im Hearthstone-Stil
+
+**Ergebnis:** Statt „lange drücken → Vollbild → zum Schließen tippen“:
+- Finger kurz halten (180 ms) → Karte erscheint groß über der eigenen Hand (bei der Gegnerhand darunter, Tischkarte mittig). Die Karte unter dem Finger hebt sich leicht.
+- Über die Hand wischen → Vorschau wechselt sofort zur Karte unter dem Finger.
+- Loslassen → Vorschau weg, die Karte wird dabei nicht gewählt. Kurz tippen wählt wie bisher.
+- Maus/Desktop unverändert (Hover-Zoom).
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/utils/cardPreview.ts`, `frontend/src/components/CardPreview.vue` | **Neu:** Vorschau-Zustand und Anzeige. |
+| `frontend/src/components/GameCard.vue` | Halten/Wischen statt Vollbild-Dialog; `touch-action: none` auf Touch-Geräten. |
+| `frontend/src/views/GameView.vue` | `CardPreview` eingebunden. |
+
+---
+
 ## Rapidfire ohne Sound
 
 **Ergebnis:** Rapidfire spielt keinen eigenen Sound mehr (weder beim eigenen Klick noch beim Gegner). Scan und Schild unverändert.

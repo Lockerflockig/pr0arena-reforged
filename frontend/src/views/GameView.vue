@@ -15,6 +15,7 @@ import StatPicker from '../components/StatPicker.vue'
 import AbilityBar from '../components/AbilityBar.vue'
 import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
+import CardPreview from '../components/CardPreview.vue'
 
 const game = useGameStore()
 const settings = useSettingsStore()
@@ -349,6 +350,7 @@ const endClass = computed(() => {
 
     <BattlePanel />
     <ResultOverlay @leave="leave" />
+    <CardPreview />
   </div>
 </template>
 

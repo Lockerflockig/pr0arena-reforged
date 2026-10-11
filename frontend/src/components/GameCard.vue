@@ -2,8 +2,9 @@
 // Karte, minimalistisch: nur das Kartenbild (der Rahmen ist Teil des Bildes).
 // Die alten, aufwendigen Effekte liegen in .old/v2.
 // Größe: `--card-w` / `--card-w-small` vom Elternelement (Spielbrett), sonst feste Werte.
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Card } from '../protocol'
+import { hidePreview, preview, previewAt, previewTargets, showPreview } from '../utils/cardPreview'
 import StatOverlay from './StatOverlay.vue'
 
 const props = defineProps<{
@@ -19,36 +20,52 @@ const props = defineProps<{
   /** zusätzlicher Bonus auf den Badge-Wert (z.B. Rapidfire) */
   bonus?: number
   /** Maus: beim Überfahren an Ort und Stelle vergrößern, in diese Richtung wachsen.
-   *  Touch: lange drücken → Karte bildschirmfüllend */
+   *  Touch: halten → große Vorschau daneben, wischen wechselt die Karte (CardPreview) */
   zoom?: 'up' | 'down' | 'center'
 }>()
 
 const emit = defineEmits<{ click: [] }>()
 
-// ---------- Touch: lange drücken = groß ansehen ----------
-const LONG_PRESS_MS = 350
+// ---------- Touch: halten / wischen = Vorschau, kurz tippen = wählen ----------
+const HOLD_MS = 180
 const MOVE_TOLERANCE_PX = 10
-const enlarged = ref(false)
-let pressTimer: ReturnType<typeof setTimeout> | undefined
+const root = ref<HTMLElement | null>(null)
+let holdTimer: ReturnType<typeof setTimeout> | undefined
 let pressStart: { x: number; y: number } | null = null
-/** Nach einem langen Druck den folgenden Klick verschlucken (sonst würde die Karte zusätzlich gewählt) */
+/** Nach einer Vorschau den folgenden Klick verschlucken (sonst würde die Karte zusätzlich gewählt) */
 let swallowClick = false
 
+const previewing = computed(() => !!props.zoom && preview.value?.card.id === props.card.id)
+
+onMounted(() => {
+  if (root.value) previewTargets.set(root.value, () => ({ card: props.card, dir: props.zoom ?? 'center' }))
+})
+
+function startPreview() {
+  swallowClick = true
+  if (root.value) showPreview(root.value)
+}
 function onPointerDown(e: PointerEvent) {
   if (!props.zoom || e.pointerType === 'mouse') return
   swallowClick = false
   pressStart = { x: e.clientX, y: e.clientY }
-  clearTimeout(pressTimer)
-  pressTimer = setTimeout(() => {
-    swallowClick = true
-    enlarged.value = true
-  }, LONG_PRESS_MS)
+  // Bewegungen weiter hierher melden, auch wenn der Finger über andere Karten wischt
+  root.value?.setPointerCapture(e.pointerId)
+  clearTimeout(holdTimer)
+  holdTimer = setTimeout(startPreview, HOLD_MS)
 }
 function onPointerMove(e: PointerEvent) {
-  if (pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE_PX) cancelPress()
+  if (!pressStart) return
+  if (!swallowClick) {
+    if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) <= MOVE_TOLERANCE_PX) return
+    clearTimeout(holdTimer)
+    startPreview()
+  }
+  previewAt(e.clientX, e.clientY)
 }
-function cancelPress() {
-  clearTimeout(pressTimer)
+function endPress() {
+  clearTimeout(holdTimer)
+  if (pressStart && swallowClick) hidePreview()
   pressStart = null
 }
 function onClick() {
@@ -58,7 +75,7 @@ function onClick() {
   }
   if (props.interactive) emit('click')
 }
-onUnmounted(() => clearTimeout(pressTimer))
+onUnmounted(endPress)
 
 const base = computed(() => {
   if (!props.highlightedStat) return null
@@ -70,8 +87,9 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
 
 <template>
   <div
+    ref="root"
     class="card"
-    :class="[zoom && `zoom-${zoom}`, { interactive, selected, dimmed, small }]"
+    :class="[zoom && `zoom-${zoom}`, { interactive, selected, dimmed, small, previewing }]"
     :role="interactive ? 'button' : undefined"
     :tabindex="interactive ? 0 : undefined"
     :aria-label="card.name"
@@ -81,9 +99,8 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
     @keydown.space.prevent="interactive && emit('click')"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
-    @pointerup="cancelPress"
-    @pointercancel="cancelPress"
-    @pointerleave="cancelPress"
+    @pointerup="endPress"
+    @pointercancel="endPress"
     @contextmenu="zoom && $event.preventDefault()"
   >
     <img :src="card.image_url" :alt="card.name" draggable="false" loading="lazy" />
@@ -96,15 +113,6 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
       </template>
       <strong v-else>{{ value }}</strong>
     </div>
-    <Teleport to="body">
-      <div v-if="enlarged" class="enlarged" role="dialog" :aria-label="card.name" @click="enlarged = false">
-        <div class="enlarged-card">
-          <img :src="card.image_url" :alt="card.name" draggable="false" />
-          <StatOverlay :card="card" />
-        </div>
-        <span class="close-hint">Tippen zum Schließen</span>
-      </div>
-    </Teleport>
   </div>
 </template>
 
@@ -244,39 +252,25 @@ img {
   border-color: var(--ability);
 }
 
-/* Touch: Karte groß über dem ganzen Bildschirm */
-.enlarged {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 16px;
-  background: rgba(2, 3, 8, 0.88);
-  backdrop-filter: blur(4px);
-  animation: enlarge-in var(--fast) var(--ease);
-}
-.enlarged-card {
-  position: relative;
-  max-width: 100%;
-}
-.enlarged img {
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: calc(100svh - 64px);
-}
-.close-hint {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-@keyframes enlarge-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
+/* Touch: Wischen über die Karten gehört der Vorschau, nicht dem Scrollen */
+@media (pointer: coarse) {
+  .card.zoom-up,
+  .card.zoom-down,
+  .card.zoom-center {
+    touch-action: none;
   }
+}
+/* Karte unter dem Finger hebt sich leicht – zeigt, welche gerade groß zu sehen ist */
+.card.previewing {
+  transform: translateY(calc(var(--lift, 0px) - 8px));
+  box-shadow:
+    0 0 0 1px rgba(94, 231, 255, 0.6),
+    0 14px 30px rgba(0, 0, 0, 0.55);
+}
+.card.zoom-down.previewing {
+  transform: translateY(calc(var(--lift, 0px) + 8px));
+}
+.card.zoom-center.previewing {
+  transform: none;
 }
 </style>
