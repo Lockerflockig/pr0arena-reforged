@@ -5,6 +5,21 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Admin: Spieler löschen · Kartenwerte zurücksetzen · Originalwerte
+
+**Ergebnis:**
+- Spieler-Tab: „Löschen“ entfernt den Spieler mit Karten und Decks. Seine Spielergebnisse bleiben in der Historie (Bestenliste der anderen stimmt weiter).
+- Karten-Tab: „Alle auf Originalwerte“ setzt alle Werte auf den Stand aus `cards.json` zurück, ohne DB-Reset (Spieler und Historie bleiben).
+- `devapi/cards.json` wieder mit den Originalwerten (Stand `main`); die Testwerte 99/1 sind raus.
+
+| Datei | Änderung |
+|---|---|
+| `devapi/src/admin.rs` | `DELETE /admin/api/users/:id`, `POST /admin/api/cards/reset`. |
+| `devapi/admin.html` | Buttons „Löschen“ und „Alle auf Originalwerte“. |
+| `devapi/cards.json` | Originalwerte. |
+
+---
+
 ## Testserver hinter NAT
 
 **Ergebnis:** Das Backend ruft die devapi über `https://API_DOMAIN` auf. Läuft der Stack in einer VM hinter NAT, kommt die eigene öffentliche IP von innen nicht an (kein Hairpin-NAT), Sammlung und Decks luden nicht. Caddy bekommt deshalb im Compose-Netz beide Domains als Alias: Aufrufe aus dem Stack gehen direkt an Caddy, Zertifikat und `iss`/`aud` bleiben gleich.

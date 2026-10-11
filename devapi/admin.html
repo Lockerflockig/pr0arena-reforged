@@ -57,6 +57,7 @@
       <input id="cardFilter" placeholder="Suchen…" oninput="renderCards()">
       <select id="setFilter" onchange="renderCards()"><option value="">Alle Sets</option></select>
       <span class="muted">Werte 0–99, gelten ab dem nächsten Spiel</span>
+      <button class="danger" onclick="resetCards()">Alle auf Originalwerte</button>
     </div>
     <table><thead><tr><th></th><th>Name</th><th>Set</th><th>REP</th><th>DIP</th><th>AGG</th><th>END</th><th>TAC</th><th>ACT</th><th></th></tr></thead><tbody></tbody></table>
   </section>
@@ -139,7 +140,8 @@ async function loadUsers() {
       el('td', { className: 'link', textContent: u.link }),
       el('td', {},
         el('button', { textContent: 'Kopieren', onclick: () => navigator.clipboard.writeText(u.link).then(() => notify('Link kopiert')) }), ' ',
-        el('button', { className: 'danger', textContent: 'Neuer Link', title: 'alter Link funktioniert danach nicht mehr', onclick: () => newLink(u) }),
+        el('button', { className: 'danger', textContent: 'Neuer Link', title: 'alter Link funktioniert danach nicht mehr', onclick: () => newLink(u) }), ' ',
+        el('button', { className: 'danger', textContent: 'Löschen', onclick: () => deleteUser(u) }),
       ),
     )))
   } catch (e) { notify(e.message, true) }
@@ -155,6 +157,12 @@ async function createUser(ev) {
 async function newLink(u) {
   if (!confirm(`Neuen Login-Link für ${u.name}? Der alte funktioniert dann nicht mehr.`)) return
   try { await api(`/users/${u.id}/new-link`, { method: 'POST' }); notify('Neuer Link erstellt'); loadUsers() }
+  catch (e) { notify(e.message, true) }
+}
+
+async function deleteUser(u) {
+  if (!confirm(`${u.name} mit allen Karten und Decks löschen? Die Spielergebnisse bleiben in der Historie.`)) return
+  try { await api(`/users/${u.id}`, { method: 'DELETE' }); notify(`${u.name} gelöscht`); loadUsers() }
   catch (e) { notify(e.message, true) }
 }
 
@@ -199,6 +207,12 @@ async function saveCard(card, inputs) {
     inputs.forEach((i) => i.classList.remove('changed'))
     notify(`${card.name} gespeichert`)
   } catch (e) { notify(e.message, true) }
+}
+
+async function resetCards() {
+  if (!confirm('Alle Kartenwerte auf die Originalwerte (cards.json) zurücksetzen? Eigene Änderungen gehen verloren.')) return
+  try { await api('/cards/reset', { method: 'POST' }); notify('Kartenwerte zurückgesetzt'); loadCards() }
+  catch (e) { notify(e.message, true) }
 }
 
 // ---------- Historie ----------

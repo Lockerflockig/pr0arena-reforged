@@ -4,12 +4,12 @@
     "set": "classic",
     "overall": 93,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 98,
+      "dip": 98,
+      "agg": 92,
+      "end": 72,
+      "tac": 94,
+      "act": 96
     },
     "versions": {
       "common": "common/Folie1.PNG",
@@ -26,12 +26,12 @@
     "set": "classic",
     "overall": 88,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 87,
+      "dip": 80,
+      "agg": 95,
+      "end": 76,
+      "tac": 94,
+      "act": 98
     },
     "versions": {
       "common": "common/Folie10.PNG",
@@ -48,12 +48,12 @@
     "set": "classic",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 86,
+      "dip": 84,
+      "agg": 50,
+      "end": 90,
+      "tac": 91,
+      "act": 89
     },
     "versions": {
       "common": "common/Folie11.PNG",
@@ -70,12 +70,12 @@
     "set": "classic",
     "overall": 92,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 96,
+      "dip": 90,
+      "agg": 98,
+      "end": 80,
+      "tac": 93,
+      "act": 95
     },
     "versions": {
       "common": "common/Folie12.PNG",
@@ -92,12 +92,12 @@
     "set": "classic",
     "overall": 92,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 92,
+      "dip": 90,
+      "agg": 87,
+      "end": 96,
+      "tac": 95,
+      "act": 92
     },
     "versions": {
       "common": "common/Folie13.PNG",
@@ -114,12 +114,12 @@
     "set": "classic",
     "overall": 80,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 86,
+      "dip": 67,
+      "agg": 80,
+      "end": 79,
+      "tac": 80,
+      "act": 85
     },
     "versions": {
       "common": "common/Folie14.PNG",
@@ -136,12 +136,12 @@
     "set": "classic",
     "overall": 94,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 99,
+      "dip": 95,
+      "agg": 99,
+      "end": 72,
+      "tac": 99,
+      "act": 98
     },
     "versions": {
       "common": "common/Folie15.PNG",
@@ -158,12 +158,12 @@
     "set": "classic",
     "overall": 78,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 88,
+      "dip": 82,
+      "agg": 71,
+      "end": 84,
+      "tac": 82,
+      "act": 60
     },
     "versions": {
       "common": "common/Folie16.PNG",
@@ -180,12 +180,12 @@
     "set": "classic",
     "overall": 72,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 88,
+      "dip": 80,
+      "agg": 30,
+      "end": 85,
+      "tac": 86,
+      "act": 60
     },
     "versions": {
       "common": "common/Folie17.PNG",
@@ -202,12 +202,12 @@
     "set": "classic",
     "overall": 71,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 74,
+      "dip": 65,
+      "agg": 68,
+      "end": 82,
+      "tac": 70,
+      "act": 65
     },
     "versions": {
       "common": "common/Folie18.PNG",
@@ -224,12 +224,12 @@
     "set": "classic",
     "overall": 83,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 85,
+      "dip": 60,
+      "agg": 89,
+      "end": 91,
+      "tac": 75,
+      "act": 95
     },
     "versions": {
       "common": "common/Folie19.PNG",
@@ -246,12 +246,12 @@
     "set": "classic",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 89,
+      "dip": 80,
+      "agg": 70,
+      "end": 76,
+      "tac": 89,
+      "act": 86
     },
     "versions": {
       "common": "common/Folie2.PNG",
@@ -268,12 +268,12 @@
     "set": "classic",
     "overall": 89,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 93,
+      "dip": 98,
+      "agg": 93,
+      "end": 68,
+      "tac": 90,
+      "act": 94
     },
     "versions": {
       "common": "common/Folie20.PNG",
@@ -290,12 +290,12 @@
     "set": "classic",
     "overall": 77,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 83,
+      "dip": 78,
+      "agg": 75,
+      "end": 73,
+      "tac": 76,
+      "act": 78
     },
     "versions": {
       "common": "common/Folie21.PNG",
@@ -312,11 +312,11 @@
     "set": "classic",
     "overall": 88,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
+      "rep": 93,
+      "dip": 67,
+      "agg": 93,
+      "end": 78,
+      "tac": 95,
       "act": 99
     },
     "versions": {
@@ -335,11 +335,11 @@
     "overall": 89,
     "stats": {
       "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "dip": 85,
+      "agg": 95,
+      "end": 95,
+      "tac": 85,
+      "act": 75
     },
     "versions": {
       "common": "common/Folie23.PNG",
@@ -356,12 +356,12 @@
     "set": "classic",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 90,
+      "dip": 80,
+      "agg": 91,
+      "end": 50,
+      "tac": 92,
+      "act": 89
     },
     "versions": {
       "common": "common/Folie24.PNG",
@@ -378,11 +378,11 @@
     "set": "classic",
     "overall": 93,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
+      "rep": 93,
+      "dip": 92,
+      "agg": 90,
+      "end": 89,
+      "tac": 92,
       "act": 99
     },
     "versions": {
@@ -400,12 +400,12 @@
     "set": "classic",
     "overall": 85,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 93,
+      "agg": 70,
+      "end": 85,
+      "tac": 89,
+      "act": 85
     },
     "versions": {
       "common": "common/Folie26.PNG",
@@ -419,12 +419,12 @@
     "set": "classic",
     "overall": 70,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 82,
+      "dip": 61,
+      "agg": 50,
+      "end": 64,
+      "tac": 82,
+      "act": 80
     },
     "versions": {
       "common": "common/Folie3.PNG",
@@ -441,11 +441,11 @@
     "set": "classic",
     "overall": 86,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
+      "rep": 98,
+      "dip": 65,
+      "agg": 99,
+      "end": 63,
+      "tac": 90,
       "act": 99
     },
     "versions": {
@@ -463,12 +463,12 @@
     "set": "classic",
     "overall": 73,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 83,
+      "dip": 65,
+      "agg": 70,
+      "end": 55,
+      "tac": 80,
+      "act": 84
     },
     "versions": {
       "common": "common/Folie5.PNG",
@@ -485,12 +485,12 @@
     "set": "classic",
     "overall": 67,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 84,
+      "dip": 65,
+      "agg": 30,
+      "end": 88,
+      "tac": 75,
+      "act": 60
     },
     "versions": {
       "common": "common/Folie6.PNG",
@@ -507,12 +507,12 @@
     "set": "classic",
     "overall": 88,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 90,
+      "agg": 74,
+      "end": 93,
+      "tac": 91,
+      "act": 89
     },
     "versions": {
       "common": "common/Folie7.PNG",
@@ -529,12 +529,12 @@
     "set": "classic",
     "overall": 88,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 92,
+      "dip": 80,
+      "agg": 70,
+      "end": 90,
+      "tac": 93,
+      "act": 97
     },
     "versions": {
       "common": "common/Folie8.PNG",
@@ -551,12 +551,12 @@
     "set": "classic",
     "overall": 88,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 95,
+      "dip": 88,
+      "agg": 96,
+      "end": 59,
+      "tac": 96,
+      "act": 95
     },
     "versions": {
       "common": "common/Folie9.PNG",
@@ -573,11 +573,11 @@
     "set": "classic",
     "overall": 83,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
+      "rep": 85,
+      "dip": 60,
+      "agg": 89,
+      "end": 89,
+      "tac": 92,
       "act": 99
     },
     "versions": {
@@ -594,12 +594,12 @@
     "set": "classic",
     "overall": 91,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 96,
+      "dip": 98,
+      "agg": 93,
+      "end": 70,
+      "tac": 92,
+      "act": 95
     },
     "versions": {
       "common": "common/cornag+offz.PNG",
@@ -611,12 +611,12 @@
     "set": "classic",
     "overall": 91,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 97,
+      "dip": 93,
+      "agg": 94,
+      "end": 66,
+      "tac": 95,
+      "act": 96
     },
     "versions": {
       "common": "common/nero+cornag.PNG"
@@ -627,12 +627,12 @@
     "set": "allstars",
     "overall": 85,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 98,
+      "dip": 83,
+      "agg": 70,
+      "end": 87,
+      "tac": 82,
+      "act": 90
     },
     "versions": {
       "artwork": "allstars/723.PNG",
@@ -650,12 +650,12 @@
     "set": "allstars",
     "overall": 71,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
+      "rep": 50,
+      "dip": 70,
+      "agg": 90,
       "end": 99,
-      "tac": 1,
-      "act": 1
+      "tac": 50,
+      "act": 65
     },
     "versions": {
       "artwork": "allstars/729.PNG",
@@ -673,12 +673,12 @@
     "set": "allstars",
     "overall": 0,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 0,
+      "dip": 0,
+      "agg": 0,
+      "end": 0,
+      "tac": 0,
+      "act": 0
     },
     "versions": {
       "artwork": "allstars/735.PNG",
@@ -696,12 +696,12 @@
     "set": "allstars",
     "overall": 85,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 90,
+      "dip": 83,
+      "agg": 80,
+      "end": 90,
+      "tac": 81,
+      "act": 86
     },
     "versions": {
       "artwork": "allstars/741.PNG",
@@ -719,12 +719,12 @@
     "set": "allstars",
     "overall": 92,
     "stats": {
-      "rep": 1,
-      "dip": 99,
+      "rep": 96,
+      "dip": 84,
       "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "end": 89,
+      "tac": 84,
+      "act": 98
     },
     "versions": {
       "artwork": "allstars/747.PNG",
@@ -742,12 +742,12 @@
     "set": "allstars",
     "overall": 84,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 82,
+      "agg": 77,
+      "end": 81,
+      "tac": 88,
+      "act": 88
     },
     "versions": {
       "artwork": "allstars/753.PNG",
@@ -765,12 +765,12 @@
     "set": "allstars",
     "overall": 87,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 91,
+      "dip": 87,
+      "agg": 80,
+      "end": 90,
+      "tac": 84,
+      "act": 89
     },
     "versions": {
       "artwork": "allstars/759.PNG",
@@ -788,12 +788,12 @@
     "set": "allstars",
     "overall": 64,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 52,
+      "dip": 61,
+      "agg": 86,
+      "end": 62,
+      "tac": 59,
+      "act": 63
     },
     "versions": {
       "artwork": "allstars/765.PNG",
@@ -812,11 +812,11 @@
     "overall": 1,
     "stats": {
       "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
+      "dip": 1,
+      "agg": 1,
+      "end": 1,
       "tac": 1,
-      "act": 99
+      "act": 1
     },
     "versions": {
       "artwork": "allstars/771.PNG",
@@ -834,12 +834,12 @@
     "set": "allstars",
     "overall": 84,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 89,
+      "dip": 83,
+      "agg": 76,
+      "end": 82,
+      "tac": 87,
+      "act": 89
     },
     "versions": {
       "artwork": "allstars/777.PNG",
@@ -857,12 +857,12 @@
     "set": "allstars",
     "overall": 89,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 86,
+      "dip": 94,
+      "agg": 80,
+      "end": 98,
+      "tac": 85,
+      "act": 92
     },
     "versions": {
       "artwork": "allstars/783.PNG",
@@ -880,12 +880,12 @@
     "set": "allstars",
     "overall": 72,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 69,
+      "dip": 90,
+      "agg": 53,
+      "end": 63,
+      "tac": 77,
+      "act": 81
     },
     "versions": {
       "artwork": "allstars/789.PNG",
@@ -903,12 +903,12 @@
     "set": "allstars",
     "overall": 87,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 87,
+      "agg": 80,
+      "end": 90,
+      "tac": 84,
+      "act": 89
     },
     "versions": {
       "artwork": "allstars/795.PNG",
@@ -926,12 +926,12 @@
     "set": "allstars",
     "overall": 86,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 87,
+      "dip": 81,
+      "agg": 93,
+      "end": 80,
+      "tac": 84,
+      "act": 92
     },
     "versions": {
       "artwork": "allstars/801.PNG",
@@ -949,12 +949,12 @@
     "set": "allstars",
     "overall": 86,
     "stats": {
-      "rep": 99,
+      "rep": 84,
       "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "agg": 80,
+      "end": 89,
+      "tac": 81,
+      "act": 82
     },
     "versions": {
       "artwork": "allstars/807.PNG",
@@ -972,12 +972,12 @@
     "set": "allstars",
     "overall": 83,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 91,
+      "dip": 81,
+      "agg": 92,
+      "end": 51,
+      "tac": 93,
+      "act": 90
     },
     "versions": {
       "common": "allstars/koerkii_common.png",
@@ -993,12 +993,12 @@
     "set": "u1l",
     "overall": 80,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 92,
+      "dip": 90,
+      "agg": 30,
+      "end": 89,
+      "tac": 91,
+      "act": 87
     },
     "versions": {
       "common": "u1l/Atain_common.png",
@@ -1015,12 +1015,12 @@
     "set": "u1l",
     "overall": 84,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 92,
+      "dip": 85,
+      "agg": 51,
+      "end": 89,
+      "tac": 92,
+      "act": 93
     },
     "versions": {
       "common": "u1l/Ava_common.png",
@@ -1037,12 +1037,12 @@
     "set": "u1l",
     "overall": 87,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 89,
+      "dip": 85,
+      "agg": 79,
+      "end": 87,
+      "tac": 91,
+      "act": 93
     },
     "versions": {
       "common": "u1l/Belfy_common.png",
@@ -1059,12 +1059,12 @@
     "set": "u1l",
     "overall": 87,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 91,
+      "dip": 80,
+      "agg": 89,
+      "end": 90,
+      "tac": 82,
+      "act": 88
     },
     "versions": {
       "common": "u1l/Chilli_common.png",
@@ -1082,12 +1082,12 @@
     "set": "u1l",
     "overall": 90,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 91,
+      "dip": 92,
+      "agg": 87,
+      "end": 96,
+      "tac": 85,
+      "act": 87
     },
     "versions": {
       "common": "u1l/DawnOfTheUwe_common.png",
@@ -1104,12 +1104,12 @@
     "set": "u1l",
     "overall": 89,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 89,
+      "dip": 90,
+      "agg": 92,
+      "end": 75,
+      "tac": 89,
+      "act": 99
     },
     "versions": {
       "common": "u1l/Eichhorn_common.png",
@@ -1126,12 +1126,12 @@
     "set": "u1l",
     "overall": 84,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 91,
+      "dip": 78,
+      "agg": 83,
+      "end": 89,
+      "tac": 83,
+      "act": 79
     },
     "versions": {
       "common": "u1l/FatyMcSweatBalls_common.png",
@@ -1147,12 +1147,12 @@
     "set": "u1l",
     "overall": 86,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 92,
+      "dip": 89,
+      "agg": 70,
+      "end": 88,
+      "tac": 89,
+      "act": 91
     },
     "versions": {
       "common": "u1l/Klarname_common.png",
@@ -1171,12 +1171,12 @@
     "set": "u1l",
     "overall": 87,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 83,
+      "dip": 89,
+      "agg": 90,
+      "end": 91,
+      "tac": 81,
+      "act": 90
     },
     "versions": {
       "common": "u1l/Kolldor_common.png",
@@ -1194,12 +1194,12 @@
     "set": "u1l",
     "overall": 87,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 95,
+      "dip": 92,
+      "agg": 69,
+      "end": 83,
+      "tac": 94,
+      "act": 91
     },
     "versions": {
       "common": "u1l/Lalle_common.png",
@@ -1215,12 +1215,12 @@
     "set": "u1l",
     "overall": 74,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 88,
+      "dip": 97,
+      "agg": 51,
+      "end": 58,
+      "tac": 77,
+      "act": 75
     },
     "versions": {
       "common": "u1l/Lord_Timothy_common.png",
@@ -1237,12 +1237,12 @@
     "set": "u1l",
     "overall": 86,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
+      "rep": 93,
+      "dip": 80,
+      "agg": 59,
       "end": 99,
-      "tac": 99,
-      "act": 99
+      "tac": 90,
+      "act": 97
     },
     "versions": {
       "common": "u1l/Masterspiel_&_Reed_common.png",
@@ -1263,12 +1263,12 @@
     "set": "u1l",
     "overall": 85,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
+      "rep": 93,
+      "dip": 80,
+      "agg": 59,
       "end": 99,
-      "tac": 1,
-      "act": 1
+      "tac": 89,
+      "act": 92
     },
     "versions": {
       "common": "u1l/Masterspiel_common.png",
@@ -1286,12 +1286,12 @@
     "set": "u1l",
     "overall": 82,
     "stats": {
-      "rep": 1,
-      "dip": 1,
+      "rep": 83,
+      "dip": 59,
       "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "end": 72,
+      "tac": 89,
+      "act": 92
     },
     "versions": {
       "common": "u1l/Miesernachtsmann_common.png",
@@ -1309,12 +1309,12 @@
     "set": "u1l",
     "overall": 82,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 85,
+      "dip": 84,
+      "agg": 56,
+      "end": 89,
+      "tac": 90,
+      "act": 88
     },
     "versions": {
       "common": "u1l/Oconna_common.png",
@@ -1332,12 +1332,12 @@
     "set": "u1l",
     "overall": 80,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 85,
+      "dip": 80,
+      "agg": 75,
+      "end": 75,
+      "tac": 80,
+      "act": 85
     },
     "versions": {
       "common": "u1l/Original_5.0_common.png",
@@ -1355,12 +1355,12 @@
     "set": "u1l",
     "overall": 89,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 87,
+      "dip": 82,
+      "agg": 91,
+      "end": 86,
+      "tac": 96,
+      "act": 90
     },
     "versions": {
       "common": "u1l/Peppy_common.png",
@@ -1377,12 +1377,12 @@
     "set": "u1l",
     "overall": 88,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 90,
+      "dip": 78,
+      "agg": 94,
+      "end": 88,
+      "tac": 92,
+      "act": 89
     },
     "versions": {
       "common": "u1l/Putzvarruckt_common.png",
@@ -1400,12 +1400,12 @@
     "set": "u1l",
     "overall": 84,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
+      "rep": 89,
+      "dip": 82,
+      "agg": 50,
       "end": 99,
-      "tac": 99,
-      "act": 1
+      "tac": 90,
+      "act": 97
     },
     "versions": {
       "common": "u1l/Reed_common.png",
@@ -1424,12 +1424,12 @@
     "set": "u1l",
     "overall": 68,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 99,
+      "dip": 91,
+      "agg": 30,
+      "end": 50,
+      "tac": 75,
+      "act": 65
     },
     "versions": {
       "common": "u1l/Rosenreemann_common.png",
@@ -1447,12 +1447,12 @@
     "set": "u1l",
     "overall": 91,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 92,
+      "dip": 93,
+      "agg": 92,
+      "end": 81,
+      "tac": 90,
+      "act": 99
     },
     "versions": {
       "common": "u1l/Slippy_common.png",
@@ -1470,12 +1470,12 @@
     "set": "u1l",
     "overall": 89,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 93,
+      "dip": 88,
+      "agg": 95,
+      "end": 84,
+      "tac": 92,
+      "act": 83
     },
     "versions": {
       "common": "u1l/Stressor_common.png",
@@ -1493,12 +1493,12 @@
     "set": "u1l",
     "overall": 83,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 83,
+      "dip": 88,
+      "agg": 69,
+      "end": 82,
+      "tac": 82,
+      "act": 95
     },
     "versions": {
       "common": "u1l/Supermopf_common.png",
@@ -1516,11 +1516,11 @@
     "set": "u1l",
     "overall": 88,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
+      "rep": 80,
+      "dip": 69,
+      "agg": 98,
+      "end": 90,
+      "tac": 95,
       "act": 99
     },
     "versions": {
@@ -1540,12 +1540,12 @@
     "set": "u1l",
     "overall": 82,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 91,
+      "dip": 82,
+      "agg": 65,
+      "end": 90,
+      "tac": 80,
+      "act": 84
     },
     "versions": {
       "common": "u1l/Voxchao_common.png",
@@ -1563,12 +1563,12 @@
     "set": "u1l",
     "overall": 79,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 70,
+      "dip": 78,
+      "agg": 75,
+      "end": 80,
+      "tac": 82,
+      "act": 90
     },
     "versions": {
       "common": "u1l/Waldpenner_common.png",
@@ -1584,12 +1584,12 @@
     "set": "u1l",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 89,
+      "dip": 80,
+      "agg": 70,
+      "end": 84,
+      "tac": 83,
+      "act": 89
     },
     "versions": {
       "common": "u1l/Weirdnet_common.png",
@@ -1606,12 +1606,12 @@
     "set": "u1l",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 85,
+      "dip": 81,
+      "agg": 72,
+      "end": 89,
+      "tac": 82,
+      "act": 85
     },
     "versions": {
       "common": "u1l/bananaramaaah_common.png",
@@ -1630,12 +1630,12 @@
     "set": "u1l",
     "overall": 90,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 95,
+      "agg": 75,
+      "end": 97,
+      "tac": 85,
+      "act": 96
     },
     "versions": {
       "common": "u1l/einlowbob_common.png",
@@ -1652,12 +1652,12 @@
     "set": "u1l",
     "overall": 80,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 85,
+      "dip": 80,
+      "agg": 75,
+      "end": 75,
+      "tac": 80,
+      "act": 85
     },
     "versions": {
       "common": "u1l/joghurtrucksack_common.png",
@@ -1673,12 +1673,12 @@
     "set": "u1l",
     "overall": 87,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 97,
+      "dip": 85,
+      "agg": 79,
+      "end": 96,
+      "tac": 82,
+      "act": 84
     },
     "versions": {
       "common": "u1l/klk_common.png",
@@ -1696,12 +1696,12 @@
     "set": "u1l",
     "overall": 81,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 76,
+      "dip": 65,
+      "agg": 90,
+      "end": 89,
+      "tac": 80,
+      "act": 88
     },
     "versions": {
       "common": "u1l/ue40whatsapp_common.png",
@@ -1719,12 +1719,12 @@
     "set": "u1l",
     "overall": 0,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 0,
+      "dip": 0,
+      "agg": 0,
+      "end": 0,
+      "tac": 0,
+      "act": 0
     },
     "versions": {
       "common": "u1l/vretippt_common.png",
@@ -1743,12 +1743,12 @@
     "set": "u6heroes",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 78,
+      "dip": 89,
+      "agg": 80,
+      "end": 83,
+      "tac": 78,
+      "act": 85
     },
     "versions": {
       "common": "u6heroes/Aalundzu_common.png",
@@ -1765,12 +1765,12 @@
     "set": "u6heroes",
     "overall": 95,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 96,
+      "dip": 90,
+      "agg": 96,
+      "end": 99,
+      "tac": 92,
+      "act": 96
     },
     "versions": {
       "common": "u6heroes/Anda_common.png",
@@ -1787,12 +1787,12 @@
     "set": "u6heroes",
     "overall": 93,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 92,
+      "dip": 87,
+      "agg": 96,
+      "end": 99,
+      "tac": 90,
+      "act": 94
     },
     "versions": {
       "common": "u6heroes/Ares_common.png",
@@ -1809,12 +1809,12 @@
     "set": "u6heroes",
     "overall": 24,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 28,
+      "dip": 19,
+      "agg": 0,
+      "end": 67,
+      "tac": 11,
+      "act": 18
     },
     "versions": {
       "common": "u6heroes/Bacchus_common.png",
@@ -1831,12 +1831,12 @@
     "set": "u6heroes",
     "overall": 67,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 66,
+      "dip": 50,
+      "agg": 55,
+      "end": 72,
+      "tac": 78,
+      "act": 81
     },
     "versions": {
       "common": "u6heroes/Baumi_common.png",
@@ -1853,12 +1853,12 @@
     "set": "u6heroes",
     "overall": 86,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 95,
+      "dip": 90,
+      "agg": 75,
+      "end": 96,
+      "tac": 72,
+      "act": 87
     },
     "versions": {
       "common": "u6heroes/Coramoor_common.png",
@@ -1875,12 +1875,12 @@
     "set": "u6heroes",
     "overall": 78,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 71,
+      "dip": 80,
+      "agg": 44,
+      "end": 98,
+      "tac": 76,
+      "act": 99
     },
     "versions": {
       "common": "u6heroes/Daan_common.png",
@@ -1897,12 +1897,12 @@
     "set": "u6heroes",
     "overall": 45,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 44,
+      "dip": 30,
+      "agg": 21,
+      "end": 67,
+      "tac": 43,
+      "act": 65
     },
     "versions": {
       "common": "u6heroes/Dionysos_common.png",
@@ -1919,12 +1919,12 @@
     "set": "u6heroes",
     "overall": 88,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 92,
+      "dip": 85,
+      "agg": 84,
+      "end": 88,
+      "tac": 90,
+      "act": 90
     },
     "versions": {
       "common": "u6heroes/Dolos_common.png",
@@ -1941,12 +1941,12 @@
     "set": "u6heroes",
     "overall": 53,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 92,
+      "dip": 80,
+      "agg": 20,
+      "end": 41,
+      "tac": 35,
+      "act": 50
     },
     "versions": {
       "common": "u6heroes/Domestos_common.png",
@@ -1963,12 +1963,12 @@
     "set": "u6heroes",
     "overall": 75,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 89,
+      "dip": 78,
+      "agg": 82,
+      "end": 33,
+      "tac": 81,
+      "act": 85
     },
     "versions": {
       "common": "u6heroes/Fortuna_common.png",
@@ -1985,12 +1985,12 @@
     "set": "u6heroes",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 80,
+      "dip": 76,
+      "agg": 74,
+      "end": 97,
+      "tac": 80,
+      "act": 86
     },
     "versions": {
       "common": "u6heroes/Haldol_common.png",
@@ -2007,12 +2007,12 @@
     "set": "u6heroes",
     "overall": 83,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 93,
+      "dip": 95,
+      "agg": 78,
+      "end": 80,
+      "tac": 73,
+      "act": 81
     },
     "versions": {
       "common": "u6heroes/Hans_Werner_Sinn_common.png",
@@ -2029,12 +2029,12 @@
     "set": "u6heroes",
     "overall": 82,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 85,
+      "dip": 84,
+      "agg": 76,
+      "end": 99,
+      "tac": 71,
+      "act": 79
     },
     "versions": {
       "common": "u6heroes/Hephaistos_common.png",
@@ -2051,12 +2051,12 @@
     "set": "u6heroes",
     "overall": 42,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 68,
+      "dip": 12,
+      "agg": 19,
+      "end": 84,
+      "tac": 10,
+      "act": 57
     },
     "versions": {
       "common": "u6heroes/Jamork_common.png",
@@ -2073,12 +2073,12 @@
     "set": "u6heroes",
     "overall": 80,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 99
+      "rep": 88,
+      "dip": 95,
+      "agg": 51,
+      "end": 90,
+      "tac": 78,
+      "act": 79
     },
     "versions": {
       "common": "u6heroes/Kerosin_Kalle_common.png",
@@ -2095,12 +2095,12 @@
     "set": "u6heroes",
     "overall": 58,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 52,
+      "dip": 51,
+      "agg": 35,
+      "end": 84,
+      "tac": 59,
+      "act": 66
     },
     "versions": {
       "common": "u6heroes/Loki_common.png",
@@ -2117,12 +2117,12 @@
     "set": "u6heroes",
     "overall": 29,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 38,
+      "dip": 20,
+      "agg": 10,
+      "end": 39,
+      "tac": 28,
+      "act": 37
     },
     "versions": {
       "common": "u6heroes/Moloch_common.png",
@@ -2139,12 +2139,12 @@
     "set": "u6heroes",
     "overall": 78,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 79,
+      "dip": 77,
+      "agg": 87,
+      "end": 62,
+      "tac": 82,
+      "act": 79
     },
     "versions": {
       "common": "u6heroes/Nemesis_common.png",
@@ -2161,12 +2161,12 @@
     "set": "u6heroes",
     "overall": 85,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 96,
+      "dip": 86,
+      "agg": 95,
+      "end": 41,
+      "tac": 96,
+      "act": 98
     },
     "versions": {
       "common": "u6heroes/Osiris_common.png",
@@ -2183,12 +2183,12 @@
     "set": "u6heroes",
     "overall": 86,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
+      "rep": 87,
+      "dip": 70,
+      "agg": 85,
       "end": 99,
-      "tac": 99,
-      "act": 1
+      "tac": 90,
+      "act": 85
     },
     "versions": {
       "common": "u6heroes/Quetzalcoatl_common.png",
@@ -2205,12 +2205,12 @@
     "set": "u6heroes",
     "overall": 73,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 70,
+      "dip": 68,
+      "agg": 88,
+      "end": 30,
+      "tac": 90,
+      "act": 90
     },
     "versions": {
       "common": "u6heroes/Ra_common.png",
@@ -2227,12 +2227,12 @@
     "set": "u6heroes",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 92,
+      "dip": 78,
+      "agg": 61,
+      "end": 95,
+      "tac": 80,
+      "act": 89
     },
     "versions": {
       "common": "u6heroes/RockY_common.png",
@@ -2249,12 +2249,12 @@
     "set": "u6heroes",
     "overall": 83,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 67,
+      "dip": 72,
+      "agg": 86,
+      "end": 98,
+      "tac": 89,
+      "act": 87
     },
     "versions": {
       "common": "u6heroes/Sandmann_common.png",
@@ -2271,12 +2271,12 @@
     "set": "u6heroes",
     "overall": 79,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 94,
+      "dip": 82,
+      "agg": 94,
+      "end": 58,
+      "tac": 56,
+      "act": 89
     },
     "versions": {
       "common": "u6heroes/Shiva_common.png",
@@ -2293,12 +2293,12 @@
     "set": "u6heroes",
     "overall": 61,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 80,
+      "dip": 30,
+      "agg": 91,
+      "end": 48,
+      "tac": 55,
+      "act": 64
     },
     "versions": {
       "common": "u6heroes/Sironer_common.png",
@@ -2315,12 +2315,12 @@
     "set": "u6heroes",
     "overall": 86,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 80,
+      "dip": 95,
+      "agg": 97,
+      "end": 78,
+      "tac": 80,
+      "act": 86
     },
     "versions": {
       "common": "u6heroes/Soulless_common.png",
@@ -2337,12 +2337,12 @@
     "set": "u6heroes",
     "overall": 83,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 81,
+      "dip": 90,
+      "agg": 74,
+      "end": 81,
+      "tac": 89,
+      "act": 85
     },
     "versions": {
       "common": "u6heroes/Ted_common.png",
@@ -2359,12 +2359,12 @@
     "set": "u6heroes",
     "overall": 76,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 70,
+      "dip": 78,
+      "agg": 72,
+      "end": 99,
+      "tac": 70,
+      "act": 68
     },
     "versions": {
       "common": "u6heroes/Virus_common.png",
@@ -2381,12 +2381,12 @@
     "set": "u6heroes",
     "overall": 77,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 97,
+      "dip": 90,
+      "agg": 11,
+      "end": 99,
+      "tac": 76,
+      "act": 89
     },
     "versions": {
       "common": "u6heroes/der_Tankjunge_common.png",
@@ -2403,12 +2403,12 @@
     "set": "u6heroes",
     "overall": 83,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 91,
+      "dip": 81,
+      "agg": 92,
+      "end": 51,
+      "tac": 93,
+      "act": 90
     },
     "versions": {
       "common": "u6heroes/koerkii_common.png",
@@ -2425,12 +2425,12 @@
     "set": "u6heroes",
     "overall": 87,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 84,
+      "dip": 87,
+      "agg": 82,
+      "end": 81,
+      "tac": 95,
+      "act": 94
     },
     "versions": {
       "common": "u6heroes/tech-PrieST-R_common.png",
@@ -2447,12 +2447,12 @@
     "set": "u6heroes",
     "overall": 82,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 82,
+      "dip": 74,
+      "agg": 76,
+      "end": 96,
+      "tac": 82,
+      "act": 79
     },
     "versions": {
       "common": "u6heroes/u3berflu3ssig_common.png",
@@ -2469,12 +2469,12 @@
     "set": "u6heroes",
     "overall": 84,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 85,
+      "dip": 78,
+      "agg": 95,
+      "end": 72,
+      "tac": 83,
+      "act": 89
     },
     "versions": {
       "common": "u6heroes/vasan_common.png",
@@ -2491,12 +2491,12 @@
     "set": "u6heroes",
     "overall": 78,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 78,
+      "dip": 76,
+      "agg": 85,
+      "end": 62,
+      "tac": 84,
+      "act": 80
     },
     "versions": {
       "common": "u6heroes/whorus_common.png",
@@ -2513,12 +2513,12 @@
     "set": "u6heroes",
     "overall": 84,
     "stats": {
-      "rep": 99,
-      "dip": 99,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 88,
+      "dip": 63,
+      "agg": 97,
+      "end": 78,
+      "tac": 90,
+      "act": 90
     },
     "versions": {
       "common": "u6heroes/wixiwa_common.png",
@@ -2535,12 +2535,12 @@
     "set": "unbreakable_bonds",
     "overall": 89,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 1,
-      "act": 99
+      "rep": 97,
+      "dip": 85,
+      "agg": 79,
+      "end": 96,
+      "tac": 92,
+      "act": 84
     },
     "versions": {
       "common": "unbreakable_bonds/Bananenfürst_&_klk_common.png",
@@ -2556,12 +2556,12 @@
     "set": "unbreakable_bonds",
     "overall": 87,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 98,
+      "dip": 83,
+      "agg": 80,
+      "end": 90,
+      "tac": 82,
+      "act": 90
     },
     "versions": {
       "common": "unbreakable_bonds/Bennidevito_&_Aalmann_common.png",
@@ -2577,11 +2577,11 @@
     "set": "unbreakable_bonds",
     "overall": 93,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
+      "rep": 98,
+      "dip": 90,
+      "agg": 99,
+      "end": 80,
+      "tac": 93,
       "act": 99
     },
     "versions": {
@@ -2598,12 +2598,12 @@
     "set": "unbreakable_bonds",
     "overall": 94,
     "stats": {
-      "rep": 1,
-      "dip": 99,
+      "rep": 99,
+      "dip": 98,
       "agg": 99,
-      "end": 99,
+      "end": 72,
       "tac": 99,
-      "act": 1
+      "act": 98
     },
     "versions": {
       "common": "unbreakable_bonds/Cornag_&_Rolf_common.png",
@@ -2619,12 +2619,12 @@
     "set": "unbreakable_bonds",
     "overall": 84,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 90,
+      "dip": 82,
+      "agg": 77,
+      "end": 81,
+      "tac": 89,
+      "act": 88
     },
     "versions": {
       "common": "unbreakable_bonds/DeepNorth_&_Hyman_common.png",
@@ -2640,12 +2640,12 @@
     "set": "unbreakable_bonds",
     "overall": 88,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 90,
+      "agg": 75,
+      "end": 93,
+      "tac": 91,
+      "act": 89
     },
     "versions": {
       "common": "unbreakable_bonds/Doxxy_&_Timo_common.png",
@@ -2661,12 +2661,12 @@
     "set": "unbreakable_bonds",
     "overall": 83,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 89,
+      "dip": 80,
+      "agg": 70,
+      "end": 85,
+      "tac": 89,
+      "act": 86
     },
     "versions": {
       "common": "unbreakable_bonds/Hyman_&_Reflexi_common.png",
@@ -2682,12 +2682,12 @@
     "set": "unbreakable_bonds",
     "overall": 80,
     "stats": {
-      "rep": 1,
-      "dip": 99,
-      "agg": 99,
-      "end": 1,
-      "tac": 1,
-      "act": 1
+      "rep": 86,
+      "dip": 79,
+      "agg": 83,
+      "end": 63,
+      "tac": 84,
+      "act": 83
     },
     "versions": {
       "common": "unbreakable_bonds/Lausor_&_Matze_common.png",
@@ -2703,12 +2703,12 @@
     "set": "unbreakable_bonds",
     "overall": 85,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 90,
+      "dip": 93,
+      "agg": 70,
+      "end": 85,
+      "tac": 89,
+      "act": 85
     },
     "versions": {
       "common": "unbreakable_bonds/Nanix_&_unnamed_common.png",
@@ -2724,12 +2724,12 @@
     "set": "unbreakable_bonds",
     "overall": 88,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 95,
+      "dip": 88,
+      "agg": 96,
+      "end": 59,
+      "tac": 96,
+      "act": 95
     },
     "versions": {
       "common": "unbreakable_bonds/Nero_&_Matze_common.png",
@@ -2745,12 +2745,12 @@
     "set": "unbreakable_bonds",
     "overall": 90,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 95,
+      "dip": 97,
+      "agg": 96,
+      "end": 60,
+      "tac": 96,
+      "act": 95
     },
     "versions": {
       "common": "unbreakable_bonds/Nero_&_Timothy_common.png",
@@ -2766,12 +2766,12 @@
     "set": "unbreakable_bonds",
     "overall": 91,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 92,
+      "dip": 93,
+      "agg": 92,
+      "end": 81,
+      "tac": 90,
+      "act": 99
     },
     "versions": {
       "common": "unbreakable_bonds/Slippy_&_Bambi_common.png",
@@ -2787,12 +2787,12 @@
     "set": "unbreakable_bonds",
     "overall": 93,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 92,
+      "dip": 93,
+      "agg": 92,
+      "end": 86,
+      "tac": 96,
+      "act": 99
     },
     "versions": {
       "common": "unbreakable_bonds/Slippy_&_Peppy_common.png",
@@ -2808,11 +2808,11 @@
     "set": "unbreakable_bonds",
     "overall": 92,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
+      "rep": 92,
+      "dip": 95,
+      "agg": 92,
+      "end": 81,
+      "tac": 90,
       "act": 99
     },
     "versions": {
@@ -2829,12 +2829,12 @@
     "set": "unbreakable_bonds",
     "overall": 90,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 99,
-      "tac": 99,
-      "act": 99
+      "rep": 92,
+      "dip": 90,
+      "agg": 74,
+      "end": 93,
+      "tac": 93,
+      "act": 97
     },
     "versions": {
       "common": "unbreakable_bonds/Timo_&_Mijhi_common.png",
@@ -2850,12 +2850,12 @@
     "set": "unbreakable_bonds",
     "overall": 92,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 1,
-      "tac": 99,
-      "act": 99
+      "rep": 97,
+      "dip": 88,
+      "agg": 95,
+      "end": 96,
+      "tac": 92,
+      "act": 84
     },
     "versions": {
       "common": "unbreakable_bonds/klk_&_Stressor_common.png",
@@ -2871,12 +2871,12 @@
     "set": "unbreakable_bonds",
     "overall": 83,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 1,
-      "act": 1
+      "rep": 91,
+      "dip": 81,
+      "agg": 92,
+      "end": 51,
+      "tac": 93,
+      "act": 90
     },
     "versions": {
       "common": "unbreakable_bonds/koerkii_&_Matze_common.png",
@@ -2892,12 +2892,12 @@
     "set": "unbreakable_bonds",
     "overall": 88,
     "stats": {
-      "rep": 1,
-      "dip": 1,
-      "agg": 1,
-      "end": 1,
-      "tac": 99,
-      "act": 1
+      "rep": 91,
+      "dip": 83,
+      "agg": 92,
+      "end": 82,
+      "tac": 93,
+      "act": 90
     },
     "versions": {
       "common": "unbreakable_bonds/körkii_&_Mjoellnir_common.png",
@@ -2913,12 +2913,12 @@
     "set": "unbreakable_bonds",
     "overall": 90,
     "stats": {
-      "rep": 99,
-      "dip": 1,
-      "agg": 99,
-      "end": 99,
-      "tac": 99,
-      "act": 1
+      "rep": 90,
+      "dip": 95,
+      "agg": 75,
+      "end": 97,
+      "tac": 89,
+      "act": 96
     },
     "versions": {
       "common": "unbreakable_bonds/unnamed_&_einlowbob_common.png",

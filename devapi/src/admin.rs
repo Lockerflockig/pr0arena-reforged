@@ -8,14 +8,14 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use rand::RngCore;
 use rusqlite::{params, Connection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{db_err, fail, image_url, require_login_password, AppState, Shared};
+use crate::{db_err, fail, image_url, require_login_password, AppState, CardDef, Shared, CARDS};
 
 const PAGE: &str = include_str!("../admin.html");
 const STAT_UNITS: [&str; 6] = ["REP", "DIP", "AGG", "END", "TAC", "ACT"];
@@ -27,8 +27,10 @@ pub fn routes() -> Router<Shared> {
         .route("/admin/api/games", get(games))
         .route("/admin/api/games/:id/abort", post(abort_game))
         .route("/admin/api/users", get(users).post(create_user))
+        .route("/admin/api/users/:id", delete(delete_user))
         .route("/admin/api/users/:id/new-link", post(new_link))
         .route("/admin/api/cards", get(cards))
+        .route("/admin/api/cards/reset", post(reset_cards))
         .route("/admin/api/cards/:id", put(update_card))
         .route("/admin/api/history", get(history).delete(reset_history))
 }
@@ -203,7 +205,64 @@ async fn new_link(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i6
     }
 }
 
+/// Spieler mit Karten und Decks löschen. Seine Spielergebnisse bleiben in der Historie.
+async fn delete_user(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    let mut db = s.db.lock().unwrap();
+    let result = (|| -> rusqlite::Result<usize> {
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM deck_cards WHERE deck_id IN (SELECT id FROM decks WHERE user_id = ?1)", [id])?;
+        tx.execute("DELETE FROM decks WHERE user_id = ?1", [id])?;
+        tx.execute("DELETE FROM user_cards WHERE user_id = ?1", [id])?;
+        let n = tx.execute("DELETE FROM users WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(n)
+    })();
+    match result {
+        Ok(0) => fail(StatusCode::NOT_FOUND, "User nicht gefunden"),
+        Ok(_) => {
+            tracing::warn!("Admin: User {id} gelöscht");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => db_err(e),
+    }
+}
+
 // ==================== Karten ====================
+
+/// Alle Kartenwerte auf den Stand aus `cards.json` zurücksetzen (Basiskarte N = N-ter Eintrag, wie beim Befüllen).
+async fn reset_cards(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    let defs: Vec<CardDef> = match serde_json::from_str(CARDS) {
+        Ok(d) => d,
+        Err(e) => return fail(StatusCode::INTERNAL_SERVER_ERROR, format!("cards.json: {e}")),
+    };
+    let mut db = s.db.lock().unwrap();
+    let result = (|| -> rusqlite::Result<()> {
+        let tx = db.transaction()?;
+        for (i, card) in defs.iter().enumerate() {
+            let c = &card.stats;
+            for (unit, value) in [("REP", c.rep), ("DIP", c.dip), ("AGG", c.agg), ("END", c.end), ("TAC", c.tac), ("ACT", c.act)] {
+                tx.execute(
+                    "UPDATE base_card_stats SET value = ?1 WHERE base_card_id = ?2 AND unit = ?3",
+                    params![value, i as i64 + 1, unit],
+                )?;
+            }
+        }
+        tx.commit()
+    })();
+    match result {
+        Ok(()) => {
+            tracing::warn!("Admin: Kartenwerte auf cards.json zurückgesetzt");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => db_err(e),
+    }
+}
 
 async fn cards(State(s): State<Shared>, headers: HeaderMap) -> Response {
     if let Some(r) = guard(&s, &headers, false) {
