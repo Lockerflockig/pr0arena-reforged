@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Testserver hinter NAT
+
+**Ergebnis:** Das Backend ruft die devapi über `https://API_DOMAIN` auf. Läuft der Stack in einer VM hinter NAT, kommt die eigene öffentliche IP von innen nicht an (kein Hairpin-NAT), Sammlung und Decks luden nicht. Caddy bekommt deshalb im Compose-Netz beide Domains als Alias: Aufrufe aus dem Stack gehen direkt an Caddy, Zertifikat und `iss`/`aud` bleiben gleich.
+
+| Datei | Änderung |
+|---|---|
+| `deploy/testserver/docker-compose.yml` | Netzwerk-Aliase `API_DOMAIN`/`ARENA_DOMAIN` für Caddy. |
+
+---
+
 ## Test-Admin · persönliche Login-Links · Bestenliste
 
 **Ergebnis:**

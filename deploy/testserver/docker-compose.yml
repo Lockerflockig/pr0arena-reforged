@@ -23,6 +23,11 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Das Backend ruft die devapi über ihre öffentliche URL auf. Hinter NAT (z.B. VM auf Proxmox)
+    # kommt die eigene öffentliche IP von innen nicht an → Domains im Stack direkt auf Caddy zeigen lassen.
+    networks:
+      default:
+        aliases: ["${API_DOMAIN}", "${ARENA_DOMAIN}"]
     depends_on: [frontend, devapi]
 
   devapi:
