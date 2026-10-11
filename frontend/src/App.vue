@@ -7,6 +7,7 @@ import { useLobbyStore } from './stores/lobby'
 import { useSettingsStore } from './stores/settings'
 import { setMusic } from './utils/audio'
 import { assembleFromCenter, motionAllowed, playWarp, riseFromCenter } from './utils/warp'
+import { preloadAssets } from './utils/preload'
 import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
@@ -21,9 +22,21 @@ const session = useSessionStore()
 const game = useGameStore()
 const lobby = useLobbyStore()
 
+// Nach dem ersten Login einmal Sounds, Musik und Schriften vorladen (nicht bei jedem Reconnect)
+const assetsReady = ref(false)
+const loadShare = ref(0)
+const stopPreloadWatch = watch(
+  () => !!session.user,
+  (loggedIn) => {
+    if (!loggedIn) return
+    stopPreloadWatch()
+    void preloadAssets((share) => (loadShare.value = share)).then(() => (assetsReady.value = true))
+  },
+)
+
 const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
-  if (!session.user) return 'loading'
+  if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return 'game'
   return lobby.page === 'decks' ? 'decks' : 'lobby'
 })
@@ -82,7 +95,13 @@ onMounted(() => {
     <div :key="shown" class="screen" :class="{ warped: arrivedByWarp }">
       <LoginView v-if="shown === 'login'" />
       <main v-else-if="shown === 'loading'" class="loading">
-        <span class="pulse" />
+        <div v-if="session.user" class="loader">
+          <span class="label">Lade Sounds &amp; Musik</span>
+          <div class="bar" role="progressbar" :aria-valuenow="Math.round(loadShare * 100)" aria-valuemin="0" aria-valuemax="100">
+            <span :style="{ width: `${loadShare * 100}%` }" />
+          </div>
+        </div>
+        <span v-else class="pulse" />
       </main>
       <GameView v-else-if="shown === 'game'" />
       <DeckEditorView v-else-if="shown === 'decks'" />
@@ -117,6 +136,24 @@ onMounted(() => {
   to {
     box-shadow: 0 0 0 18px transparent;
   }
+}
+.loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(260px, 70vw);
+}
+.bar {
+  width: 100%;
+  height: 4px;
+  background: var(--surface-2);
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width var(--med) var(--ease);
 }
 .offline {
   position: fixed;

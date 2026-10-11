@@ -12,6 +12,7 @@ const settings = useSettingsStore()
 
 const vsBot = ref(false)
 const showHistory = ref(false)
+const showLeaderboard = ref(false)
 // KI vom Server deaktiviert → Auswahl zurücksetzen (sonst würde still gegen Menschen gesucht)
 watch(
   () => session.botsEnabled,
@@ -20,7 +21,10 @@ watch(
   },
 )
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') showHistory.value = false
+  if (e.key === 'Escape') {
+    showHistory.value = false
+    showLeaderboard.value = false
+  }
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => window.removeEventListener('keydown', onKey))
@@ -44,6 +48,12 @@ function play() {
   }
 }
 
+function openLeaderboard() {
+  lobby.leaderboard = null
+  showLeaderboard.value = true
+  send({ type: 'get_leaderboard' })
+}
+
 function openHistory() {
   lobby.history = null
   showHistory.value = true
@@ -64,6 +74,7 @@ function formatDate(s?: string) {
       <nav>
         <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">Decks</button>
         <button class="ghost" @click="openHistory">Historie</button>
+        <button class="ghost" @click="openLeaderboard">Bestenliste</button>
         <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
         <span class="user">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
@@ -161,6 +172,39 @@ function formatDate(s?: string) {
         </section>
       </aside>
     </main>
+
+    <div v-if="showLeaderboard" class="modal pop-in" @click.self="showLeaderboard = false">
+      <div class="box panel">
+        <div class="box-head">
+          <h2>Bestenliste</h2>
+          <button class="ghost" aria-label="Schließen" @click="showLeaderboard = false">✕</button>
+        </div>
+        <p v-if="lobby.leaderboard === null" class="muted">lädt…</p>
+        <p v-else-if="lobby.leaderboard.length === 0" class="muted">noch keine Spiele</p>
+        <table v-else class="leaderboard">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Spieler</th>
+              <th class="num">Siege</th>
+              <th class="num">vs Mensch</th>
+              <th class="num">vs KI</th>
+              <th class="num">Spiele</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(e, i) in lobby.leaderboard" :key="e.user_id" :class="{ me: e.user_id === session.user?.id }">
+              <td class="muted num">{{ i + 1 }}</td>
+              <td>{{ e.name }}</td>
+              <td class="num"><strong>{{ e.wins }}</strong></td>
+              <td class="num">{{ e.wins_vs_human }}</td>
+              <td class="num">{{ e.wins_vs_ai }}</td>
+              <td class="muted num">{{ e.games }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
 
     <div v-if="showHistory" class="modal pop-in" @click.self="showHistory = false">
         <div class="box panel">
@@ -379,5 +423,17 @@ td {
   main {
     grid-template-columns: 1fr;
   }
+}
+.leaderboard th {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.leaderboard th.num,
+.leaderboard td.num {
+  text-align: right;
+}
+.leaderboard tr.me td {
+  color: var(--accent);
 }
 </style>

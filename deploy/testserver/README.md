@@ -30,6 +30,13 @@ docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
 2. Testspieler wählen → Weiterleitung zur Arena.
 3. Zweiter Spieler: anderer Browser bzw. privates Fenster, anderer Testspieler.
 
+## Admin (Test)
+`https://API_DOMAIN/admin` (gleiches Passwort):
+- **Spiele:** laufende Spiele, „Beenden“ bricht ohne Wertung ab.
+- **Spieler:** neue Tester anlegen (alle Karten + Startdeck). Jeder hat einen **persönlichen Login-Link** `https://API_DOMAIN/l/<schlüssel>` – zum Weitergeben, funktioniert ohne das Passwort. „Neuer Link“ macht den alten ungültig.
+- **Karten:** Werte ändern, gilt ab dem nächsten Spiel.
+- **Historie:** zurücksetzen (Historie und Bestenliste beginnen neu).
+
 Testdaten stehen in `devapi/seed.sql` (User, Spieleinstellungen) und `devapi/cards.json` (Karten mit Stats und Bildpfaden). Jeder Testspieler besitzt jede Kartenvariante.
 
 Spieleinstellungen (Modi, Adventure-Werte, **Kartensets ein/aus**) stehen in `backend/settings.toml`. Die Datei ist eingehängt: ändern, dann `docker compose restart backend`.

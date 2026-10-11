@@ -7,6 +7,7 @@ pub mod decks;
 pub mod engine;
 pub mod game;
 pub mod hub;
+pub mod leaderboard;
 pub mod modes;
 pub mod net;
 pub mod session;
@@ -38,6 +39,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ws", get(net::ws::handler))
         .route("/health", get(|| async { "OK" }))
         .route("/admin/status", get(admin_status))
+        .route("/admin/games", get(admin_games))
         .route("/admin/games/:game_id/abort", post(admin_abort))
         .with_state(app)
 }
@@ -67,6 +69,13 @@ async fn admin_status(State(app): State<Arc<App>>, headers: HeaderMap) -> Respon
         "settings_source": snapshot.source,
     }))
     .into_response()
+}
+
+async fn admin_games(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if !is_admin(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(app.hub.games()).into_response()
 }
 
 async fn admin_abort(State(app): State<Arc<App>>, headers: HeaderMap, Path(game_id): Path<String>) -> Response {

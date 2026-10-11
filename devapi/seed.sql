@@ -6,7 +6,8 @@ CREATE TABLE users (
     id       INTEGER PRIMARY KEY,
     username TEXT NOT NULL,
     avatar   TEXT NOT NULL,
-    token    TEXT NOT NULL UNIQUE  -- API-Token des Users (steht im JWT, wie bei pr0data)
+    token    TEXT NOT NULL UNIQUE, -- API-Token des Users (steht im JWT, wie bei pr0data)
+    login_key TEXT UNIQUE          -- persönlicher Login-Link /l/<login_key> (vom Admin herausgegeben)
 );
 CREATE TABLE base_cards (
     id       INTEGER PRIMARY KEY,

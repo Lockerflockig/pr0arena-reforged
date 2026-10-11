@@ -15,7 +15,10 @@ services:
       JWT_SECRET_FILE: /run/secrets/jwt_secret
       ARENA_KEY_FILE: /run/secrets/pr0data_api_key
       CARD_IMAGES_DIR: /cards
-    secrets: [jwt_secret, pr0data_api_key]
+      # Admin-Seite /admin: laufende Spiele kommen vom Backend
+      BACKEND_URL: http://backend:8080
+      ADMIN_TOKEN_FILE: /run/secrets/admin_token
+    secrets: [jwt_secret, pr0data_api_key, admin_token]
     volumes:
       # Kartenbilder (Ordner pr0game-TCG-Cards); Pfad in deploy/.env setzen, sonst Platzhalterbilder
       - ${CARD_IMAGES_DIR:-../devapi/card-images}:/cards:ro

@@ -40,7 +40,10 @@ services:
       ARENA_KEY_FILE: /run/secrets/pr0data_api_key
       LOGIN_PASSWORD_FILE: /run/secrets/devapi_login_password
       CARD_IMAGES_DIR: /cards
-    secrets: [jwt_secret, pr0data_api_key, devapi_login_password]
+      # Admin-Seite /admin: laufende Spiele kommen vom Backend
+      BACKEND_URL: http://backend:8080
+      ADMIN_TOKEN_FILE: /run/secrets/admin_token
+    secrets: [jwt_secret, pr0data_api_key, devapi_login_password, admin_token]
     volumes:
       - devapi_data:/data
       # Kartenbilder (Ordner pr0game-TCG-Cards); fehlt der Ordner, gibt es Platzhalterbilder

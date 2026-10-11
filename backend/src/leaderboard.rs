@@ -1,0 +1,96 @@
+//! Bestenliste aus der Spielhistorie: Siege gesamt, gegen die KI und gegen Menschen.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+
+use crate::api::types::GameResult;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeaderboardEntry {
+    pub user_id: i64,
+    pub name: String,
+    pub wins: u32,
+    pub wins_vs_ai: u32,
+    pub wins_vs_human: u32,
+    pub games: u32,
+}
+
+/// Eintrag holen bzw. anlegen und ein gespieltes Spiel zählen
+fn count_game<'a>(by_user: &'a mut HashMap<i64, LeaderboardEntry>, id: i64, name: &Option<String>) -> &'a mut LeaderboardEntry {
+    let e = by_user.entry(id).or_insert_with(|| LeaderboardEntry {
+        user_id: id,
+        name: String::new(),
+        wins: 0,
+        wins_vs_ai: 0,
+        wins_vs_human: 0,
+        games: 0,
+    });
+    if let Some(n) = name.as_ref().filter(|n| !n.is_empty()) {
+        e.name = n.clone();
+    }
+    e.games += 1;
+    e
+}
+
+/// KI-Spiele zählen nur für den menschlichen Spieler (die KI tritt unter der ID des Deck-Besitzers an).
+pub fn compute(results: &[GameResult]) -> Vec<LeaderboardEntry> {
+    let mut by_user: HashMap<i64, LeaderboardEntry> = HashMap::new();
+    for r in results {
+        if r.pvp_flag == 0 {
+            let Some(human) = r.human_id else { continue };
+            let won = r.winner_id == human;
+            let name = if won { &r.winner_username } else { &r.loser_username };
+            let e = count_game(&mut by_user, human, name);
+            if won {
+                e.wins += 1;
+                e.wins_vs_ai += 1;
+            }
+        } else {
+            let w = count_game(&mut by_user, r.winner_id, &r.winner_username);
+            w.wins += 1;
+            w.wins_vs_human += 1;
+            count_game(&mut by_user, r.loser_id, &r.loser_username);
+        }
+    }
+
+    let mut list: Vec<_> = by_user.into_values().collect();
+    list.sort_by(|a, b| {
+        b.wins.cmp(&a.wins).then(b.wins_vs_human.cmp(&a.wins_vs_human)).then(a.name.cmp(&b.name))
+    });
+    list
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn result(winner: i64, loser: i64, human: Option<i64>) -> GameResult {
+        serde_json::from_value(serde_json::json!({
+            "winner_id": winner, "winner_username": format!("u{winner}"),
+            "loser_id": loser, "loser_username": format!("u{loser}"),
+            "pvp_flag": if human.is_some() { 0 } else { 1 },
+            "human_id": human,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn counts_pvp_and_ai_wins_separately() {
+        let results = [
+            result(1, 2, None),    // 1 schlägt 2
+            result(1, 9, Some(1)), // 1 schlägt die KI (Deck von 9)
+            result(9, 2, Some(2)), // KI (Deck von 9) schlägt 2
+            result(2, 1, None),    // 2 schlägt 1
+        ];
+        let board = compute(&results);
+        let get = |id| board.iter().find(|e| e.user_id == id).unwrap().clone();
+
+        let one = get(1);
+        assert_eq!((one.wins, one.wins_vs_ai, one.wins_vs_human, one.games), (2, 1, 1, 3));
+        let two = get(2);
+        assert_eq!((two.wins, two.wins_vs_ai, two.wins_vs_human, two.games), (1, 0, 1, 3));
+        assert!(board.iter().all(|e| e.user_id != 9), "KI-Besitzer bekommt keine KI-Spiele angerechnet");
+        assert_eq!(board[0].user_id, 1, "sortiert nach Siegen");
+    }
+}

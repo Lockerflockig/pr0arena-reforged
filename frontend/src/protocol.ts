@@ -165,6 +165,15 @@ export interface DeckDetail {
   card_ids: number[]
 }
 
+export interface LeaderboardEntry {
+  user_id: number
+  name: string
+  wins: number
+  wins_vs_ai: number
+  wins_vs_human: number
+  games: number
+}
+
 export interface MatchResult {
   id?: number
   winner_id: number
@@ -189,6 +198,7 @@ export type ClientMsg =
   | { type: 'spectate_leave' }
   | { type: 'refresh_decks' }
   | { type: 'get_history' }
+  | { type: 'get_leaderboard' }
   | { type: 'get_collection' }
   | { type: 'get_deck'; deck_id: number }
   | { type: 'save_deck'; deck_id: number | null; name: string; card_ids: number[] }
@@ -222,6 +232,7 @@ export type ServerMsg =
   | { type: 'spectate_left' }
   | { type: 'decks'; decks: DeckInfo[] }
   | { type: 'history'; matches: MatchResult[] }
+  | { type: 'leaderboard'; entries: LeaderboardEntry[] }
   | { type: 'collection'; cards: OwnedCard[]; disabled_sets: string[] }
   | { type: 'deck'; deck: DeckDetail }
   | { type: 'deck_saved'; deck_id: number }

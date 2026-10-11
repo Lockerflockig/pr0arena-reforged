@@ -427,6 +427,14 @@ impl Hub {
         self.lock().games.get(game_id).is_some_and(|g| g.tx.send(GameCmd::Abort).is_ok())
     }
 
+    /// Laufende Spiele (wie in der Lobby)
+    pub fn games(&self) -> Vec<GameSummary> {
+        match Self::lobby_msg(&self.lock()) {
+            ServerMsg::Lobby { games, .. } => games,
+            _ => Vec::new(),
+        }
+    }
+
     pub fn game_count(&self) -> usize {
         self.lock().games.len()
     }

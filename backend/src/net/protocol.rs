@@ -11,6 +11,7 @@ use crate::api::types::GameResult;
 use crate::data::{DeckInfo, OwnedCard};
 use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
+use crate::leaderboard::LeaderboardEntry;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -32,6 +33,7 @@ pub enum ClientMsg {
     SpectateLeave,
     RefreshDecks,
     GetHistory,
+    GetLeaderboard,
     // Deck-Editor
     GetCollection,
     GetDeck { deck_id: i64 },
@@ -121,6 +123,9 @@ pub enum ServerMsg {
     },
     History {
         matches: Vec<GameResult>,
+    },
+    Leaderboard {
+        entries: Vec<LeaderboardEntry>,
     },
     /// Alle Karten des Users (Deck-Editor)
     Collection {

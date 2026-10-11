@@ -3,6 +3,8 @@
 //!
 //! - `/`: Login-Seite – Dummy-User wählen, JWT wird ausgestellt und ans Frontend
 //!   weitergeleitet (`?userToken=...`), wie bei pr0data. Optional per Passwort geschützt.
+//! - `/l/<key>`: persönlicher Login-Link (ohne Passwort), vom Admin herausgegeben
+//! - `/admin`: Test-Admin (Spiele, Spieler, Kartenwerte, Historie), siehe `admin.rs`
 //! - `/api/...`: die Endpunkte, die der Arena-Server benutzt (inkl. `getsettings`)
 //! - `/images/card/<pfad>`: Kartenbilder aus `CARD_IMAGES_DIR` (Pfade aus `cards.json`)
 //! - `/images/placeholder/N.svg`: generierte Platzhalter, falls `CARD_IMAGES_DIR` fehlt oder leer ist
@@ -25,6 +27,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+mod admin;
+
 const SEED: &str = include_str!("../seed.sql");
 /// Kartenkatalog (Name, Set, Stats, Bildpfade je Version)
 const CARDS: &str = include_str!("../cards.json");
@@ -43,6 +47,10 @@ struct Config {
     login_password: Option<String>,
     /// Ordner mit den Kartenbildern; `None` (nicht gesetzt oder leer) → Platzhalterbilder
     images_dir: Option<PathBuf>,
+    /// Arena-Backend für die Admin-Seite (laufende Spiele), z.B. `http://backend:8080`
+    backend_url: Option<String>,
+    /// Token für `/admin/*` des Backends
+    admin_token: Option<String>,
 }
 
 impl Config {
@@ -62,6 +70,8 @@ impl Config {
                 .ok()
                 .map(PathBuf::from)
                 .filter(|d| d.read_dir().is_ok_and(|mut e| e.next().is_some())),
+            backend_url: std::env::var("BACKEND_URL").ok().filter(|v| !v.is_empty()),
+            admin_token: optional_secret("ADMIN_TOKEN"),
         }
     }
 }
@@ -147,6 +157,7 @@ async fn main() {
         seed_cards(&mut db).expect("cards.json einspielen");
         tracing::info!("Dummy-Daten eingespielt ({})", cfg.db_path);
     }
+    admin::ensure_login_keys(&db).expect("Login-Links anlegen");
     match &cfg.images_dir {
         Some(dir) => tracing::info!("Kartenbilder aus {}", dir.display()),
         None => tracing::warn!("CARD_IMAGES_DIR nicht gesetzt oder leer – Platzhalterbilder"),
@@ -163,6 +174,7 @@ async fn main() {
         .route("/", get(login_page))
         .route("/health", get(|| async { "OK" }))
         .route("/login/:user_id", get(login))
+        .route("/l/:key", get(login_by_link))
         .route("/images/card/*path", get(card_image))
         .route("/images/placeholder/:file", get(placeholder_image))
         .route("/api/getsettings", get(get_settings))
@@ -175,6 +187,7 @@ async fn main() {
         .route("/api/savematchresult", post(save_match_result))
         .route("/api/saveuserdeck", post(save_user_deck))
         .route("/api/deletedeck", post(delete_deck))
+        .merge(admin::routes())
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
@@ -380,6 +393,26 @@ async fn login(State(s): State<Shared>, Path(user_id): Path<i64>, headers: Heade
     if let Some(r) = require_login_password(&s, &headers) {
         return r;
     }
+    issue_login(&s, user_id)
+}
+
+/// Persönlicher Link: der Schlüssel ist das Geheimnis, deshalb ohne Login-Passwort
+async fn login_by_link(State(s): State<Shared>, Path(key): Path<String>) -> Response {
+    let user_id: Option<i64> = s
+        .db
+        .lock()
+        .unwrap()
+        .query_row("SELECT id FROM users WHERE login_key = ?1", [&key], |r| r.get(0))
+        .optional()
+        .unwrap_or(None);
+    match user_id {
+        Some(id) => issue_login(&s, id),
+        None => (StatusCode::NOT_FOUND, "Login-Link ungültig oder zurückgezogen").into_response(),
+    }
+}
+
+/// JWT ausstellen und ans Frontend weiterleiten (wie der pr0data-Login)
+fn issue_login(s: &AppState, user_id: i64) -> Response {
     let user = {
         let db = s.db.lock().unwrap();
         db.query_row(

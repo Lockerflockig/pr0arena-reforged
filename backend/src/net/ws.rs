@@ -19,6 +19,7 @@ use crate::{decks, App};
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
 const HISTORY_LIMIT: usize = 50;
+const LEADERBOARD_LIMIT: usize = 50;
 /// Sendepuffer pro Verbindung (Nachrichten). Voll → Verbindung wird getrennt.
 const OUTBOX_CAP: usize = 256;
 /// Ratenbegrenzung: Nachrichten pro Sekunde im Mittel, kurzzeitig bis BURST
@@ -73,6 +74,7 @@ fn is_expensive(msg: &ClientMsg) -> bool {
         ClientMsg::QueueJoin { .. }
             | ClientMsg::RefreshDecks
             | ClientMsg::GetHistory
+            | ClientMsg::GetLeaderboard
             | ClientMsg::GetCollection
             | ClientMsg::GetDeck { .. }
             | ClientMsg::SaveDeck { .. }
@@ -293,6 +295,18 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             Err(e) => {
                 tracing::warn!("Historie nicht ladbar: {e}");
                 Err("Spielhistorie konnte nicht geladen werden".into())
+            }
+        },
+        ClientMsg::GetLeaderboard => match hub.data.match_history().await {
+            Ok(all) => {
+                let mut entries = crate::leaderboard::compute(&all);
+                entries.truncate(LEADERBOARD_LIMIT);
+                out.send(ServerMsg::Leaderboard { entries });
+                Ok(())
+            }
+            Err(e) => {
+                tracing::warn!("Bestenliste nicht ladbar: {e}");
+                Err("Bestenliste konnte nicht geladen werden".into())
             }
         },
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {

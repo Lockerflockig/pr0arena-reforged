@@ -113,8 +113,8 @@ function loadBuffer(name: SfxName): Promise<AudioBuffer | null> {
 }
 
 /** Alle Effekte im Hintergrund vorladen und dekodieren */
-export function preloadSfx() {
-  for (const name of Object.keys(SFX) as SfxName[]) void loadBuffer(name)
+export function preloadSfx(): Promise<unknown>[] {
+  return (Object.keys(SFX) as SfxName[]).map((name) => loadBuffer(name))
 }
 
 /** Laufender Effekt – kann vorzeitig ausgeblendet werden (z.B. wenn der nächste Sound folgt) */
@@ -338,6 +338,18 @@ function playIndex(list: Track[]) {
   music = a
 }
 
+/** Vorab gewählter erster Titel je Playlist (wird beim Vorladen schon geladen) */
+const firstIndex: Partial<Record<MusicTrack, number>> = {}
+
+/** Playlist laden und den ersten Lobby-Titel vorab holen, damit die Musik sofort startet */
+export async function preloadMusic() {
+  const list = (await loadPlaylists()).lobby
+  const i = Math.floor(Math.random() * list.length)
+  firstIndex.lobby = i
+  const res = await fetch(MUSIC_DIR + list[i]!.file)
+  if (res.ok) await res.blob()
+}
+
 async function startWanted() {
   if (!wanted || !unlocked || musicVolume <= 0) {
     music?.pause()
@@ -352,7 +364,8 @@ async function startWanted() {
   const list = (await loadPlaylists())[wanted]
   playing = wanted
   failures = 0
-  index = Math.floor(Math.random() * list.length)
+  index = firstIndex[wanted] ?? Math.floor(Math.random() * list.length)
+  delete firstIndex[wanted]
   playIndex(list)
 }
 

@@ -5,6 +5,54 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Test-Admin · persönliche Login-Links · Bestenliste
+
+**Ergebnis:**
+- **Admin-Seite** in der devapi unter `/admin`, geschützt mit `LOGIN_PASSWORD`:
+  - Spiele: laufende Spiele (vom Backend), beenden ohne Wertung.
+  - Spieler: anlegen (alle Karten + Startdeck aus 15 zufälligen Karten), persönlicher Login-Link mit Kopieren und „Neuer Link“.
+  - Karten: alle Werte direkt änderbar (0–99), gelten ab dem nächsten Spiel – ohne Neubau und ohne DB-Reset.
+  - Historie: Anzahl, zurücksetzen.
+  - Ändernde Aufrufe verlangen den Header `X-Admin: 1`, damit fremde Seiten keine Aktionen über das gespeicherte Passwort auslösen können.
+- **Login-Link** `/l/<schlüssel>` je Spieler, ohne Passwort. Ältere DBs bekommen die Schlüssel beim Start nachgerüstet.
+- **Bestenliste** in der Lobby: Siege gesamt, gegen Menschen, gegen die KI, gespielte Spiele. KI-Spiele zählen nur für den Menschen.
+
+| Datei | Änderung |
+|---|---|
+| `devapi/src/admin.rs`, `devapi/admin.html` | **Neu:** Admin-API und -Seite. |
+| `devapi/src/main.rs`, `seed.sql` | `login_key` je User, Route `/l/:key`, `BACKEND_URL`/`ADMIN_TOKEN`, Admin-Routen. |
+| `devapi/Cargo.toml`, `Dockerfile` | `reqwest` (Backend-Aufrufe), `admin.html` ins Image. |
+| `backend/src/leaderboard.rs` | **Neu:** Bestenliste aus der Historie, mit Test. |
+| `backend/src/lib.rs`, `hub.rs` | `GET /admin/games`. |
+| `backend/src/net/protocol.rs`, `net/ws.rs` | `get_leaderboard` → `leaderboard`. |
+| `frontend/src/views/LobbyView.vue`, `stores/lobby.ts`, `protocol.ts`, `services/connection.ts` | Bestenliste in der Lobby. |
+| `deploy/docker-compose.dev.yml`, `deploy/testserver/docker-compose.yml`, `deploy/testserver/README.md` | devapi bekommt `BACKEND_URL` und das Admin-Token; Anleitung. |
+
+---
+
+## Testserver: alle Kartenwerte auf 99 oder 1
+
+| Datei | Änderung |
+|---|---|
+| `devapi/cards.json` | Alle 133 Karten: jeder der sechs Werte zufällig 99 oder 1 (Seed 42, 778 von 798 Werten geändert). Nur zum Testen des Werte-Overlays – Originalwerte stehen auf `main`. |
+
+---
+
+## Ladebildschirm nach dem Login
+
+**Ergebnis:**
+- Nach dem ersten Login kurzer Ladebildschirm mit Fortschrittsbalken („Lade Sounds & Musik“). Vorgeladen werden alle Effekte (dekodiert), Playlist und erster Lobby-Titel sowie die Schriften.
+- Der erste Lobby-Titel wird schon beim Laden ausgewählt, genau dieser startet dann beim ersten Klick, ohne Nachladen.
+- Spätestens nach 10 s geht es weiter, auch wenn noch nicht alles da ist. Beim Wiederverbinden kein erneuter Ladebildschirm.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/utils/preload.ts` | **Neu:** `preloadAssets` mit Fortschritt und Zeitlimit. |
+| `frontend/src/utils/audio.ts` | `preloadSfx` gibt die Ladevorgänge zurück; `preloadMusic` (Playlist + erster Lobby-Titel). |
+| `frontend/src/App.vue` | Ladebildschirm, bis die Assets geladen sind. |
+
+---
+
 ## Review vor der Weiterarbeit · Fähigkeitsauswahl sichtbarer
 
 **Geprüft:** Engine, alle drei Modi, Spiel-Actor, Hub, WebSocket-Schicht, Frontend-Verbindung, Stores, Spiel- und Deck-Ansicht, devapi. Ergebnis: keine spielbrechenden Fehler in Backend und Engine. Im Frontend zwei Fehler behoben (s.u.).

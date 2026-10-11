@@ -1,0 +1,304 @@
+//! Test-Admin: laufende Spiele (über das Backend), Spieler mit Login-Links, Kartenwerte, Historie.
+//! Geschützt mit LOGIN_PASSWORD (falls gesetzt). Ändernde Aufrufe brauchen zusätzlich `X-Admin: 1` –
+//! fremde Seiten können diesen Header nicht setzen, das schützt vor untergeschobenen Anfragen.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use rand::RngCore;
+use rusqlite::{params, Connection};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::{db_err, fail, image_url, require_login_password, AppState, Shared};
+
+const PAGE: &str = include_str!("../admin.html");
+const STAT_UNITS: [&str; 6] = ["REP", "DIP", "AGG", "END", "TAC", "ACT"];
+const STARTER_DECK_SIZE: i64 = 15;
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/admin", get(page))
+        .route("/admin/api/games", get(games))
+        .route("/admin/api/games/:id/abort", post(abort_game))
+        .route("/admin/api/users", get(users).post(create_user))
+        .route("/admin/api/users/:id/new-link", post(new_link))
+        .route("/admin/api/cards", get(cards))
+        .route("/admin/api/cards/:id", put(update_card))
+        .route("/admin/api/history", get(history).delete(reset_history))
+}
+
+/// `Some(Antwort)` = abgewiesen
+fn guard(s: &AppState, headers: &HeaderMap, changes: bool) -> Option<Response> {
+    if let Some(r) = require_login_password(s, headers) {
+        return Some(r);
+    }
+    let marked = headers.get("x-admin").and_then(|v| v.to_str().ok()) == Some("1");
+    (changes && !marked).then(|| fail(StatusCode::FORBIDDEN, "X-Admin-Header fehlt"))
+}
+
+fn random_key() -> String {
+    let mut buf = [0u8; 16];
+    rand::thread_rng().fill_bytes(&mut buf);
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Spalte `login_key` nachrüsten (ältere DBs) und jedem User ohne Link einen geben.
+pub fn ensure_login_keys(db: &Connection) -> rusqlite::Result<()> {
+    let has_column: bool =
+        db.query_row("SELECT count(*) > 0 FROM pragma_table_info('users') WHERE name = 'login_key'", [], |r| r.get(0))?;
+    if !has_column {
+        db.execute_batch("ALTER TABLE users ADD COLUMN login_key TEXT;")?;
+    }
+    db.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS users_login_key ON users(login_key);")?;
+    let missing: Vec<i64> = db
+        .prepare("SELECT id FROM users WHERE login_key IS NULL")?
+        .query_map([], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for id in missing {
+        db.execute("UPDATE users SET login_key = ?1 WHERE id = ?2", params![random_key(), id])?;
+    }
+    Ok(())
+}
+
+async fn page(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, false) {
+        return r;
+    }
+    Html(PAGE).into_response()
+}
+
+// ==================== Spiele (Backend) ====================
+
+async fn backend(s: &AppState, method: reqwest::Method, path: &str) -> Result<Value, Response> {
+    let (Some(base), Some(token)) = (&s.cfg.backend_url, &s.cfg.admin_token) else {
+        return Err(fail(StatusCode::SERVICE_UNAVAILABLE, "BACKEND_URL / ADMIN_TOKEN nicht gesetzt"));
+    };
+    let res = reqwest::Client::new()
+        .request(method, format!("{}{path}", base.trim_end_matches('/')))
+        .bearer_auth(token)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|e| fail(StatusCode::BAD_GATEWAY, format!("Backend nicht erreichbar: {e}")))?;
+    let status = res.status();
+    if !status.is_success() {
+        return Err(fail(StatusCode::BAD_GATEWAY, format!("Backend antwortet {status}")));
+    }
+    Ok(res.json().await.unwrap_or(Value::Null))
+}
+
+async fn games(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, false) {
+        return r;
+    }
+    match backend(&s, reqwest::Method::GET, "/admin/games").await {
+        Ok(v) => Json(v).into_response(),
+        Err(r) => r,
+    }
+}
+
+async fn abort_game(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return fail(StatusCode::BAD_REQUEST, "ungültige Spiel-ID");
+    }
+    match backend(&s, reqwest::Method::POST, &format!("/admin/games/{id}/abort")).await {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(r) => r,
+    }
+}
+
+// ==================== Spieler ====================
+
+async fn users(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, false) {
+        return r;
+    }
+    let db = s.db.lock().unwrap();
+    let rows = db
+        .prepare(
+            "SELECT u.id, u.username, u.login_key, (SELECT count(*) FROM decks d WHERE d.user_id = u.id)
+               FROM users u ORDER BY u.id",
+        )
+        .and_then(|mut st| {
+            st.query_map([], |r| {
+                Ok(json!({
+                    "id": r.get::<_, i64>(0)?,
+                    "name": r.get::<_, String>(1)?,
+                    "link": format!("{}/l/{}", s.cfg.public_url, r.get::<_, String>(2)?),
+                    "decks": r.get::<_, i64>(3)?,
+                }))
+            })?
+            .collect::<Result<Vec<_>, _>>()
+        });
+    match rows {
+        Ok(list) => Json(list).into_response(),
+        Err(e) => db_err(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct NewUser {
+    name: String,
+}
+
+/// Neuer Spieler: besitzt jede Kartenvariante, bekommt ein Startdeck aus zufälligen Basiskarten.
+async fn create_user(State(s): State<Shared>, headers: HeaderMap, Json(req): Json<NewUser>) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    let name = req.name.trim();
+    if name.is_empty() || name.chars().count() > 30 {
+        return fail(StatusCode::BAD_REQUEST, "Name: 1–30 Zeichen");
+    }
+    let mut db = s.db.lock().unwrap();
+    let result = (|| -> rusqlite::Result<Option<i64>> {
+        let tx = db.transaction()?;
+        let taken: bool = tx.query_row("SELECT count(*) > 0 FROM users WHERE username = ?1", [name], |r| r.get(0))?;
+        if taken {
+            return Ok(None);
+        }
+        let id: i64 = tx.query_row("SELECT max(2000, coalesce(max(id), 0) + 1) FROM users", [], |r| r.get(0))?;
+        tx.execute(
+            "INSERT INTO users (id, username, avatar, token, login_key) VALUES (?1, ?2, '', ?3, ?4)",
+            params![id, name, format!("dev-user-token-{id}"), random_key()],
+        )?;
+        tx.execute("INSERT INTO user_cards (user_id, variant_id) SELECT ?1, id FROM card_variants", [id])?;
+        tx.execute("INSERT INTO decks (user_id, name) VALUES (?1, 'Startdeck')", [id])?;
+        let deck_id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO deck_cards (deck_id, user_card_id)
+             SELECT ?1, MIN(uc.id) FROM user_cards uc JOIN card_variants cv ON cv.id = uc.variant_id
+              WHERE uc.user_id = ?2 GROUP BY cv.base_card_id ORDER BY random() LIMIT ?3",
+            params![deck_id, id, STARTER_DECK_SIZE],
+        )?;
+        tx.commit()?;
+        Ok(Some(id))
+    })();
+    match result {
+        Ok(Some(id)) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
+        Ok(None) => fail(StatusCode::CONFLICT, "Name schon vergeben"),
+        Err(e) => db_err(e),
+    }
+}
+
+/// Neuer Login-Link – der alte funktioniert danach nicht mehr.
+async fn new_link(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    let n = s.db.lock().unwrap().execute("UPDATE users SET login_key = ?1 WHERE id = ?2", params![random_key(), id]);
+    match n {
+        Ok(0) => fail(StatusCode::NOT_FOUND, "User nicht gefunden"),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => db_err(e),
+    }
+}
+
+// ==================== Karten ====================
+
+async fn cards(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, false) {
+        return r;
+    }
+    let db = s.db.lock().unwrap();
+    let base = db
+        .prepare(
+            "SELECT bc.id, bc.name, bc.card_set,
+                    (SELECT image_path FROM card_variants cv WHERE cv.base_card_id = bc.id ORDER BY cv.id LIMIT 1)
+               FROM base_cards bc ORDER BY bc.id",
+        )
+        .and_then(|mut st| {
+            st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))?
+                .collect::<Result<Vec<_>, _>>()
+        });
+    let base = match base {
+        Ok(b) => b,
+        Err(e) => return db_err(e),
+    };
+    let mut stats = match db.prepare("SELECT unit, value FROM base_card_stats WHERE base_card_id = ?1") {
+        Ok(st) => st,
+        Err(e) => return db_err(e),
+    };
+    let mut list = Vec::with_capacity(base.len());
+    for (id, name, set, image) in base {
+        let values: Result<BTreeMap<String, i64>, _> =
+            stats.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).and_then(|rows| rows.collect());
+        match values {
+            Ok(values) => list.push(json!({
+                "id": id, "name": name, "set": set,
+                "image": image_url(&s.cfg, id, &image),
+                "stats": values,
+            })),
+            Err(e) => return db_err(e),
+        }
+    }
+    Json(list).into_response()
+}
+
+#[derive(Deserialize)]
+struct CardUpdate {
+    stats: BTreeMap<String, i64>,
+}
+
+/// Werte ändern – gilt ab dem nächsten Spiel (das Backend lädt die Decks beim Spielstart).
+async fn update_card(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>, Json(req): Json<CardUpdate>) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    if let Some((unit, _)) = req.stats.iter().find(|(u, v)| !STAT_UNITS.contains(&u.as_str()) || !(0..=99).contains(*v)) {
+        return fail(StatusCode::BAD_REQUEST, format!("{unit}: nur REP/DIP/AGG/END/TAC/ACT mit 0–99"));
+    }
+    let mut db = s.db.lock().unwrap();
+    let result = (|| -> rusqlite::Result<usize> {
+        let tx = db.transaction()?;
+        let mut n = 0;
+        for (unit, value) in &req.stats {
+            n += tx.execute(
+                "UPDATE base_card_stats SET value = ?1 WHERE base_card_id = ?2 AND unit = ?3",
+                params![value, id, unit],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n)
+    })();
+    match result {
+        Ok(0) => fail(StatusCode::NOT_FOUND, "Karte nicht gefunden"),
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => db_err(e),
+    }
+}
+
+// ==================== Historie ====================
+
+async fn history(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, false) {
+        return r;
+    }
+    match s.db.lock().unwrap().query_row("SELECT count(*) FROM match_results", [], |r| r.get::<_, i64>(0)) {
+        Ok(count) => Json(json!({ "count": count })).into_response(),
+        Err(e) => db_err(e),
+    }
+}
+
+/// Alle Spielergebnisse löschen (Historie und Bestenliste beginnen neu).
+async fn reset_history(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, true) {
+        return r;
+    }
+    match s.db.lock().unwrap().execute("DELETE FROM match_results", []) {
+        Ok(n) => {
+            tracing::warn!("Admin: Spielhistorie zurückgesetzt ({n} Einträge)");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => db_err(e),
+    }
+}

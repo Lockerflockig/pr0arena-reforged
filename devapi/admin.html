@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pr0arena Admin (Test)</title>
+<style>
+  :root { --bg: #0b0d14; --panel: #141826; --line: #262c40; --text: #e9edf5; --muted: #8b93a7; --accent: #5ee7ff; --bad: #ff5d73; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header { display: flex; gap: 6px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 16px 0 0; }
+  nav button.on { border-color: var(--accent); color: var(--accent); }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  section { display: none; } section.on { display: block; }
+  button, input, select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); padding: 5px 10px; }
+  button { cursor: pointer; } button:hover { border-color: var(--accent); }
+  button.danger:hover { border-color: var(--bad); color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; }
+  .muted { color: var(--muted); } .row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .link { font-family: monospace; font-size: 12px; word-break: break-all; }
+  input.stat { width: 52px; text-align: right; }
+  input.stat.changed { border-color: var(--accent); }
+  img.thumb { width: 36px; height: 54px; object-fit: contain; display: block; }
+  #msg { position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>pr0arena Admin <span class="muted">(Test)</span></h1>
+  <nav>
+    <button data-tab="games" class="on">Spiele</button>
+    <button data-tab="users">Spieler</button>
+    <button data-tab="cards">Karten</button>
+    <button data-tab="history">Historie</button>
+  </nav>
+</header>
+<main>
+  <section id="games" class="on">
+    <div class="row"><button onclick="loadGames()">Aktualisieren</button><span class="muted">aktualisiert sich alle 5 s</span></div>
+    <table><thead><tr><th>Spiel</th><th>Modus</th><th>Spieler</th><th>Zuschauer</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="users">
+    <form class="row" onsubmit="createUser(event)">
+      <input id="newName" placeholder="Name des neuen Spielers" maxlength="30" required>
+      <button>Anlegen</button>
+      <span class="muted">bekommt alle Karten und ein Startdeck mit 15 zufälligen Karten</span>
+    </form>
+    <table><thead><tr><th>ID</th><th>Name</th><th>Decks</th><th>Login-Link</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="cards">
+    <div class="row">
+      <input id="cardFilter" placeholder="Suchen…" oninput="renderCards()">
+      <select id="setFilter" onchange="renderCards()"><option value="">Alle Sets</option></select>
+      <span class="muted">Werte 0–99, gelten ab dem nächsten Spiel</span>
+    </div>
+    <table><thead><tr><th></th><th>Name</th><th>Set</th><th>REP</th><th>DIP</th><th>AGG</th><th>END</th><th>TAC</th><th>ACT</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="history">
+    <p><span id="historyCount">–</span> gespeicherte Spielergebnisse (Grundlage für Historie und Bestenliste).</p>
+    <button class="danger" onclick="resetHistory()">Historie zurücksetzen</button>
+  </section>
+</main>
+<div id="msg"></div>
+
+<script>
+const UNITS = ['REP', 'DIP', 'AGG', 'END', 'TAC', 'ACT']
+let allCards = []
+
+async function api(path, options = {}) {
+  const res = await fetch('/admin/api' + path, {
+    ...options,
+    headers: { 'X-Admin': '1', 'Content-Type': 'application/json', ...(options.headers || {}) },
+  })
+  if (!res.ok) {
+    let text = res.statusText
+    try { text = (await res.json()).error || text } catch {}
+    throw new Error(text)
+  }
+  return res.status === 204 ? null : res.json()
+}
+
+function notify(text, bad = false) {
+  const m = document.getElementById('msg')
+  m.textContent = text
+  m.style.color = bad ? 'var(--bad)' : 'var(--text)'
+  m.style.display = 'block'
+  clearTimeout(notify.t)
+  notify.t = setTimeout(() => (m.style.display = 'none'), 3000)
+}
+
+function el(tag, props = {}, ...children) {
+  const e = document.createElement(tag)
+  Object.assign(e, props)
+  for (const c of children) e.append(c)
+  return e
+}
+
+function rows(sectionId, list) {
+  const body = document.querySelector(`#${sectionId} tbody`)
+  body.replaceChildren(...list)
+}
+
+// ---------- Spiele ----------
+async function loadGames() {
+  try {
+    const games = await api('/games')
+    rows('games', games.length ? games.map((g) => el('tr', {},
+      el('td', { className: 'link', textContent: g.game_id }),
+      el('td', { textContent: g.mode }),
+      el('td', { textContent: g.players.map((p) => p.name + (p.bot ? ' (KI)' : '')).join(' vs ') }),
+      el('td', { textContent: g.spectators }),
+      el('td', {}, el('button', { className: 'danger', textContent: 'Beenden', onclick: () => abortGame(g.game_id) })),
+    )) : [el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'keine laufenden Spiele' }))])
+  } catch (e) {
+    rows('games', [el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'Fehler: ' + e.message }))])
+  }
+}
+
+async function abortGame(id) {
+  if (!confirm('Spiel ' + id + ' ohne Wertung beenden?')) return
+  try { await api(`/games/${id}/abort`, { method: 'POST' }); notify('Spiel beendet'); setTimeout(loadGames, 500) }
+  catch (e) { notify(e.message, true) }
+}
+
+// ---------- Spieler ----------
+async function loadUsers() {
+  try {
+    const users = await api('/users')
+    rows('users', users.map((u) => el('tr', {},
+      el('td', { textContent: u.id }),
+      el('td', { textContent: u.name }),
+      el('td', { textContent: u.decks }),
+      el('td', { className: 'link', textContent: u.link }),
+      el('td', {},
+        el('button', { textContent: 'Kopieren', onclick: () => navigator.clipboard.writeText(u.link).then(() => notify('Link kopiert')) }), ' ',
+        el('button', { className: 'danger', textContent: 'Neuer Link', title: 'alter Link funktioniert danach nicht mehr', onclick: () => newLink(u) }),
+      ),
+    )))
+  } catch (e) { notify(e.message, true) }
+}
+
+async function createUser(ev) {
+  ev.preventDefault()
+  const input = document.getElementById('newName')
+  try { await api('/users', { method: 'POST', body: JSON.stringify({ name: input.value }) }); input.value = ''; notify('Spieler angelegt'); loadUsers() }
+  catch (e) { notify(e.message, true) }
+}
+
+async function newLink(u) {
+  if (!confirm(`Neuen Login-Link für ${u.name}? Der alte funktioniert dann nicht mehr.`)) return
+  try { await api(`/users/${u.id}/new-link`, { method: 'POST' }); notify('Neuer Link erstellt'); loadUsers() }
+  catch (e) { notify(e.message, true) }
+}
+
+// ---------- Karten ----------
+async function loadCards() {
+  try {
+    allCards = await api('/cards')
+    const sets = [...new Set(allCards.map((c) => c.set))]
+    const sel = document.getElementById('setFilter')
+    sel.replaceChildren(el('option', { value: '', textContent: 'Alle Sets' }), ...sets.map((s) => el('option', { value: s, textContent: s })))
+    renderCards()
+  } catch (e) { notify(e.message, true) }
+}
+
+function renderCards() {
+  const q = document.getElementById('cardFilter').value.trim().toLowerCase()
+  const set = document.getElementById('setFilter').value
+  const list = allCards.filter((c) => (!set || c.set === set) && (!q || c.name.toLowerCase().includes(q)))
+  rows('cards', list.map((c) => {
+    const inputs = UNITS.map((u) => {
+      const input = el('input', { type: 'number', min: 0, max: 99, value: c.stats[u] ?? 0, className: 'stat' })
+      input.oninput = () => input.classList.toggle('changed', Number(input.value) !== c.stats[u])
+      return input
+    })
+    const save = el('button', { textContent: 'Speichern', onclick: () => saveCard(c, inputs) })
+    return el('tr', {},
+      el('td', {}, el('img', { src: c.image, className: 'thumb', loading: 'lazy', alt: '' })),
+      el('td', { textContent: c.name }),
+      el('td', { className: 'muted', textContent: c.set }),
+      ...inputs.map((i) => el('td', {}, i)),
+      el('td', {}, save),
+    )
+  }))
+}
+
+async function saveCard(card, inputs) {
+  const stats = {}
+  UNITS.forEach((u, i) => (stats[u] = Number(inputs[i].value)))
+  try {
+    await api(`/cards/${card.id}`, { method: 'PUT', body: JSON.stringify({ stats }) })
+    card.stats = stats
+    inputs.forEach((i) => i.classList.remove('changed'))
+    notify(`${card.name} gespeichert`)
+  } catch (e) { notify(e.message, true) }
+}
+
+// ---------- Historie ----------
+async function loadHistory() {
+  try { document.getElementById('historyCount').textContent = (await api('/history')).count }
+  catch (e) { notify(e.message, true) }
+}
+
+async function resetHistory() {
+  if (!confirm('Alle Spielergebnisse löschen? Historie und Bestenliste beginnen neu.')) return
+  try { await api('/history', { method: 'DELETE' }); notify('Historie zurückgesetzt'); loadHistory() }
+  catch (e) { notify(e.message, true) }
+}
+
+// ---------- Tabs ----------
+const loaders = { games: loadGames, users: loadUsers, cards: loadCards, history: loadHistory }
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('nav button, section').forEach((x) => x.classList.remove('on'))
+  b.classList.add('on')
+  document.getElementById(b.dataset.tab).classList.add('on')
+  loaders[b.dataset.tab]()
+}))
+loadGames()
+setInterval(() => document.getElementById('games').classList.contains('on') && loadGames(), 5000)
+</script>
+</body>
+</html>
