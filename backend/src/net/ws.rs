@@ -312,7 +312,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             }
         },
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
-            Ok(cards) => {
+            Ok(mut cards) => {
+                hub.cards.apply_owned(&mut cards);
                 let disabled_sets = hub.settings.get().disabled_sets.iter().cloned().collect();
                 out.send(ServerMsg::Collection { cards, disabled_sets });
                 Ok(())

@@ -14,6 +14,7 @@ use tokio::time::Instant;
 
 use crate::accounts::Accounts;
 use crate::assets::AssetStore;
+use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
 use crate::config::Config;
@@ -64,6 +65,8 @@ pub struct Hub {
     pub patchnotes: PatchNotes,
     /// Admin-Konten für Dev-Panel und Test-Admin
     pub accounts: Accounts,
+    /// Eigene Kartenwerte (Dev-Panel)
+    pub cards: CardBalance,
     pub cfg: Config,
 }
 
@@ -86,7 +89,8 @@ impl Hub {
         let changelog = ChangeLog::open(data_dir.as_ref().map(|d| d.join("changelog.jsonl")));
         let patchnotes = PatchNotes::open(data_dir.as_ref().map(|d| d.join("patchnotes.json")));
         let accounts = Accounts::open(data_dir.as_ref().map(|d| d.join("accounts.json")));
-        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, changelog, patchnotes, accounts, cfg })
+        let cards = CardBalance::open(data_dir.clone());
+        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, changelog, patchnotes, accounts, cards, cfg })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -324,6 +328,7 @@ impl Hub {
     /// Lädt Spieler + Deck. Karten aus ausgeschalteten Sets werden herausgenommen.
     async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), String> {
         let (who, mut cards) = self.load_seat_raw(seat).await?;
+        self.cards.apply_templates(&mut cards);
         let settings = self.settings.get();
         cards.retain(|c| settings.set_enabled(c.set.as_deref()));
         if cards.is_empty() {

@@ -113,3 +113,13 @@ dialog::backdrop { background: rgba(2, 3, 8, 0.6); }
 .pwform h2 { font-size: 15px; margin: 0; }
 .pwform label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 .row-end { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* ---------- Karten ---------- */
+table.cards { width: 100%; border-collapse: collapse; }
+table.cards td, table.cards th { padding: 4px 8px; border-bottom: 1px solid rgba(38, 44, 64, 0.6); vertical-align: middle; text-align: left; }
+table.cards th { color: var(--muted); font-weight: 500; font-size: 12px; }
+table.cards img { width: 34px; height: 51px; object-fit: contain; display: block; }
+table.cards input.stat { width: 52px; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+table.cards input.stat::-webkit-inner-spin-button, table.cards input.stat::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+table.cards input.own { border-color: var(--accent); color: var(--accent); }
+table.cards input.dirty { border-color: var(--warn); }

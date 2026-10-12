@@ -3,6 +3,7 @@ pub mod api;
 pub mod assets;
 pub mod auth;
 pub mod bots;
+pub mod cards;
 pub mod changelog;
 pub mod config;
 pub mod data;

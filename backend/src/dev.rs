@@ -49,6 +49,9 @@ pub fn routes() -> Router<Arc<App>> {
         )
         .route("/dev/api/assets/files/:name", delete(delete_asset))
         .route("/dev/api/assets/manifest", put(save_manifest))
+        .route("/dev/api/cards", get(cards_list))
+        .route("/dev/api/cards/reset", post(cards_reset))
+        .route("/dev/api/cards/:id", put(card_set))
         .route("/dev/api/changelog", get(changelog))
         .route("/dev/api/patchnotes", get(patchnotes).put(save_patchnotes))
 }
@@ -663,6 +666,48 @@ pub async fn backend_principal(State(app): State<Arc<App>>, headers: HeaderMap, 
         Some(p) => Json(p).into_response(),
         None => error(StatusCode::NOT_FOUND, "Konto nicht aktiv"),
     }
+}
+
+// ==================== Kartenwerte ====================
+
+async fn cards_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Login) {
+        return r;
+    }
+    ([(header::CACHE_CONTROL, "no-store")], Json(app.hub.cards.view())).into_response()
+}
+
+#[derive(Deserialize)]
+struct CardStats {
+    /// alle Werte der Karte; gleich pr0data = kein eigener Wert
+    stats: std::collections::BTreeMap<String, u32>,
+}
+
+/// Eigene Werte einer Karte – gelten ab dem nächsten Spiel und beim nächsten Öffnen des Deck-Editors
+async fn card_set(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(req): Json<CardStats>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.cards.set(id, req.stats) {
+        Ok(lines) => {
+            app.hub.changelog.record(&me.username, "cards", lines, json!({ "card": id }));
+            Json(app.hub.cards.view()).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn cards_reset(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let n = app.hub.cards.reset();
+    if n > 0 {
+        app.hub.changelog.record(&me.username, "cards", vec![format!("Alle Kartenwerte zurück auf pr0data ({n} Karten)")], json!({}));
+    }
+    Json(app.hub.cards.view()).into_response()
 }
 
 // ==================== Änderungsprotokoll & Patchnotes ====================

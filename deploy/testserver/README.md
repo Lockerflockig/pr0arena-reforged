@@ -42,13 +42,13 @@ Dev-Panel und Test-Admin nutzen dieselben Konten (gespeichert im Arena-Backend, 
 `https://API_DOMAIN/admin` (Admin-Konto mit Recht „Test-Admin“):
 - **Spiele:** laufende Spiele beenden – Sieg für einen Spieler, Unentschieden oder Abbruch ohne Wertung.
 - **Spieler:** neue Tester anlegen (alle Karten + Startdeck). Jeder hat einen **persönlichen Login-Link** `https://API_DOMAIN/l/<schlüssel>` – zum Weitergeben, funktioniert ohne das Passwort. „Neuer Link“ macht den alten ungültig.
-- **Karten:** Werte ändern, gilt ab dem nächsten Spiel.
 - **Historie:** zurücksetzen (Historie und Bestenliste beginnen neu).
 
 ## Dev-Panel (Arena-Server)
 `https://ARENA_DOMAIN/dev` – Anmeldung mit Admin-Konto (siehe oben). Reiter je nach Rechten.
 - **Balancing:** alle Modus- und Adventure-Werte, z.B. Rapidfire-Bonus, Kosten, Energie, und wann bzw. in welcher Spiellage Rapidfire, Schild und Scan erlaubt sind.
 - **Modi, KI, Kartensets** an/aus.
+- **Karten** (eigener Reiter): eigene Werte je Karte über den Werten von pr0data, gelten ab dem nächsten Spiel. Die Liste füllt sich mit den Karten, die einmal in einer Sammlung oder einem Deck geladen wurden (auf dem Testserver: einmal den Deck-Editor öffnen).
 - **Funktionen** für alle Spieler an/aus (Bestenliste, Patchnotes, Werte-Overlay, Übergänge, Spielende-Effekte, Handy-Vorschau).
 
 **Assets** (zweiter Reiter): Musik, Soundeffekte und Hintergrundbilder hochladen (Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp, max. 40 MB je Datei, 1 GB gesamt), anhören, löschen und zuordnen – Soundeffekt je Platz, Playlists für Lobby und Spiel mit Einstieg und Einblenden, Hintergrund mit Abdunkeln. Leere Zuordnung = eingebaute Dateien. Gilt sofort für alle Verbundenen; liegt im Volume `backend_data` (`/data/assets`), ausgeliefert unter `https://ARENA_DOMAIN/live/files/…`.

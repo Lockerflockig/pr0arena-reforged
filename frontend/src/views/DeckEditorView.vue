@@ -21,7 +21,8 @@ const sortBy = ref<'name' | 'set'>('set')
 const confirmDelete = ref(false)
 
 onMounted(() => {
-  if (deck.collection === null) send({ type: 'get_collection' })
+  // bei jedem Öffnen neu: Kartenwerte können sich im Dev-Panel geändert haben (bis dahin bleibt die alte Liste stehen)
+  send({ type: 'get_collection' })
   if (deck.deckId === null && !deck.dirty) deck.startNew()
 })
 

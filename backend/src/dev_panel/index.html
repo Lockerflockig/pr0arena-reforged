@@ -12,6 +12,7 @@
   <h1>pr0arena <span class="muted">Dev-Panel</span></h1>
   <nav>
     <button data-tab="settings" data-right="settings" hidden>Einstellungen</button>
+    <button data-tab="cards" data-right="settings" hidden>Karten</button>
     <button data-tab="assets" data-right="assets" hidden>Assets</button>
     <button data-tab="log">Protokoll</button>
     <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
@@ -36,6 +37,22 @@
       <span id="pending" class="muted"></span>
     </div>
     <div id="groups"></div>
+  </section>
+
+  <section id="cards">
+    <p class="note">
+      Eigene Werte überschreiben die Werte von pr0data und gelten ab dem nächsten Spiel (Deck-Editor beim nächsten Öffnen).
+      Hervorgehoben = eigener Wert, im Tooltip steht der pr0data-Wert. Die Liste füllt sich mit den Karten,
+      die schon einmal in einer Sammlung oder einem Deck geladen wurden.
+    </p>
+    <div class="toolbar">
+      <input id="cardSearch" placeholder="Suchen…">
+      <select id="cardSet"><option value="">Alle Sets</option></select>
+      <label class="muted small"><input id="cardOwnOnly" type="checkbox" class="chk"> nur geänderte</label>
+      <span class="spacer"></span>
+      <button id="cardsReset">Alle auf pr0data zurücksetzen</button>
+    </div>
+    <div id="cardList"></div>
   </section>
 
   <section id="assets">
@@ -63,6 +80,7 @@
         <option value="">Alle Bereiche</option>
         <option value="settings">Einstellungen</option>
         <option value="pr0data">pr0data</option>
+        <option value="cards">Karten</option>
         <option value="assets">Assets</option>
         <option value="patchnotes">Patchnotes</option>
       </select>
@@ -94,7 +112,7 @@
   <section id="accounts">
     <p class="note">
       Konten gelten für Dev-Panel und Test-Admin. Superadmins dürfen alles und verwalten die Konten.
-      Rechte wirken sofort (auch für bereits Angemeldete). Notzugang: <span class="mono">superadmin</span> + Admin-Token.
+      Rechte wirken sofort (auch für bereits Angemeldete).
     </p>
     <p id="accountsOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Konten gehen beim Neustart verloren.</p>
     <div id="accountsList"></div>

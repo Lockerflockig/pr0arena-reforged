@@ -252,6 +252,7 @@ const tabLoaders = {
   settings: () => data || load(),
   assets: () => assets || loadAssets(),
   log: () => loadLog(),
+  cards: () => cardsData || loadCards(),
   notes: () => loadNotes(),
   accounts: () => loadAccounts(),
 }
@@ -551,7 +552,7 @@ window.addEventListener('beforeunload', (e) => {
 })
 
 // ==================== Änderungsprotokoll ====================
-const AREAS = { settings: 'Einstellungen', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes' }
+const AREAS = { settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
 /** Zeilen, die in Patchnotes meist nichts verloren haben (bleiben im Protokoll sichtbar) */
 const NOT_FOR_NOTES = /^(Datei hochgeladen|Datei gelöscht|Patchnotes )/
 let logEntries = []
@@ -858,7 +859,7 @@ function renderAccounts() {
             )),
             el('tbody', {}, ...rows),
           )
-        : el('div', { className: 'empty', textContent: 'noch keine Konten – nur der Notzugang' }),
+        : el('div', { className: 'empty', textContent: 'noch keine Konten angelegt' }),
     ),
     el('div', { className: 'group' },
       el('h2', {}, 'Neues Konto'),
@@ -882,3 +883,102 @@ async function loadAccounts() {
 }
 
 start()
+
+// ==================== Kartenwerte ====================
+let cardsData = null
+const SET_NAMES = { classic: 'Classic', allstars: 'Allstars', u1l: 'U1L', u6heroes: 'U6 Heroes', unbreakable_bonds: 'Unbreakable Bonds' }
+const setName = (s) => SET_NAMES[s] || s || '–'
+
+function renderCards() {
+  const q = document.getElementById('cardSearch').value.trim().toLowerCase()
+  const set = document.getElementById('cardSet').value
+  const ownOnly = document.getElementById('cardOwnOnly').checked
+  const list = cardsData.cards.filter(
+    (c) => (!q || c.name.toLowerCase().includes(q)) && (!set || c.set === set) && (!ownOnly || Object.keys(c.override).length),
+  )
+  const units = [...new Set(cardsData.cards.flatMap((c) => c.base.map((b) => b.name)))]
+
+  const rows = list.map((c) => {
+    const inputs = {}
+    const cells = units.map((u) => {
+      const base = c.base.find((b) => b.name === u)
+      if (!base) return el('td')
+      const own = c.override[u]
+      const input = el('input', {
+        type: 'number', min: 0, max: 99, className: 'stat' + (own !== undefined ? ' own' : ''),
+        value: own ?? base.value, title: 'pr0data: ' + base.value,
+      })
+      input.addEventListener('input', () => input.classList.toggle('dirty', Number(input.value) !== (own ?? base.value)))
+      inputs[u] = input
+      return el('td', {}, input)
+    })
+    const save = button('Speichern', async () => {
+      const stats = {}
+      for (const [u, input] of Object.entries(inputs)) {
+        const v = Number(input.value)
+        if (!Number.isInteger(v) || v < 0 || v > 99) return notify(c.name + ' ' + u + ': 0–99', true)
+        stats[u] = v
+      }
+      await saveCard(c, stats)
+    }, 'small')
+    const hasOwn = Object.keys(c.override).length > 0
+    const reset = button('pr0data', () => saveCard(c, Object.fromEntries(c.base.map((b) => [b.name, b.value]))), 'small')
+    reset.title = 'eigene Werte entfernen'
+    reset.disabled = !hasOwn
+    return el('tr', {},
+      el('td', {}, el('img', { src: c.image, alt: '', loading: 'lazy' })),
+      el('td', { textContent: c.name }),
+      el('td', { className: 'muted', textContent: setName(c.set) }),
+      ...cells,
+      el('td', {}, save, ' ', reset),
+    )
+  })
+  const owned = cardsData.cards.filter((c) => Object.keys(c.override).length).length
+  document.getElementById('cardList').replaceChildren(
+    el('div', { className: 'group' },
+      el('h2', {}, 'Karten', el('span', { className: 'muted', textContent: list.length + ' von ' + cardsData.cards.length + ' · ' + owned + ' mit eigenen Werten' })),
+      rows.length
+        ? el('table', { className: 'cards' },
+            el('thead', {}, el('tr', {}, el('th'), el('th', { textContent: 'Name' }), el('th', { textContent: 'Set' }), ...units.map((u) => el('th', { textContent: u })), el('th'))),
+            el('tbody', {}, ...rows),
+          )
+        : el('div', { className: 'empty', textContent: cardsData.cards.length ? 'keine Treffer' : 'noch keine Karten bekannt – einmal den Deck-Editor öffnen' }),
+    ),
+  )
+}
+
+async function saveCard(c, stats) {
+  try {
+    cardsData = await api('/cards/' + c.id, { method: 'PUT', body: JSON.stringify({ stats }) })
+    renderCards()
+    notify(c.name + ' gespeichert – gilt ab dem nächsten Spiel')
+  } catch (e) {
+    notify(e.message, true)
+  }
+}
+
+async function loadCards() {
+  try {
+    cardsData = await api('/cards', { method: 'GET' })
+    const sel = document.getElementById('cardSet')
+    const sets = [...new Set(cardsData.cards.map((c) => c.set).filter(Boolean))]
+    sel.replaceChildren(el('option', { value: '', textContent: 'Alle Sets' }), ...sets.map((s) => el('option', { value: s, textContent: setName(s) })))
+    renderCards()
+  } catch (e) {
+    notify('Karten nicht ladbar: ' + e.message, true)
+  }
+}
+
+document.getElementById('cardSearch').addEventListener('input', () => cardsData && renderCards())
+document.getElementById('cardSet').addEventListener('change', () => cardsData && renderCards())
+document.getElementById('cardOwnOnly').addEventListener('change', () => cardsData && renderCards())
+document.getElementById('cardsReset').addEventListener('click', async () => {
+  if (!confirm('Alle eigenen Kartenwerte entfernen? Danach gelten wieder die Werte von pr0data.')) return
+  try {
+    cardsData = await api('/cards/reset', { method: 'POST' })
+    renderCards()
+    notify('Alle Kartenwerte zurückgesetzt')
+  } catch (e) {
+    notify(e.message, true)
+  }
+})

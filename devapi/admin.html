@@ -22,14 +22,10 @@
   th { color: var(--muted); font-weight: 500; }
   .muted { color: var(--muted); } .row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
   .link { font-family: monospace; font-size: 12px; word-break: break-all; }
-  input.stat { width: 52px; text-align: right; appearance: textfield; -moz-appearance: textfield; }
-  input.stat::-webkit-inner-spin-button, input.stat::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   .actions { display: flex; gap: 6px; flex-wrap: wrap; }
   .win { color: var(--accent); } .tag { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); }
   details summary { cursor: pointer; color: var(--muted); }
   table.rounds { margin-top: 6px; font-size: 13px; } table.rounds td { padding: 3px 8px; }
-  input.stat.changed { border-color: var(--accent); }
-  img.thumb { width: 36px; height: 54px; object-fit: contain; display: block; }
   #msg { position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); display: none; }
 </style>
 </head>
@@ -39,7 +35,6 @@
   <nav>
     <button data-tab="games" class="on">Spiele</button>
     <button data-tab="users">Spieler</button>
-    <button data-tab="cards">Karten</button>
     <button data-tab="history">Historie</button>
   </nav>
   <span class="spacer"></span>
@@ -60,16 +55,6 @@
     <table><thead><tr><th>ID</th><th>Name</th><th>Decks</th><th>Login-Link</th><th></th></tr></thead><tbody></tbody></table>
   </section>
 
-  <section id="cards">
-    <div class="row">
-      <input id="cardFilter" placeholder="Suchen…" oninput="renderCards()">
-      <select id="setFilter" onchange="renderCards()"><option value="">Alle Sets</option></select>
-      <span class="muted">Werte 0–99, gelten ab dem nächsten Spiel</span>
-      <button class="danger" onclick="resetCards()">Alle auf Originalwerte</button>
-    </div>
-    <table><thead><tr><th></th><th>Name</th><th>Set</th><th>REP</th><th>DIP</th><th>AGG</th><th>END</th><th>TAC</th><th>ACT</th><th></th></tr></thead><tbody></tbody></table>
-  </section>
-
   <section id="history">
     <div class="row">
       <span><span id="historyCount">–</span> gespeicherte Spielergebnisse (Grundlage für Historie und Bestenliste)</span>
@@ -82,8 +67,6 @@
 <div id="msg"></div>
 
 <script>
-const UNITS = ['REP', 'DIP', 'AGG', 'END', 'TAC', 'ACT']
-let allCards = []
 
 async function api(path, options = {}) {
   const res = await fetch('/admin/api' + path, {
@@ -186,55 +169,6 @@ async function deleteUser(u) {
   catch (e) { notify(e.message, true) }
 }
 
-// ---------- Karten ----------
-async function loadCards() {
-  try {
-    allCards = await api('/cards')
-    const sets = [...new Set(allCards.map((c) => c.set))]
-    const sel = document.getElementById('setFilter')
-    sel.replaceChildren(el('option', { value: '', textContent: 'Alle Sets' }), ...sets.map((s) => el('option', { value: s, textContent: s })))
-    renderCards()
-  } catch (e) { notify(e.message, true) }
-}
-
-function renderCards() {
-  const q = document.getElementById('cardFilter').value.trim().toLowerCase()
-  const set = document.getElementById('setFilter').value
-  const list = allCards.filter((c) => (!set || c.set === set) && (!q || c.name.toLowerCase().includes(q)))
-  rows('cards', list.map((c) => {
-    const inputs = UNITS.map((u) => {
-      const input = el('input', { type: 'number', min: 0, max: 99, value: c.stats[u] ?? 0, className: 'stat' })
-      input.oninput = () => input.classList.toggle('changed', Number(input.value) !== c.stats[u])
-      return input
-    })
-    const save = el('button', { textContent: 'Speichern', onclick: () => saveCard(c, inputs) })
-    return el('tr', {},
-      el('td', {}, el('img', { src: c.image, className: 'thumb', loading: 'lazy', alt: '' })),
-      el('td', { textContent: c.name }),
-      el('td', { className: 'muted', textContent: c.set }),
-      ...inputs.map((i) => el('td', {}, i)),
-      el('td', {}, save),
-    )
-  }))
-}
-
-async function saveCard(card, inputs) {
-  const stats = {}
-  UNITS.forEach((u, i) => (stats[u] = Number(inputs[i].value)))
-  try {
-    await api(`/cards/${card.id}`, { method: 'PUT', body: JSON.stringify({ stats }) })
-    card.stats = stats
-    inputs.forEach((i) => i.classList.remove('changed'))
-    notify(`${card.name} gespeichert`)
-  } catch (e) { notify(e.message, true) }
-}
-
-async function resetCards() {
-  if (!confirm('Alle Kartenwerte auf die Originalwerte (cards.json) zurücksetzen? Eigene Änderungen gehen verloren.')) return
-  try { await api('/cards/reset', { method: 'POST' }); notify('Kartenwerte zurückgesetzt'); loadCards() }
-  catch (e) { notify(e.message, true) }
-}
-
 // ---------- Historie ----------
 const SIDE = { player1: 'Spieler 1', player2: 'Spieler 2', draw: 'unentschieden' }
 
@@ -280,7 +214,7 @@ async function resetHistory() {
 }
 
 // ---------- Tabs ----------
-const loaders = { games: loadGames, users: loadUsers, cards: loadCards, history: loadHistory }
+const loaders = { games: loadGames, users: loadUsers, history: loadHistory }
 document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('nav button, section').forEach((x) => x.classList.remove('on'))
   b.classList.add('on')

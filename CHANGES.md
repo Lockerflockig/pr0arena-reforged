@@ -5,6 +5,25 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kartenwerte im Dev-Panel
+
+**Ergebnis:**
+- Neuer Reiter „Karten“ im Dev-Panel (Recht „Einstellungen & Balancing“): eigene Werte je Basiskarte über den Werten von pr0data – Suche, Set-Filter, „nur geänderte“, je Karte zurück auf pr0data, alle zurücksetzen. Änderungen im Protokoll („Karte Cornag: REP 98 → 42“).
+- Das Backend setzt die eigenen Werte beim Spielstart (Decks beider Seiten, auch KI) und in der Sammlung des Deck-Editors ein. Funktioniert auch mit echtem pr0data. Die Kartenliste lernt das Backend aus geladenen Sammlungen und Decks.
+- Deck-Editor lädt die Sammlung bei jedem Öffnen neu (sonst erst nach Neuladen der Seite aktuelle Werte).
+- Test-Admin: Reiter „Karten“ entfernt (eine Stelle fürs Balancing). Die devapi-Werte bleiben die „pr0data“-Basis.
+- Hinweise auf den Notzugang aus den Oberflächen entfernt (steht nur noch in der README).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/cards.rs` | **Neu:** Katalog, eigene Werte anwenden/speichern (`DATA_DIR/card_catalog.json`, `card_overrides.json`). Test. |
+| `backend/src/dev.rs`, `dev_panel/*` | API `/dev/api/cards…`, Reiter „Karten“. |
+| `backend/src/hub.rs`, `net/ws.rs`, `lib.rs` | Anwenden beim Spielstart und in der Sammlung. |
+| `frontend/src/views/DeckEditorView.vue` | Sammlung bei jedem Öffnen laden. |
+| `devapi/admin.html` | Karten-Reiter entfernt. |
+
+---
+
 ## Admin-Konten mit Rechten · Wechsel zwischen Dev-Panel und Test-Admin
 
 **Ergebnis:**
