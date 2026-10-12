@@ -30,22 +30,30 @@ docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
 2. Testspieler wählen → Weiterleitung zur Arena.
 3. Zweiter Spieler: anderer Browser bzw. privates Fenster, anderer Testspieler.
 
+## Admin-Konten
+Dev-Panel und Test-Admin nutzen dieselben Konten (gespeichert im Arena-Backend, `/data/accounts.json`):
+- **Erstes Einrichten / Notzugang:** Name `superadmin`, Passwort = Inhalt von `secrets/admin_token`.
+- Im Dev-Panel, Reiter **Konten** (nur Superadmins): Konten anlegen, Rechte je Bereich vergeben (Einstellungen & Balancing, Assets, Patchnotes, Test-Admin), Superadmin, sperren, Passwort neu setzen, löschen. Rechte wirken sofort (im Test-Admin spätestens nach einer Minute).
+- Jedes Konto kann sein Passwort oben rechts unter „Passwort“ ändern. Nach 5 Fehlversuchen ist ein Name 10 Minuten gesperrt.
+- Wechsel ohne neue Anmeldung: im Dev-Panel „Test-Admin ↗“, im Test-Admin „Dev-Panel ↗“.
+- Das Login-Passwort `secrets/devapi_login_password` gilt nur noch für die Spieler-Login-Seite.
+
 ## Admin (Test)
-`https://API_DOMAIN/admin` (gleiches Passwort):
+`https://API_DOMAIN/admin` (Admin-Konto mit Recht „Test-Admin“):
 - **Spiele:** laufende Spiele beenden – Sieg für einen Spieler, Unentschieden oder Abbruch ohne Wertung.
 - **Spieler:** neue Tester anlegen (alle Karten + Startdeck). Jeder hat einen **persönlichen Login-Link** `https://API_DOMAIN/l/<schlüssel>` – zum Weitergeben, funktioniert ohne das Passwort. „Neuer Link“ macht den alten ungültig.
 - **Karten:** Werte ändern, gilt ab dem nächsten Spiel.
 - **Historie:** zurücksetzen (Historie und Bestenliste beginnen neu).
 
 ## Dev-Panel (Arena-Server)
-`https://ARENA_DOMAIN/dev` – Benutzername egal, Passwort = Inhalt von `secrets/admin_token`.
+`https://ARENA_DOMAIN/dev` – Anmeldung mit Admin-Konto (siehe oben). Reiter je nach Rechten.
 - **Balancing:** alle Modus- und Adventure-Werte, z.B. Rapidfire-Bonus, Kosten, Energie, und wann bzw. in welcher Spiellage Rapidfire, Schild und Scan erlaubt sind.
 - **Modi, KI, Kartensets** an/aus.
 - **Funktionen** für alle Spieler an/aus (Bestenliste, Patchnotes, Werte-Overlay, Übergänge, Spielende-Effekte, Handy-Vorschau).
 
 **Assets** (zweiter Reiter): Musik, Soundeffekte und Hintergrundbilder hochladen (Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp, max. 40 MB je Datei, 1 GB gesamt), anhören, löschen und zuordnen – Soundeffekt je Platz, Playlists für Lobby und Spiel mit Einstieg und Einblenden, Hintergrund mit Abdunkeln. Leere Zuordnung = eingebaute Dateien. Gilt sofort für alle Verbundenen; liegt im Volume `backend_data` (`/data/assets`), ausgeliefert unter `https://ARENA_DOMAIN/live/files/…`.
 
-**Protokoll** (dritter Reiter): jede Änderung im Panel mit Zeit, Name (Feld oben rechts, pro Browser gemerkt) und lesbarer Beschreibung, z.B. „Adventure · Rapidfire: Bonus: 10 → 15“. Einträge auswählen → „Patchnotes-Entwurf aus Auswahl“.
+**Protokoll** (dritter Reiter): jede Änderung im Panel mit Zeit, Konto und lesbarer Beschreibung, z.B. „Adventure · Rapidfire: Bonus: 10 → 15“. Einträge auswählen → „Patchnotes-Entwurf aus Auswahl“.
 
 **Patchnotes** (vierter Reiter): Entwurf bearbeiten (ein Punkt pro Zeile) und veröffentlichen; erscheint in der Lobby zusätzlich zu `frontend/public/patchnotes.json`. Veröffentlichte Einträge lassen sich wieder in den Editor laden oder entfernen. Protokoll und Patchnotes liegen in `/data` (Volume `backend_data`).
 

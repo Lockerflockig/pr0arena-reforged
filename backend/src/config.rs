@@ -62,8 +62,10 @@ pub struct Config {
     pub dev_panel: bool,
     /// Ordner für Live-Assets aus dem Dev-Panel (`ASSETS_DIR`); ohne = aus
     pub assets_dir: Option<String>,
-    /// Ordner für Änderungsprotokoll und Patchnotes des Dev-Panels (`DATA_DIR`); ohne = nur im Speicher
+    /// Ordner für Änderungsprotokoll, Patchnotes und Admin-Konten des Dev-Panels (`DATA_DIR`); ohne = nur im Speicher
     pub data_dir: Option<String>,
+    /// Öffentliche Adresse des Test-Admins der devapi (`TESTADMIN_URL`, z.B. https://dev.example.org/admin)
+    pub testadmin_url: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -111,6 +113,7 @@ impl Config {
             dev_panel: parse::<u8>("DEV_PANEL", 0)? == 1,
             assets_dir: var("ASSETS_DIR"),
             data_dir: var("DATA_DIR"),
+            testadmin_url: var("TESTADMIN_URL"),
         })
     }
 

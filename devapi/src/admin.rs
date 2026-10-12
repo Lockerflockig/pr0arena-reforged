@@ -1,13 +1,14 @@
 //! Test-Admin: laufende Spiele (über das Backend), Spieler mit Login-Links, Kartenwerte, Historie.
-//! Geschützt mit LOGIN_PASSWORD (falls gesetzt). Ändernde Aufrufe brauchen zusätzlich `X-Admin: 1` –
-//! fremde Seiten können diesen Header nicht setzen, das schützt vor untergeschobenen Anfragen.
+//! Anmeldung mit den Admin-Konten des Arena-Backends (Recht „Test-Admin“), Wechsel zum Dev-Panel
+//! und zurück per Einmal-Ticket. Ohne BACKEND_URL/ADMIN_TOKEN wie früher mit LOGIN_PASSWORD.
+//! Ändernde Aufrufe brauchen zusätzlich `X-Admin: 1` – fremde Seiten können diesen Header nicht setzen.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::extract::{Path, Query, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use rand::RngCore;
@@ -18,12 +19,23 @@ use serde_json::{json, Value};
 use crate::{db_err, fail, image_url, require_login_password, AppState, CardDef, Shared, CARDS};
 
 const PAGE: &str = include_str!("../admin.html");
+const LOGIN_PAGE: &str = include_str!("../admin_login.html");
+const COOKIE: &str = "pr0admin";
+const SESSION_TTL: Duration = Duration::from_secs(12 * 3600);
+/// So oft werden die Rechte beim Backend nachgeprüft (gesperrt/Recht entzogen wirkt spätestens dann)
+const RECHECK: Duration = Duration::from_secs(60);
 const STAT_UNITS: [&str; 6] = ["REP", "DIP", "AGG", "END", "TAC", "ACT"];
 const STARTER_DECK_SIZE: i64 = 15;
 
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/admin", get(page))
+        .route("/admin/login", get(login_page))
+        .route("/admin/sso", get(sso))
+        .route("/admin/api/login", post(login))
+        .route("/admin/api/logout", post(logout))
+        .route("/admin/api/me", get(me))
+        .route("/admin/api/to-dev", post(to_dev))
         .route("/admin/api/games", get(games))
         .route("/admin/api/games/:id/end", post(end_game))
         .route("/admin/api/users", get(users).post(create_user))
@@ -36,13 +48,170 @@ pub fn routes() -> Router<Shared> {
         .route("/admin/api/history/:id", delete(delete_result))
 }
 
+pub struct AdminSession {
+    username: String,
+    created: Instant,
+    checked: Instant,
+}
+
+/// Konten im Backend aktiv? Sonst gilt das alte LOGIN_PASSWORD
+fn accounts_mode(s: &AppState) -> bool {
+    s.cfg.backend_url.is_some() && s.cfg.admin_token.is_some()
+}
+
+fn session_id(headers: &HeaderMap) -> Option<String> {
+    let cookies = headers.get(header::COOKIE)?.to_str().ok()?;
+    cookies.split(';').find_map(|c| c.trim().strip_prefix(&format!("{COOKIE}=")).map(str::to_string))
+}
+
+fn can_testadmin(p: &Value) -> bool {
+    p["superadmin"] == true || p["rights"].as_array().is_some_and(|r| r.iter().any(|x| x == "testadmin"))
+}
+
+/// Backend-Aufruf, der den Status durchreicht (für Login: 401/429 sollen beim Nutzer ankommen)
+async fn backend_raw(s: &AppState, path: &str, body: Value) -> Result<(StatusCode, Value), Response> {
+    let (Some(base), Some(token)) = (&s.cfg.backend_url, &s.cfg.admin_token) else {
+        return Err(fail(StatusCode::SERVICE_UNAVAILABLE, "BACKEND_URL / ADMIN_TOKEN nicht gesetzt"));
+    };
+    let res = reqwest::Client::new()
+        .post(format!("{}{path}", base.trim_end_matches('/')))
+        .bearer_auth(token)
+        .timeout(Duration::from_secs(10))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| fail(StatusCode::BAD_GATEWAY, format!("Backend nicht erreichbar: {e}")))?;
+    let status = StatusCode::from_u16(res.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    Ok((status, res.json().await.unwrap_or(Value::Null)))
+}
+
+/// Angemeldeter Admin (Name) – Rechte werden regelmäßig beim Backend nachgeprüft
+async fn session_user(s: &AppState, headers: &HeaderMap) -> Option<String> {
+    let sid = session_id(headers)?;
+    let (username, due) = {
+        let mut sessions = s.admin_sessions.lock().unwrap();
+        sessions.retain(|_, v| v.created.elapsed() < SESSION_TTL);
+        let v = sessions.get(&sid)?;
+        (v.username.clone(), v.checked.elapsed() >= RECHECK)
+    };
+    if due {
+        let ok = matches!(backend_raw(s, "/admin/accounts/principal", json!({ "username": username })).await,
+            Ok((st, p)) if st.is_success() && can_testadmin(&p));
+        let mut sessions = s.admin_sessions.lock().unwrap();
+        if !ok {
+            sessions.remove(&sid);
+            return None;
+        }
+        if let Some(v) = sessions.get_mut(&sid) {
+            v.checked = Instant::now();
+        }
+    }
+    Some(username)
+}
+
 /// `Some(Antwort)` = abgewiesen
-fn guard(s: &AppState, headers: &HeaderMap, changes: bool) -> Option<Response> {
-    if let Some(r) = require_login_password(s, headers) {
-        return Some(r);
+async fn guard(s: &AppState, headers: &HeaderMap, changes: bool) -> Option<Response> {
+    if !accounts_mode(s) {
+        if let Some(r) = require_login_password(s, headers) {
+            return Some(r);
+        }
+    } else if session_user(s, headers).await.is_none() {
+        return Some(fail(StatusCode::UNAUTHORIZED, "nicht angemeldet"));
     }
     let marked = headers.get("x-admin").and_then(|v| v.to_str().ok()) == Some("1");
     (changes && !marked).then(|| fail(StatusCode::FORBIDDEN, "X-Admin-Header fehlt"))
+}
+
+fn start_session(s: &AppState, username: &str, body: Response) -> Response {
+    let sid = random_key() + &random_key();
+    let now = Instant::now();
+    s.admin_sessions.lock().unwrap().insert(sid.clone(), AdminSession { username: username.into(), created: now, checked: now });
+    let mut res = body;
+    let cookie = format!("{COOKIE}={sid}; Path=/admin; HttpOnly; Secure; SameSite=Lax; Max-Age={}", SESSION_TTL.as_secs());
+    if let Ok(v) = cookie.parse() {
+        res.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    res
+}
+
+async fn login_page() -> Response {
+    Html(LOGIN_PAGE).into_response()
+}
+
+#[derive(Deserialize)]
+struct LoginReq {
+    username: String,
+    password: String,
+}
+
+async fn login(State(s): State<Shared>, Json(req): Json<LoginReq>) -> Response {
+    if !accounts_mode(&s) {
+        return fail(StatusCode::SERVICE_UNAVAILABLE, "Konten aus – Anmeldung mit LOGIN_PASSWORD (Browser-Dialog)");
+    }
+    match backend_raw(&s, "/admin/accounts/verify", json!({ "username": req.username, "password": req.password })).await {
+        Ok((st, p)) if st.is_success() && can_testadmin(&p) => {
+            let name = p["username"].as_str().unwrap_or("").to_string();
+            tracing::info!("Test-Admin: {name} angemeldet");
+            start_session(&s, &name, Json(json!({ "ok": true })).into_response())
+        }
+        Ok((st, _)) if st.is_success() => fail(StatusCode::FORBIDDEN, "Dein Konto hat kein Recht für den Test-Admin"),
+        Ok((st, body)) => fail(st, body["error"].as_str().unwrap_or("Anmeldung fehlgeschlagen").to_string()),
+        Err(r) => r,
+    }
+}
+
+async fn logout(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(sid) = session_id(&headers) {
+        s.admin_sessions.lock().unwrap().remove(&sid);
+    }
+    let mut res = Json(json!({ "ok": true })).into_response();
+    if let Ok(v) = format!("{COOKIE}=; Path=/admin; HttpOnly; Secure; SameSite=Lax; Max-Age=0").parse() {
+        res.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    res
+}
+
+async fn me(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, false).await {
+        return r;
+    }
+    let username = session_user(&s, &headers).await;
+    Json(json!({ "username": username, "accounts": accounts_mode(&s) })).into_response()
+}
+
+#[derive(Deserialize)]
+struct TicketQuery {
+    #[serde(default)]
+    ticket: String,
+}
+
+/// Aus dem Dev-Panel herüberkommen: Ticket beim Backend einlösen, Sitzung starten
+async fn sso(State(s): State<Shared>, Query(q): Query<TicketQuery>) -> Response {
+    match backend_raw(&s, "/admin/sso/redeem", json!({ "ticket": q.ticket })).await {
+        Ok((st, p)) if st.is_success() && can_testadmin(&p) => {
+            let name = p["username"].as_str().unwrap_or("").to_string();
+            start_session(&s, &name, Redirect::to("/admin").into_response())
+        }
+        _ => Redirect::to("/admin/login?abgelaufen").into_response(),
+    }
+}
+
+/// Zum Dev-Panel wechseln: Ticket für den angemeldeten Admin ausstellen lassen
+async fn to_dev(State(s): State<Shared>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&s, &headers, true).await {
+        return r;
+    }
+    let Some(username) = session_user(&s, &headers).await else {
+        return fail(StatusCode::BAD_REQUEST, "nur mit Admin-Konto");
+    };
+    match backend_raw(&s, "/admin/sso/issue", json!({ "username": username })).await {
+        Ok((st, t)) if st.is_success() => {
+            let url = format!("{}/dev/sso?ticket={}", s.cfg.frontend_url.trim_end_matches('/'), t["ticket"].as_str().unwrap_or(""));
+            Json(json!({ "url": url })).into_response()
+        }
+        Ok((st, _)) => fail(st, "Ticket nicht ausgestellt"),
+        Err(r) => r,
+    }
 }
 
 fn random_key() -> String {
@@ -70,7 +239,10 @@ pub fn ensure_login_keys(db: &Connection) -> rusqlite::Result<()> {
 }
 
 async fn page(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, false) {
+    if accounts_mode(&s) && session_user(&s, &headers).await.is_none() {
+        return Redirect::to("/admin/login").into_response();
+    }
+    if let Some(r) = guard(&s, &headers, false).await {
         return r;
     }
     Html(PAGE).into_response()
@@ -101,7 +273,7 @@ async fn backend(s: &AppState, method: reqwest::Method, path: &str, body: Option
 }
 
 async fn games(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, false) {
+    if let Some(r) = guard(&s, &headers, false).await {
         return r;
     }
     match backend(&s, reqwest::Method::GET, "/admin/games", None).await {
@@ -118,7 +290,7 @@ struct EndGame {
 
 /// Spiel beenden: abbrechen, Unentschieden oder Sieg für einen Sitzplatz (zum Testen der Spielenden).
 async fn end_game(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(req): Json<EndGame>) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -133,7 +305,7 @@ async fn end_game(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<St
 // ==================== Spieler ====================
 
 async fn users(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, false) {
+    if let Some(r) = guard(&s, &headers, false).await {
         return r;
     }
     let db = s.db.lock().unwrap();
@@ -166,7 +338,7 @@ struct NewUser {
 
 /// Neuer Spieler: besitzt jede Kartenvariante, bekommt ein Startdeck aus zufälligen Basiskarten.
 async fn create_user(State(s): State<Shared>, headers: HeaderMap, Json(req): Json<NewUser>) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     let name = req.name.trim();
@@ -206,7 +378,7 @@ async fn create_user(State(s): State<Shared>, headers: HeaderMap, Json(req): Jso
 
 /// Neuer Login-Link – der alte funktioniert danach nicht mehr.
 async fn new_link(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     let n = s.db.lock().unwrap().execute("UPDATE users SET login_key = ?1 WHERE id = ?2", params![random_key(), id]);
@@ -219,7 +391,7 @@ async fn new_link(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i6
 
 /// Spieler mit Karten und Decks löschen. Seine Spielergebnisse bleiben in der Historie.
 async fn delete_user(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     let mut db = s.db.lock().unwrap();
@@ -246,7 +418,7 @@ async fn delete_user(State(s): State<Shared>, headers: HeaderMap, Path(id): Path
 
 /// Alle Kartenwerte auf den Stand aus `cards.json` zurücksetzen (Basiskarte N = N-ter Eintrag, wie beim Befüllen).
 async fn reset_cards(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     let defs: Vec<CardDef> = match serde_json::from_str(CARDS) {
@@ -277,7 +449,7 @@ async fn reset_cards(State(s): State<Shared>, headers: HeaderMap) -> Response {
 }
 
 async fn cards(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, false) {
+    if let Some(r) = guard(&s, &headers, false).await {
         return r;
     }
     let db = s.db.lock().unwrap();
@@ -322,7 +494,7 @@ struct CardUpdate {
 
 /// Werte ändern – gilt ab dem nächsten Spiel (das Backend lädt die Decks beim Spielstart).
 async fn update_card(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>, Json(req): Json<CardUpdate>) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     if let Some((unit, _)) = req.stats.iter().find(|(u, v)| !STAT_UNITS.contains(&u.as_str()) || !(0..=99).contains(*v)) {
@@ -354,7 +526,7 @@ const HISTORY_LIMIT: i64 = 200;
 
 /// Gespeicherte Ergebnisse, neueste zuerst. Kartennamen der Runden aus den Basiskarten.
 async fn history(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, false) {
+    if let Some(r) = guard(&s, &headers, false).await {
         return r;
     }
     let db = s.db.lock().unwrap();
@@ -410,7 +582,7 @@ async fn history(State(s): State<Shared>, headers: HeaderMap) -> Response {
 
 /// Einzelnes Ergebnis löschen (z.B. ein Testspiel, das die Bestenliste verfälscht).
 async fn delete_result(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     match s.db.lock().unwrap().execute("DELETE FROM match_results WHERE id = ?1", [id]) {
@@ -422,7 +594,7 @@ async fn delete_result(State(s): State<Shared>, headers: HeaderMap, Path(id): Pa
 
 /// Alle Spielergebnisse löschen (Historie und Bestenliste beginnen neu).
 async fn reset_history(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&s, &headers, true) {
+    if let Some(r) = guard(&s, &headers, true).await {
         return r;
     }
     match s.db.lock().unwrap().execute("DELETE FROM match_results", []) {

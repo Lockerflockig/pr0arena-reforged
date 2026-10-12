@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod api;
 pub mod assets;
 pub mod auth;
@@ -60,6 +61,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/admin/status", get(admin_status))
         .route("/admin/games", get(admin_games))
         .route("/admin/games/:game_id/end", post(admin_end))
+        // für den Test-Admin der devapi (Konten liegen hier); nur mit Admin-Token, von außen nicht erreichbar
+        .route("/admin/accounts/verify", post(dev::backend_verify))
+        .route("/admin/accounts/principal", post(dev::backend_principal))
+        .route("/admin/sso/redeem", post(dev::backend_redeem))
+        .route("/admin/sso/issue", post(dev::backend_issue))
         .merge(dev)
         .merge(live)
         .route("/live/patchnotes.json", get(live_patchnotes))

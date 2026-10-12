@@ -1,32 +1,45 @@
-//! Dev-Panel unter `/dev`: Einstellungen (Balancing, Modi, Sets, Funktionen) im Browser ändern.
-//! Zugang mit dem Admin-Token als Passwort (HTTP Basic, Benutzername egal) oder als Bearer-Token.
-//! Ändernde Aufrufe brauchen zusätzlich `X-Admin: 1` – fremde Seiten können den Header nicht setzen.
-//! Gespeichert wird in `OVERRIDES_FILE`; die Werte haben Vorrang vor settings.toml und pr0data.
+//! Dev-Panel unter `/dev`: Einstellungen, Assets, Protokoll, Patchnotes und Admin-Konten.
+//! Anmeldung mit Admin-Konto (Login-Seite, Sitzungs-Cookie) oder per Bearer-Token (Skripte).
+//! Rechte je Bereich, siehe `accounts.rs`. Ändernde Aufrufe brauchen zusätzlich `X-Admin: 1` –
+//! fremde Seiten können den Header nicht setzen.
 
 use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use base64::Engine;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::accounts::{AccountError, AccountUpdate, Principal, RIGHTS, TOKEN_USER};
 use crate::assets::{AssetError, MAX_FILE_BYTES, MUSIC_SLOTS, SFX_SLOTS};
 use crate::{constant_time_eq, App};
 
 const PAGE: &str = include_str!("dev_panel/index.html");
 const SCRIPT: &str = include_str!("dev_panel/panel.js");
 const STYLE: &str = include_str!("dev_panel/panel.css");
+const LOGIN_PAGE: &str = include_str!("dev_panel/login.html");
+const LOGIN_SCRIPT: &str = include_str!("dev_panel/login.js");
+const COOKIE: &str = "pr0dev";
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/dev", get(page))
         .route("/dev/panel.js", get(script))
         .route("/dev/panel.css", get(style))
+        .route("/dev/login", get(login_page))
+        .route("/dev/login.js", get(login_script))
+        .route("/dev/sso", get(sso))
+        .route("/dev/api/login", post(login))
+        .route("/dev/api/logout", post(logout))
+        .route("/dev/api/me", get(me))
+        .route("/dev/api/me/password", put(change_password))
+        .route("/dev/api/handoff", post(handoff))
+        .route("/dev/api/accounts", get(accounts).post(create_account))
+        .route("/dev/api/accounts/:name", put(update_account).delete(delete_account))
         .route("/dev/api/settings", get(settings).put(save_settings))
         .route("/dev/api/settings/reload", post(reload_settings))
         .route("/dev/api/assets", get(assets))
@@ -38,31 +51,6 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/assets/manifest", put(save_manifest))
         .route("/dev/api/changelog", get(changelog))
         .route("/dev/api/patchnotes", get(patchnotes).put(save_patchnotes))
-}
-
-/// Name aus dem Panel (`X-Admin-Name`, URL-kodiert) – für das Änderungsprotokoll
-fn who(headers: &HeaderMap) -> String {
-    let raw = headers.get("x-admin-name").and_then(|v| v.to_str().ok()).unwrap_or("");
-    let decoded = percent_decode(raw);
-    let name: String = decoded.trim().chars().filter(|c| !c.is_control()).take(40).collect();
-    if name.is_empty() { "Admin".into() } else { name }
-}
-
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
-        if let (b'%', Some(Ok(b))) = (bytes[i], hex.map(|h| u8::from_str_radix(h, 16))) {
-            out.push(b);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Alle Blätter, die sich zwischen `old` und `new` unterscheiden: (Pfad, alt, neu)
@@ -152,53 +140,84 @@ fn manifest_lines(old: &Value, new: &Value) -> Vec<String> {
     lines
 }
 
-/// `Some(Antwort)` = abgewiesen
-fn guard(app: &App, headers: &HeaderMap, changes: bool) -> Option<Response> {
-    let token = app.admin_token.expose().as_bytes();
+/// Was ein Aufruf braucht
+#[derive(Clone, Copy)]
+enum Need {
+    /// angemeldet
+    Login,
+    /// Recht für einen Bereich (ändern)
+    Right(&'static str),
+    /// Konten verwalten
+    Super,
+}
+
+fn session_id(headers: &HeaderMap) -> Option<String> {
+    let cookies = headers.get(header::COOKIE)?.to_str().ok()?;
+    cookies.split(';').find_map(|c| c.trim().strip_prefix(&format!("{COOKIE}=")).map(str::to_string))
+}
+
+fn principal(app: &App, headers: &HeaderMap) -> Option<Principal> {
     let auth = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).unwrap_or("");
-    let ok = if let Some(t) = auth.strip_prefix("Bearer ") {
-        constant_time_eq(t.as_bytes(), token)
-    } else if let Some(b) = auth.strip_prefix("Basic ") {
-        base64::engine::general_purpose::STANDARD
-            .decode(b.trim())
-            .ok()
-            .and_then(|raw| String::from_utf8(raw).ok())
-            .and_then(|s| s.split_once(':').map(|(_, pw)| constant_time_eq(pw.as_bytes(), token)))
-            .unwrap_or(false)
-    } else {
-        false
-    };
-    if !ok {
-        return Some(
-            (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"pr0arena dev\", charset=\"UTF-8\"")])
-                .into_response(),
-        );
+    if let Some(t) = auth.strip_prefix("Bearer ") {
+        return constant_time_eq(t.as_bytes(), app.admin_token.expose().as_bytes())
+            .then(|| app.hub.accounts.principal(TOKEN_USER))
+            .flatten();
     }
+    app.hub.accounts.session(&session_id(headers)?)
+}
+
+/// Angemeldeter Admin mit dem nötigen Recht – sonst die passende Fehlerantwort
+// Response als Err ist groß, wird aber sofort zurückgegeben – Boxen brächte nichts
+#[allow(clippy::result_large_err)]
+fn guard(app: &App, headers: &HeaderMap, need: Need) -> Result<Principal, Response> {
+    let Some(me) = principal(app, headers) else {
+        return Err(error(StatusCode::UNAUTHORIZED, "nicht angemeldet"));
+    };
+    let allowed = match need {
+        Need::Login => true,
+        Need::Right(r) => me.can(r),
+        Need::Super => me.superadmin,
+    };
+    if !allowed {
+        return Err(error(StatusCode::FORBIDDEN, "dafür fehlt dir das Recht"));
+    }
+    // auch beim Lesen: Antworten enthalten Konten und Einstellungen, fremde Seiten sollen nichts auslösen
     let marked = headers.get("x-admin").and_then(|v| v.to_str().ok()) == Some("1");
-    (changes && !marked).then(|| error(StatusCode::FORBIDDEN, "X-Admin-Header fehlt"))
+    if !marked {
+        return Err(error(StatusCode::FORBIDDEN, "X-Admin-Header fehlt"));
+    }
+    Ok(me)
 }
 
 fn error(status: StatusCode, msg: impl Into<String>) -> Response {
     (status, Json(json!({ "error": msg.into() }))).into_response()
 }
 
-fn asset(app: &App, headers: &HeaderMap, content_type: &'static str, body: &'static str) -> Response {
-    if let Some(r) = guard(app, headers, false) {
-        return r;
-    }
+fn asset(content_type: &'static str, body: &'static str) -> Response {
     ([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "no-cache")], body).into_response()
 }
 
 async fn page(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    asset(&app, &headers, "text/html; charset=utf-8", PAGE)
+    if principal(&app, &headers).is_none() {
+        return Redirect::to("/dev/login").into_response();
+    }
+    asset("text/html; charset=utf-8", PAGE)
 }
 
-async fn script(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    asset(&app, &headers, "application/javascript; charset=utf-8", SCRIPT)
+async fn script() -> Response {
+    asset("application/javascript; charset=utf-8", SCRIPT)
 }
 
-async fn style(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    asset(&app, &headers, "text/css; charset=utf-8", STYLE)
+async fn style() -> Response {
+    asset("text/css; charset=utf-8", STYLE)
+}
+
+async fn login_page() -> Response {
+    asset("text/html; charset=utf-8", LOGIN_PAGE)
+}
+
+async fn login_script() -> Response {
+    asset("application/javascript; charset=utf-8", LOGIN_SCRIPT)
 }
 
 fn settings_payload(app: &App) -> Response {
@@ -216,39 +235,42 @@ fn settings_payload(app: &App) -> Response {
 }
 
 async fn settings(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&app, &headers, false) {
-        return r;
-    }
+    let _me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     settings_payload(&app)
 }
 
 /// Body: die vollständigen Dev-Panel-Einstellungen (ersetzt die bisherigen)
 async fn save_settings(State(app): State<Arc<App>>, headers: HeaderMap, Json(overrides): Json<Value>) -> Response {
-    if let Some(r) = guard(&app, &headers, true) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let before = app.hub.settings.get().effective.clone();
     let after = match app.hub.settings.set_overrides(overrides) {
         Ok(snap) => snap.effective.clone(),
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
     let (lines, details) = settings_lines(&before, &after);
-    app.hub.changelog.record(&who(&headers), "settings", lines, details);
+    app.hub.changelog.record(&me.username, "settings", lines, details);
     app.hub.push_config();
     settings_payload(&app)
 }
 
 /// pr0data sofort neu abfragen statt auf das nächste Intervall zu warten
 async fn reload_settings(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&app, &headers, true) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let before = app.hub.settings.get().effective.clone();
     if !app.hub.settings.refresh(app.hub.data.as_ref()).await {
         return error(StatusCode::BAD_GATEWAY, "pr0data nicht erreichbar oder Werte ungültig – siehe Server-Log");
     }
     let (lines, details) = settings_lines(&before, &app.hub.settings.get().effective);
-    app.hub.changelog.record(&who(&headers), "pr0data", lines, details);
+    app.hub.changelog.record(&me.username, "pr0data", lines, details);
     app.hub.push_config();
     settings_payload(&app)
 }
@@ -283,9 +305,10 @@ fn assets_payload(app: &App) -> Response {
 }
 
 async fn assets(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&app, &headers, false) {
-        return r;
-    }
+    let _me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     assets_payload(&app)
 }
 
@@ -298,14 +321,15 @@ struct UploadQuery {
 
 /// Body: die Datei selbst (kein Multipart)
 async fn upload_asset(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<UploadQuery>, body: Bytes) -> Response {
-    if let Some(r) = guard(&app, &headers, true) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("assets")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let hub = app.hub.clone();
     match tokio::task::spawn_blocking(move || hub.assets.upload(&q.name, &body)).await {
         Ok(Ok(file)) => {
             let line = format!("Datei hochgeladen: {} ({} KB)", file.name, file.size / 1024);
-            app.hub.changelog.record(&who(&headers), "assets", vec![line], json!({ "file": file.name }));
+            app.hub.changelog.record(&me.username, "assets", vec![line], json!({ "file": file.name }));
             (StatusCode::CREATED, Json(file)).into_response()
         }
         Ok(Err(e)) => asset_error(e),
@@ -314,58 +338,358 @@ async fn upload_asset(State(app): State<Arc<App>>, headers: HeaderMap, Query(q):
 }
 
 async fn delete_asset(State(app): State<Arc<App>>, headers: HeaderMap, Path(name): Path<String>) -> Response {
-    if let Some(r) = guard(&app, &headers, true) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("assets")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let before = app.hub.assets.manifest();
     if let Err(e) = app.hub.assets.delete(&name) {
         return asset_error(e);
     }
     let mut lines = vec![format!("Datei gelöscht: {name}")];
     lines.extend(manifest_lines(&before, &app.hub.assets.manifest()));
-    app.hub.changelog.record(&who(&headers), "assets", lines, json!({ "file": name }));
+    app.hub.changelog.record(&me.username, "assets", lines, json!({ "file": name }));
     app.hub.push_config();
     assets_payload(&app)
 }
 
 /// Body: die vollständige Zuordnung (`sfx`, `music`, `background`)
 async fn save_manifest(State(app): State<Arc<App>>, headers: HeaderMap, Json(manifest): Json<Value>) -> Response {
-    if let Some(r) = guard(&app, &headers, true) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("assets")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let before = app.hub.assets.manifest();
     if let Err(e) = app.hub.assets.save_manifest(manifest) {
         return asset_error(e);
     }
     let after = app.hub.assets.manifest();
-    app.hub.changelog.record(&who(&headers), "assets", manifest_lines(&before, &after), json!({ "before": before, "after": after }));
+    app.hub.changelog.record(&me.username, "assets", manifest_lines(&before, &after), json!({ "before": before, "after": after }));
     tracing::warn!("Dev-Panel: Asset-Zuordnung geändert");
     app.hub.push_config();
     assets_payload(&app)
 }
 
+// ==================== Anmeldung & Konten ====================
+
+fn account_error(e: AccountError) -> Response {
+    let status = match e {
+        AccountError::BadLogin => StatusCode::UNAUTHORIZED,
+        AccountError::Locked => StatusCode::TOO_MANY_REQUESTS,
+        AccountError::Invalid(_) => StatusCode::BAD_REQUEST,
+        AccountError::NotFound(_) => StatusCode::NOT_FOUND,
+        AccountError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    error(status, e.to_string())
+}
+
+fn session_cookie(id: &str, max_age: u64) -> String {
+    format!("{COOKIE}={id}; Path=/dev; HttpOnly; Secure; SameSite=Lax; Max-Age={max_age}")
+}
+
+fn with_session(app: &App, username: &str, body: Response) -> Response {
+    let id = app.hub.accounts.start_session(username);
+    let mut res = body;
+    if let Ok(v) = session_cookie(&id, 12 * 3600).parse() {
+        res.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    res
+}
+
+fn rights_text(rights: &std::collections::BTreeSet<String>, superadmin: bool) -> String {
+    if superadmin {
+        return "Superadmin".into();
+    }
+    let names: Vec<&str> = RIGHTS.iter().filter(|(k, _)| rights.contains(*k)).map(|(_, l)| *l).collect();
+    if names.is_empty() { "keine Rechte".into() } else { names.join(", ") }
+}
+
+#[derive(Deserialize)]
+pub struct LoginReq {
+    username: String,
+    password: String,
+}
+
+async fn login(State(app): State<Arc<App>>, Json(req): Json<LoginReq>) -> Response {
+    let hub = app.hub.clone();
+    let token = app.admin_token.expose().to_string();
+    let result = tokio::task::spawn_blocking(move || hub.accounts.verify(req.username.trim(), &req.password, &token)).await;
+    match result {
+        Ok(Ok(p)) => {
+            tracing::info!("Dev-Panel: {} angemeldet", p.username);
+            with_session(&app, &p.username, Json(json!({ "ok": true })).into_response())
+        }
+        Ok(Err(e)) => account_error(e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Anmeldung abgebrochen"),
+    }
+}
+
+async fn logout(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Some(id) = session_id(&headers) {
+        app.hub.accounts.end_session(&id);
+    }
+    let mut res = Json(json!({ "ok": true })).into_response();
+    if let Ok(v) = session_cookie("", 0).parse() {
+        res.headers_mut().insert(header::SET_COOKIE, v);
+    }
+    res
+}
+
+async fn me(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let rights: Vec<Value> = RIGHTS.iter().map(|(id, label)| json!({ "id": id, "label": label })).collect();
+    let body = json!({
+        "username": me.username,
+        "superadmin": me.superadmin,
+        "rights": RIGHTS.iter().filter(|(r, _)| me.can(r)).map(|(r, _)| r).collect::<Vec<_>>(),
+        "all_rights": rights,
+        "token_login": me.username == TOKEN_USER,
+        "testadmin": app.hub.cfg.testadmin_url.is_some() && me.can("testadmin"),
+        "accounts_persistent": app.hub.accounts.persistent(),
+    });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+#[derive(Deserialize)]
+struct PasswordChange {
+    old: String,
+    new: String,
+}
+
+async fn change_password(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<PasswordChange>) -> Response {
+    // eigenes Passwort darf jedes Konto ändern
+    let me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if me.username == TOKEN_USER {
+        return error(StatusCode::BAD_REQUEST, "Der Notzugang hat kein eigenes Passwort (Admin-Token)");
+    }
+    let (hub, token, name) = (app.hub.clone(), app.admin_token.expose().to_string(), me.username.clone());
+    let result = tokio::task::spawn_blocking(move || {
+        hub.accounts.verify(&name, &req.old, &token)?;
+        hub.accounts.update(&name, AccountUpdate { password: Some(req.new), ..Default::default() })
+    })
+    .await;
+    match result {
+        Ok(Ok(())) => {
+            app.hub.changelog.record(&me.username, "accounts", vec![format!("Konto {}: Passwort geändert", me.username)], json!({}));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(Err(AccountError::BadLogin)) => error(StatusCode::BAD_REQUEST, "altes Passwort falsch"),
+        Ok(Err(e)) => account_error(e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+/// Zum Test-Admin (devapi) wechseln: Einmal-Ticket, die devapi löst es beim Backend ein
+async fn handoff(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("testadmin")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let Some(base) = &app.hub.cfg.testadmin_url else {
+        return error(StatusCode::SERVICE_UNAVAILABLE, "TESTADMIN_URL nicht gesetzt");
+    };
+    match app.hub.accounts.issue_ticket(&me.username) {
+        Some(t) => Json(json!({ "url": format!("{}/sso?ticket={t}", base.trim_end_matches('/')) })).into_response(),
+        None => error(StatusCode::FORBIDDEN, "Konto nicht mehr aktiv"),
+    }
+}
+
+#[derive(Deserialize)]
+struct TicketQuery {
+    #[serde(default)]
+    ticket: String,
+}
+
+/// Aus dem Test-Admin herüberkommen: Ticket einlösen, Sitzung starten
+async fn sso(State(app): State<Arc<App>>, Query(q): Query<TicketQuery>) -> Response {
+    match app.hub.accounts.redeem_ticket(&q.ticket) {
+        Some(p) => with_session(&app, &p.username, Redirect::to("/dev").into_response()),
+        None => Redirect::to("/dev/login?abgelaufen").into_response(),
+    }
+}
+
+async fn accounts(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Super) {
+        return r;
+    }
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "accounts": app.hub.accounts.view() }))).into_response()
+}
+
+#[derive(Deserialize)]
+struct NewAccount {
+    username: String,
+    password: String,
+    #[serde(default)]
+    rights: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    superadmin: bool,
+}
+
+async fn create_account(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<NewAccount>) -> Response {
+    let me = match guard(&app, &headers, Need::Super) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let hub = app.hub.clone();
+    let line = format!("Konto angelegt: {} ({})", req.username.trim(), rights_text(&req.rights, req.superadmin));
+    let result = tokio::task::spawn_blocking(move || hub.accounts.create(&req.username, &req.password, req.rights, req.superadmin)).await;
+    match result {
+        Ok(Ok(())) => {
+            app.hub.changelog.record(&me.username, "accounts", vec![line], json!({}));
+            (StatusCode::CREATED, Json(json!({ "accounts": app.hub.accounts.view() }))).into_response()
+        }
+        Ok(Err(e)) => account_error(e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+async fn update_account(State(app): State<Arc<App>>, headers: HeaderMap, Path(name): Path<String>, Json(upd): Json<AccountUpdate>) -> Response {
+    let me = match guard(&app, &headers, Need::Super) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if name == me.username && (upd.superadmin == Some(false) || upd.disabled == Some(true)) {
+        return error(StatusCode::BAD_REQUEST, "Dich selbst kannst du nicht sperren oder herabstufen");
+    }
+    let mut lines = Vec::new();
+    if upd.password.is_some() {
+        lines.push(format!("Konto {name}: Passwort neu gesetzt"));
+    }
+    if upd.rights.is_some() || upd.superadmin.is_some() {
+        let before = app.hub.accounts.principal(&name);
+        let rights = upd.rights.clone().or(before.as_ref().map(|p| p.rights.clone())).unwrap_or_default();
+        let sup = upd.superadmin.or(before.map(|p| p.superadmin)).unwrap_or(false);
+        lines.push(format!("Konto {name}: Rechte → {}", rights_text(&rights, sup)));
+    }
+    match upd.disabled {
+        Some(true) => lines.push(format!("Konto {name}: gesperrt")),
+        Some(false) => lines.push(format!("Konto {name}: entsperrt")),
+        None => {}
+    }
+    let (hub, n) = (app.hub.clone(), name.clone());
+    match tokio::task::spawn_blocking(move || hub.accounts.update(&n, upd)).await {
+        Ok(Ok(())) => {
+            app.hub.changelog.record(&me.username, "accounts", lines, json!({}));
+            Json(json!({ "accounts": app.hub.accounts.view() })).into_response()
+        }
+        Ok(Err(e)) => account_error(e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+async fn delete_account(State(app): State<Arc<App>>, headers: HeaderMap, Path(name): Path<String>) -> Response {
+    let me = match guard(&app, &headers, Need::Super) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if name == me.username {
+        return error(StatusCode::BAD_REQUEST, "Dich selbst kannst du nicht löschen");
+    }
+    match app.hub.accounts.delete(&name) {
+        Ok(()) => {
+            app.hub.changelog.record(&me.username, "accounts", vec![format!("Konto gelöscht: {name}")], json!({}));
+            Json(json!({ "accounts": app.hub.accounts.view() })).into_response()
+        }
+        Err(e) => account_error(e),
+    }
+}
+
+// ==================== Für die devapi (Test-Admin), nur mit Admin-Token ====================
+
+fn bearer_ok(app: &App, headers: &HeaderMap) -> bool {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|t| constant_time_eq(t.as_bytes(), app.admin_token.expose().as_bytes()))
+}
+
+/// Login im Test-Admin prüfen (die devapi hat keine eigenen Konten)
+pub async fn backend_verify(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<LoginReq>) -> Response {
+    if !bearer_ok(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let hub = app.hub.clone();
+    let token = app.admin_token.expose().to_string();
+    match tokio::task::spawn_blocking(move || hub.accounts.verify(req.username.trim(), &req.password, &token)).await {
+        Ok(Ok(p)) => Json(p).into_response(),
+        Ok(Err(e)) => account_error(e),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct TicketReq {
+    #[serde(default)]
+    ticket: String,
+    #[serde(default)]
+    username: String,
+}
+
+/// Vom Dev-Panel ausgestelltes Ticket einlösen (Wechsel Dev-Panel → Test-Admin)
+pub async fn backend_redeem(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<TicketReq>) -> Response {
+    if !bearer_ok(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    match app.hub.accounts.redeem_ticket(&req.ticket) {
+        Some(p) => Json(p).into_response(),
+        None => error(StatusCode::NOT_FOUND, "Ticket ungültig oder abgelaufen"),
+    }
+}
+
+/// Ticket für einen im Test-Admin angemeldeten Admin ausstellen (Wechsel Test-Admin → Dev-Panel)
+pub async fn backend_issue(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<TicketReq>) -> Response {
+    if !bearer_ok(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    match app.hub.accounts.issue_ticket(&req.username) {
+        Some(t) => Json(json!({ "ticket": t })).into_response(),
+        None => error(StatusCode::NOT_FOUND, "Konto nicht aktiv"),
+    }
+}
+
+/// Aktuelle Rechte eines Kontos (die devapi prüft damit ihre Sitzungen nach)
+pub async fn backend_principal(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<TicketReq>) -> Response {
+    if !bearer_ok(&app, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    match app.hub.accounts.principal(&req.username) {
+        Some(p) => Json(p).into_response(),
+        None => error(StatusCode::NOT_FOUND, "Konto nicht aktiv"),
+    }
+}
+
 // ==================== Änderungsprotokoll & Patchnotes ====================
 
 async fn changelog(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&app, &headers, false) {
-        return r;
-    }
+    let _me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let body = json!({ "entries": app.hub.changelog.list(500), "persistent": app.hub.changelog.persistent() });
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
 async fn patchnotes(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if let Some(r) = guard(&app, &headers, false) {
-        return r;
-    }
+    let _me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     ([(header::CACHE_CONTROL, "no-store")], Json(app.hub.patchnotes.get())).into_response()
 }
 
 /// Body: die vollständige Liste der veröffentlichten Patchnotes
 async fn save_patchnotes(State(app): State<Arc<App>>, headers: HeaderMap, Json(list): Json<Value>) -> Response {
-    if let Some(r) = guard(&app, &headers, true) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("patchnotes")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let before = app.hub.patchnotes.get();
     if let Err(e) = app.hub.patchnotes.set(list.clone()) {
         return error(StatusCode::BAD_REQUEST, e);
@@ -379,7 +703,7 @@ async fn save_patchnotes(State(app): State<Arc<App>>, headers: HeaderMap, Json(l
     if lines.is_empty() && before != list {
         lines.push("Patchnotes bearbeitet".into());
     }
-    app.hub.changelog.record(&who(&headers), "patchnotes", lines, json!({}));
+    app.hub.changelog.record(&me.username, "patchnotes", lines, json!({}));
     ([(header::CACHE_CONTROL, "no-store")], Json(app.hub.patchnotes.get())).into_response()
 }
 
@@ -458,12 +782,5 @@ mod tests {
         let after = json!({ "sfx": { "win": "sieg-abc123.mp3" }, "background": { "file": "bg-abc123.png", "dim": 0.5 } });
         let lines = manifest_lines(&before, &after);
         assert_eq!(lines, ["Soundeffekt „Sieg“: neuer Sound (sieg-abc123.mp3)", "Hintergrund: neues Bild"]);
-    }
-
-    #[test]
-    fn name_header_is_decoded() {
-        assert_eq!(percent_decode("J%C3%BCrgen"), "Jürgen");
-        assert_eq!(percent_decode("100%"), "100%");
-        assert_eq!(percent_decode("%zz"), "%zz");
     }
 }

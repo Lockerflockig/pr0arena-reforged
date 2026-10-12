@@ -5,6 +5,35 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Admin-Konten mit Rechten · Wechsel zwischen Dev-Panel und Test-Admin
+
+**Ergebnis:**
+- Admin-Konten im Arena-Backend (`DATA_DIR/accounts.json`, Passwörter mit Argon2): Rechte je Bereich (Einstellungen & Balancing, Assets, Patchnotes, Test-Admin), Superadmin (alles + Konten verwalten), sperren, Passwort neu setzen, löschen. Notzugang `superadmin` + Admin-Token. Nach 5 Fehlversuchen 10 Minuten Sperre je Name.
+- Dev-Panel: Login-Seite mit Sitzungs-Cookie (`HttpOnly`, `Secure`, `SameSite=Lax`), Abmelden, eigenes Passwort ändern, Reiter nur mit passendem Recht, neuer Reiter „Konten“ (Superadmin). Das Namensfeld fürs Protokoll entfällt – eingetragen wird das angemeldete Konto. Kontoänderungen landen im Protokoll.
+- Test-Admin (devapi): Anmeldung mit denselben Konten (Recht „Test-Admin“), die devapi prüft beim Backend und die Rechte jede Minute nach. Ohne BACKEND_URL/ADMIN_TOKEN wie früher mit LOGIN_PASSWORD.
+- Wechsel ohne neue Anmeldung per Einmal-Ticket (60 s): „Test-Admin ↗“ im Dev-Panel, „Dev-Panel ↗“ im Test-Admin.
+- Alle Dev-Panel-Aufrufe brauchen `X-Admin: 1` (auch lesend); Skripte können weiter mit `Authorization: Bearer <Admin-Token>` zugreifen.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/accounts.rs` | **Neu:** Konten, Argon2, Sitzungen, Tickets, Sperre nach Fehlversuchen. Tests. |
+| `backend/src/dev.rs`, `dev_panel/*` (u.a. **neu** `login.html`, `login.js`) | Anmeldung, Rechteprüfung je Bereich, Konten-API und -Reiter, Übergabe; Endpunkte für die devapi (`/admin/accounts/*`, `/admin/sso/*`). |
+| `backend/src/lib.rs`, `hub.rs`, `config.rs`, `Cargo.toml`, `tests/ws.rs` | Routen, `Accounts` im Hub, `TESTADMIN_URL`, `argon2`. |
+| `devapi/src/admin.rs`, `main.rs`, `admin.html`, **neu** `admin_login.html`, `Dockerfile` | Sitzungen, Login über das Backend, Übergabe, Benutzer und Buttons oben rechts. |
+| `deploy/*` | `TESTADMIN_URL`, Anleitung. |
+
+---
+
+## Musik: fließende Übergänge
+
+**Ergebnis:** Titel laufen ineinander statt „Stille, dann nächster Titel“. 25 s vor dem Ende wird der nächste Titel vorgeladen, 3 s vor dem Ende startet er (mindestens 1 s eingeblendet), der alte blendet bis zu seinem Ende aus. Gilt für Lobby und Spiel, eingebaute und Dev-Panel-Playlists; auch ein einzelner Titel geht so nahtlos in sich selbst über.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/utils/audio.ts` | Vorladen, Überblenden am Titelende, `ended` nur noch als Rückfall. |
+
+---
+
 ## Dev-Panel Schritt 3: Änderungsprotokoll und Patchnotes
 
 **Ergebnis:**

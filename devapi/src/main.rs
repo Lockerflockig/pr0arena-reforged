@@ -124,6 +124,8 @@ fn secret(name: &str) -> String {
 struct AppState {
     cfg: Config,
     db: Mutex<Connection>,
+    /// Sitzungen im Test-Admin (Konten liegen im Arena-Backend)
+    admin_sessions: Mutex<std::collections::HashMap<String, admin::AdminSession>>,
 }
 
 type Shared = Arc<AppState>;
@@ -168,7 +170,7 @@ async fn main() {
     if cfg.login_password.is_none() {
         tracing::warn!("Login-Seite ohne Passwort – nicht öffentlich betreiben (LOGIN_PASSWORD_FILE setzen)");
     }
-    let state = Arc::new(AppState { cfg, db: Mutex::new(db) });
+    let state = Arc::new(AppState { cfg, db: Mutex::new(db), admin_sessions: Mutex::new(Default::default()) });
 
     let app = Router::new()
         .route("/", get(login_page))

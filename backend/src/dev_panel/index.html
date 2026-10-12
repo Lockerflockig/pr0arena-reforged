@@ -11,17 +11,18 @@
 <header>
   <h1>pr0arena <span class="muted">Dev-Panel</span></h1>
   <nav>
-    <button data-tab="settings" class="on">Einstellungen</button>
-    <button data-tab="assets">Assets</button>
+    <button data-tab="settings" data-right="settings" hidden>Einstellungen</button>
+    <button data-tab="assets" data-right="assets" hidden>Assets</button>
     <button data-tab="log">Protokoll</button>
-    <button data-tab="notes">Patchnotes</button>
+    <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
+    <button data-tab="accounts" data-right="superadmin" hidden>Konten</button>
   </nav>
   <div class="spacer"></div>
-  <input id="adminName" placeholder="Dein Name (fürs Protokoll)" maxlength="40">
   <span id="status" class="muted"></span>
+  <div id="userBox" class="user-box"></div>
 </header>
 <main>
-  <section id="settings" class="on">
+  <section id="settings">
     <p class="note">
       Reihenfolge: <span class="src src-default">Standard</span> &lt; <span class="src src-file">settings.toml</span>
       &lt; <span class="src src-pr0data">pr0data</span> &lt; <span class="src src-panel">Dev-Panel</span>.
@@ -89,7 +90,24 @@
     </div>
     <div id="notesList"></div>
   </section>
+
+  <section id="accounts">
+    <p class="note">
+      Konten gelten für Dev-Panel und Test-Admin. Superadmins dürfen alles und verwalten die Konten.
+      Rechte wirken sofort (auch für bereits Angemeldete). Notzugang: <span class="mono">superadmin</span> + Admin-Token.
+    </p>
+    <p id="accountsOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Konten gehen beim Neustart verloren.</p>
+    <div id="accountsList"></div>
+  </section>
 </main>
+<dialog id="pwDialog">
+  <form id="pwForm" method="dialog" class="pwform">
+    <h2 id="pwTitle">Passwort ändern</h2>
+    <label id="pwOldRow">Altes Passwort<input id="pwOld" type="password" autocomplete="current-password"></label>
+    <label>Neues Passwort (mind. 10 Zeichen)<input id="pwNew" type="password" autocomplete="new-password" minlength="10" required></label>
+    <div class="row-end"><button id="pwCancel" type="button">Abbrechen</button><button class="primary">Speichern</button></div>
+  </form>
+</dialog>
 <div id="msg"></div>
 </body>
 </html>

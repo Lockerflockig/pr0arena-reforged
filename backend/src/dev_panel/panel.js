@@ -23,35 +23,20 @@ function notify(text, bad = false) {
   notify.t = setTimeout(() => (m.style.display = 'none'), bad ? 8000 : 3000)
 }
 
-/** Name fürs Änderungsprotokoll (pro Browser gemerkt) */
-const NAME_KEY = 'pr0arena.devName'
-function adminName() {
-  return document.getElementById('adminName').value.trim()
-}
-try {
-  document.getElementById('adminName').value = localStorage.getItem(NAME_KEY) || ''
-} catch {
-  // ohne Speicher: Name jedes Mal eingeben
-}
-document.getElementById('adminName').addEventListener('change', (e) => {
-  try {
-    localStorage.setItem(NAME_KEY, e.target.value.trim())
-  } catch {
-    // egal
-  }
-})
-
 async function api(path, options = {}) {
   // location.origin statt relativer URL: funktioniert auch, wenn die Seite mit user:pw@ in der Adresse geöffnet wurde
   const res = await fetch(location.origin + '/dev/api' + path, {
     ...options,
     headers: {
       'X-Admin': '1',
-      'X-Admin-Name': encodeURIComponent(adminName()),
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
   })
+  if (res.status === 401) {
+    location.href = '/dev/login'
+    throw new Error('nicht angemeldet')
+  }
   if (!res.ok) {
     let text = res.status + ' ' + res.statusText
     try { text = (await res.json()).error || text } catch { /* kein JSON */ }
@@ -261,14 +246,14 @@ document.getElementById('reload').addEventListener('click', reloadPr0data)
 window.addEventListener('beforeunload', (e) => {
   if (pending.size) e.preventDefault()
 })
-load()
 
 // ==================== Tabs ====================
 const tabLoaders = {
-  settings: () => {},
+  settings: () => data || load(),
   assets: () => assets || loadAssets(),
   log: () => loadLog(),
   notes: () => loadNotes(),
+  accounts: () => loadAccounts(),
 }
 document.querySelectorAll('nav button').forEach((b) =>
   b.addEventListener('click', () => {
@@ -713,3 +698,187 @@ async function publish() {
 }
 
 document.getElementById('publish').addEventListener('click', publish)
+
+// ==================== Anmeldung, Benutzerbereich ====================
+let meInfo = null
+
+function button(text, onClick, cls = '') {
+  const b = el('button', { textContent: text, className: cls })
+  b.addEventListener('click', onClick)
+  return b
+}
+
+async function toTestAdmin() {
+  try {
+    const { url } = await api('/handoff', { method: 'POST' })
+    location.href = url
+  } catch (e) {
+    notify(e.message, true)
+  }
+}
+
+async function logout() {
+  try {
+    await api('/logout', { method: 'POST' })
+  } catch {
+    // trotzdem zur Anmeldung
+  }
+  location.href = '/dev/login'
+}
+
+/** Passwort-Dialog: eigenes Passwort (mit altem) oder für ein anderes Konto (Superadmin) */
+function passwordDialog(forUser) {
+  const dialog = document.getElementById('pwDialog')
+  document.getElementById('pwTitle').textContent = forUser ? 'Neues Passwort für ' + forUser : 'Passwort ändern'
+  document.getElementById('pwOldRow').hidden = !!forUser
+  document.getElementById('pwOld').value = ''
+  document.getElementById('pwNew').value = ''
+  dialog.dataset.user = forUser || ''
+  dialog.showModal()
+}
+document.getElementById('pwCancel').addEventListener('click', () => document.getElementById('pwDialog').close())
+document.getElementById('pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const dialog = document.getElementById('pwDialog')
+  const user = dialog.dataset.user
+  const pw = document.getElementById('pwNew').value
+  try {
+    if (user) {
+      accountsData = await api('/accounts/' + encodeURIComponent(user), { method: 'PUT', body: JSON.stringify({ password: pw }) })
+      renderAccounts()
+    } else {
+      await api('/me/password', { method: 'PUT', body: JSON.stringify({ old: document.getElementById('pwOld').value, new: pw }) })
+    }
+    dialog.close()
+    notify('Passwort gespeichert')
+  } catch (err) {
+    notify(err.message, true)
+  }
+})
+
+function renderUserBox() {
+  const box = document.getElementById('userBox')
+  const parts = [
+    el('span', { className: 'muted' }, 'Angemeldet: ', el('strong', { textContent: meInfo.username })),
+    meInfo.testadmin ? button('Test-Admin ↗', toTestAdmin) : null,
+    meInfo.token_login ? null : button('Passwort', () => passwordDialog(null)),
+    button('Abmelden', logout),
+  ]
+  box.replaceChildren(...parts.filter(Boolean))
+}
+
+async function start() {
+  try {
+    meInfo = await api('/me', { method: 'GET' })
+  } catch {
+    return
+  }
+  renderUserBox()
+  // Reiter nur mit passendem Recht
+  const allowed = (b) => !b.dataset.right || (b.dataset.right === 'superadmin' ? meInfo.superadmin : meInfo.rights.includes(b.dataset.right))
+  const tabs = [...document.querySelectorAll('nav button')]
+  tabs.forEach((b) => (b.hidden = !allowed(b)))
+  tabs.find((b) => !b.hidden)?.click()
+}
+
+// ==================== Konten (Superadmin) ====================
+let accountsData = null
+
+function renderAccounts() {
+  document.getElementById('accountsOff').hidden = meInfo.accounts_persistent
+  const rights = meInfo.all_rights
+  const rows = accountsData.accounts.map((a) => {
+    const boxes = rights.map((r) => el('input', { type: 'checkbox', className: 'chk', checked: a.rights.includes(r.id), disabled: a.superadmin }))
+    const sup = el('input', { type: 'checkbox', className: 'chk', checked: a.superadmin, disabled: a.username === meInfo.username })
+    sup.addEventListener('change', () => boxes.forEach((b) => (b.disabled = sup.checked)))
+    const off = el('input', { type: 'checkbox', className: 'chk', checked: a.disabled, disabled: a.username === meInfo.username })
+    const save = button('Speichern', async () => {
+      const body = { rights: rights.filter((_, i) => boxes[i].checked).map((r) => r.id), superadmin: sup.checked, disabled: off.checked }
+      try {
+        accountsData = await api('/accounts/' + encodeURIComponent(a.username), { method: 'PUT', body: JSON.stringify(body) })
+        renderAccounts()
+        notify(a.username + ' gespeichert')
+      } catch (e) {
+        notify(e.message, true)
+      }
+    }, 'small')
+    const del = button('Löschen', async () => {
+      if (!confirm('Konto ' + a.username + ' löschen?')) return
+      try {
+        accountsData = await api('/accounts/' + encodeURIComponent(a.username), { method: 'DELETE' })
+        renderAccounts()
+        notify(a.username + ' gelöscht')
+      } catch (e) {
+        notify(e.message, true)
+      }
+    }, 'small')
+    del.disabled = a.username === meInfo.username
+    return el('tr', { className: a.disabled ? 'off' : '' },
+      el('td', { textContent: a.username }),
+      ...boxes.map((b) => el('td', { className: 'c' }, b)),
+      el('td', { className: 'c' }, sup),
+      el('td', { className: 'c' }, off),
+      el('td', {}, save, ' ', button('Passwort', () => passwordDialog(a.username), 'small'), ' ', del),
+    )
+  })
+
+  // Neues Konto
+  const name = el('input', { placeholder: 'Name', maxLength: 30, autocomplete: 'off' })
+  const pw = el('input', { type: 'password', placeholder: 'Passwort (mind. 10)', autocomplete: 'new-password' })
+  const newBoxes = rights.map((r) => el('input', { type: 'checkbox', className: 'chk' }))
+  const newSup = el('input', { type: 'checkbox', className: 'chk' })
+  newSup.addEventListener('change', () => newBoxes.forEach((b) => (b.disabled = newSup.checked)))
+  const create = button('Anlegen', async () => {
+    const body = {
+      username: name.value.trim(),
+      password: pw.value,
+      rights: rights.filter((_, i) => newBoxes[i].checked).map((r) => r.id),
+      superadmin: newSup.checked,
+    }
+    try {
+      accountsData = await api('/accounts', { method: 'POST', body: JSON.stringify(body) })
+      renderAccounts()
+      notify('Konto ' + body.username + ' angelegt')
+    } catch (e) {
+      notify(e.message, true)
+    }
+  }, 'primary')
+
+  document.getElementById('accountsList').replaceChildren(
+    el('div', { className: 'group' },
+      el('h2', {}, 'Konten', el('span', { className: 'muted', textContent: accountsData.accounts.length + ' angelegt' })),
+      rows.length
+        ? el('table', { className: 'accounts' },
+            el('thead', {}, el('tr', {},
+              el('th', { textContent: 'Name' }),
+              ...rights.map((r) => el('th', { className: 'c', textContent: r.label })),
+              el('th', { className: 'c', textContent: 'Superadmin' }),
+              el('th', { className: 'c', textContent: 'Gesperrt' }),
+              el('th'),
+            )),
+            el('tbody', {}, ...rows),
+          )
+        : el('div', { className: 'empty', textContent: 'noch keine Konten – nur der Notzugang' }),
+    ),
+    el('div', { className: 'group' },
+      el('h2', {}, 'Neues Konto'),
+      el('div', { className: 'newacc' },
+        name, pw,
+        ...rights.map((r, i) => el('label', {}, newBoxes[i], r.label)),
+        el('label', {}, newSup, 'Superadmin'),
+        create,
+      ),
+    ),
+  )
+}
+
+async function loadAccounts() {
+  try {
+    accountsData = await api('/accounts', { method: 'GET' })
+    renderAccounts()
+  } catch (e) {
+    notify('Konten nicht ladbar: ' + e.message, true)
+  }
+}
+
+start()

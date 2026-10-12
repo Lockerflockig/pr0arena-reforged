@@ -141,6 +141,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         dev_panel: false,
         assets_dir: None,
         data_dir: None,
+        testadmin_url: None,
     }
 }
 

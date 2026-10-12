@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pr0arena Dev-Panel – Anmelden</title>
+<link rel="stylesheet" href="/dev/panel.css">
+<script src="/dev/login.js" defer></script>
+</head>
+<body>
+<main class="login">
+  <h1>pr0arena <span class="muted">Dev-Panel</span></h1>
+  <form id="loginForm" class="group">
+    <p id="expired" class="warn" hidden>Die Übergabe ist abgelaufen – bitte anmelden.</p>
+    <label>Name<input id="username" autocomplete="username" required></label>
+    <label>Passwort<input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Anmelden</button>
+    <p id="error" class="bad-text"></p>
+    <p class="muted small">Erstes Einrichten / Notzugang: Name <span class="mono">superadmin</span>, Passwort = Admin-Token.</p>
+  </form>
+</main>
+</body>
+</html>

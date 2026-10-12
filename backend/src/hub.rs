@@ -12,6 +12,7 @@ use rand::RngCore;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::accounts::Accounts;
 use crate::assets::AssetStore;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
@@ -61,6 +62,8 @@ pub struct Hub {
     /// Änderungsprotokoll und veröffentlichte Patchnotes (Dev-Panel)
     pub changelog: ChangeLog,
     pub patchnotes: PatchNotes,
+    /// Admin-Konten für Dev-Panel und Test-Admin
+    pub accounts: Accounts,
     pub cfg: Config,
 }
 
@@ -82,7 +85,8 @@ impl Hub {
         let data_dir = cfg.data_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
         let changelog = ChangeLog::open(data_dir.as_ref().map(|d| d.join("changelog.jsonl")));
         let patchnotes = PatchNotes::open(data_dir.as_ref().map(|d| d.join("patchnotes.json")));
-        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, changelog, patchnotes, cfg })
+        let accounts = Accounts::open(data_dir.as_ref().map(|d| d.join("accounts.json")));
+        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, changelog, patchnotes, accounts, cfg })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

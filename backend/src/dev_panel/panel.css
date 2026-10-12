@@ -88,3 +88,28 @@ button.small { padding: 2px 8px; }
 .note-card h3 { font-size: 14px; margin: 0; padding: 8px 12px; display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid var(--line); }
 .note-card h3 .spacer { flex: 1; }
 .note-card ul { margin: 0; padding: 8px 12px 10px 30px; }
+
+/* ---------- Anmeldung & Konten ---------- */
+main.login { max-width: 380px; margin: 10vh auto; }
+main.login h1 { font-size: 18px; margin-bottom: 14px; }
+main.login form { display: grid; gap: 10px; padding: 16px; }
+main.login label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+main.login input { font-size: 14px; }
+.bad-text { color: var(--bad); margin: 0; min-height: 1em; }
+.small { font-size: 12px; }
+.user-box { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.user-box strong { color: var(--accent); font-weight: 600; }
+table.accounts { width: 100%; border-collapse: collapse; }
+table.accounts td, table.accounts th { text-align: left; padding: 6px 10px; border-bottom: 1px solid rgba(38, 44, 64, 0.6); vertical-align: middle; }
+table.accounts th { color: var(--muted); font-weight: 500; font-size: 12px; }
+table.accounts td.c, table.accounts th.c { text-align: center; }
+table.accounts tr.off td { opacity: 0.5; }
+.chk { width: 16px; height: 16px; accent-color: var(--accent); }
+.newacc { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 12px; }
+.newacc label { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 0; }
+dialog::backdrop { background: rgba(2, 3, 8, 0.6); }
+.pwform { display: grid; gap: 10px; padding: 16px; min-width: 300px; }
+.pwform h2 { font-size: 15px; margin: 0; }
+.pwform label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.row-end { display: flex; gap: 8px; justify-content: flex-end; }

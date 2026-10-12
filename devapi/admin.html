@@ -10,6 +10,7 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
   header { display: flex; gap: 6px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   header h1 { font-size: 16px; margin: 0 16px 0 0; }
+  .spacer { flex: 1; } #userBox { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } #userBox strong { color: var(--accent); }
   nav button.on { border-color: var(--accent); color: var(--accent); }
   main { padding: 16px; max-width: 1200px; margin: 0 auto; }
   section { display: none; } section.on { display: block; }
@@ -41,6 +42,8 @@
     <button data-tab="cards">Karten</button>
     <button data-tab="history">Historie</button>
   </nav>
+  <span class="spacer"></span>
+  <span id="userBox" class="muted"></span>
 </header>
 <main>
   <section id="games" class="on">
@@ -87,6 +90,10 @@ async function api(path, options = {}) {
     ...options,
     headers: { 'X-Admin': '1', 'Content-Type': 'application/json', ...(options.headers || {}) },
   })
+  if (res.status === 401) {
+    location.href = '/admin/login'
+    throw new Error('nicht angemeldet')
+  }
   if (!res.ok) {
     let text = res.statusText
     try { text = (await res.json()).error || text } catch {}
@@ -280,6 +287,23 @@ document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
   document.getElementById(b.dataset.tab).classList.add('on')
   loaders[b.dataset.tab]()
 }))
+// ---------- Angemeldet ----------
+async function loadMe() {
+  try {
+    const me = await api('/me')
+    if (!me.accounts || !me.username) return
+    const box = document.getElementById('userBox')
+    const toDev = el('button', { textContent: 'Dev-Panel ↗', onclick: async () => {
+      try { location.href = (await api('/to-dev', { method: 'POST' })).url } catch (e) { notify(e.message, true) }
+    } })
+    const out = el('button', { textContent: 'Abmelden', onclick: async () => {
+      try { await api('/logout', { method: 'POST' }) } catch {}
+      location.href = '/admin/login'
+    } })
+    box.replaceChildren('Angemeldet: ', el('strong', { textContent: me.username }), ' ', toDev, ' ', out)
+  } catch (e) { notify(e.message, true) }
+}
+loadMe()
 loadGames()
 setInterval(() => document.getElementById('games').classList.contains('on') && loadGames(), 5000)
 </script>
