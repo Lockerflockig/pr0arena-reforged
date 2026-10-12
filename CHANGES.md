@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Deck-Editor: Hover-Zoom
+
+**Ergebnis:** Karten in der Sammlung wachsen beim Überfahren mit der Maus an Ort und Stelle auf das 1,6-Fache (wie kleine Karten im Spiel) und liegen über den Nachbarn; gleiche weiche Übergänge wie im Spiel. Nur mit Maus, auf Touch-Geräten unverändert.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/views/DeckEditorView.vue` | Hover-Zoom per CSS. |
+
+---
+
 ## Dev-Panel: Import und Export (Spielmechaniken, Kartenwerte, Patchnotes)
 
 **Ergebnis:**

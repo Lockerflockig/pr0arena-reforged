@@ -435,6 +435,34 @@ input {
 .pick:disabled {
   cursor: not-allowed;
 }
+/* Hover-Zoom wie im Spiel (nur mit Maus): Karte wächst an Ort und Stelle und liegt vorn.
+   Die Ebene sinkt beim Verlassen schrittweise mit – die verlassene Karte schrumpft unter der neuen weiter. */
+@media (hover: hover) and (pointer: fine) {
+  .tile {
+    position: relative;
+    z-index: 1;
+    transition:
+      opacity var(--fast),
+      z-index 220ms linear;
+  }
+  .tile .pick {
+    transform-origin: 50% 50%;
+    transition:
+      transform 220ms var(--ease),
+      box-shadow 220ms var(--ease);
+  }
+  .tile:hover {
+    z-index: 30;
+    opacity: 1;
+    transition:
+      opacity var(--fast),
+      z-index 0s;
+  }
+  .tile:hover .pick {
+    transform: scale(1.6);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  }
+}
 .badge {
   position: absolute;
   top: 4px;
