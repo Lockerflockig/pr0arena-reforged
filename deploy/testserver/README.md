@@ -45,6 +45,10 @@ docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
 
 **Assets** (zweiter Reiter): Musik, Soundeffekte und Hintergrundbilder hochladen (Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp, max. 40 MB je Datei, 1 GB gesamt), anhören, löschen und zuordnen – Soundeffekt je Platz, Playlists für Lobby und Spiel mit Einstieg und Einblenden, Hintergrund mit Abdunkeln. Leere Zuordnung = eingebaute Dateien. Gilt sofort für alle Verbundenen; liegt im Volume `backend_data` (`/data/assets`), ausgeliefert unter `https://ARENA_DOMAIN/live/files/…`.
 
+**Protokoll** (dritter Reiter): jede Änderung im Panel mit Zeit, Name (Feld oben rechts, pro Browser gemerkt) und lesbarer Beschreibung, z.B. „Adventure · Rapidfire: Bonus: 10 → 15“. Einträge auswählen → „Patchnotes-Entwurf aus Auswahl“.
+
+**Patchnotes** (vierter Reiter): Entwurf bearbeiten (ein Punkt pro Zeile) und veröffentlichen; erscheint in der Lobby zusätzlich zu `frontend/public/patchnotes.json`. Veröffentlichte Einträge lassen sich wieder in den Editor laden oder entfernen. Protokoll und Patchnotes liegen in `/data` (Volume `backend_data`).
+
 Jeder Wert zeigt, woher er kommt (Standard, `settings.toml`, pr0data, Dev-Panel); „zurücksetzen“ nimmt die Änderung zurück. Gespeichert wird im Volume `backend_data` (`/data/overrides.json`). Modi und Funktionen gelten sofort für alle in der Lobby, Spielregeln für neue Spiele.
 
 Testdaten stehen in `devapi/seed.sql` (User, Spieleinstellungen) und `devapi/cards.json` (Karten mit Stats und Bildpfaden). Jeder Testspieler besitzt jede Kartenvariante.

@@ -13,8 +13,11 @@
   <nav>
     <button data-tab="settings" class="on">Einstellungen</button>
     <button data-tab="assets">Assets</button>
+    <button data-tab="log">Protokoll</button>
+    <button data-tab="notes">Patchnotes</button>
   </nav>
   <div class="spacer"></div>
+  <input id="adminName" placeholder="Dein Name (fürs Protokoll)" maxlength="40">
   <span id="status" class="muted"></span>
 </header>
 <main>
@@ -50,6 +53,41 @@
       <button id="discardAssets" disabled>Verwerfen</button>
     </div>
     <div id="assetGroups"></div>
+  </section>
+
+  <section id="log">
+    <p id="logOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – das Protokoll geht beim Neustart verloren.</p>
+    <div class="toolbar">
+      <select id="logFilter">
+        <option value="">Alle Bereiche</option>
+        <option value="settings">Einstellungen</option>
+        <option value="pr0data">pr0data</option>
+        <option value="assets">Assets</option>
+        <option value="patchnotes">Patchnotes</option>
+      </select>
+      <button id="logReload">Aktualisieren</button>
+      <span class="spacer"></span>
+      <span id="logSelected" class="muted"></span>
+      <button id="toDraft" class="primary" disabled>Patchnotes-Entwurf aus Auswahl</button>
+    </div>
+    <div id="logList"></div>
+  </section>
+
+  <section id="notes">
+    <p class="note">
+      Veröffentlichte Patchnotes erscheinen in der Lobby, sobald sie neu geöffnet wird (zusammen mit den eingebauten aus
+      <span class="mono">frontend/public/patchnotes.json</span>). Ein Punkt pro Zeile.
+    </p>
+    <div class="group editor">
+      <h2>Neuer Eintrag</h2>
+      <div class="row">
+        <input id="noteDate" type="date">
+        <input id="noteTitle" placeholder="Titel, z.B. Balancing-Update" maxlength="80">
+      </div>
+      <div class="row"><textarea id="noteItems" rows="8" placeholder="Ein Punkt pro Zeile"></textarea></div>
+      <div class="row"><button id="publish" class="primary">Veröffentlichen</button><span id="noteHint" class="muted"></span></div>
+    </div>
+    <div id="notesList"></div>
   </section>
 </main>
 <div id="msg"></div>

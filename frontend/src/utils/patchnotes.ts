@@ -1,4 +1,5 @@
-// Patchnotes aus public/patchnotes.json (neueste zuerst). Neue Einträge: Datei ergänzen, kein Code nötig.
+// Patchnotes: im Dev-Panel veröffentlichte (/live/patchnotes.json) plus eingebaute (public/patchnotes.json),
+// neueste zuerst. Neue Einträge: im Dev-Panel veröffentlichen oder die Datei ergänzen.
 import { ref } from 'vue'
 
 export interface PatchNote {
@@ -15,14 +16,23 @@ export const unseen = ref(false)
 
 const keyOf = (n: PatchNote) => `${n.date}|${n.title}`
 
-export async function loadPatchnotes() {
+async function fetchList(url: string): Promise<PatchNote[]> {
   try {
-    const res = await fetch('/patchnotes.json', { cache: 'no-cache' })
-    const list = res.ok ? ((await res.json()) as PatchNote[]) : []
-    patchnotes.value = Array.isArray(list) ? list : []
+    const res = await fetch(url, { cache: 'no-cache' })
+    const list: unknown = res.ok ? await res.json() : []
+    return Array.isArray(list) ? (list as PatchNote[]) : []
   } catch {
-    patchnotes.value = []
+    return []
   }
+}
+
+export async function loadPatchnotes() {
+  const [live, builtIn] = await Promise.all([
+    fetchList('/live/patchnotes.json'),
+    fetchList('/patchnotes.json'),
+  ])
+  // bei gleichem Datum stehen die veröffentlichten vorn (sort ist stabil)
+  patchnotes.value = [...live, ...builtIn].sort((a, b) => b.date.localeCompare(a.date))
   const newest = patchnotes.value[0]
   let seen: string | null = null
   try {

@@ -140,6 +140,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         expensive_cooldown,
         dev_panel: false,
         assets_dir: None,
+        data_dir: None,
     }
 }
 

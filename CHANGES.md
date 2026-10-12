@@ -5,6 +5,24 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dev-Panel Schritt 3: Änderungsprotokoll und Patchnotes
+
+**Ergebnis:**
+- Jede Änderung im Dev-Panel landet im Protokoll (`DATA_DIR/changelog.jsonl`, nur anhängen): Zeit, Name (Feld im Panel, Header `X-Admin-Name`), Bereich und lesbare Zeilen. Einstellungen als „Gruppe · Feld: alt → neu“ (Auswahlwerte mit Beschriftung), Assets als „Soundeffekt „Sieg“: neuer Sound“, „Musik Lobby: Playlist geändert (3 Titel)“, „Hintergrund: neues Bild“, dazu Uploads/Löschungen, pr0data-Neuladen und Patchnotes. Speichern ohne Änderung erzeugt keinen Eintrag.
+- Reiter „Protokoll“: Filter nach Bereich, Einträge auswählen → Patchnotes-Entwurf (Uploads/Löschungen werden dabei übersprungen).
+- Reiter „Patchnotes“: Datum, Titel, Punkte; veröffentlichen, wieder in den Editor laden, entfernen. Gespeichert in `DATA_DIR/patchnotes.json`, öffentlich unter `/live/patchnotes.json`.
+- Lobby: zeigt veröffentlichte und eingebaute Patchnotes zusammen (neueste zuerst) und lädt sie bei jedem Betreten der Lobby und beim Öffnen neu.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/changelog.rs`, `backend/src/patchnotes.rs` | **Neu:** Protokoll und Patchnotes speichern/prüfen. Tests. |
+| `backend/src/dev.rs`, `dev_panel/*` | Protokollieren in allen ändernden Aufrufen, lesbare Zeilen, API, Reiter „Protokoll“ und „Patchnotes“, Namensfeld. Tests. |
+| `backend/src/lib.rs`, `hub.rs`, `config.rs`, `tests/ws.rs` | `DATA_DIR`, `/live/patchnotes.json`. |
+| `frontend/src/utils/patchnotes.ts`, `views/LobbyView.vue` | Beide Quellen zusammenführen, neu laden. |
+| `deploy/*` | `DATA_DIR=/data`, Anleitung. |
+
+---
+
 ## Dev-Panel Schritt 2: Assets (Musik, Soundeffekte, Hintergrund)
 
 **Ergebnis:**

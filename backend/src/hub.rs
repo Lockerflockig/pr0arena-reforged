@@ -13,6 +13,8 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::assets::AssetStore;
+use crate::changelog::ChangeLog;
+use crate::patchnotes::PatchNotes;
 use crate::config::Config;
 use crate::data::DataSource;
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
@@ -56,6 +58,9 @@ pub struct Hub {
     pub settings: Arc<SettingsStore>,
     /// Live-Assets (Dev-Panel)
     pub assets: AssetStore,
+    /// Änderungsprotokoll und veröffentlichte Patchnotes (Dev-Panel)
+    pub changelog: ChangeLog,
+    pub patchnotes: PatchNotes,
     pub cfg: Config,
 }
 
@@ -74,7 +79,10 @@ fn random_id(bytes: usize) -> String {
 impl Hub {
     pub fn new(data: Arc<dyn DataSource>, settings: Arc<SettingsStore>, cfg: Config) -> Arc<Self> {
         let assets = AssetStore::open(cfg.assets_dir.as_deref());
-        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, cfg })
+        let data_dir = cfg.data_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        let changelog = ChangeLog::open(data_dir.as_ref().map(|d| d.join("changelog.jsonl")));
+        let patchnotes = PatchNotes::open(data_dir.as_ref().map(|d| d.join("patchnotes.json")));
+        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, changelog, patchnotes, cfg })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

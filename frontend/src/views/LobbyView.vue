@@ -31,7 +31,8 @@ function onKey(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  if (patchnotes.value === null) void loadPatchnotes()
+  // bei jedem Betreten der Lobby (z.B. nach einem Spiel): im Dev-Panel Veröffentlichtes kommt so ohne Neuladen an
+  void loadPatchnotes()
 })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 
@@ -63,6 +64,7 @@ function openLeaderboard() {
 function openPatchnotes() {
   showPatchnotes.value = true
   markPatchnotesSeen()
+  void loadPatchnotes().then(markPatchnotesSeen)
 }
 
 function openHistory() {

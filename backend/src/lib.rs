@@ -2,6 +2,7 @@ pub mod api;
 pub mod assets;
 pub mod auth;
 pub mod bots;
+pub mod changelog;
 pub mod config;
 pub mod data;
 pub mod decks;
@@ -12,6 +13,7 @@ pub mod hub;
 pub mod leaderboard;
 pub mod modes;
 pub mod net;
+pub mod patchnotes;
 pub mod session;
 pub mod settings;
 
@@ -60,7 +62,13 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/admin/games/:game_id/end", post(admin_end))
         .merge(dev)
         .merge(live)
+        .route("/live/patchnotes.json", get(live_patchnotes))
         .with_state(app)
+}
+
+/// Im Dev-Panel veröffentlichte Patchnotes (die Lobby ergänzt sie um die eingebauten)
+async fn live_patchnotes(State(app): State<Arc<App>>) -> Response {
+    ([(header::CACHE_CONTROL, "no-cache")], Json(app.hub.patchnotes.get())).into_response()
 }
 
 /// Admin-Zugriff nur mit `Authorization: Bearer <ADMIN_TOKEN>`.

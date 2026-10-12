@@ -23,11 +23,34 @@ function notify(text, bad = false) {
   notify.t = setTimeout(() => (m.style.display = 'none'), bad ? 8000 : 3000)
 }
 
+/** Name fürs Änderungsprotokoll (pro Browser gemerkt) */
+const NAME_KEY = 'pr0arena.devName'
+function adminName() {
+  return document.getElementById('adminName').value.trim()
+}
+try {
+  document.getElementById('adminName').value = localStorage.getItem(NAME_KEY) || ''
+} catch {
+  // ohne Speicher: Name jedes Mal eingeben
+}
+document.getElementById('adminName').addEventListener('change', (e) => {
+  try {
+    localStorage.setItem(NAME_KEY, e.target.value.trim())
+  } catch {
+    // egal
+  }
+})
+
 async function api(path, options = {}) {
   // location.origin statt relativer URL: funktioniert auch, wenn die Seite mit user:pw@ in der Adresse geöffnet wurde
   const res = await fetch(location.origin + '/dev/api' + path, {
     ...options,
-    headers: { 'X-Admin': '1', 'Content-Type': 'application/json', ...(options.headers || {}) },
+    headers: {
+      'X-Admin': '1',
+      'X-Admin-Name': encodeURIComponent(adminName()),
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
   })
   if (!res.ok) {
     let text = res.status + ' ' + res.statusText
@@ -241,7 +264,12 @@ window.addEventListener('beforeunload', (e) => {
 load()
 
 // ==================== Tabs ====================
-const tabLoaders = { settings: () => {}, assets: () => assets || loadAssets() }
+const tabLoaders = {
+  settings: () => {},
+  assets: () => assets || loadAssets(),
+  log: () => loadLog(),
+  notes: () => loadNotes(),
+}
 document.querySelectorAll('nav button').forEach((b) =>
   b.addEventListener('click', () => {
     document.querySelectorAll('nav button, main > section').forEach((x) => x.classList.remove('on'))
@@ -536,3 +564,152 @@ document.getElementById('discardAssets').addEventListener('click', () => {
 window.addEventListener('beforeunload', (e) => {
   if (assets && draft && assetsDirty()) e.preventDefault()
 })
+
+// ==================== Änderungsprotokoll ====================
+const AREAS = { settings: 'Einstellungen', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes' }
+/** Zeilen, die in Patchnotes meist nichts verloren haben (bleiben im Protokoll sichtbar) */
+const NOT_FOR_NOTES = /^(Datei hochgeladen|Datei gelöscht|Patchnotes )/
+let logEntries = []
+const selected = new Set()
+
+const timeText = (ms) => new Date(ms).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+
+function renderLog() {
+  const filter = document.getElementById('logFilter').value
+  const list = logEntries.filter((e) => !filter || e.area === filter)
+  const rows = list.map((e) => {
+    const box = el('input', { type: 'checkbox', checked: selected.has(e.id) })
+    box.addEventListener('change', () => {
+      if (box.checked) selected.add(e.id)
+      else selected.delete(e.id)
+      renderLog()
+    })
+    return el('div', { className: 'entry' + (selected.has(e.id) ? ' selected' : '') },
+      box,
+      el('div', {},
+        el('div', { className: 'head' },
+          el('strong', { textContent: e.who }),
+          el('span', { textContent: timeText(e.at) }),
+          el('span', { className: 'area', textContent: AREAS[e.area] || e.area }),
+        ),
+        el('ul', {}, ...e.lines.map((l) => el('li', { textContent: l }))),
+      ),
+    )
+  })
+  document.getElementById('logList').replaceChildren(
+    el('div', { className: 'group' }, ...(rows.length ? rows : [el('div', { className: 'empty', textContent: 'noch keine Änderungen' })])),
+  )
+  document.getElementById('logSelected').textContent = selected.size ? selected.size + ' ausgewählt' : ''
+  document.getElementById('toDraft').disabled = selected.size === 0
+}
+
+async function loadLog() {
+  try {
+    const data = await api('/changelog', { method: 'GET' })
+    logEntries = data.entries
+    document.getElementById('logOff').hidden = data.persistent
+    renderLog()
+  } catch (e) {
+    notify('Protokoll nicht ladbar: ' + e.message, true)
+  }
+}
+
+/** Ausgewählte Einträge (älteste zuerst) als Punkte in den Patchnotes-Editor */
+function draftFromSelection() {
+  const items = logEntries
+    .filter((e) => selected.has(e.id))
+    .sort((a, b) => a.at - b.at)
+    .flatMap((e) => e.lines)
+    .filter((l) => !NOT_FOR_NOTES.test(l))
+  const textarea = document.getElementById('noteItems')
+  const existing = textarea.value.trim()
+  textarea.value = (existing ? existing + '\n' : '') + [...new Set(items)].join('\n')
+  if (!document.getElementById('noteTitle').value) document.getElementById('noteTitle').value = 'Balancing-Update'
+  selected.clear()
+  document.querySelector('nav button[data-tab=notes]').click()
+  notify(items.length ? items.length + ' Punkte übernommen – bitte noch für Spieler formulieren' : 'Keine passenden Punkte (nur Uploads/Löschungen ausgewählt)')
+}
+
+document.getElementById('logFilter').addEventListener('change', renderLog)
+document.getElementById('logReload').addEventListener('click', loadLog)
+document.getElementById('toDraft').addEventListener('click', draftFromSelection)
+
+// ==================== Patchnotes ====================
+let published = []
+
+function today() {
+  const d = new Date()
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
+function renderNotes() {
+  const cards = published.map((n, i) => {
+    const remove = el('button', { className: 'small', textContent: 'Entfernen' })
+    remove.addEventListener('click', async () => {
+      if (!confirm('„' + n.title + '“ aus den Patchnotes entfernen?')) return
+      await saveNotes(published.filter((_, j) => j !== i), 'Entfernt')
+    })
+    const edit = el('button', { className: 'small', textContent: 'In den Editor', title: 'Zum Bearbeiten in den Editor laden (danach erneut veröffentlichen)' })
+    edit.addEventListener('click', () => {
+      document.getElementById('noteDate').value = n.date
+      document.getElementById('noteTitle').value = n.title
+      document.getElementById('noteItems').value = n.items.join('\n')
+      editing = i
+      document.getElementById('noteHint').textContent = 'ersetzt „' + n.title + '“'
+      window.scrollTo(0, 0)
+    })
+    return el('div', { className: 'group note-card' },
+      el('h3', {}, n.title, el('span', { className: 'muted', textContent: n.date }), el('span', { className: 'spacer' }), edit, remove),
+      el('ul', {}, ...n.items.map((it) => el('li', { textContent: it }))),
+    )
+  })
+  document.getElementById('notesList').replaceChildren(
+    el('h2', { className: 'muted', textContent: 'Veröffentlicht (' + published.length + ')' }),
+    ...(cards.length ? cards : [el('div', { className: 'group' }, el('div', { className: 'empty', textContent: 'noch nichts veröffentlicht' }))]),
+  )
+}
+
+/** Index des Eintrags, der gerade im Editor bearbeitet wird (null = neuer Eintrag) */
+let editing = null
+
+async function loadNotes() {
+  if (!document.getElementById('noteDate').value) document.getElementById('noteDate').value = today()
+  try {
+    published = await api('/patchnotes', { method: 'GET' })
+    renderNotes()
+  } catch (e) {
+    notify('Patchnotes nicht ladbar: ' + e.message, true)
+  }
+}
+
+async function saveNotes(list, done) {
+  try {
+    published = await api('/patchnotes', { method: 'PUT', body: JSON.stringify(list) })
+    renderNotes()
+    notify(done)
+    return true
+  } catch (e) {
+    notify('Nicht gespeichert: ' + e.message, true)
+    return false
+  }
+}
+
+async function publish() {
+  const note = {
+    date: document.getElementById('noteDate').value,
+    title: document.getElementById('noteTitle').value.trim(),
+    items: document.getElementById('noteItems').value.split('\n').map((l) => l.trim()).filter(Boolean),
+  }
+  if (!note.date || !note.title || !note.items.length) return notify('Datum, Titel und mindestens ein Punkt nötig', true)
+  const rest = editing === null ? published : published.filter((_, j) => j !== editing)
+  const list = [note, ...rest].sort((a, b) => b.date.localeCompare(a.date))
+  if (await saveNotes(list, 'Veröffentlicht – in der Lobby sichtbar')) {
+    editing = null
+    document.getElementById('noteHint').textContent = ''
+    document.getElementById('noteTitle').value = ''
+    document.getElementById('noteItems').value = ''
+    document.getElementById('noteDate').value = today()
+  }
+}
+
+document.getElementById('publish').addEventListener('click', publish)

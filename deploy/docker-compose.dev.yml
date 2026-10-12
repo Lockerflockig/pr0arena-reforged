@@ -36,6 +36,8 @@ services:
       OVERRIDES_FILE: /data/overrides.json
       # Musik, Sounds, Hintergrund aus dem Dev-Panel
       ASSETS_DIR: /data/assets
+      # Änderungsprotokoll und veröffentlichte Patchnotes
+      DATA_DIR: /data
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       # Spieleinstellungen (Modi, Adventure-Werte, Kartensets): Datei ändern, dann `docker compose … restart backend`
