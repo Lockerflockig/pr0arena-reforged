@@ -61,11 +61,15 @@ services:
       API_BASE_URL: https://${API_DOMAIN}
       ALLOWED_ORIGIN: https://${ARENA_DOMAIN}
       RUST_LOG: ${RUST_LOG:-info}
+      # Dev-Panel: https://$ARENA_DOMAIN/dev (Passwort = secrets/admin_token)
+      DEV_PANEL: "1"
+      OVERRIDES_FILE: /data/overrides.json
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       # Spieleinstellungen (Modi, Adventure-Werte, Kartensets) ohne neues Image ändern:
-      # Datei bearbeiten, dann `docker compose restart backend`
+      # Datei bearbeiten, dann `docker compose restart backend` – oder im Dev-Panel
       - ../../backend/settings.toml:/app/settings.toml:ro
+      - backend_data:/data
     depends_on: [devapi]
 
   frontend:
@@ -87,6 +91,7 @@ secrets:
     file: ./secrets/devapi_login_password
 
 volumes:
+  backend_data:
   caddy_data:
   caddy_config:
   devapi_data:

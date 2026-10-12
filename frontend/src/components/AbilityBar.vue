@@ -32,20 +32,58 @@ const scanAllowed = computed(() =>
 
 const scores = computed(() => [props.view.players[0].score, props.view.players[1].score])
 const behind = computed(() => scores.value[props.me]! < scores.value[props.me === 0 ? 1 : 0]!)
+const leading = computed(() => scores.value[props.me]! > scores.value[props.me === 0 ? 1 : 0]!)
+
+// Regeln kommen vom Server (im Dev-Panel einstellbar); ohne Angabe die Standardwerte
+type When = 'attack' | 'defend' | 'both'
+type Condition = 'always' | 'behind' | 'not_leading'
+const DEFAULT_RULES: Record<Ability, { when?: When; condition: Condition }> = {
+  scan: { condition: 'behind' },
+  overload: { when: 'attack', condition: 'always' },
+  shield: { when: 'defend', condition: 'always' },
+}
+const rules = computed(() => ({ ...DEFAULT_RULES, ...((extra.value.rules ?? {}) as Partial<typeof DEFAULT_RULES>) }))
+
+const WHEN_TEXT: Record<When, string> = {
+  attack: 'Nur beim Angriff mit auswählen.',
+  defend: 'Nur beim Kontern mit auswählen.',
+  both: 'Beim Angriff oder beim Kontern mit auswählen.',
+}
+const WHEN_REASON: Record<When, string> = { attack: 'nur beim Angriff', defend: 'nur beim Kontern', both: 'nur beim Angriff oder Kontern' }
+const CONDITION_TEXT: Record<Condition, string> = {
+  always: '',
+  behind: 'Nur wenn du nach Punkten hinten liegst.',
+  not_leading: 'Nur wenn du nicht führst.',
+}
+/** Grund, wenn die Spiellage die Fähigkeit gerade sperrt */
+function conditionReason(a: Ability): string | null {
+  const c = rules.value[a].condition
+  if (c === 'behind' && !behind.value) return 'nur wenn du hinten liegst'
+  if (c === 'not_leading' && leading.value) return 'nur wenn du nicht führst'
+  return null
+}
+function whenAllows(a: Ability, kind: string | undefined) {
+  const w = rules.value[a].when ?? 'attack'
+  return (kind === 'attack' && w !== 'defend') || (kind === 'defend' && w !== 'attack')
+}
 
 /** Ausführliche Beschreibung für den Tooltip */
 const DETAILS: Record<Ability, () => string[]> = {
   scan: () => [
     'Du siehst vor deinem Angriff die komplette Hand des Gegners – bis die Runde vorbei ist.',
-    'Nur als Angreifer und nur, wenn du nach Punkten hinten liegst. Einmal pro Runde.',
+    CONDITION_TEXT[rules.value.scan.condition],
+    'Nur als Angreifer, einmal pro Runde.',
   ],
   overload: () => [
-    `Deine Angriffskarte bekommt in dieser Runde +${bonus.value} auf den gewählten Wert (max. 99).`,
-    'Nur beim Angriff mit auswählen. Der Gegner sieht, dass du sie eingesetzt hast.',
+    `Deine Karte bekommt in dieser Runde +${bonus.value} auf den gewählten Wert (max. 99).`,
+    WHEN_TEXT[rules.value.overload.when ?? 'attack'],
+    CONDITION_TEXT[rules.value.overload.condition],
+    'Der Gegner sieht, dass du sie eingesetzt hast.',
   ],
   shield: () => [
     'Verlierst du diese Runde, bekommt der Gegner keinen Punkt.',
-    'Nur beim Kontern mit auswählen.',
+    WHEN_TEXT[rules.value.shield.when ?? 'defend'],
+    CONDITION_TEXT[rules.value.shield.condition],
   ],
 }
 
@@ -56,14 +94,14 @@ function reason(a: Ability): string | null {
     if (scanAllowed.value) return null
     if (scanning.value) return 'diese Runde schon gescannt'
     if (main.value?.kind !== 'attack') return 'nur vor deinem Angriff'
-    if (!behind.value) return 'nur wenn du hinten liegst'
+    if (conditionReason('scan')) return conditionReason('scan')
     if (energy.value < costs.value.scan) return `braucht ${costs.value.scan} Energie`
     return 'gerade nicht möglich'
   }
   if (battleOptions.value.includes(a)) return null
-  if (a === 'overload' && main.value?.kind !== 'attack') return 'nur beim Angriff'
-  if (a === 'shield' && main.value?.kind !== 'defend') return 'nur beim Kontern'
+  if (!whenAllows(a, main.value?.kind)) return WHEN_REASON[rules.value[a].when ?? 'attack']
   if (used.value) return 'diese Runde schon eingesetzt'
+  if (conditionReason(a)) return conditionReason(a)
   if (energy.value < costs.value[a]) return `braucht ${costs.value[a]} Energie`
   return 'gerade nicht möglich'
 }
@@ -98,7 +136,7 @@ const list: Ability[] = ['scan', 'overload', 'shield']
           <strong>{{ ABILITIES[a].label }}</strong>
           <span class="tip-cost">{{ costs[a] }} Energie</span>
         </div>
-        <p v-for="(line, i) in DETAILS[a]()" :key="i">{{ line }}</p>
+        <p v-for="(line, i) in DETAILS[a]().filter(Boolean)" :key="i">{{ line }}</p>
         <p class="status" :class="{ blocked: !!reason(a) }">
           {{ reason(a) ? `Gerade nicht möglich: ${reason(a)}` : 'Jetzt einsetzbar' }}
         </p>

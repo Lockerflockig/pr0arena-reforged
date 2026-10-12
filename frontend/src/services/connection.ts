@@ -158,6 +158,9 @@ function handle(msg: ServerMsg) {
       // (Ergebnis-Anzeige eines beendeten Spiels bleibt stehen).
       if (game.current && game.current.game_id !== msg.game_id && !game.view?.outcome) game.clear()
       break
+    case 'config':
+      session.onConfig(msg)
+      break
     case 'lobby':
       lobby.queue = msg.queue
       lobby.games = msg.games

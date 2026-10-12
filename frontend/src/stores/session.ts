@@ -37,6 +37,9 @@ export const useSessionStore = defineStore('session', () => {
   const decks = ref<DeckInfo[]>([])
   const modes = ref<ModeInfo[]>([])
   const botsEnabled = ref(false)
+  /** Funktionen für alle (Dev-Panel); nicht genannt = an */
+  const features = ref<Record<string, boolean>>({})
+  const feature = (name: string) => features.value[name] !== false
   const deckId = ref<number | null>(null)
   const modeId = ref<string | null>(null)
   const toasts = ref<Toast[]>([])
@@ -54,9 +57,15 @@ export const useSessionStore = defineStore('session', () => {
     status.value = 'online'
     loginError.value = null
     user.value = msg.user
+    setDecks(msg.decks)
+    onConfig({ type: 'config', modes: msg.modes, bots_enabled: msg.bots_enabled, features: msg.features ?? {} })
+  }
+
+  /** Modi, KI und Funktionen – beim Login und wenn sie im Dev-Panel geändert werden */
+  function onConfig(msg: Extract<ServerMsg, { type: 'config' }>) {
     modes.value = msg.modes
     botsEnabled.value = msg.bots_enabled
-    setDecks(msg.decks)
+    features.value = msg.features
     const savedMode = remembered(MODE_KEY)
     if (!msg.modes.some((m) => m.id === modeId.value)) {
       modeId.value = msg.modes.find((m) => m.id === savedMode)?.id ?? msg.modes[0]?.id ?? null
@@ -91,11 +100,14 @@ export const useSessionStore = defineStore('session', () => {
     decks,
     modes,
     botsEnabled,
+    features,
+    feature,
     deckId,
     modeId,
     toasts,
     setDecks,
     onSession,
+    onConfig,
     selectDeck,
     selectMode,
     notify,

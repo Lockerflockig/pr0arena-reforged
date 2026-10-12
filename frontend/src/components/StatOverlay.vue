@@ -6,13 +6,17 @@ import type { Stat } from '../protocol'
 import { layoutFor } from '../cardLayouts'
 import { sampleBackgrounds } from '../utils/cardBackground'
 import { useSettingsStore } from '../stores/settings'
+import { useSessionStore } from '../stores/session'
 // Schrift der neueren Sets (Allstars, U1L, U6 Heroes, Unbreakable Bonds)
 import '@fontsource/orbitron/700.css'
 
 const props = defineProps<{ card: { image_url: string; stats?: Stat[] } }>()
 const settings = useSettingsStore()
+const session = useSessionStore()
 
-const layout = computed(() => (settings.statOverlay ? layoutFor(props.card.image_url) : null))
+const layout = computed(() =>
+  settings.statOverlay && session.feature('stat_overlay') ? layoutFor(props.card.image_url) : null,
+)
 const backgrounds = ref<Record<string, string> | null>(null)
 
 watch(

@@ -58,6 +58,8 @@ pub struct Config {
     pub bot_delay: Duration,
     /// Mindestabstand zwischen teuren Anfragen eines Clients (lösen pr0data-Aufrufe aus)
     pub expensive_cooldown: Duration,
+    /// Dev-Panel unter /dev (`DEV_PANEL=1`); Zugang mit dem Admin-Token
+    pub dev_panel: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -102,6 +104,7 @@ impl Config {
             settings_refresh: secs("SETTINGS_REFRESH_SECS", 5 * 60)?,
             bot_delay: Duration::from_millis(parse("BOT_DELAY_MS", 900)?),
             expensive_cooldown: Duration::from_millis(parse("EXPENSIVE_COOLDOWN_MS", 800)?),
+            dev_panel: parse::<u8>("DEV_PANEL", 0)? == 1,
         })
     }
 

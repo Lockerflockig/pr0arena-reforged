@@ -5,6 +5,8 @@
 //! gefilterter View und steigender `version`. Der Client ersetzt seinen Stand
 //! immer komplett durch die neueste View; `events` sind nur für Animationen.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::api::types::GameResult;
@@ -94,9 +96,17 @@ pub enum ServerMsg {
         decks: Vec<DeckInfo>,
         modes: Vec<ModeInfo>,
         bots_enabled: bool,
+        /// Funktionen für alle an/aus (Dev-Panel)
+        features: BTreeMap<String, bool>,
         /// Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
         /// einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
         game_id: Option<String>,
+    },
+    /// Einstellungen haben sich geändert (Dev-Panel) – gilt sofort in der Lobby
+    Config {
+        modes: Vec<ModeInfo>,
+        bots_enabled: bool,
+        features: BTreeMap<String, bool>,
     },
     Lobby {
         queue: Vec<QueueEntry>,

@@ -6,6 +6,7 @@ import type { Ability, AllowedAction, Card, CardId, ClientMsg } from '../protoco
 import { send } from '../services/connection'
 import { useGameStore } from '../stores/game'
 import { useSettingsStore } from '../stores/settings'
+import { useSessionStore } from '../stores/session'
 import { ABILITIES, modeUi } from '../modes'
 import { playSfx } from '../utils/audio'
 import GameCard from '../components/GameCard.vue'
@@ -19,6 +20,7 @@ import CardPreview from '../components/CardPreview.vue'
 
 const game = useGameStore()
 const settings = useSettingsStore()
+const session = useSessionStore()
 
 const view = computed(() => game.view!)
 const players = computed(() => game.players!)
@@ -125,6 +127,12 @@ function attack(stat: string) {
   if (ability.value) game.playOwnAbility(ability.value)
   act({ type: 'action', action: { kind: 'attack', card_id: picked.value, stat, ability: ability.value ?? undefined } })
 }
+/** Konter-Wert der gewählten Karte (mit Rapidfire-Bonus, falls beim Kontern erlaubt und gewählt) */
+const defendValue = computed(() => {
+  const base = pickedCard.value?.stats.find((s) => s.name === view.value.stat)?.value ?? 0
+  return ability.value === 'overload' ? Math.min(99, base + bonus.value) : base
+})
+
 function defend() {
   if (picked.value === null || game.waiting) return
   if (ability.value) game.playOwnAbility(ability.value)
@@ -203,7 +211,7 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 /** Spielende (Test-Animationen): Niederlage = „Systemausfall“ auf dem Brett, Sieg = Effekt im Ergebnis-Overlay */
 const endClass = computed(() => {
   const o = view.value.outcome
-  if (!o || game.isSpectator || o.winner === null || !settings.fx) return ''
+  if (!o || game.isSpectator || o.winner === null || !settings.fx || !session.feature('end_effects')) return ''
   return o.winner === game.me ? 'end-win' : 'end-loss'
 })
 </script>
@@ -309,7 +317,7 @@ const endClass = computed(() => {
         <!-- Kontern -->
         <button v-if="main?.kind === 'defend' && pickedCard" class="primary" @click="defend">
           Kontern
-          <span class="num">{{ pickedCard.stats.find((s) => s.name === view.stat)?.value ?? 0 }}</span>
+          <span class="num">{{ defendValue }}</span>
         </button>
 
         <!-- Supertrumpf -->

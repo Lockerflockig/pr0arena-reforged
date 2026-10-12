@@ -32,10 +32,18 @@ docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
 
 ## Admin (Test)
 `https://API_DOMAIN/admin` (gleiches Passwort):
-- **Spiele:** laufende Spiele, „Beenden“ bricht ohne Wertung ab.
+- **Spiele:** laufende Spiele beenden – Sieg für einen Spieler, Unentschieden oder Abbruch ohne Wertung.
 - **Spieler:** neue Tester anlegen (alle Karten + Startdeck). Jeder hat einen **persönlichen Login-Link** `https://API_DOMAIN/l/<schlüssel>` – zum Weitergeben, funktioniert ohne das Passwort. „Neuer Link“ macht den alten ungültig.
 - **Karten:** Werte ändern, gilt ab dem nächsten Spiel.
 - **Historie:** zurücksetzen (Historie und Bestenliste beginnen neu).
+
+## Dev-Panel (Arena-Server)
+`https://ARENA_DOMAIN/dev` – Benutzername egal, Passwort = Inhalt von `secrets/admin_token`.
+- **Balancing:** alle Modus- und Adventure-Werte, z.B. Rapidfire-Bonus, Kosten, Energie, und wann bzw. in welcher Spiellage Rapidfire, Schild und Scan erlaubt sind.
+- **Modi, KI, Kartensets** an/aus.
+- **Funktionen** für alle Spieler an/aus (Bestenliste, Patchnotes, Werte-Overlay, Übergänge, Spielende-Effekte, Handy-Vorschau).
+
+Jeder Wert zeigt, woher er kommt (Standard, `settings.toml`, pr0data, Dev-Panel); „zurücksetzen“ nimmt die Änderung zurück. Gespeichert wird im Volume `backend_data` (`/data/overrides.json`). Modi und Funktionen gelten sofort für alle in der Lobby, Spielregeln für neue Spiele.
 
 Testdaten stehen in `devapi/seed.sql` (User, Spieleinstellungen) und `devapi/cards.json` (Karten mit Stats und Bildpfaden). Jeder Testspieler besitzt jede Kartenvariante.
 

@@ -7,12 +7,14 @@ COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=backend-target,target=/src/target \
-    cargo build --release --locked && cp target/release/pr0_arena /pr0_arena
+    cargo build --release --locked && cp target/release/pr0_arena /pr0_arena     && mkdir -p /data-empty
 
 FROM gcr.io/distroless/cc-debian12:nonroot
 WORKDIR /app
 COPY --from=build /pr0_arena /app/pr0_arena
 COPY settings.toml /app/settings.toml
+# Datenordner (Dev-Panel-Einstellungen). Gehört nonroot, damit ein neues Volume hier beschreibbar ist.
+COPY --from=build --chown=nonroot:nonroot /data-empty /data
 
 # Nur nicht geheime Standardwerte. Secrets kommen als Dateien (Docker/Swarm Secrets).
 ENV HOST=0.0.0.0 \

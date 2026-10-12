@@ -189,6 +189,16 @@ impl Hub {
         }
     }
 
+    /// Geänderte Einstellungen an alle Verbundenen
+    pub fn push_config(&self) {
+        let s = self.settings.get();
+        let msg = ServerMsg::Config { modes: s.modes(), bots_enabled: s.bots_enabled, features: s.features.clone() };
+        let st = self.lock();
+        for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
+            conn.send(msg.clone());
+        }
+    }
+
     /// Laufendes Spiel eines Users (nur wenn es schon gestartet ist)
     pub fn current_game(&self, user_id: i64) -> Option<String> {
         let st = self.lock();

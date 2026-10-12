@@ -13,6 +13,9 @@ services:
       API_BASE_URL: https://tcg.pr0data.com
       ALLOWED_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN setzen, z.B. https://arena.example.org}
       RUST_LOG: info
+      # Dev-Panel unter /dev (Zugang mit dem Admin-Token). In Produktion nur bewusst einschalten,
+      # dann auch ein Volume für /data einhängen und OVERRIDES_FILE=/data/overrides.json setzen.
+      DEV_PANEL: "0"
     secrets:
       - source: pr0arena_pr0data_api_key
         target: pr0data_api_key

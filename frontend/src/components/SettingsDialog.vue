@@ -5,9 +5,11 @@
 import { onUnmounted, reactive, watch } from 'vue'
 import type { BattleDisplay } from '../stores/settings'
 import { useSettingsStore } from '../stores/settings'
+import { useSessionStore } from '../stores/session'
 import { nextTrack, playSfx, setVolumes } from '../utils/audio'
 
 const settings = useSettingsStore()
+const session = useSessionStore()
 
 const displays: { id: BattleDisplay; label: string }[] = [
   { id: 'auto', label: 'Automatisch' },
@@ -148,7 +150,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
           </div>
         </div>
 
-        <div class="row">
+        <div v-if="session.feature('stat_overlay')" class="row">
           <div class="label">
             <span>Aktuelle Kartenwerte anzeigen <span class="muted">(Test)</span></span>
             <button

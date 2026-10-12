@@ -31,10 +31,14 @@ services:
       ALLOWED_ORIGIN: http://localhost:8081
       RUST_LOG: info,pr0_arena=debug
       BOT_DELAY_MS: "600"
+      # Dev-Panel: http://localhost:8081/dev (Passwort = deploy/dev-secrets/admin_token)
+      DEV_PANEL: "1"
+      OVERRIDES_FILE: /data/overrides.json
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       # Spieleinstellungen (Modi, Adventure-Werte, Kartensets): Datei ändern, dann `docker compose … restart backend`
       - ../backend/settings.toml:/app/settings.toml:ro
+      - backend_data:/data
     depends_on: [devapi]
 
   frontend:
@@ -44,6 +48,9 @@ services:
       LOGIN_URL: http://localhost:8090      # „Anmelden“ führt zur devapi
     ports: ["8081:8080"]
     depends_on: [backend]
+
+volumes:
+  backend_data:
 
 # Dateien werden von dev-setup erzeugt und sind gitignored
 secrets:

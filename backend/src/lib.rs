@@ -4,6 +4,7 @@ pub mod bots;
 pub mod config;
 pub mod data;
 pub mod decks;
+pub mod dev;
 pub mod engine;
 pub mod game;
 pub mod hub;
@@ -35,12 +36,14 @@ pub struct App {
 }
 
 pub fn router(app: Arc<App>) -> Router {
+    let dev = if app.hub.cfg.dev_panel { dev::routes() } else { Router::new() };
     Router::new()
         .route("/ws", get(net::ws::handler))
         .route("/health", get(|| async { "OK" }))
         .route("/admin/status", get(admin_status))
         .route("/admin/games", get(admin_games))
         .route("/admin/games/:game_id/end", post(admin_end))
+        .merge(dev)
         .with_state(app)
 }
 
@@ -53,7 +56,7 @@ fn is_admin(app: &App, headers: &HeaderMap) -> bool {
         .is_some_and(|t| constant_time_eq(t.as_bytes(), app.admin_token.expose().as_bytes()))
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 

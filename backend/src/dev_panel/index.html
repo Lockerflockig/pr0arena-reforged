@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pr0arena Dev-Panel</title>
+<link rel="stylesheet" href="/dev/panel.css">
+<script src="/dev/panel.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>pr0arena <span class="muted">Dev-Panel</span></h1>
+  <nav>
+    <button data-tab="settings" class="on">Einstellungen</button>
+  </nav>
+  <div class="spacer"></div>
+  <span id="status" class="muted"></span>
+</header>
+<main>
+  <section id="settings" class="on">
+    <p class="note">
+      Reihenfolge: <span class="src src-default">Standard</span> &lt; <span class="src src-file">settings.toml</span>
+      &lt; <span class="src src-pr0data">pr0data</span> &lt; <span class="src src-panel">Dev-Panel</span>.
+      Spielregeln gelten für neue Spiele, Modi und Funktionen sofort für alle in der Lobby.
+    </p>
+    <p id="notPersistent" class="warn" hidden>OVERRIDES_FILE ist nicht gesetzt – Änderungen gehen beim Neustart des Servers verloren.</p>
+    <div class="toolbar">
+      <button id="save" class="primary" disabled>Speichern</button>
+      <button id="discard" disabled>Verwerfen</button>
+      <button id="reload" title="Werte von pr0data sofort neu abfragen">pr0data neu laden</button>
+      <span id="pending" class="muted"></span>
+    </div>
+    <div id="groups"></div>
+  </section>
+</main>
+<div id="msg"></div>
+</body>
+</html>

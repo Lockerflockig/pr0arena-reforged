@@ -1,5 +1,5 @@
-# Fallback-Spieleinstellungen. pr0data (/api/getsettings) hat Vorrang –
-# hier stehen nur Werte, die pr0data nicht liefert oder wenn pr0data nicht erreichbar ist.
+# Fallback-Spieleinstellungen. Priorität (höchste zuletzt): Standardwerte im Code < diese Datei
+# < pr0data (/api/getsettings) < Dev-Panel (/dev, gespeichert in OVERRIDES_FILE).
 
 [bots]
 enabled = true
@@ -20,13 +20,17 @@ hand_size = 3
 start_energy = 1
 max_energy = 3
 energy_per_point_conceded = 1
+# Bedingungen: "always" | "behind" (nur wer hinten liegt) | "not_leading" (hinten oder Gleichstand)
+# Wann (Rapidfire/Schild): "attack" | "defend" | "both"
 scan_cost = 1
+scan_condition = "behind"
 overload_cost = 1
 overload_bonus = 10
+overload_when = "attack"
+overload_condition = "always"
 shield_cost = 2
-shield_only_if_not_leading = false
-# Scan nur, wenn man hinten liegt (bei Gleichstand nicht)
-scan_only_if_behind = true
+shield_when = "defend"
+shield_condition = "always"
 
 # Kartensets: false = Karten dieses Sets können nicht ins Deck und fallen beim Spielstart aus dem Deck.
 # Nicht genannte Sets und Karten ohne Set-Angabe sind aktiv.
@@ -37,3 +41,12 @@ allstars = true
 u1l = true
 u6heroes = true
 unbreakable_bonds = true
+
+# Funktionen für alle Spieler an/aus (Standard: alle an)
+[features]
+leaderboard = true
+patchnotes = true
+stat_overlay = true
+screen_transitions = true
+end_effects = true
+touch_preview = true

@@ -22,6 +22,8 @@ const MUSIC_DUCK = 0.35
 const game = useGameStore()
 const lobby = useLobbyStore()
 const session = useSessionStore()
+/** Effekte: Einstellung des Spielers und Funktion für alle */
+const fxOn = computed(() => settings.fx && session.feature('end_effects'))
 const settings = useSettingsStore()
 const outcome = computed(() => game.view?.outcome ?? null)
 const names = computed(() => game.players?.map((p) => p.name) ?? ['', ''])
@@ -43,7 +45,7 @@ watch(
       game.endSfx = null
       await nextTick()
       if (sfx) playSfx(sfx)
-      if (tone.value === 'good' && fx.value && settings.fx && motionAllowed()) playSupernova(fx.value)
+      if (tone.value === 'good' && fx.value && fxOn.value && motionAllowed()) playSupernova(fx.value)
     }, DELAY_MS)
   },
   { immediate: true },
@@ -187,7 +189,7 @@ function leave() {
 </script>
 
 <template>
-  <div v-if="outcome && visible" class="overlay pop-in" :class="[tone, { fx: settings.fx }]">
+  <div v-if="outcome && visible" class="overlay pop-in" :class="[tone, { fx: fxOn }]">
     <canvas ref="fx" class="fx-canvas" aria-hidden="true" />
     <div class="box panel" :class="tone" role="dialog" :aria-label="title">
       <h2 class="title" aria-hidden="true">

@@ -5,6 +5,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Card } from '../protocol'
 import { hidePreview, preview, previewAt, previewTargets, showPreview } from '../utils/cardPreview'
+import { useSessionStore } from '../stores/session'
 import StatOverlay from './StatOverlay.vue'
 
 const props = defineProps<{
@@ -25,6 +26,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ click: [] }>()
+const session = useSessionStore()
 
 // ---------- Touch: halten / wischen = Vorschau, kurz tippen = wählen ----------
 const HOLD_MS = 180
@@ -46,7 +48,7 @@ function startPreview() {
   if (root.value) showPreview(root.value)
 }
 function onPointerDown(e: PointerEvent) {
-  if (!props.zoom || e.pointerType === 'mouse') return
+  if (!props.zoom || e.pointerType === 'mouse' || !session.feature('touch_preview')) return
   swallowClick = false
   pressStart = { x: e.clientX, y: e.clientY }
   // Bewegungen weiter hierher melden, auch wenn der Finger über andere Karten wischt

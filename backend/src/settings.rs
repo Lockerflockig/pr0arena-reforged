@@ -1,12 +1,14 @@
 //! Spieleinstellungen, dynamisch geladen. Priorität (höchste zuletzt):
-//! 1. Standardwerte im Code (in den Modi)
+//! 1. Standardwerte im Code (in den Modi, `FEATURES`)
 //! 2. lokale Datei `settings.toml` (optional, `SETTINGS_FILE`)
 //! 3. pr0data `/api/getsettings` – überschreibt Feld für Feld
+//! 4. Dev-Panel (`/dev`), gespeichert in `OVERRIDES_FILE` – überschreibt Feld für Feld
 //!
-//! Wird regelmäßig neu geladen. Schlägt das Laden fehl, bleibt der letzte gültige Stand.
+//! pr0data wird regelmäßig neu geladen. Schlägt das Laden fehl, bleibt der letzte gültige Stand.
 //! Laufende Spiele behalten ihre Regeln; nur neue Spiele bekommen neue Einstellungen.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use serde_json::{json, Value};
@@ -15,12 +17,21 @@ use crate::data::DataSource;
 use crate::engine::ModeInfo;
 use crate::modes::Registry;
 
+/// Funktionen, die für alle Spieler an- und abgeschaltet werden können (Standard: an).
+/// Ausgewertet im Frontend; die Beschriftungen stehen im Dev-Panel.
+pub const FEATURES: &[&str] =
+    &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview"];
+
 /// Aktuell gültige Einstellungen (unveränderlich, wird als Ganzes ersetzt).
 pub struct Snapshot {
     pub registry: Registry,
     pub bots_enabled: bool,
     /// Ausgeschaltete Kartensets (`[sets] name = false`); Karten ohne Set sind immer aktiv
     pub disabled_sets: BTreeSet<String>,
+    /// Alle bekannten Funktionen mit Zustand
+    pub features: BTreeMap<String, bool>,
+    /// Alle Ebenen zusammengeführt, inkl. Standardwerten – für das Dev-Panel
+    pub effective: Value,
     /// Woher die Werte stammen – fürs Logging/Admin
     pub source: &'static str,
 }
@@ -37,6 +48,10 @@ impl Snapshot {
 
 pub struct SettingsStore {
     file: Value,
+    /// Letzte gültige Antwort von pr0data
+    api: RwLock<Option<Value>>,
+    overrides: RwLock<Value>,
+    overrides_path: Option<PathBuf>,
     current: RwLock<Arc<Snapshot>>,
 }
 
@@ -67,8 +82,36 @@ impl SettingsStore {
                 Err(e) => return Err(SettingsError::File { path: path.into(), msg: e.to_string() }),
             },
         };
-        let snapshot = build(&file, None, "datei")?;
-        Ok(Self { file, current: RwLock::new(Arc::new(snapshot)) })
+        let snapshot = build_layers(&file, None, &json!({}), "datei")?;
+        Ok(Self {
+            file,
+            api: RwLock::new(None),
+            overrides: RwLock::new(json!({})),
+            overrides_path: None,
+            current: RwLock::new(Arc::new(snapshot)),
+        })
+    }
+
+    /// Änderungen aus dem Dev-Panel in dieser Datei speichern und beim Start laden.
+    /// Eine kaputte oder unpassende Datei wird gemeldet und ignoriert (der Server startet trotzdem).
+    pub fn with_overrides_file(mut self, path: &str) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(text) => match serde_json::from_str::<Value>(&text) {
+                Ok(v) if v.is_object() => match build_layers(&self.file, None, &v, "datei") {
+                    Ok(snapshot) => {
+                        tracing::info!("Dev-Panel-Einstellungen aus {path} geladen");
+                        self.overrides = RwLock::new(v);
+                        self.current = RwLock::new(Arc::new(snapshot));
+                    }
+                    Err(e) => tracing::error!("Dev-Panel-Einstellungen in {path} ungültig ({e}) – ignoriert"),
+                },
+                _ => tracing::error!("Dev-Panel-Einstellungen in {path} sind kein JSON-Objekt – ignoriert"),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => tracing::error!("Dev-Panel-Einstellungen {path} nicht lesbar ({e}) – ignoriert"),
+        }
+        self.overrides_path = Some(path.into());
+        self
     }
 
     pub fn get(&self) -> Arc<Snapshot> {
@@ -85,7 +128,8 @@ impl SettingsStore {
                 return false;
             }
         };
-        match build(&self.file, Some(&api), "pr0data") {
+        let overrides = self.overrides();
+        match build_layers(&self.file, Some(&api), &overrides, "pr0data") {
             Ok(snapshot) => {
                 tracing::info!(
                     "Einstellungen geladen ({}): Modi {:?}, Bots {}",
@@ -93,6 +137,7 @@ impl SettingsStore {
                     snapshot.registry.list().iter().map(|m| m.id).collect::<Vec<_>>(),
                     snapshot.bots_enabled
                 );
+                *self.api.write().expect("settings lock") = Some(api);
                 *self.current.write().expect("settings lock") = Arc::new(snapshot);
                 true
             }
@@ -101,6 +146,41 @@ impl SettingsStore {
                 false
             }
         }
+    }
+
+    pub fn overrides(&self) -> Value {
+        self.overrides.read().expect("settings lock").clone()
+    }
+
+    /// Die einzelnen Ebenen (ohne Standardwerte) – für das Dev-Panel
+    pub fn layers(&self) -> Value {
+        let api = self.api.read().expect("settings lock").as_ref().map(from_pr0data);
+        json!({ "file": self.file, "pr0data": api, "overrides": self.overrides() })
+    }
+
+    pub fn persistent(&self) -> bool {
+        self.overrides_path.is_some()
+    }
+
+    /// Neue Dev-Panel-Einstellungen: prüfen, speichern, sofort übernehmen.
+    pub fn set_overrides(&self, overrides: Value) -> Result<Arc<Snapshot>, SettingsError> {
+        if !overrides.is_object() {
+            return Err(SettingsError::Invalid("Einstellungen müssen ein Objekt sein".into()));
+        }
+        let api = self.api.read().expect("settings lock").clone();
+        let source = if api.is_some() { "pr0data" } else { "datei" };
+        let snapshot = Arc::new(build_layers(&self.file, api.as_ref(), &overrides, source)?);
+        if let Some(path) = &self.overrides_path {
+            let text = serde_json::to_string_pretty(&overrides).expect("JSON serialisierbar");
+            let tmp = path.with_extension("tmp");
+            std::fs::write(&tmp, text)
+                .and_then(|_| std::fs::rename(&tmp, path))
+                .map_err(|e| SettingsError::File { path: path.display().to_string(), msg: e.to_string() })?;
+        }
+        *self.overrides.write().expect("settings lock") = overrides;
+        *self.current.write().expect("settings lock") = snapshot.clone();
+        tracing::warn!("Dev-Panel: Einstellungen geändert");
+        Ok(snapshot)
     }
 }
 
@@ -148,11 +228,27 @@ fn merge(base: &mut Value, over: &Value) {
     }
 }
 
+/// Standardwerte aller Einstellungen im Format von `settings.toml`
+pub fn defaults() -> Value {
+    json!({
+        "bots": { "enabled": true },
+        "modes": crate::modes::defaults(),
+        "sets": {},
+        "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(true))).collect::<serde_json::Map<_, _>>(),
+    })
+}
+
+#[cfg(test)]
 fn build(file: &Value, api: Option<&Value>, source: &'static str) -> Result<Snapshot, SettingsError> {
+    build_layers(file, api, &json!({}), source)
+}
+
+fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'static str) -> Result<Snapshot, SettingsError> {
     let mut effective = file.clone();
     if let Some(api) = api {
         merge(&mut effective, &from_pr0data(api));
     }
+    merge(&mut effective, overrides);
 
     let modes: BTreeMap<String, Value> = match &effective["modes"] {
         Value::Null => BTreeMap::new(),
@@ -184,8 +280,25 @@ fn build(file: &Value, api: Option<&Value>, source: &'static str) -> Result<Snap
         }
         _ => return Err(SettingsError::Invalid("[sets] muss eine Tabelle sein".into())),
     };
+    let mut features: BTreeMap<String, bool> = FEATURES.iter().map(|f| (f.to_string(), true)).collect();
+    match &effective["features"] {
+        Value::Null => {}
+        Value::Object(map) => {
+            for (name, on) in map {
+                let Some(slot) = features.get_mut(name) else {
+                    return Err(SettingsError::Invalid(format!("unbekannte Funktion „{name}“")));
+                };
+                *slot = on
+                    .as_bool()
+                    .ok_or_else(|| SettingsError::Invalid(format!("features.{name} muss true/false sein, nicht {on}")))?;
+            }
+        }
+        _ => return Err(SettingsError::Invalid("[features] muss eine Tabelle sein".into())),
+    }
 
-    Ok(Snapshot { registry, bots_enabled, disabled_sets, source })
+    let mut with_defaults = defaults();
+    merge(&mut with_defaults, &effective);
+    Ok(Snapshot { registry, bots_enabled, disabled_sets, features, effective: with_defaults, source })
 }
 
 #[cfg(test)]
@@ -259,6 +372,31 @@ mod tests {
 
         let bad: toml::Table = "[sets]\nclassic = \"ja\"".parse().unwrap();
         assert!(build(&serde_json::to_value(bad).unwrap(), None, "datei").is_err());
+    }
+
+    #[test]
+    fn overrides_win_and_features_are_checked() {
+        let api = json!({ "combat_settings": { "max_score": 3 } });
+        let o = json!({ "modes": { "classic": { "max_score": 9 } }, "features": { "leaderboard": false } });
+        let snap = build_layers(&file(), Some(&api), &o, "pr0data").unwrap();
+        assert_eq!(snap.effective["modes"]["classic"]["max_score"], 9, "Dev-Panel vor pr0data");
+        assert!(!snap.features["leaderboard"]);
+        assert!(snap.features["patchnotes"], "nicht genannt → an");
+        assert_eq!(snap.effective["modes"]["chaos"]["overload_bonus"], 10, "Standardwert sichtbar");
+        assert!(build_layers(&file(), None, &json!({ "features": { "gibtsnicht": true } }), "datei").is_err());
+    }
+
+    #[test]
+    fn overrides_are_saved_and_invalid_ones_rejected() {
+        let path = std::env::temp_dir().join(format!("pr0arena-overrides-test-{}.json", std::process::id()));
+        let path = path.to_str().unwrap();
+        let store = SettingsStore::new(None).unwrap().with_overrides_file(path);
+        assert!(store.set_overrides(json!({ "modes": { "chaos": { "max_energy": 0 } } })).is_err());
+        store.set_overrides(json!({ "modes": { "chaos": { "overload_bonus": 25 } } })).unwrap();
+        assert_eq!(store.get().effective["modes"]["chaos"]["overload_bonus"], 25);
+        let reloaded = SettingsStore::new(None).unwrap().with_overrides_file(path);
+        assert_eq!(reloaded.get().effective["modes"]["chaos"]["overload_bonus"], 25, "nach Neustart noch da");
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

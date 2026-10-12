@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::engine::table::{compare, Table};
@@ -17,7 +17,7 @@ use crate::engine::{
     ModeInfo, Outcome, Phase, RoundRecord, RuleError, Seat, SetupError, Viewer,
 };
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct SupertrumpfConfig {
     pub max_rounds: u32,

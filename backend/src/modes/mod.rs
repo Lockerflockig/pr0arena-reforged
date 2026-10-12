@@ -59,6 +59,20 @@ impl Registry {
     }
 }
 
+/// Standardwerte aller Modi im Format von `[modes]` (für das Dev-Panel)
+pub fn defaults() -> serde_json::Value {
+    let with_enabled = |cfg: serde_json::Value| {
+        let mut cfg = cfg;
+        cfg["enabled"] = true.into();
+        cfg
+    };
+    serde_json::json!({
+        "classic": with_enabled(serde_json::to_value(classic::ClassicConfig::default()).expect("serialisierbar")),
+        "supertrumpf": with_enabled(serde_json::to_value(supertrumpf::SupertrumpfConfig::default()).expect("serialisierbar")),
+        "chaos": with_enabled(serde_json::to_value(chaos::ChaosConfig::default()).expect("serialisierbar")),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

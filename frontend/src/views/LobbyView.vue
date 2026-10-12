@@ -90,8 +90,8 @@ function formatDate(s?: string) {
       <nav>
         <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">Decks</button>
         <button class="ghost" @click="openHistory">Historie</button>
-        <button class="ghost" @click="openLeaderboard">Bestenliste</button>
-        <button class="ghost" :class="{ unseen }" @click="openPatchnotes">
+        <button v-if="session.feature('leaderboard')" class="ghost" @click="openLeaderboard">Bestenliste</button>
+        <button v-if="session.feature('patchnotes')" class="ghost" :class="{ unseen }" @click="openPatchnotes">
           Patchnotes<span v-if="unseen" class="dot" aria-label="neu"></span>
         </button>
         <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>

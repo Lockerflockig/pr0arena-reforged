@@ -5,11 +5,14 @@
 //! - Rapidfire (intern `overload`, 1, nur Angreifer): eigene Karte +10 in dieser Runde, für den Gegner sichtbar
 //! - Schild (2, nur Verteidiger): verliert man die Runde, bekommt der Gegner keinen Punkt
 //!
+//! Wann Rapidfire und Schild gehen (Angriff/Konter) und in welcher Spiellage, ist einstellbar
+//! (`*_when`, `*_condition`); die Angaben oben sind die Standardwerte.
+//!
 //! Baut auf `ClassicGame` auf – die Grundregeln stehen nur dort.
 
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::classic::{BattleMods, ClassicConfig, ClassicGame};
@@ -22,7 +25,34 @@ use crate::engine::{
 pub const SCAN: &str = "scan";
 pub const OVERLOAD: &str = "overload";
 pub const SHIELD: &str = "shield";
-#[derive(Debug, Clone, Deserialize)]
+
+/// Bei welcher Aktion eine Kampf-Fähigkeit mit ausgewählt werden darf
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum When {
+    Attack,
+    Defend,
+    Both,
+}
+
+impl When {
+    fn includes(self, kind: When) -> bool {
+        self == When::Both || self == kind
+    }
+}
+
+/// In welcher Spiellage eine Fähigkeit freigeschaltet ist
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Condition {
+    Always,
+    /// nur wer nach Punkten hinten liegt (bei Gleichstand nicht)
+    Behind,
+    /// nur wer nicht führt (hinten oder Gleichstand)
+    NotLeading,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ChaosConfig {
     pub max_score: u32,
@@ -32,13 +62,14 @@ pub struct ChaosConfig {
     /// Energie, wenn der Gegner einen Punkt macht
     pub energy_per_point_conceded: u32,
     pub scan_cost: u32,
+    pub scan_condition: Condition,
     pub overload_cost: u32,
     pub overload_bonus: u32,
+    pub overload_when: When,
+    pub overload_condition: Condition,
     pub shield_cost: u32,
-    /// Schild nur, wenn man nicht führt (reines Aufholwerkzeug)
-    pub shield_only_if_not_leading: bool,
-    /// Scan nur, wenn man hinten liegt (bei Gleichstand nicht) – Aufholwerkzeug
-    pub scan_only_if_behind: bool,
+    pub shield_when: When,
+    pub shield_condition: Condition,
 }
 
 impl Default for ChaosConfig {
@@ -51,11 +82,14 @@ impl Default for ChaosConfig {
             energy_per_point_conceded: 1,
             // Werte per Simulation geprüft (balance_report), siehe PLAN.md „Chaos v2“
             scan_cost: 1,
+            scan_condition: Condition::Behind,
             overload_cost: 1,
             overload_bonus: 10,
+            overload_when: When::Attack,
+            overload_condition: Condition::Always,
             shield_cost: 2,
-            shield_only_if_not_leading: false,
-            scan_only_if_behind: true,
+            shield_when: When::Defend,
+            shield_condition: Condition::Always,
         }
     }
 }
@@ -141,28 +175,37 @@ impl ChaosGame {
 
     /// Ist die Fähigkeit für `seat` in der aktuellen Spiellage überhaupt freigeschaltet?
     fn unlocked(&self, seat: Seat, ability: &str) -> bool {
-        match ability {
-            SHIELD => !(self.cfg.shield_only_if_not_leading && self.leading(seat)),
-            SCAN => !self.cfg.scan_only_if_behind || self.behind(seat),
-            _ => true,
+        let condition = match ability {
+            SCAN => self.cfg.scan_condition,
+            OVERLOAD => self.cfg.overload_condition,
+            SHIELD => self.cfg.shield_condition,
+            _ => return false,
+        };
+        match condition {
+            Condition::Always => true,
+            Condition::Behind => self.behind(seat),
+            Condition::NotLeading => !self.leading(seat),
         }
     }
 
+    /// Kampf-Fähigkeiten, die zu dieser Aktion (Angriff oder Konter) passen
+    fn battle_abilities(&self, kind: When) -> Vec<&'static str> {
+        [(OVERLOAD, self.cfg.overload_when), (SHIELD, self.cfg.shield_when)]
+            .into_iter()
+            .filter(|(_, when)| when.includes(kind))
+            .map(|(a, _)| a)
+            .collect()
+    }
+
     /// Prüft eine mit Angriff/Konter eingesetzte Fähigkeit (ohne etwas zu ändern).
-    /// `allowed_here`: die Fähigkeit, die zu dieser Aktion passt (Angriff → Rapidfire, Konter → Schild).
-    fn check_battle_ability(
-        &self,
-        seat: Seat,
-        ability: &Option<String>,
-        allowed_here: &'static str,
-    ) -> Result<Option<&'static str>, RuleError> {
+    fn check_battle_ability(&self, seat: Seat, ability: &Option<String>, kind: When) -> Result<Option<&'static str>, RuleError> {
         let Some(name) = ability else { return Ok(None) };
         let ability = match name.as_str() {
             OVERLOAD => OVERLOAD,
             SHIELD => SHIELD,
             _ => return Err(RuleError::UnknownAbility(name.clone())),
         };
-        if ability != allowed_here {
+        if !self.battle_abilities(kind).contains(&ability) {
             return Err(RuleError::ActionNotAllowed);
         }
         if self.used[seat.index()].is_some() {
@@ -241,10 +284,10 @@ impl ChaosGame {
             .into_iter()
             .map(|a| match a {
                 AllowedAction::Attack { card_ids, .. } => {
-                    AllowedAction::Attack { card_ids, abilities: self.affordable(seat, &[OVERLOAD]) }
+                    AllowedAction::Attack { card_ids, abilities: self.affordable(seat, &self.battle_abilities(When::Attack)) }
                 }
                 AllowedAction::Defend { card_ids, .. } => {
-                    AllowedAction::Defend { card_ids, abilities: self.affordable(seat, &[SHIELD]) }
+                    AllowedAction::Defend { card_ids, abilities: self.affordable(seat, &self.battle_abilities(When::Defend)) }
                 }
                 other => other,
             })
@@ -268,7 +311,7 @@ impl Game for ChaosGame {
             Action::Special { name } if name == SCAN => self.scan(seat),
             Action::Special { name } => Err(RuleError::UnknownAbility(name)),
             Action::Attack { card_id, stat, ability } => {
-                let ability = self.check_battle_ability(seat, &ability, OVERLOAD)?;
+                let ability = self.check_battle_ability(seat, &ability, When::Attack)?;
                 let mut events = self.inner.attack(seat, card_id, stat)?;
                 if let Some(a) = ability {
                     self.spend(seat, a, &mut events);
@@ -276,7 +319,7 @@ impl Game for ChaosGame {
                 Ok(events)
             }
             Action::Defend { card_id, ability } => {
-                let ability = self.check_battle_ability(seat, &ability, SHIELD)?;
+                let ability = self.check_battle_ability(seat, &ability, When::Defend)?;
                 self.inner.check_defend(seat, card_id)?;
                 let mut events = Vec::new();
                 if let Some(a) = ability {
@@ -310,6 +353,12 @@ impl Game for ChaosGame {
             "max_energy": self.cfg.max_energy,
             "costs": { SCAN: self.cfg.scan_cost, OVERLOAD: self.cfg.overload_cost, SHIELD: self.cfg.shield_cost },
             "overload_bonus": self.cfg.overload_bonus,
+            // Regeln für die Erklärungen in der Oberfläche
+            "rules": {
+                SCAN: { "condition": self.cfg.scan_condition },
+                OVERLOAD: { "when": self.cfg.overload_when, "condition": self.cfg.overload_condition },
+                SHIELD: { "when": self.cfg.shield_when, "condition": self.cfg.shield_condition },
+            },
             // öffentlich: in dieser Runde eingesetzte Fähigkeiten
             "used": self.used,
             // nur für den Betrachter: sieht er gerade die Gegnerhand per Scan?
@@ -373,7 +422,7 @@ mod tests {
     }
 
     fn rich() -> ChaosConfig {
-        ChaosConfig { start_energy: 3, scan_only_if_behind: false, ..Default::default() }
+        ChaosConfig { start_energy: 3, scan_condition: Condition::Always, ..Default::default() }
     }
 
     #[test]
@@ -469,6 +518,25 @@ mod tests {
         assert_eq!(v.allowed.len(), 1);
         let AllowedAction::Defend { abilities, .. } = &v.allowed[0] else { panic!() };
         assert_eq!(abilities, &vec![SHIELD.to_string()], "Verteidiger: nur Schild");
+    }
+
+    #[test]
+    fn when_and_condition_are_configurable() {
+        let cfg = ChaosConfig { overload_when: When::Both, shield_when: When::Both, ..rich() };
+        let mut g = duel(50, 45, cfg);
+        let v = g.view(Viewer::Player(Seat::One));
+        let AllowedAction::Attack { abilities, .. } = &v.allowed[0] else { panic!() };
+        assert_eq!(abilities, &vec![OVERLOAD.to_string(), SHIELD.to_string()]);
+        attack(&mut g, None).unwrap();
+        // Verteidiger dreht die Runde mit Rapidfire
+        let ev = defend(&mut g, Some(OVERLOAD)).unwrap();
+        assert!(ev.iter().any(|e| matches!(e, Event::Battle { winner: Some(Seat::Two), values: [50, 55], .. })));
+
+        let cfg = ChaosConfig { overload_condition: Condition::Behind, ..rich() };
+        let mut g = duel(50, 50, cfg);
+        assert_eq!(attack(&mut g, Some(OVERLOAD)), Err(RuleError::ActionNotAllowed), "0:0 – nicht hinten");
+        g.inner.t.side_mut(Seat::Two).score = 1;
+        assert!(attack(&mut g, Some(OVERLOAD)).is_ok(), "0:1 – hinten");
     }
 }
 
@@ -609,10 +677,10 @@ mod balance {
         }
         // Varianten zum Vergleich (nur Chaos, gleiche Decks)
         for (label, cfg) in [
-            ("Scan immer", serde_json::json!({ "scan_only_if_behind": false })),
+            ("Scan immer", serde_json::json!({ "scan_condition": "always" })),
             ("Schild 1", serde_json::json!({ "shield_cost": 1 })),
             ("Schild 3", serde_json::json!({ "shield_cost": 3 })),
-            ("Schild nicht führend", serde_json::json!({ "shield_only_if_not_leading": true })),
+            ("Schild nicht führend", serde_json::json!({ "shield_condition": "not_leading" })),
             ("Rapidfire +20", serde_json::json!({ "overload_bonus": 20 })),
             ("Energie +2/Punkt", serde_json::json!({ "energy_per_point_conceded": 2 })),
             ("Start 0 Energie", serde_json::json!({ "start_energy": 0 })),

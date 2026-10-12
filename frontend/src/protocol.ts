@@ -224,9 +224,12 @@ export type ServerMsg =
       decks: DeckInfo[]
       modes: ModeInfo[]
       bots_enabled: boolean
+      /** Funktionen für alle an/aus (Dev-Panel); fehlt = an */
+      features?: Record<string, boolean>
       /** laufendes Spiel (nach Reconnect); null = keins */
       game_id: string | null
     }
+  | { type: 'config'; modes: ModeInfo[]; bots_enabled: boolean; features: Record<string, boolean> }
   | { type: 'lobby'; queue: QueueEntry[]; games: GameSummary[] }
   | { type: 'queued'; mode: string }
   | { type: 'queue_left' }

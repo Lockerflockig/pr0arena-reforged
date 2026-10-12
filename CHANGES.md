@@ -5,6 +5,30 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dev-Panel im Arena-Server (Schritt 1: Balancing & Funktionen)
+
+**Ergebnis:**
+- Neues Dev-Panel unter `/dev` im Backend (nur mit `DEV_PANEL=1`, Zugang mit dem Admin-Token als Passwort; ändernde Aufrufe zusätzlich mit `X-Admin: 1`). nginx leitet `/dev` ans Backend weiter. Seite ohne Inline-Skripte, damit die CSP greift.
+- Einstellungen als Formular: KI, Funktionen, Kartensets, Classic, Supertrumpf, Adventure. Je Wert die Herkunft (Standard / settings.toml / pr0data / Dev-Panel), Standardwert und „zurücksetzen“.
+- Neue Ebene über pr0data: Dev-Panel-Werte haben Vorrang, gespeichert in `OVERRIDES_FILE` (Volume `backend_data`). Ungültige Werte werden mit Meldung abgelehnt. „pr0data neu laden“ statt auf das 5-Minuten-Intervall zu warten.
+- Adventure-Regeln einstellbar: `scan_condition`, `overload_when`/`overload_condition`, `shield_when`/`shield_condition` (wann: Angriff/Kontern/beides; Lage: immer/hinten/nicht führend). Ersetzt `scan_only_if_behind` und `shield_only_if_not_leading`. Die Oberfläche erklärt die eingestellten Regeln.
+- Funktionen für alle an/aus: Bestenliste, Patchnotes, Werte-Overlay, Übergänge, Spielende-Effekte, Handy-Vorschau. Änderungen gehen per neuer Nachricht `config` sofort an alle Verbundenen (auch Modi/KI).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/dev.rs`, `backend/src/dev_panel/*` | **Neu:** Routen, Zugang, Feldbeschreibung; Seite, Skript, Styles. |
+| `backend/src/settings.rs` | Ebene „Dev-Panel“ (laden, prüfen, speichern), `features`, `effective` mit Standardwerten. Tests. |
+| `backend/src/modes/chaos.rs`, `mod.rs`, `classic.rs`, `supertrumpf.rs` | `When`/`Condition`, Regeln in `view.extra.rules`, `modes::defaults()`. Test. |
+| `backend/src/net/protocol.rs`, `ws.rs`, `hub.rs`, `config.rs`, `main.rs`, `lib.rs` | `features` in `session`, `config`-Nachricht, `push_config`, `DEV_PANEL`, `OVERRIDES_FILE`. |
+| `backend/settings.toml`, `backend/Dockerfile` | Neue Regelfelder, `[features]`; `/data` für nonroot. |
+| `frontend/nginx.conf.template` | `/dev` → Backend. |
+| `frontend/src/stores/session.ts`, `services/connection.ts`, `protocol.ts` | `features`, `config`. |
+| `frontend/src/App.vue`, `views/GameView.vue`, `views/LobbyView.vue`, `components/ResultOverlay.vue`, `StatOverlay.vue`, `SettingsDialog.vue`, `GameCard.vue` | Funktionen beachten; Konter-Wert mit Rapidfire. |
+| `frontend/src/components/AbilityBar.vue` | Erklärungen aus den Regeln des Servers. |
+| `deploy/docker-compose.dev.yml`, `deploy/testserver/docker-compose.yml`, `README.md`, `deploy/stack.yml` | `DEV_PANEL=1`, Volume, Anleitung; Produktion: aus. |
+
+---
+
 ## Patchnotes in der Lobby · aktuelle Werte im Deck-Editor
 
 **Ergebnis:**

@@ -56,7 +56,7 @@ const arrivedByWarp = ref(false)
 watch(screen, async (next, prev) => {
   const forward = next === 'game' && (prev === 'lobby' || prev === 'decks')
   const back = prev === 'game' && next === 'lobby' && !lobby.startingGame
-  if (!(forward || back) || !settings.fx || !motionAllowed()) {
+  if (!(forward || back) || !settings.fx || !session.feature('screen_transitions') || !motionAllowed()) {
     arrivedByWarp.value = false
     shown.value = next
     return

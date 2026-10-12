@@ -47,7 +47,13 @@ async fn main() {
     let cfg = Config::from_env().unwrap_or_else(|e| fail(e));
     let secrets = Secrets::from_files().unwrap_or_else(|e| fail(e));
     let settings_file = std::env::var("SETTINGS_FILE").unwrap_or_else(|_| "settings.toml".into());
-    let settings = Arc::new(SettingsStore::new(Some(&settings_file)).unwrap_or_else(|e| fail(e)));
+    let mut settings = SettingsStore::new(Some(&settings_file)).unwrap_or_else(|e| fail(e));
+    // Dev-Panel: Änderungen überleben Neustarts nur mit dieser Datei (in einem Volume)
+    match std::env::var("OVERRIDES_FILE") {
+        Ok(path) if !path.is_empty() => settings = settings.with_overrides_file(&path),
+        _ => tracing::warn!("OVERRIDES_FILE nicht gesetzt – Änderungen im Dev-Panel gelten nur bis zum Neustart"),
+    }
+    let settings = Arc::new(settings);
 
     let data: Arc<dyn DataSource> =
         Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));

@@ -171,6 +171,7 @@ async fn run(socket: WebSocket, app: Arc<App>) {
         decks,
         modes: snapshot.modes(),
         bots_enabled: snapshot.bots_enabled,
+        features: snapshot.features.clone(),
         game_id: app.hub.current_game(user.id),
     });
     let _ = tx.try_send(app.hub.lobby());

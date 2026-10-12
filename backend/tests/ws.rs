@@ -138,6 +138,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         settings_refresh: Duration::from_secs(300),
         bot_delay: Duration::from_millis(5),
         expensive_cooldown,
+        dev_panel: false,
     }
 }
 

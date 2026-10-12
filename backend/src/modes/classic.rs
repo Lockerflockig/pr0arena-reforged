@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::engine::table::{compare, Table};
@@ -14,7 +14,7 @@ use crate::engine::{
     Outcome, Phase, RoundRecord, RuleError, Seat, SetupError, Viewer,
 };
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ClassicConfig {
     pub max_score: u32,
