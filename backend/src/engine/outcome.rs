@@ -19,6 +19,8 @@ pub enum EndReason {
     Inactivity,
     /// Spiel wurde abgebrochen (Admin, Serverfehler) – ohne Wertung
     Aborted,
+    /// Vom Admin mit Ergebnis beendet (Testserver) – ein Sieg wird gewertet
+    Admin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

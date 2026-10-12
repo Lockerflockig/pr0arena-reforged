@@ -27,6 +27,7 @@ export type EndReason =
   | 'disconnect'
   | 'inactivity'
   | 'aborted'
+  | 'admin'
 
 export interface Outcome {
   winner: Seat | null

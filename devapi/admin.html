@@ -23,6 +23,7 @@
   .link { font-family: monospace; font-size: 12px; word-break: break-all; }
   input.stat { width: 52px; text-align: right; appearance: textfield; -moz-appearance: textfield; }
   input.stat::-webkit-inner-spin-button, input.stat::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
   .win { color: var(--accent); } .tag { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); }
   details summary { cursor: pointer; color: var(--muted); }
   table.rounds { margin-top: 6px; font-size: 13px; } table.rounds td { padding: 3px 8px; }
@@ -124,16 +125,20 @@ async function loadGames() {
       el('td', { textContent: g.mode }),
       el('td', { textContent: g.players.map((p) => p.name + (p.bot ? ' (KI)' : '')).join(' vs ') }),
       el('td', { textContent: g.spectators }),
-      el('td', {}, el('button', { className: 'danger', textContent: 'Beenden', onclick: () => abortGame(g.game_id) })),
+      el('td', {}, el('div', { className: 'actions' },
+        ...g.players.map((p, seat) => el('button', { textContent: `Sieg ${p.name}`, onclick: () => endGame(g, `win${seat}`, `${p.name} gewinnt`) })),
+        el('button', { textContent: 'Unentschieden', onclick: () => endGame(g, 'draw', 'Unentschieden') }),
+        el('button', { className: 'danger', textContent: 'Abbrechen', title: 'ohne Wertung', onclick: () => endGame(g, 'abort', 'Abbruch ohne Wertung') }),
+      )),
     )) : [el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'keine laufenden Spiele' }))])
   } catch (e) {
     rows('games', [el('tr', {}, el('td', { colSpan: 5, className: 'muted', textContent: 'Fehler: ' + e.message }))])
   }
 }
 
-async function abortGame(id) {
-  if (!confirm('Spiel ' + id + ' ohne Wertung beenden?')) return
-  try { await api(`/games/${id}/abort`, { method: 'POST' }); notify('Spiel beendet'); setTimeout(loadGames, 500) }
+async function endGame(g, result, label) {
+  if (!confirm(`Spiel ${g.players.map((p) => p.name).join(' vs ')} beenden: ${label}?`)) return
+  try { await api(`/games/${g.game_id}/end`, { method: 'POST', body: JSON.stringify({ result }) }); notify('Spiel beendet: ' + label); setTimeout(loadGames, 500) }
   catch (e) { notify(e.message, true) }
 }
 

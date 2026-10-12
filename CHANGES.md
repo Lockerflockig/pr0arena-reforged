@@ -5,6 +5,20 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Admin: Spiele mit Ergebnis beenden
+
+**Ergebnis:** Laufende Spiele lassen sich im Admin-Panel beenden mit „Sieg <Spieler 1>“, „Sieg <Spieler 2>“, „Unentschieden“ oder „Abbrechen“ (ohne Wertung, wie bisher). Neuer Endgrund `admin`: Die Spieler sehen SIEG/NIEDERLAGE/UNENTSCHIEDEN mit dem Hinweis „Vom Admin beendet (Test)“. Ein Sieg wird gemeldet (Historie, Bestenliste), ein Unentschieden wie immer nicht.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/engine/outcome.rs` | `EndReason::Admin`. |
+| `backend/src/game/actor.rs`, `hub.rs` | `GameCmd::Abort` → `GameCmd::End(Outcome)`, `Hub::end_game`. |
+| `backend/src/lib.rs` | `POST /admin/games/:id/end` mit `{"result": "abort" \| "draw" \| "win0" \| "win1"}` statt `/abort`. |
+| `devapi/src/admin.rs`, `devapi/admin.html` | Proxy und Buttons je Spiel. |
+| `frontend/src/protocol.ts`, `components/ResultOverlay.vue` | Endgrund `admin` mit Hinweis. |
+
+---
+
 ## Admin: ausführliche Historie · Zahlenfelder ohne Pfeile · Auto-Deploy
 
 **Ergebnis:**

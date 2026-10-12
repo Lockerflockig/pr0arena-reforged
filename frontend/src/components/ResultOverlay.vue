@@ -66,6 +66,7 @@ const OPPONENT_LOST: Partial<Record<EndReason, string>> = {
 }
 const reason = computed(() => {
   const o = outcome.value
+  if (o?.reason === 'admin') return 'Vom Admin beendet (Test)'
   if (!o || game.isSpectator || o.winner !== me.value) return ''
   return OPPONENT_LOST[o.reason] ?? ''
 })

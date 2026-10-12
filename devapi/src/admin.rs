@@ -25,7 +25,7 @@ pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/admin", get(page))
         .route("/admin/api/games", get(games))
-        .route("/admin/api/games/:id/abort", post(abort_game))
+        .route("/admin/api/games/:id/end", post(end_game))
         .route("/admin/api/users", get(users).post(create_user))
         .route("/admin/api/users/:id", delete(delete_user))
         .route("/admin/api/users/:id/new-link", post(new_link))
@@ -78,14 +78,18 @@ async fn page(State(s): State<Shared>, headers: HeaderMap) -> Response {
 
 // ==================== Spiele (Backend) ====================
 
-async fn backend(s: &AppState, method: reqwest::Method, path: &str) -> Result<Value, Response> {
+async fn backend(s: &AppState, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value, Response> {
     let (Some(base), Some(token)) = (&s.cfg.backend_url, &s.cfg.admin_token) else {
         return Err(fail(StatusCode::SERVICE_UNAVAILABLE, "BACKEND_URL / ADMIN_TOKEN nicht gesetzt"));
     };
-    let res = reqwest::Client::new()
+    let mut req = reqwest::Client::new()
         .request(method, format!("{}{path}", base.trim_end_matches('/')))
         .bearer_auth(token)
-        .timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(5));
+    if let Some(body) = body {
+        req = req.json(&body);
+    }
+    let res = req
         .send()
         .await
         .map_err(|e| fail(StatusCode::BAD_GATEWAY, format!("Backend nicht erreichbar: {e}")))?;
@@ -100,20 +104,27 @@ async fn games(State(s): State<Shared>, headers: HeaderMap) -> Response {
     if let Some(r) = guard(&s, &headers, false) {
         return r;
     }
-    match backend(&s, reqwest::Method::GET, "/admin/games").await {
+    match backend(&s, reqwest::Method::GET, "/admin/games", None).await {
         Ok(v) => Json(v).into_response(),
         Err(r) => r,
     }
 }
 
-async fn abort_game(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+#[derive(Deserialize)]
+struct EndGame {
+    /// `abort` | `draw` | `win0` | `win1` – prüft das Backend
+    result: String,
+}
+
+/// Spiel beenden: abbrechen, Unentschieden oder Sieg für einen Sitzplatz (zum Testen der Spielenden).
+async fn end_game(State(s): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(req): Json<EndGame>) -> Response {
     if let Some(r) = guard(&s, &headers, true) {
         return r;
     }
     if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return fail(StatusCode::BAD_REQUEST, "ungültige Spiel-ID");
     }
-    match backend(&s, reqwest::Method::POST, &format!("/admin/games/{id}/abort")).await {
+    match backend(&s, reqwest::Method::POST, &format!("/admin/games/{id}/end"), Some(json!(req.result))).await {
         Ok(_) => StatusCode::NO_CONTENT.into_response(),
         Err(r) => r,
     }

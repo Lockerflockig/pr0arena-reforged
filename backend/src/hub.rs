@@ -14,7 +14,7 @@ use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::data::DataSource;
-use crate::engine::{Action, CardTemplate, GameMode};
+use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
 use crate::game::{ActorConfig, GameActor, GameCmd, Outbox, Participant};
 use crate::net::protocol::{GameSummary, PlayerInfo, QueueEntry, ServerMsg, UserInfo};
 use crate::settings::SettingsStore;
@@ -149,7 +149,7 @@ impl Hub {
     pub fn shutdown(&self, notice: &str) {
         let st = self.lock();
         for g in st.games.values() {
-            let _ = g.tx.send(GameCmd::Abort);
+            let _ = g.tx.send(GameCmd::End(Outcome::draw(EndReason::Aborted)));
         }
         for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
             conn.send(ServerMsg::Notice { message: notice.to_string() });
@@ -422,9 +422,9 @@ impl Hub {
         Ok(())
     }
 
-    /// Spiel per Admin abbrechen.
-    pub fn abort_game(&self, game_id: &str) -> bool {
-        self.lock().games.get(game_id).is_some_and(|g| g.tx.send(GameCmd::Abort).is_ok())
+    /// Spiel per Admin beenden (abbrechen oder mit festgelegtem Ergebnis).
+    pub fn end_game(&self, game_id: &str, outcome: Outcome) -> bool {
+        self.lock().games.get(game_id).is_some_and(|g| g.tx.send(GameCmd::End(outcome)).is_ok())
     }
 
     /// Laufende Spiele (wie in der Lobby)

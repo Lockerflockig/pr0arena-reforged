@@ -116,7 +116,8 @@ pub enum GameCmd {
     Forfeit { user_id: i64 },
     Spectate { outbox: Outbox },
     Unspectate { conn_id: u64 },
-    Abort,
+    /// Spiel von außen beenden (Admin, Herunterfahren)
+    End(Outcome),
 }
 
 #[derive(Debug, Clone)]
@@ -267,7 +268,7 @@ impl GameActor {
                 self.spectators.push(outbox);
             }
             GameCmd::Unspectate { conn_id } => self.spectators.retain(|s| s.conn_id != conn_id),
-            GameCmd::Abort => self.end(Outcome::draw(EndReason::Aborted)),
+            GameCmd::End(outcome) => self.end(outcome),
         }
     }
 
