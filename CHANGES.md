@@ -5,6 +5,22 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Patchnotes in der Lobby · aktuelle Werte im Deck-Editor
+
+**Ergebnis:**
+- Lobby: Button „Patchnotes“ mit Dialog. Ein Punkt am Button zeigt neue Einträge, bis man sie geöffnet hat (pro Browser gemerkt). Inhalt steht in `frontend/public/patchnotes.json` (neueste zuerst) – ergänzen ohne Code.
+- Deck-Editor: Werte-Overlay mit den aktuellen Werten (wie im Spiel, folgt der Einstellung). Die Sammlung liefert dafür die Werte mit (`combat_values` in `getusercards`; fehlen sie bei pr0data, bleibt das Overlay weg). Das Overlay erscheint erst, wenn das Kartenbild geladen ist, weil die Farbprobe das Bild noch einmal lädt.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/public/patchnotes.json`, `frontend/src/utils/patchnotes.ts` | **Neu:** Patchnotes und Laden/„gesehen“. |
+| `frontend/src/views/LobbyView.vue` | Button und Dialog. |
+| `backend/src/api/types.rs`, `data.rs`, `decks.rs`, `tests/ws.rs` | `UserCard.combat_values` → `OwnedCard.stats`; Werte-Umrechnung als `parse_stats`. |
+| `devapi/src/main.rs` | `getusercards` mit `combat_values`. |
+| `frontend/src/protocol.ts`, `components/StatOverlay.vue`, `views/DeckEditorView.vue` | `OwnedCard.stats`, Overlay im Editor. |
+
+---
+
 ## Admin: Spiele mit Ergebnis beenden
 
 **Ergebnis:** Laufende Spiele lassen sich im Admin-Panel beenden mit „Sieg <Spieler 1>“, „Sieg <Spieler 2>“, „Unentschieden“ oder „Abbrechen“ (ohne Wertung, wie bisher). Neuer Endgrund `admin`: Die Spieler sehen SIEG/NIEDERLAGE/UNENTSCHIEDEN mit dem Hinweis „Vom Admin beendet (Test)“. Ein Sieg wird gemeldet (Historie, Bestenliste), ein Unentschieden wie immer nicht.

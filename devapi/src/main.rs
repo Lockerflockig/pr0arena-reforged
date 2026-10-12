@@ -14,7 +14,7 @@
 // für ein Testwerkzeug ist die Größe der Fehlervariante egal.
 #![allow(clippy::result_large_err)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -646,6 +646,18 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
     require_server_key(&s, &headers)?;
     let user_id = q.user_id.ok_or_else(|| fail(StatusCode::BAD_REQUEST, "user_id fehlt"))?;
     let db = s.db.lock().unwrap();
+    // Werte je Basiskarte einmal laden (wie in getdeckcards: Wert als String)
+    let mut values: HashMap<i64, Vec<Value>> = HashMap::new();
+    db.prepare("SELECT base_card_id, unit, value FROM base_card_stats ORDER BY rowid")
+        .and_then(|mut st| {
+            st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?
+                .try_for_each(|row| {
+                    let (base_id, unit, value) = row?;
+                    values.entry(base_id).or_default().push(json!({ "unit": unit, "value": value.to_string() }));
+                    Ok(())
+                })
+        })
+        .map_err(db_err)?;
     let mut stmt = db
         .prepare(
             "SELECT uc.id, bc.name, bc.id, cv.variant, cv.image_path, bc.card_set FROM user_cards uc
@@ -659,7 +671,8 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
             Ok(json!({ "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?,
                        "internal_name": variant_label(&r.get::<_, String>(3)?),
                        "base_card_id": base_id, "card_set": r.get::<_, String>(5)?,
-                       "thumbnail_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?) }))
+                       "thumbnail_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?),
+                       "combat_values": values.get(&base_id).cloned().unwrap_or_default() }))
         })
         .map_err(db_err)?
         .collect::<Result<_, _>>()

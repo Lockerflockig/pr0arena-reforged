@@ -5,6 +5,7 @@ import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { useSettingsStore } from '../stores/settings'
 import { playSfx } from '../utils/audio'
+import { loadPatchnotes, markPatchnotesSeen, patchnotes, unseen } from '../utils/patchnotes'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -13,6 +14,7 @@ const settings = useSettingsStore()
 const vsBot = ref(false)
 const showHistory = ref(false)
 const showLeaderboard = ref(false)
+const showPatchnotes = ref(false)
 // KI vom Server deaktiviert → Auswahl zurücksetzen (sonst würde still gegen Menschen gesucht)
 watch(
   () => session.botsEnabled,
@@ -24,9 +26,13 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     showHistory.value = false
     showLeaderboard.value = false
+    showPatchnotes.value = false
   }
 }
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  if (patchnotes.value === null) void loadPatchnotes()
+})
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 const modeName = (id: string) => session.modes.find((m) => m.id === id)?.name ?? id
@@ -54,10 +60,20 @@ function openLeaderboard() {
   send({ type: 'get_leaderboard' })
 }
 
+function openPatchnotes() {
+  showPatchnotes.value = true
+  markPatchnotesSeen()
+}
+
 function openHistory() {
   lobby.history = null
   showHistory.value = true
   send({ type: 'get_history' })
+}
+
+function formatDay(s: string) {
+  const d = new Date(s + 'T00:00:00')
+  return isNaN(d.getTime()) ? s : d.toLocaleDateString('de-DE', { dateStyle: 'medium' })
 }
 
 function formatDate(s?: string) {
@@ -75,6 +91,9 @@ function formatDate(s?: string) {
         <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">Decks</button>
         <button class="ghost" @click="openHistory">Historie</button>
         <button class="ghost" @click="openLeaderboard">Bestenliste</button>
+        <button class="ghost" :class="{ unseen }" @click="openPatchnotes">
+          Patchnotes<span v-if="unseen" class="dot" aria-label="neu"></span>
+        </button>
         <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
         <span class="user">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
@@ -203,6 +222,24 @@ function formatDate(s?: string) {
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <div v-if="showPatchnotes" class="modal pop-in" @click.self="showPatchnotes = false">
+      <div class="box panel">
+        <div class="box-head">
+          <h2>Patchnotes</h2>
+          <button class="ghost" aria-label="Schließen" @click="showPatchnotes = false">✕</button>
+        </div>
+        <p v-if="!patchnotes?.length" class="muted">keine Einträge</p>
+        <article v-for="n in patchnotes ?? []" :key="n.date + n.title" class="note">
+          <h3>
+            {{ n.title }} <span class="muted small">{{ formatDay(n.date) }}</span>
+          </h3>
+          <ul>
+            <li v-for="(item, i) in n.items" :key="i">{{ item }}</li>
+          </ul>
+        </article>
       </div>
     </div>
 
@@ -435,5 +472,35 @@ td {
 }
 .leaderboard tr.me td {
   color: var(--accent);
+}
+.unseen {
+  position: relative;
+}
+.dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+.note + .note {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.note h3 {
+  font-size: 0.98rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.note ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
 }
 </style>

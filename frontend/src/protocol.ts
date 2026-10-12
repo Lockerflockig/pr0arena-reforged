@@ -158,6 +158,8 @@ export interface OwnedCard {
   image_url: string
   /** Kartenset (fehlt, wenn pr0data keins liefert) */
   set: string | null
+  /** Aktuelle Werte (leer, wenn pr0data keine liefert) */
+  stats?: Stat[]
 }
 
 export interface DeckDetail {

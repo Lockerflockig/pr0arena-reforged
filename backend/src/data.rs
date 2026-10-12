@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::types::{ApiCard, GameResult, RandomDeckInfo, SaveDeckRequest, SaveDeckResponse, UserCard, UserDeckInfo};
+use crate::api::types::{ApiCard, ApiCombatValue, GameResult, RandomDeckInfo, SaveDeckRequest, SaveDeckResponse, UserCard, UserDeckInfo};
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
@@ -27,6 +27,8 @@ pub struct OwnedCard {
     pub image_url: String,
     /// Kartenset (falls pr0data es liefert)
     pub set: Option<String>,
+    /// Aktuelle Werte (leer, falls pr0data sie nicht liefert)
+    pub stats: Vec<Stat>,
 }
 
 /// Deck für einen Bot-Gegner, inkl. Besitzer (wird als Gegnername angezeigt).
@@ -118,6 +120,7 @@ impl DataSource for Pr0Data {
                 variant: c.internal_name,
                 image_url: c.thumbnail_url,
                 set: c.card_set,
+                stats: parse_stats(c.id, c.combat_values),
             })
             .collect())
     }
@@ -138,10 +141,9 @@ impl DataSource for Pr0Data {
     }
 }
 
-/// pr0data-Karte → Engine-Karte. Nicht lesbare Werte werden übersprungen.
-pub fn to_template(card: ApiCard) -> CardTemplate {
-    let stats = card
-        .combat_values
+/// pr0data-Werte → Engine-Werte. Nicht lesbare Werte werden übersprungen.
+fn parse_stats(card_id: i64, values: Vec<ApiCombatValue>) -> Vec<Stat> {
+    values
         .into_iter()
         .filter_map(|cv| {
             let value = match &cv.value {
@@ -152,12 +154,17 @@ pub fn to_template(card: ApiCard) -> CardTemplate {
             match value.and_then(|v| u32::try_from(v).ok()) {
                 Some(value) => Some(Stat { name: cv.unit, value }),
                 None => {
-                    tracing::warn!("Karte {}: Wert {:?} für „{}“ unlesbar – ignoriert", card.id, cv.value, cv.unit);
+                    tracing::warn!("Karte {card_id}: Wert {:?} für „{}“ unlesbar – ignoriert", cv.value, cv.unit);
                     None
                 }
             }
         })
-        .collect();
+        .collect()
+}
+
+/// pr0data-Karte → Engine-Karte.
+pub fn to_template(card: ApiCard) -> CardTemplate {
+    let stats = parse_stats(card.id, card.combat_values);
     CardTemplate {
         base_card_id: card.base_card_id as u32,
         name: card.card_name,

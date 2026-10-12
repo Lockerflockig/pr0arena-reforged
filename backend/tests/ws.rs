@@ -47,6 +47,7 @@ fn collection(user_id: i64) -> Vec<OwnedCard> {
             variant: None,
             image_url: String::new(),
             set: None,
+            stats: Vec::new(),
         })
         .collect()
 }

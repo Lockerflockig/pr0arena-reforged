@@ -2,14 +2,14 @@
 // Test: aktuelle Werte (aus den Kartendaten) über die aufgedruckten Werte legen.
 // Liegt deckungsgleich auf dem Kartenbild (gleiches Seitenverhältnis, mittig wie object-fit: contain).
 import { computed, ref, watch } from 'vue'
-import type { Card } from '../protocol'
+import type { Stat } from '../protocol'
 import { layoutFor } from '../cardLayouts'
 import { sampleBackgrounds } from '../utils/cardBackground'
 import { useSettingsStore } from '../stores/settings'
 // Schrift der neueren Sets (Allstars, U1L, U6 Heroes, Unbreakable Bonds)
 import '@fontsource/orbitron/700.css'
 
-const props = defineProps<{ card: Card }>()
+const props = defineProps<{ card: { image_url: string; stats?: Stat[] } }>()
 const settings = useSettingsStore()
 
 const layout = computed(() => (settings.statOverlay ? layoutFor(props.card.image_url) : null))
@@ -29,7 +29,7 @@ watch(
 const fields = computed(() => {
   const l = layout.value
   if (!l) return []
-  return props.card.stats
+  return (props.card.stats ?? [])
     .filter((s) => l.boxes[s.name])
     .map((s) => {
       const b = l.boxes[s.name]!

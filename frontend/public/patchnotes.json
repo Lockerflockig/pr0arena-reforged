@@ -1,0 +1,21 @@
+[
+  {
+    "date": "2026-10-12",
+    "title": "Handy & Deck-Editor",
+    "items": [
+      "Handy: Karte gedrückt halten zeigt sie groß über der Hand. Über die Hand wischen wechselt die Karte, loslassen schließt die Vorschau.",
+      "Deck-Editor zeigt die aktuellen Kartenwerte (wenn das Werte-Overlay in den Einstellungen an ist).",
+      "Rapidfire spielt keinen eigenen Sound mehr.",
+      "Patchnotes in der Lobby."
+    ]
+  },
+  {
+    "date": "2026-10-11",
+    "title": "Testserver",
+    "items": [
+      "Bestenliste in der Lobby: Siege gesamt, gegen Menschen und gegen die KI.",
+      "Ladebildschirm nach dem Login: Sounds, Musik und Schriften werden vorgeladen.",
+      "Persönliche Login-Links für Tester."
+    ]
+  }
+]

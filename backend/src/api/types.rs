@@ -11,7 +11,7 @@ pub struct ApiResponse<T> {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ApiCombatValue {
     pub unit: String,
     /// pr0data liefert Werte als String, manchmal als Zahl
@@ -118,6 +118,9 @@ pub struct UserCard {
     pub thumbnail_url: String,
     #[serde(default)]
     pub card_set: Option<String>,
+    /// Aktuelle Werte (falls pr0data sie mitliefert) – für die Anzeige im Deck-Editor
+    #[serde(default)]
+    pub combat_values: Vec<ApiCombatValue>,
 }
 
 #[derive(Debug, Clone, Serialize)]

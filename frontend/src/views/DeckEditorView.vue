@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import type { OwnedCard } from '../protocol'
 import { send } from '../services/connection'
 import { MAX_NAME_CHARS, useDeckStore } from '../stores/decks'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { setLabel, setOrder } from '../sets'
+import StatOverlay from '../components/StatOverlay.vue'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
 const deck = useDeckStore()
 
 const filter = ref('')
+/** Werte-Overlay erst für geladene (sichtbare) Bilder – das Overlay lädt das Bild für die Farbprobe erneut */
+const loaded = reactive(new Set<string>())
 /** Set-Filter: '' = alle */
 const setFilter = ref('')
 const sortBy = ref<'name' | 'set'>('set')
@@ -224,7 +227,8 @@ function back() {
                   :title="g.off ? 'Set ausgeschaltet' : undefined"
                   @click="deck.toggle(shown(g))"
                 >
-                  <img :src="shown(g).image_url" :alt="g.name" loading="lazy" />
+                  <img :src="shown(g).image_url" :alt="g.name" loading="lazy" @load="loaded.add(shown(g).image_url)" />
+                  <StatOverlay v-if="loaded.has(shown(g).image_url)" :card="shown(g)" />
                   <span class="badge" v-if="g.chosen">✓</span>
                 </button>
                 <div class="label">{{ g.name }}</div>

@@ -103,7 +103,7 @@ mod tests {
     use super::*;
 
     fn card(id: i64, base: i64) -> OwnedCard {
-        OwnedCard { id, base_card_id: base, name: format!("K{base}"), variant: None, image_url: String::new(), set: None }
+        OwnedCard { id, base_card_id: base, name: format!("K{base}"), variant: None, image_url: String::new(), set: None, stats: Vec::new() }
     }
 
     #[test]
