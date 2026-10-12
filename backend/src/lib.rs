@@ -1,4 +1,5 @@
 pub mod api;
+pub mod assets;
 pub mod auth;
 pub mod bots;
 pub mod config;
@@ -17,10 +18,13 @@ pub mod settings;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+
+use tower_http::services::ServeDir;
+use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::auth::JwtValidator;
 use crate::config::Secret;
@@ -37,6 +41,17 @@ pub struct App {
 
 pub fn router(app: Arc<App>) -> Router {
     let dev = if app.hub.cfg.dev_panel { dev::routes() } else { Router::new() };
+    // Live-Assets: Namen enthalten einen Zufallsteil und ändern sich nie → dauerhaft cachebar
+    let live = match app.hub.assets.files_dir() {
+        Some(dir) => Router::new()
+            .nest_service("/live/files", ServeDir::new(dir))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))),
+        None => Router::new(),
+    };
     Router::new()
         .route("/ws", get(net::ws::handler))
         .route("/health", get(|| async { "OK" }))
@@ -44,6 +59,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/admin/games", get(admin_games))
         .route("/admin/games/:game_id/end", post(admin_end))
         .merge(dev)
+        .merge(live)
         .with_state(app)
 }
 

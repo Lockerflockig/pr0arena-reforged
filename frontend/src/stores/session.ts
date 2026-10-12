@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { DeckInfo, ModeInfo, ServerMsg, UserInfo } from '../protocol'
+import { applyLiveAssets } from '../utils/liveAssets'
 
 export type Status = 'connecting' | 'reconnecting' | 'online' | 'login_required' | 'replaced'
 
@@ -58,7 +59,13 @@ export const useSessionStore = defineStore('session', () => {
     loginError.value = null
     user.value = msg.user
     setDecks(msg.decks)
-    onConfig({ type: 'config', modes: msg.modes, bots_enabled: msg.bots_enabled, features: msg.features ?? {} })
+    onConfig({
+      type: 'config',
+      modes: msg.modes,
+      bots_enabled: msg.bots_enabled,
+      features: msg.features ?? {},
+      assets: msg.assets,
+    })
   }
 
   /** Modi, KI und Funktionen – beim Login und wenn sie im Dev-Panel geändert werden */
@@ -66,6 +73,7 @@ export const useSessionStore = defineStore('session', () => {
     modes.value = msg.modes
     botsEnabled.value = msg.bots_enabled
     features.value = msg.features
+    applyLiveAssets(msg.assets)
     const savedMode = remembered(MODE_KEY)
     if (!msg.modes.some((m) => m.id === modeId.value)) {
       modeId.value = msg.modes.find((m) => m.id === savedMode)?.id ?? msg.modes[0]?.id ?? null

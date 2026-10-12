@@ -4,6 +4,7 @@
 //   public/audio/music/            Musik-Playlists, siehe unten (playlist.json)
 //
 // Solange es keine neuen Dateien gibt, greifen die alten Sounds aus public/sounds/ (`fallback`).
+// Im Dev-Panel hochgeladene Dateien (`setLiveAudio`) haben Vorrang vor beidem.
 
 import { logger } from './logger'
 
@@ -36,6 +37,15 @@ let musicDuck = 1
 /** Tatsächliche Musiklautstärke */
 const musicLevel = () => musicVolume * musicDuck
 
+/** Live-Assets aus dem Dev-Panel (Dateien unter /live/files/) */
+const LIVE_DIR = '/live/files/'
+let liveSfx: Partial<Record<string, string>> = {}
+let liveMusic: Partial<Record<MusicTrack, unknown[]>> = {}
+let liveSfxKey = '{}'
+let liveMusicKey = '{}'
+/** Wurden die Effekte schon einmal vorgeladen? Dann neue Live-Effekte gleich mitladen */
+let sfxPreloaded = false
+
 /** Gefundene Datei je Effekt (`null` = keine vorhanden) */
 const resolved = new Map<SfxName, string | null>()
 /** Laufende Prüfungen – jede Datei wird nur einmal geprüft */
@@ -57,6 +67,11 @@ function resolve(name: SfxName): Promise<string | null> {
   if (!p) {
     p = (async () => {
       const s: Sfx = SFX[name]
+      const live = liveSfx[name]
+      if (live) {
+        resolved.set(name, LIVE_DIR + live)
+        return LIVE_DIR + live
+      }
       let url: string | null = `/audio/sfx/${s.file}.mp3`
       if (!(await exists(url))) url = s.fallback && (await exists(s.fallback)) ? s.fallback : null
       resolved.set(name, url)
@@ -113,6 +128,7 @@ function loadBuffer(name: SfxName): Promise<AudioBuffer | null> {
 
 /** Alle Effekte im Hintergrund vorladen und dekodieren */
 export function preloadSfx(): Promise<unknown>[] {
+  sfxPreloaded = true
   return (Object.keys(SFX) as SfxName[]).map((name) => loadBuffer(name))
 }
 
@@ -198,6 +214,8 @@ const SWITCH_FADE_OUT_MS = 1500
 
 interface Track {
   file: string
+  /** volle Adresse (eingebaut: /audio/music/…, Dev-Panel: /live/files/…) */
+  url: string
   /** Einstiegspunkt in Sekunden */
   start: number
   /** Einblenden in Sekunden */
@@ -231,36 +249,44 @@ function seconds(v: unknown, fallback: number): number {
 }
 
 /** Eintrag aus playlist.json: "datei.mp3" oder { "file": "datei.mp3", "start": "1:23", "fade": 4 } */
-function toTrack(entry: unknown): Track | null {
-  if (typeof entry === 'string' && entry) return { file: entry, start: 0, fade: DEFAULT_FADE_S }
+function toTrack(entry: unknown, dir: string): Track | null {
+  if (typeof entry === 'string' && entry) return { file: entry, url: dir + entry, start: 0, fade: DEFAULT_FADE_S }
   if (entry && typeof entry === 'object') {
     const { file, start, fade } = entry as { file?: unknown; start?: unknown; fade?: unknown }
     if (typeof file === 'string' && file) {
-      return { file, start: seconds(start, 0), fade: seconds(fade, DEFAULT_FADE_S) }
+      return { file, url: dir + file, start: seconds(start, 0), fade: seconds(fade, DEFAULT_FADE_S) }
     }
   }
   logger.debug(`Ungültiger Playlist-Eintrag: ${JSON.stringify(entry)}`)
   return null
 }
 
-function toTracks(list: unknown): Track[] {
-  return Array.isArray(list) ? list.map(toTrack).filter((t): t is Track => t !== null) : []
+function toTracks(list: unknown, dir = MUSIC_DIR): Track[] {
+  return Array.isArray(list) ? list.map((e) => toTrack(e, dir)).filter((t): t is Track => t !== null) : []
 }
 
 async function loadPlaylists(): Promise<Playlists> {
   if (playlists) return playlists
   const fallback: Playlists = {
-    lobby: [{ file: 'lobby.mp3', start: 0, fade: DEFAULT_FADE_S }],
-    game: [{ file: 'game.mp3', start: 0, fade: DEFAULT_FADE_S }],
+    lobby: [{ file: 'lobby.mp3', url: MUSIC_DIR + 'lobby.mp3', start: 0, fade: DEFAULT_FADE_S }],
+    game: [{ file: 'game.mp3', url: MUSIC_DIR + 'game.mp3', start: 0, fade: DEFAULT_FADE_S }],
   }
+  let builtIn: Playlists = fallback
   try {
     const res = await fetch(`${MUSIC_DIR}playlist.json`, { cache: 'no-cache' })
     const data = res.ok ? ((await res.json()) as Record<string, unknown>) : {}
     const lobby = toTracks(data.lobby)
     const game = toTracks(data.game)
-    playlists = { lobby: lobby.length ? lobby : fallback.lobby, game: game.length ? game : fallback.game }
+    builtIn = { lobby: lobby.length ? lobby : fallback.lobby, game: game.length ? game : fallback.game }
   } catch {
-    playlists = fallback
+    // eingebaute Rückfall-Titel
+  }
+  // Playlists aus dem Dev-Panel ersetzen die eingebauten (je Lobby/Spiel)
+  const liveLobby = toTracks(liveMusic.lobby, LIVE_DIR)
+  const liveGame = toTracks(liveMusic.game, LIVE_DIR)
+  playlists = {
+    lobby: liveLobby.length ? liveLobby : builtIn.lobby,
+    game: liveGame.length ? liveGame : builtIn.game,
   }
   return playlists
 }
@@ -305,7 +331,7 @@ function playIndex(list: Track[]) {
   // alten Titel nicht hart abbrechen, sondern ausblenden – der neue lädt währenddessen und blendet sich ein
   if (music) fadeOutAndStop(music, SWITCH_FADE_OUT_MS)
   const track = list[index % list.length]!
-  const a = new Audio(MUSIC_DIR + track.file)
+  const a = new Audio(track.url)
   a.volume = track.fade > 0 ? 0 : musicLevel()
   // Einstiegspunkt setzen, sobald die Länge bekannt ist (liegt er hinter dem Ende: von vorn)
   if (track.start > 0) {
@@ -345,7 +371,7 @@ export async function preloadMusic() {
   const list = (await loadPlaylists()).lobby
   const i = Math.floor(Math.random() * list.length)
   firstIndex.lobby = i
-  const res = await fetch(MUSIC_DIR + list[i]!.file)
+  const res = await fetch(list[i]!.url)
   if (res.ok) await res.blob()
 }
 
@@ -374,6 +400,31 @@ export async function nextTrack() {
   const list = (await loadPlaylists())[playing]
   index = (index + 1) % list.length
   playIndex(list)
+}
+
+/** Zuordnung aus dem Dev-Panel übernehmen. Neue Effekte gelten sofort, neue Musik blendet über. */
+export function setLiveAudio(sfx: Partial<Record<string, string>>, music: Partial<Record<MusicTrack, unknown[]>>) {
+  const sfxKey = JSON.stringify(sfx)
+  if (sfxKey !== liveSfxKey) {
+    liveSfxKey = sfxKey
+    liveSfx = sfx
+    resolved.clear()
+    pending.clear()
+    buffers.clear()
+    loading.clear()
+    if (sfxPreloaded) preloadSfx()
+  }
+  const musicKey = JSON.stringify(music)
+  if (musicKey !== liveMusicKey) {
+    liveMusicKey = musicKey
+    liveMusic = music
+    playlists = null
+    // läuft gerade Musik: mit der neuen Playlist neu starten (alter Titel blendet aus)
+    if (playing) {
+      playing = null
+      void startWanted()
+    }
+  }
 }
 
 /** Welche Musik gerade laufen soll (startet erst nach der ersten Interaktion – Browser-Regel) */

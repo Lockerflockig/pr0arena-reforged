@@ -12,6 +12,7 @@ use rand::RngCore;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::assets::AssetStore;
 use crate::config::Config;
 use crate::data::DataSource;
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
@@ -53,6 +54,8 @@ pub struct Hub {
     state: Mutex<State>,
     pub data: Arc<dyn DataSource>,
     pub settings: Arc<SettingsStore>,
+    /// Live-Assets (Dev-Panel)
+    pub assets: AssetStore,
     pub cfg: Config,
 }
 
@@ -70,7 +73,8 @@ fn random_id(bytes: usize) -> String {
 
 impl Hub {
     pub fn new(data: Arc<dyn DataSource>, settings: Arc<SettingsStore>, cfg: Config) -> Arc<Self> {
-        Arc::new(Self { state: Mutex::new(State::default()), data, settings, cfg })
+        let assets = AssetStore::open(cfg.assets_dir.as_deref());
+        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, cfg })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -192,7 +196,12 @@ impl Hub {
     /// Geänderte Einstellungen an alle Verbundenen
     pub fn push_config(&self) {
         let s = self.settings.get();
-        let msg = ServerMsg::Config { modes: s.modes(), bots_enabled: s.bots_enabled, features: s.features.clone() };
+        let msg = ServerMsg::Config {
+            modes: s.modes(),
+            bots_enabled: s.bots_enabled,
+            features: s.features.clone(),
+            assets: self.assets.manifest(),
+        };
         let st = self.lock();
         for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
             conn.send(msg.clone());

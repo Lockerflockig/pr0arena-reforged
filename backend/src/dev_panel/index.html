@@ -12,6 +12,7 @@
   <h1>pr0arena <span class="muted">Dev-Panel</span></h1>
   <nav>
     <button data-tab="settings" class="on">Einstellungen</button>
+    <button data-tab="assets">Assets</button>
   </nav>
   <div class="spacer"></div>
   <span id="status" class="muted"></span>
@@ -31,6 +32,24 @@
       <span id="pending" class="muted"></span>
     </div>
     <div id="groups"></div>
+  </section>
+
+  <section id="assets">
+    <p class="note">
+      Hochgeladene Dateien ersetzen die eingebauten Sounds, Musik und den Hintergrund. Spieler bekommen Änderungen sofort;
+      neue Musik startet mit dem nächsten Titel. Erlaubt: Audio (mp3, ogg, wav, m4a, flac) und Bilder (png, jpg, webp).
+      Bitte nur Dateien mit passender Lizenz.
+    </p>
+    <p id="assetsOff" class="warn" hidden>ASSETS_DIR ist nicht gesetzt – Hochladen ist aus.</p>
+    <div class="toolbar">
+      <input id="uploadInput" type="file" multiple accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,image/png,image/jpeg,image/webp">
+      <button id="upload">Hochladen</button>
+      <span id="uploadStatus" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="saveAssets" class="primary" disabled>Zuordnung speichern</button>
+      <button id="discardAssets" disabled>Verwerfen</button>
+    </div>
+    <div id="assetGroups"></div>
   </section>
 </main>
 <div id="msg"></div>

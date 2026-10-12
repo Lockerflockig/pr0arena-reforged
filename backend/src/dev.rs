@@ -5,14 +5,17 @@
 
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::assets::{AssetError, MAX_FILE_BYTES, MUSIC_SLOTS, SFX_SLOTS};
 use crate::{constant_time_eq, App};
 
 const PAGE: &str = include_str!("dev_panel/index.html");
@@ -26,6 +29,13 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/panel.css", get(style))
         .route("/dev/api/settings", get(settings).put(save_settings))
         .route("/dev/api/settings/reload", post(reload_settings))
+        .route("/dev/api/assets", get(assets))
+        .route(
+            "/dev/api/assets/upload",
+            post(upload_asset).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + 1024)),
+        )
+        .route("/dev/api/assets/files/:name", delete(delete_asset))
+        .route("/dev/api/assets/manifest", put(save_manifest))
 }
 
 /// `Some(Antwort)` = abgewiesen
@@ -120,6 +130,86 @@ async fn reload_settings(State(app): State<Arc<App>>, headers: HeaderMap) -> Res
     }
     app.hub.push_config();
     settings_payload(&app)
+}
+
+// ==================== Assets ====================
+
+fn asset_error(e: AssetError) -> Response {
+    let status = match e {
+        AssetError::Disabled => StatusCode::SERVICE_UNAVAILABLE,
+        AssetError::Invalid(_) => StatusCode::BAD_REQUEST,
+        AssetError::NotFound(_) => StatusCode::NOT_FOUND,
+        AssetError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    error(status, e.to_string())
+}
+
+fn assets_payload(app: &App) -> Response {
+    let store = &app.hub.assets;
+    let files = match store.enabled().then(|| store.files()).transpose() {
+        Ok(f) => f.unwrap_or_default(),
+        Err(e) => return asset_error(e),
+    };
+    let slots = |list: &[(&str, &str)]| list.iter().map(|(id, label)| json!({ "id": id, "label": label })).collect::<Vec<_>>();
+    let body = json!({
+        "enabled": store.enabled(),
+        "files": files,
+        "manifest": store.manifest(),
+        "slots": { "sfx": slots(SFX_SLOTS), "music": slots(MUSIC_SLOTS) },
+        "max_file_mb": MAX_FILE_BYTES / 1024 / 1024,
+    });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+async fn assets(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Some(r) = guard(&app, &headers, false) {
+        return r;
+    }
+    assets_payload(&app)
+}
+
+#[derive(Deserialize)]
+struct UploadQuery {
+    /// Ursprünglicher Dateiname (nur für den lesbaren Teil des neuen Namens)
+    #[serde(default)]
+    name: String,
+}
+
+/// Body: die Datei selbst (kein Multipart)
+async fn upload_asset(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<UploadQuery>, body: Bytes) -> Response {
+    if let Some(r) = guard(&app, &headers, true) {
+        return r;
+    }
+    let hub = app.hub.clone();
+    match tokio::task::spawn_blocking(move || hub.assets.upload(&q.name, &body)).await {
+        Ok(Ok(file)) => (StatusCode::CREATED, Json(file)).into_response(),
+        Ok(Err(e)) => asset_error(e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Speichern abgebrochen"),
+    }
+}
+
+async fn delete_asset(State(app): State<Arc<App>>, headers: HeaderMap, Path(name): Path<String>) -> Response {
+    if let Some(r) = guard(&app, &headers, true) {
+        return r;
+    }
+    if let Err(e) = app.hub.assets.delete(&name) {
+        return asset_error(e);
+    }
+    app.hub.push_config();
+    assets_payload(&app)
+}
+
+/// Body: die vollständige Zuordnung (`sfx`, `music`, `background`)
+async fn save_manifest(State(app): State<Arc<App>>, headers: HeaderMap, Json(manifest): Json<Value>) -> Response {
+    if let Some(r) = guard(&app, &headers, true) {
+        return r;
+    }
+    if let Err(e) = app.hub.assets.save_manifest(manifest) {
+        return asset_error(e);
+    }
+    tracing::warn!("Dev-Panel: Asset-Zuordnung geändert");
+    app.hub.push_config();
+    assets_payload(&app)
 }
 
 /// Beschreibung der Felder für das Formular. `path` = Pfad im Format von settings.toml.

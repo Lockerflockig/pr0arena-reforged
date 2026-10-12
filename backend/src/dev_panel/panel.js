@@ -239,3 +239,300 @@ window.addEventListener('beforeunload', (e) => {
   if (pending.size) e.preventDefault()
 })
 load()
+
+// ==================== Tabs ====================
+const tabLoaders = { settings: () => {}, assets: () => assets || loadAssets() }
+document.querySelectorAll('nav button').forEach((b) =>
+  b.addEventListener('click', () => {
+    document.querySelectorAll('nav button, main > section').forEach((x) => x.classList.remove('on'))
+    b.classList.add('on')
+    document.getElementById(b.dataset.tab).classList.add('on')
+    tabLoaders[b.dataset.tab]()
+  }),
+)
+
+// ==================== Assets ====================
+let assets = null
+/** Bearbeitete Zuordnung (wird erst mit „Zuordnung speichern“ übernommen) */
+let draft = null
+const LIVE = '/live/files/'
+const DEFAULT_FADE = 2
+
+function normalize(m) {
+  return {
+    sfx: { ...(m.sfx || {}) },
+    music: Object.fromEntries(assets.slots.music.map((s) => [s.id, [...((m.music || {})[s.id] || [])].map((t) => ({ ...t }))])),
+    background: m.background ? { ...m.background } : null,
+  }
+}
+/** Leere Bereiche weglassen – der Server bekommt nur, was gesetzt ist */
+function compact(d) {
+  const out = {}
+  if (Object.keys(d.sfx).length) out.sfx = d.sfx
+  const music = Object.fromEntries(Object.entries(d.music).filter(([, list]) => list.length))
+  if (Object.keys(music).length) out.music = music
+  if (d.background) out.background = d.background
+  return out
+}
+const assetsDirty = () => JSON.stringify(compact(draft)) !== JSON.stringify(compact(normalize(assets.manifest)))
+
+const filesOf = (kind) => assets.files.filter((f) => f.kind === kind)
+const sizeText = (b) => (b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(1) + ' MB' : Math.ceil(b / 1024) + ' KB')
+const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0')
+function parseTime(text) {
+  const n = String(text).trim().split(':').reduce((acc, p) => acc * 60 + Number(p), 0)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+function fileSelect(kind, value, emptyLabel, onChange) {
+  const select = el('select', {},
+    el('option', { value: '', textContent: emptyLabel }),
+    ...filesOf(kind).map((f) => el('option', { value: f.name, textContent: f.name })),
+  )
+  select.value = value || ''
+  select.addEventListener('change', () => onChange(select.value || null))
+  return select
+}
+
+let previewAudio = null
+function playButton(getFile) {
+  const btn = el('button', { className: 'small', textContent: '▶', title: 'Anhören' })
+  btn.addEventListener('click', () => {
+    const file = getFile()
+    if (previewAudio) {
+      previewAudio.pause()
+      const same = previewAudio.dataset.file === file
+      previewAudio = null
+      if (same) return
+    }
+    if (!file) return
+    previewAudio = new Audio(LIVE + file)
+    previewAudio.dataset.file = file
+    previewAudio.play().catch((e) => notify('Abspielen nicht möglich: ' + e.message, true))
+  })
+  return btn
+}
+
+function usedBy(name) {
+  const out = []
+  for (const s of assets.slots.sfx) if (draft.sfx[s.id] === name) out.push('Sound: ' + s.label)
+  for (const s of assets.slots.music) if (draft.music[s.id].some((t) => t.file === name)) out.push('Musik: ' + s.label)
+  if (draft.background && draft.background.file === name) out.push('Hintergrund')
+  return out.join(', ')
+}
+
+function smallButton(text, title, onClick) {
+  const b = el('button', { className: 'small', textContent: text, title })
+  b.addEventListener('click', onClick)
+  return b
+}
+
+function trackRow(list, t, i, rerender) {
+  const start = el('input', { className: 'time', value: mmss(t.start || 0), title: 'Einstieg (m:ss)' })
+  start.addEventListener('change', () => {
+    const v = parseTime(start.value)
+    if (v === null) {
+      notify('Einstieg als m:ss oder Sekunden', true)
+      start.value = mmss(t.start || 0)
+      return
+    }
+    t.start = v
+    rerender()
+  })
+  const fade = el('input', { className: 'fade', type: 'number', min: 0, max: 30, step: 0.5, value: t.fade ?? DEFAULT_FADE, title: 'Einblenden (s)' })
+  fade.addEventListener('change', () => {
+    const v = Number(fade.value)
+    if (!(v >= 0 && v <= 30)) {
+      notify('Einblenden: 0–30 Sekunden', true)
+      fade.value = t.fade
+      return
+    }
+    t.fade = v
+    rerender()
+  })
+  const move = (d) => {
+    const j = i + d
+    if (j < 0 || j >= list.length) return
+    const tmp = list[i]
+    list[i] = list[j]
+    list[j] = tmp
+    rerender()
+  }
+  return el('div', { className: 'row track' },
+    fileSelect('audio', t.file, '– Datei wählen –', (v) => {
+      if (v) t.file = v
+      rerender()
+    }),
+    el('span', { className: 'muted', textContent: 'Einstieg' }), start,
+    el('span', { className: 'muted', textContent: 'Einblenden s' }), fade,
+    playButton(() => t.file),
+    smallButton('↑', 'nach oben', () => move(-1)),
+    smallButton('↓', 'nach unten', () => move(1)),
+    smallButton('✕', 'aus der Playlist', () => {
+      list.splice(i, 1)
+      rerender()
+    }),
+  )
+}
+
+function renderAssets() {
+  document.getElementById('assetsOff').hidden = assets.enabled
+  document.getElementById('upload').disabled = !assets.enabled
+  const dirty = assetsDirty()
+  document.getElementById('saveAssets').disabled = !dirty
+  document.getElementById('discardAssets').disabled = !dirty
+  const rerender = () => renderAssets()
+
+  const sfx = el('div', { className: 'group' },
+    el('h2', {}, 'Soundeffekte', el('span', { className: 'muted', textContent: 'leer = eingebauter Sound' })),
+    ...assets.slots.sfx.map((s) =>
+      el('div', { className: 'row' },
+        el('span', { className: 'label', textContent: s.label }),
+        fileSelect('audio', draft.sfx[s.id], '– eingebaut –', (v) => {
+          if (v) draft.sfx[s.id] = v
+          else delete draft.sfx[s.id]
+          rerender()
+        }),
+        playButton(() => draft.sfx[s.id]),
+      ),
+    ),
+  )
+
+  const music = assets.slots.music.map((s) => {
+    const list = draft.music[s.id]
+    const rows = list.map((t, i) => trackRow(list, t, i, rerender))
+    const add = el('button', { className: 'add', textContent: '+ Titel' })
+    add.disabled = filesOf('audio').length === 0
+    add.addEventListener('click', () => {
+      list.push({ file: filesOf('audio')[0].name, start: 0, fade: DEFAULT_FADE })
+      rerender()
+    })
+    return el('div', { className: 'group' },
+      el('h2', {}, 'Musik: ' + s.label, el('span', { className: 'muted', textContent: 'Reihenfolge = Abspielfolge, Start bei zufälligem Titel; leer = eingebaute Playlist' })),
+      ...(rows.length ? rows : [el('div', { className: 'empty', textContent: 'eingebaute Playlist' })]),
+      add,
+    )
+  })
+
+  const bg = draft.background
+  const dimValue = bg ? bg.dim : 0.5
+  const dim = el('input', { type: 'range', min: 0, max: 0.95, step: 0.05, value: dimValue, disabled: !bg })
+  const dimText = el('span', { className: 'muted', textContent: 'Abdunkeln ' + Math.round(dimValue * 100) + ' %' })
+  dim.addEventListener('input', () => (dimText.textContent = 'Abdunkeln ' + Math.round(Number(dim.value) * 100) + ' %'))
+  dim.addEventListener('change', () => {
+    draft.background.dim = Number(dim.value)
+    rerender()
+  })
+  const background = el('div', { className: 'group' },
+    el('h2', {}, 'Hintergrund', el('span', { className: 'muted', textContent: 'liegt hinter dem Sternenhimmel' })),
+    el('div', { className: 'row' },
+      fileSelect('image', bg && bg.file, '– Sternenhimmel (eingebaut) –', (v) => {
+        draft.background = v ? { file: v, dim: draft.background ? draft.background.dim : 0.5 } : null
+        rerender()
+      }),
+      dim, dimText,
+    ),
+    bg ? el('div', { className: 'row' }, el('img', { className: 'bgpreview', src: LIVE + bg.file, alt: '' })) : null,
+  )
+
+  const fileRows = assets.files.map((f) => {
+    const preview = f.kind === 'image'
+      ? el('img', { className: 'thumb', src: LIVE + f.name, alt: '', loading: 'lazy' })
+      : el('audio', { controls: true, preload: 'none', src: LIVE + f.name })
+    return el('tr', {},
+      el('td', {}, preview),
+      el('td', { className: 'mono', textContent: f.name }),
+      el('td', { className: 'muted', textContent: sizeText(f.size) }),
+      el('td', { className: 'muted', textContent: usedBy(f.name) || '–' }),
+      el('td', {}, smallButton('Löschen', '', () => deleteAsset(f.name))),
+    )
+  })
+  const total = assets.files.reduce((a, f) => a + f.size, 0)
+  const files = el('div', { className: 'group' },
+    el('h2', {}, 'Dateien', el('span', { className: 'muted', textContent: assets.files.length + ' · ' + sizeText(total) + ' von 1 GB · max. ' + assets.max_file_mb + ' MB je Datei' })),
+    fileRows.length
+      ? el('table', { className: 'files' },
+          el('thead', {}, el('tr', {}, ...['', 'Datei', 'Größe', 'benutzt für', ''].map((h) => el('th', { textContent: h })))),
+          el('tbody', {}, ...fileRows),
+        )
+      : el('div', { className: 'empty', textContent: 'noch keine Dateien' }),
+  )
+
+  document.getElementById('assetGroups').replaceChildren(sfx, ...music, background, files)
+}
+
+async function loadAssets(keepDraft = false) {
+  try {
+    const fresh = await api('/assets', { method: 'GET' })
+    const old = draft
+    assets = fresh
+    draft = keepDraft && old ? old : normalize(assets.manifest)
+    renderAssets()
+  } catch (e) {
+    notify('Assets nicht ladbar: ' + e.message, true)
+  }
+}
+
+async function uploadFiles() {
+  const input = document.getElementById('uploadInput')
+  const status = document.getElementById('uploadStatus')
+  const list = [...input.files]
+  if (!list.length) return notify('Erst Dateien auswählen', true)
+  let ok = 0
+  for (const [i, file] of list.entries()) {
+    status.textContent = 'Lade ' + (i + 1) + '/' + list.length + ': ' + file.name + ' …'
+    try {
+      await api('/assets/upload?name=' + encodeURIComponent(file.name), {
+        method: 'POST',
+        body: file,
+        headers: { 'Content-Type': 'application/octet-stream' },
+      })
+      ok++
+    } catch (e) {
+      notify(file.name + ': ' + e.message, true)
+    }
+  }
+  status.textContent = ''
+  input.value = ''
+  if (ok) notify(ok + ' Datei(en) hochgeladen')
+  await loadAssets(true)
+}
+
+async function deleteAsset(name) {
+  const used = usedBy(name)
+  if (!confirm(name + ' löschen?' + (used ? '\nWird benutzt für: ' + used + ' – dort entfernt.' : ''))) return
+  try {
+    assets = await api('/assets/files/' + encodeURIComponent(name), { method: 'DELETE' })
+    // Verweise auch aus der ungespeicherten Bearbeitung entfernen
+    for (const k of Object.keys(draft.sfx)) if (draft.sfx[k] === name) delete draft.sfx[k]
+    for (const list of Object.values(draft.music)) {
+      for (let i = list.length - 1; i >= 0; i--) if (list[i].file === name) list.splice(i, 1)
+    }
+    if (draft.background && draft.background.file === name) draft.background = null
+    renderAssets()
+    notify(name + ' gelöscht')
+  } catch (e) {
+    notify(e.message, true)
+  }
+}
+
+async function saveAssets() {
+  try {
+    assets = await api('/assets/manifest', { method: 'PUT', body: JSON.stringify(compact(draft)) })
+    draft = normalize(assets.manifest)
+    renderAssets()
+    notify('Zuordnung gespeichert – gilt sofort für alle')
+  } catch (e) {
+    notify('Nicht gespeichert: ' + e.message, true)
+  }
+}
+
+document.getElementById('upload').addEventListener('click', uploadFiles)
+document.getElementById('saveAssets').addEventListener('click', saveAssets)
+document.getElementById('discardAssets').addEventListener('click', () => {
+  draft = normalize(assets.manifest)
+  renderAssets()
+})
+window.addEventListener('beforeunload', (e) => {
+  if (assets && draft && assetsDirty()) e.preventDefault()
+})

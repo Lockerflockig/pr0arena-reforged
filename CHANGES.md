@@ -5,6 +5,27 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dev-Panel Schritt 2: Assets (Musik, Soundeffekte, Hintergrund)
+
+**Ergebnis:**
+- Reiter „Assets“ im Dev-Panel: Dateien hochladen (mehrere auf einmal), anhören/ansehen, löschen; Zuordnung bearbeiten und speichern:
+  - Soundeffekte je Platz (Klick, Auswahl, Spiel gefunden, Zug, Runde, Sieg, Niederlage, Scan, Schild); leer = eingebaut.
+  - Playlists Lobby und Spiel: Titel, Reihenfolge, Einstieg (m:ss), Einblenden; leer = eingebaute Playlist.
+  - Hintergrundbild mit Abdunkeln, liegt hinter dem Sternenhimmel.
+- Dateityp wird am Inhalt erkannt (nicht an der Endung), Namen vergibt der Server (`<name>-<zufall>.<typ>`), max. 40 MB je Datei, 1 GB gesamt. Löschen entfernt die Datei auch aus der Zuordnung.
+- Öffentlich unter `/live/files/` (Range-Anfragen für Musik-Einstiege, dauerhaft cachebar, `nosniff`). Die Zuordnung geht mit `session`/`config` an die Clients: neue Effekte gelten sofort, neue Musik blendet über, der Hintergrund wechselt live.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/assets.rs` | **Neu:** Speicher, Typprüfung, Zuordnung prüfen/speichern, Löschen. Tests. |
+| `backend/src/dev.rs`, `dev_panel/*` | Asset-API (Liste, Upload, Löschen, Zuordnung) und Reiter „Assets“. |
+| `backend/src/lib.rs`, `hub.rs`, `config.rs`, `net/protocol.rs`, `net/ws.rs`, `Cargo.toml` | `/live/files` per `tower-http` `ServeDir`, `ASSETS_DIR`, `assets` in `session`/`config`. |
+| `frontend/src/utils/liveAssets.ts`, `utils/audio.ts`, `stores/session.ts`, `protocol.ts`, `App.vue`, `style.css` | Live-Zuordnung für Effekte, Playlists, Hintergrund. |
+| `frontend/nginx.conf.template` | `/live/` → Backend, Upload-Größe für `/dev/`. |
+| `deploy/*`, `frontend/public/audio/README.md` | `ASSETS_DIR`, Anleitung. |
+
+---
+
 ## Dev-Panel im Arena-Server (Schritt 1: Balancing & Funktionen)
 
 **Ergebnis:**

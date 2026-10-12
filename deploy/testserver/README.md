@@ -43,6 +43,8 @@ docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
 - **Modi, KI, Kartensets** an/aus.
 - **Funktionen** für alle Spieler an/aus (Bestenliste, Patchnotes, Werte-Overlay, Übergänge, Spielende-Effekte, Handy-Vorschau).
 
+**Assets** (zweiter Reiter): Musik, Soundeffekte und Hintergrundbilder hochladen (Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp, max. 40 MB je Datei, 1 GB gesamt), anhören, löschen und zuordnen – Soundeffekt je Platz, Playlists für Lobby und Spiel mit Einstieg und Einblenden, Hintergrund mit Abdunkeln. Leere Zuordnung = eingebaute Dateien. Gilt sofort für alle Verbundenen; liegt im Volume `backend_data` (`/data/assets`), ausgeliefert unter `https://ARENA_DOMAIN/live/files/…`.
+
 Jeder Wert zeigt, woher er kommt (Standard, `settings.toml`, pr0data, Dev-Panel); „zurücksetzen“ nimmt die Änderung zurück. Gespeichert wird im Volume `backend_data` (`/data/overrides.json`). Modi und Funktionen gelten sofort für alle in der Lobby, Spielregeln für neue Spiele.
 
 Testdaten stehen in `devapi/seed.sql` (User, Spieleinstellungen) und `devapi/cards.json` (Karten mit Stats und Bildpfaden). Jeder Testspieler besitzt jede Kartenvariante.

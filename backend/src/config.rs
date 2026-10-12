@@ -60,6 +60,8 @@ pub struct Config {
     pub expensive_cooldown: Duration,
     /// Dev-Panel unter /dev (`DEV_PANEL=1`); Zugang mit dem Admin-Token
     pub dev_panel: bool,
+    /// Ordner für Live-Assets aus dem Dev-Panel (`ASSETS_DIR`); ohne = aus
+    pub assets_dir: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -105,6 +107,7 @@ impl Config {
             bot_delay: Duration::from_millis(parse("BOT_DELAY_MS", 900)?),
             expensive_cooldown: Duration::from_millis(parse("EXPENSIVE_COOLDOWN_MS", 800)?),
             dev_panel: parse::<u8>("DEV_PANEL", 0)? == 1,
+            assets_dir: var("ASSETS_DIR"),
         })
     }
 

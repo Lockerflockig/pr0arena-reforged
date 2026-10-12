@@ -53,7 +53,16 @@ server {
         proxy_pass ${BACKEND_URL};
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        client_max_body_size 1m;
+        # Asset-Uploads im Dev-Panel (Backend begrenzt auf 40 MB je Datei)
+        client_max_body_size 45m;
+        proxy_request_buffering off;
+    }
+
+    # Live-Assets aus dem Dev-Panel (Musik, Sounds, Hintergrund); Cache-Header setzt das Backend.
+    # ^~: sonst würde die Regel für .mp3 weiter unten greifen
+    location ^~ /live/ {
+        proxy_pass ${BACKEND_URL};
+        proxy_set_header Host $host;
     }
 
     # Gehashte Build-Dateien dürfen ewig gecacht werden

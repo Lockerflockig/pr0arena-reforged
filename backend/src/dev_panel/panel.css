@@ -51,3 +51,24 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--muted
   .field { grid-template-columns: 1fr auto; }
   .field .meta { grid-column: 1 / -1; }
 }
+
+/* ---------- Assets ---------- */
+.row { display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid rgba(38, 44, 64, 0.6); flex-wrap: wrap; }
+.row:last-child { border-bottom: none; }
+.row .label { min-width: 160px; flex: 1; }
+.row select { min-width: 0; flex: 0 1 260px; max-width: 100%; }
+.row input.time { width: 70px; text-align: right; }
+.row input.fade { width: 56px; text-align: right; }
+.row.track { padding-left: 24px; }
+.group .empty { padding: 6px 12px; color: var(--muted); font-size: 12px; }
+.group .add { margin: 6px 12px 10px; }
+.thumb { width: 72px; height: 48px; object-fit: cover; border: 1px solid var(--line); display: block; }
+.bgpreview { width: 240px; height: 135px; object-fit: cover; border: 1px solid var(--line); }
+table.files { width: 100%; border-collapse: collapse; }
+table.files td, table.files th { text-align: left; padding: 6px 12px; border-bottom: 1px solid rgba(38, 44, 64, 0.6); vertical-align: middle; }
+table.files th { color: var(--muted); font-weight: 500; }
+table.files audio { height: 30px; width: 180px; max-width: 40vw; }
+.group { overflow-x: auto; }
+#uploadInput { max-width: 100%; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
+button.small { padding: 2px 8px; }

@@ -34,6 +34,8 @@ services:
       # Dev-Panel: http://localhost:8081/dev (Passwort = deploy/dev-secrets/admin_token)
       DEV_PANEL: "1"
       OVERRIDES_FILE: /data/overrides.json
+      # Musik, Sounds, Hintergrund aus dem Dev-Panel
+      ASSETS_DIR: /data/assets
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       # Spieleinstellungen (Modi, Adventure-Werte, Kartensets): Datei ändern, dann `docker compose … restart backend`

@@ -139,6 +139,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         bot_delay: Duration::from_millis(5),
         expensive_cooldown,
         dev_panel: false,
+        assets_dir: None,
     }
 }
 

@@ -2,6 +2,9 @@
 
 Eigene Dateien hier ablegen – fehlende Dateien werden still übersprungen.
 
+**Ohne Neubau:** Im Dev-Panel (`/dev` → Assets) lassen sich Musik, Soundeffekte und ein Hintergrundbild
+hochladen und zuordnen. Diese Zuordnung hat Vorrang vor den Dateien hier und gilt sofort für alle Spieler.
+
 | Datei | Wann |
 |---|---|
 | `music/*.mp3` + `music/playlist.json` | Musik-Playlists, siehe unten |

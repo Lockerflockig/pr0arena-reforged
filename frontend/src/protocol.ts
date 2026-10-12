@@ -216,6 +216,13 @@ export interface GameMsg {
   events: GameEvent[]
 }
 
+/** Zuordnung der Live-Assets (Dateinamen unter /live/files/) */
+export interface LiveAssets {
+  sfx?: Partial<Record<string, string>>
+  music?: Partial<Record<'lobby' | 'game', { file: string; start: number; fade: number }[]>>
+  background?: { file: string; dim: number } | null
+}
+
 export type ServerMsg =
   | {
       type: 'session'
@@ -226,10 +233,12 @@ export type ServerMsg =
       bots_enabled: boolean
       /** Funktionen für alle an/aus (Dev-Panel); fehlt = an */
       features?: Record<string, boolean>
+      /** Musik, Soundeffekte, Hintergrund aus dem Dev-Panel */
+      assets?: LiveAssets
       /** laufendes Spiel (nach Reconnect); null = keins */
       game_id: string | null
     }
-  | { type: 'config'; modes: ModeInfo[]; bots_enabled: boolean; features: Record<string, boolean> }
+  | { type: 'config'; modes: ModeInfo[]; bots_enabled: boolean; features: Record<string, boolean>; assets?: LiveAssets }
   | { type: 'lobby'; queue: QueueEntry[]; games: GameSummary[] }
   | { type: 'queued'; mode: string }
   | { type: 'queue_left' }

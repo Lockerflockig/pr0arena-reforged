@@ -98,6 +98,8 @@ pub enum ServerMsg {
         bots_enabled: bool,
         /// Funktionen für alle an/aus (Dev-Panel)
         features: BTreeMap<String, bool>,
+        /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
+        assets: serde_json::Value,
         /// Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
         /// einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
         game_id: Option<String>,
@@ -107,6 +109,7 @@ pub enum ServerMsg {
         modes: Vec<ModeInfo>,
         bots_enabled: bool,
         features: BTreeMap<String, bool>,
+        assets: serde_json::Value,
     },
     Lobby {
         queue: Vec<QueueEntry>,

@@ -8,6 +8,7 @@ import { useSettingsStore } from './stores/settings'
 import { setMusic } from './utils/audio'
 import { assembleFromCenter, motionAllowed, playWarp, riseFromCenter } from './utils/warp'
 import { preloadAssets } from './utils/preload'
+import { liveBackground } from './utils/liveAssets'
 import LoginView from './views/LoginView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
@@ -84,6 +85,12 @@ onMounted(() => {
 </script>
 
 <template>
+  <div
+    v-if="liveBackground"
+    class="live-bg"
+    aria-hidden="true"
+    :style="{ backgroundImage: `url('${liveBackground.url}')`, '--dim': String(liveBackground.dim) }"
+  />
   <div class="starfield" aria-hidden="true" />
 
   <div class="app">
