@@ -16,6 +16,7 @@
     <button data-tab="assets" data-right="assets" hidden>Assets</button>
     <button data-tab="log">Protokoll</button>
     <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
+    <button data-tab="transfer">Import/Export</button>
     <button data-tab="accounts" data-right="superadmin" hidden>Konten</button>
   </nav>
   <div class="spacer"></div>
@@ -107,6 +108,29 @@
       <div class="row"><button id="publish" class="primary">Veröffentlichen</button><span id="noteHint" class="muted"></span></div>
     </div>
     <div id="notesList"></div>
+  </section>
+
+  <section id="transfer">
+    <p class="note">
+      Spielmechaniken (Einstellungen aus dem Dev-Panel: Regeln, Modi, Sets, Funktionen) und Kartenwerte als Datei sichern
+      oder auf einen anderen Server übertragen. Kartenwerte werden über den Namen zugeordnet, falls die IDs abweichen.
+    </p>
+    <div class="group">
+      <h2>Export</h2>
+      <div class="newacc">
+        <label><input id="exSettings" type="checkbox" class="chk" checked> Spielmechaniken</label>
+        <label><input id="exCards" type="checkbox" class="chk" checked> Kartenwerte</label>
+        <button id="doExport" class="primary">Datei herunterladen</button>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Import</h2>
+      <div class="newacc">
+        <input id="importFile" type="file" accept=".json,application/json">
+        <button id="checkImport">Prüfen</button>
+      </div>
+      <div id="importPreview"></div>
+    </div>
   </section>
 
   <section id="accounts">

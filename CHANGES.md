@@ -5,6 +5,21 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dev-Panel: Import und Export (Spielmechaniken, Kartenwerte)
+
+**Ergebnis:**
+- Reiter „Import/Export“: Export als JSON (`pr0arena-balancing-<datum>.json`) mit den Bereichen Spielmechaniken (Dev-Panel-Einstellungen) und Kartenwerte. Assets, Patchnotes und Konten bewusst nicht.
+- Import: Datei prüfen → Vorschau je Bereich in Protokoll-Form („Adventure · Rapidfire: Bonus: 10 → 20“, „Karte Cornag: REP 98 → 50“), Hinweise zu unbekannten Karten; nur ausgewählte Bereiche werden übernommen (ersetzen den Bereich vollständig). Recht „Einstellungen & Balancing“, Einträge im Protokoll („Import (von …): …“).
+- Kartenwerte: Zuordnung über die ID, wenn der Name passt, sonst über den Namen – Übertragung zwischen Testserver und Produktion möglich.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/dev.rs`, `dev_panel/*` | `GET /dev/api/export`, `POST /dev/api/import` (Vorschau/Übernehmen), Reiter. |
+| `backend/src/cards.rs` | `export`, `import` (mit Vorschau, Zuordnung über Namen). Test. |
+| `backend/src/settings.rs` | `preview_overrides`. |
+
+---
+
 ## Kartenwerte im Dev-Panel
 
 **Ergebnis:**

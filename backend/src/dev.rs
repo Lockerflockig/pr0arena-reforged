@@ -52,6 +52,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/cards", get(cards_list))
         .route("/dev/api/cards/reset", post(cards_reset))
         .route("/dev/api/cards/:id", put(card_set))
+        .route("/dev/api/export", get(export))
+        .route("/dev/api/import", post(import).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
         .route("/dev/api/changelog", get(changelog))
         .route("/dev/api/patchnotes", get(patchnotes).put(save_patchnotes))
 }
@@ -708,6 +710,116 @@ async fn cards_reset(State(app): State<Arc<App>>, headers: HeaderMap) -> Respons
         app.hub.changelog.record(&me.username, "cards", vec![format!("Alle Kartenwerte zurück auf pr0data ({n} Karten)")], json!({}));
     }
     Json(app.hub.cards.view()).into_response()
+}
+
+// ==================== Export & Import ====================
+
+const EXPORT_FORMAT: &str = "pr0arena-dev-export";
+/// Bereiche (Spielmechaniken und Kartenbalancing) mit dem Recht, das zum Importieren nötig ist.
+/// Exportieren darf jedes Konto.
+const SECTIONS: &[(&str, &str)] = &[("settings", "settings"), ("cards", "settings")];
+
+#[derive(Deserialize)]
+struct ExportQuery {
+    /// kommagetrennt; leer = alle
+    #[serde(default)]
+    sections: String,
+}
+
+fn wanted(list: &str) -> Vec<&'static str> {
+    SECTIONS.iter().map(|(s, _)| *s).filter(|s| list.is_empty() || list.split(',').any(|w| w.trim() == *s)).collect()
+}
+
+async fn export(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<ExportQuery>) -> Response {
+    let me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let mut sections = serde_json::Map::new();
+    for s in wanted(&q.sections) {
+        let v = match s {
+            "settings" => app.hub.settings.overrides(),
+            _ => app.hub.cards.export(),
+        };
+        sections.insert(s.into(), v);
+    }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let body = json!({ "format": EXPORT_FORMAT, "version": 1, "exported_at": at, "exported_by": me.username, "sections": sections });
+    tracing::info!("Dev-Panel: Export durch {} ({})", me.username, sections.keys().cloned().collect::<Vec<_>>().join(", "));
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+#[derive(Deserialize)]
+struct ImportReq {
+    /// Inhalt der Export-Datei
+    data: Value,
+    /// zu übernehmende Bereiche
+    #[serde(default)]
+    sections: Vec<String>,
+    /// false = nur Vorschau
+    #[serde(default)]
+    apply: bool,
+}
+
+/// Vorschau bzw. Übernahme eines Bereichs: (Änderungen, Hinweise)
+fn import_section(app: &App, section: &str, data: &Value, apply: bool) -> Result<(Vec<String>, Vec<String>), String> {
+    match section {
+        "settings" => {
+            let before = app.hub.settings.get().effective.clone();
+            let after = app.hub.settings.preview_overrides(data).map_err(|e| e.to_string())?;
+            if apply {
+                app.hub.settings.set_overrides(data.clone()).map_err(|e| e.to_string())?;
+            }
+            Ok((settings_lines(&before, &after).0, Vec::new()))
+        }
+        _ => app.hub.cards.import(data, apply),
+    }
+}
+
+/// Export-Datei prüfen (Vorschau) oder ausgewählte Bereiche übernehmen. Jeder Bereich braucht sein Recht.
+async fn import(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<ImportReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Login) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if req.data["format"] != EXPORT_FORMAT {
+        return error(StatusCode::BAD_REQUEST, "keine Export-Datei des Dev-Panels");
+    }
+    if req.data["version"] != 1 {
+        return error(StatusCode::BAD_REQUEST, "unbekannte Version der Export-Datei");
+    }
+    let mut result = serde_json::Map::new();
+    let mut changed_config = false;
+    for (section, right) in SECTIONS {
+        let Some(data) = req.data["sections"].get(*section) else { continue };
+        let selected = req.sections.iter().any(|s| s == section);
+        let entry = if !me.can(right) {
+            json!({ "ok": false, "error": "dafür fehlt dir das Recht" })
+        } else {
+            match import_section(&app, section, data, req.apply && selected) {
+                Ok((lines, notes)) => {
+                    if req.apply && selected && !lines.is_empty() {
+                        let from = req.data["exported_by"].as_str().unwrap_or("?");
+                        let logged = lines.iter().map(|l| format!("Import ({from}): {l}")).collect();
+                        app.hub.changelog.record(&me.username, section, logged, json!({ "import": true }));
+                        changed_config |= *section == "settings";
+                    }
+                    json!({ "ok": true, "lines": lines, "notes": notes, "applied": req.apply && selected })
+                }
+                Err(e) => json!({ "ok": false, "error": e }),
+            }
+        };
+        result.insert(section.to_string(), entry);
+    }
+    if changed_config {
+        app.hub.push_config();
+    }
+    Json(json!({
+        "exported_by": req.data["exported_by"],
+        "exported_at": req.data["exported_at"],
+        "sections": result,
+    }))
+    .into_response()
 }
 
 // ==================== Änderungsprotokoll & Patchnotes ====================

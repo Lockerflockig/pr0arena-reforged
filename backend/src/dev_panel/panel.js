@@ -255,6 +255,7 @@ const tabLoaders = {
   cards: () => cardsData || loadCards(),
   notes: () => loadNotes(),
   accounts: () => loadAccounts(),
+  transfer: () => {},
 }
 document.querySelectorAll('nav button').forEach((b) =>
   b.addEventListener('click', () => {
@@ -978,6 +979,88 @@ document.getElementById('cardsReset').addEventListener('click', async () => {
     cardsData = await api('/cards/reset', { method: 'POST' })
     renderCards()
     notify('Alle Kartenwerte zurückgesetzt')
+  } catch (e) {
+    notify(e.message, true)
+  }
+})
+
+// ==================== Import & Export ====================
+const SECTION_NAMES = { settings: 'Spielmechaniken', cards: 'Kartenwerte' }
+let importData = null
+
+document.getElementById('doExport').addEventListener('click', async () => {
+  const sections = [
+    document.getElementById('exSettings').checked && 'settings',
+    document.getElementById('exCards').checked && 'cards',
+  ].filter(Boolean)
+  if (!sections.length) return notify('Mindestens einen Bereich wählen', true)
+  try {
+    const data = await api('/export?sections=' + sections.join(','), { method: 'GET' })
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const a = el('a', { href: URL.createObjectURL(blob), download: 'pr0arena-balancing-' + today() + '.json' })
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  } catch (e) {
+    notify('Export fehlgeschlagen: ' + e.message, true)
+  }
+})
+
+function renderImport(result, applied) {
+  const boxes = {}
+  const groups = Object.entries(result.sections).map(([section, r]) => {
+    const name = SECTION_NAMES[section] || section
+    if (!r.ok) {
+      return el('div', { className: 'row' }, el('strong', { textContent: name }), el('span', { className: 'bad-text', textContent: r.error }))
+    }
+    const changes = r.lines.length
+    const box = el('input', { type: 'checkbox', className: 'chk', checked: changes > 0 && !applied, disabled: changes === 0 || applied })
+    boxes[section] = box
+    const status = applied && r.applied ? 'übernommen' : changes ? changes + ' Änderung(en)' : 'keine Änderungen'
+    return el('div', { className: 'entry' },
+      box,
+      el('div', {},
+        el('div', { className: 'head' }, el('strong', { textContent: name }), el('span', { textContent: status })),
+        changes ? el('ul', {}, ...r.lines.map((l) => el('li', { textContent: l }))) : null,
+        r.notes.length ? el('ul', { className: 'muted' }, ...r.notes.map((n) => el('li', { textContent: n }))) : null,
+      ),
+    )
+  })
+  const from = result.exported_by ? 'Datei von ' + result.exported_by + (result.exported_at ? ', ' + timeText(result.exported_at) : '') : ''
+  const apply = button('Ausgewählte übernehmen', async () => {
+    const sections = Object.entries(boxes).filter(([, b]) => b.checked).map(([s]) => s)
+    if (!sections.length) return notify('Nichts ausgewählt', true)
+    if (!confirm('Ausgewählte Bereiche übernehmen? Die bisherigen Werte dieser Bereiche werden ersetzt.')) return
+    try {
+      const res = await api('/import', { method: 'POST', body: JSON.stringify({ data: importData, sections, apply: true }) })
+      renderImport(res, true)
+      data = null
+      cardsData = null
+      notify('Import übernommen – gilt für neue Spiele')
+    } catch (e) {
+      notify('Import fehlgeschlagen: ' + e.message, true)
+    }
+  }, 'primary')
+  apply.disabled = applied || !Object.values(boxes).some((b) => !b.disabled)
+  document.getElementById('importPreview').replaceChildren(
+    from ? el('div', { className: 'empty', textContent: from }) : null,
+    ...groups,
+    el('div', { className: 'newacc' }, apply),
+  )
+}
+
+document.getElementById('checkImport').addEventListener('click', async () => {
+  const file = document.getElementById('importFile').files[0]
+  if (!file) return notify('Erst eine Datei wählen', true)
+  try {
+    importData = JSON.parse(await file.text())
+  } catch {
+    return notify('Datei ist kein gültiges JSON', true)
+  }
+  try {
+    const res = await api('/import', { method: 'POST', body: JSON.stringify({ data: importData, sections: [], apply: false }) })
+    renderImport(res, false)
   } catch (e) {
     notify(e.message, true)
   }

@@ -162,6 +162,15 @@ impl SettingsStore {
         self.overrides_path.is_some()
     }
 
+    /// Was würde gelten, wenn diese Dev-Panel-Einstellungen gesetzt wären? (prüft, ändert nichts)
+    pub fn preview_overrides(&self, overrides: &Value) -> Result<Value, SettingsError> {
+        if !overrides.is_object() {
+            return Err(SettingsError::Invalid("Einstellungen müssen ein Objekt sein".into()));
+        }
+        let api = self.api.read().expect("settings lock").clone();
+        build_layers(&self.file, api.as_ref(), overrides, "vorschau").map(|s| s.effective)
+    }
+
     /// Neue Dev-Panel-Einstellungen: prüfen, speichern, sofort übernehmen.
     pub fn set_overrides(&self, overrides: Value) -> Result<Arc<Snapshot>, SettingsError> {
         if !overrides.is_object() {

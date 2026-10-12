@@ -48,6 +48,26 @@ fn base_of(stats: &[Stat]) -> Vec<(String, u32)> {
     stats.iter().map(|s| (s.name.clone(), s.value)).collect()
 }
 
+/// Werte prüfen und auf echte Abweichungen von pr0data kürzen (gleich pr0data → kein eigener Wert nötig)
+fn own_values(info: &CardInfo, stats: BTreeMap<String, u32>) -> Result<BTreeMap<String, u32>, String> {
+    if let Some((n, _)) = stats.iter().find(|(n, v)| **v > MAX_VALUE || !info.base.iter().any(|(b, _)| b == *n)) {
+        return Err(format!("{}: {n} – nur vorhandene Werte von 0 bis {MAX_VALUE}", info.name));
+    }
+    Ok(stats.into_iter().filter(|(n, v)| info.base.iter().any(|(b, bv)| b == n && bv != v)).collect())
+}
+
+/// „Karte Cornag: REP 98 → 85“ – oder nichts, wenn sich nichts ändert
+fn change_line(info: &CardInfo, before: &BTreeMap<String, u32>, after: &BTreeMap<String, u32>) -> Option<String> {
+    let shown = |o: &BTreeMap<String, u32>, n: &str, base: u32| o.get(n).copied().unwrap_or(base);
+    let changes: Vec<String> = info
+        .base
+        .iter()
+        .filter(|(n, b)| shown(before, n, *b) != shown(after, n, *b))
+        .map(|(n, b)| format!("{n} {} → {}", shown(before, n, *b), shown(after, n, *b)))
+        .collect();
+    (!changes.is_empty()).then(|| format!("Karte {}: {}", info.name, changes.join(", ")))
+}
+
 impl CardBalance {
     pub fn open(dir: Option<PathBuf>) -> Self {
         let catalog = load(dir.as_ref().map(|d| d.join("card_catalog.json")));
@@ -139,28 +159,67 @@ impl CardBalance {
     /// Gibt lesbare Änderungen zurück, z.B. „Cornag: REP 98 → 85“.
     pub fn set(&self, id: i64, stats: BTreeMap<String, u32>) -> Result<Vec<String>, String> {
         let info = self.catalog.read().expect("cards lock").get(&id).cloned().ok_or("Karte unbekannt")?;
-        if let Some((n, _)) = stats.iter().find(|(n, v)| **v > MAX_VALUE || !info.base.iter().any(|(b, _)| b == *n)) {
-            return Err(format!("{n}: nur vorhandene Werte von 0 bis {MAX_VALUE}"));
-        }
-        // gleich pr0data → kein eigener Wert nötig
-        let own: BTreeMap<String, u32> =
-            stats.into_iter().filter(|(n, v)| info.base.iter().any(|(b, bv)| b == n && bv != v)).collect();
+        let own = own_values(&info, stats)?;
         let mut overrides = self.overrides.write().expect("cards lock");
         let before = overrides.get(&id).cloned().unwrap_or_default();
-        let shown = |o: &BTreeMap<String, u32>, n: &str, base: u32| o.get(n).copied().unwrap_or(base);
-        let changes: Vec<String> = info
-            .base
-            .iter()
-            .filter(|(n, b)| shown(&before, n, *b) != shown(&own, n, *b))
-            .map(|(n, b)| format!("{n} {} → {}", shown(&before, n, *b), shown(&own, n, *b)))
-            .collect();
+        let line = change_line(&info, &before, &own);
         if own.is_empty() {
             overrides.remove(&id);
         } else {
             overrides.insert(id, own);
         }
         self.save("card_overrides.json", &*overrides);
-        Ok(if changes.is_empty() { Vec::new() } else { vec![format!("Karte {}: {}", info.name, changes.join(", "))] })
+        Ok(line.into_iter().collect())
+    }
+
+    /// Eigene Werte für den Export (Name dabei: IDs können sich zwischen Servern unterscheiden)
+    pub fn export(&self) -> Value {
+        let catalog = self.catalog.read().expect("cards lock");
+        let overrides = self.overrides.read().expect("cards lock");
+        Value::Array(
+            overrides
+                .iter()
+                .map(|(id, stats)| json!({ "id": id, "name": catalog.get(id).map(|c| c.name.as_str()).unwrap_or(""), "stats": stats }))
+                .collect(),
+        )
+    }
+
+    /// Alle eigenen Werte durch die importierten ersetzen. Zuordnung über ID, wenn der Name passt,
+    /// sonst über den Namen. `apply = false`: nur Vorschau. Gibt (Änderungen, Hinweise) zurück.
+    pub fn import(&self, entries: &Value, apply: bool) -> Result<(Vec<String>, Vec<String>), String> {
+        let list = entries.as_array().ok_or("Kartenwerte müssen eine Liste sein")?;
+        let catalog = self.catalog.read().expect("cards lock").clone();
+        let mut next: Overrides = BTreeMap::new();
+        let mut notes = Vec::new();
+        for e in list {
+            let name = e["name"].as_str().unwrap_or("");
+            let by_id = e["id"].as_i64().filter(|id| catalog.get(id).is_some_and(|c| name.is_empty() || c.name == name));
+            let by_name = || {
+                let hits: Vec<i64> = catalog.iter().filter(|(_, c)| c.name == name).map(|(id, _)| *id).collect();
+                (hits.len() == 1).then(|| hits[0])
+            };
+            let Some(id) = by_id.or_else(by_name) else {
+                notes.push(format!("Karte „{name}“ hier unbekannt – übersprungen"));
+                continue;
+            };
+            let stats: BTreeMap<String, u32> =
+                serde_json::from_value(e["stats"].clone()).map_err(|_| format!("Karte „{name}“: Werte unlesbar"))?;
+            let own = own_values(&catalog[&id], stats)?;
+            if !own.is_empty() {
+                next.insert(id, own);
+            }
+        }
+        let mut overrides = self.overrides.write().expect("cards lock");
+        let empty = BTreeMap::new();
+        let lines: Vec<String> = catalog
+            .iter()
+            .filter_map(|(id, info)| change_line(info, overrides.get(id).unwrap_or(&empty), next.get(id).unwrap_or(&empty)))
+            .collect();
+        if apply {
+            *overrides = next;
+            self.save("card_overrides.json", &*overrides);
+        }
+        Ok((lines, notes))
     }
 
     /// Alle eigenen Werte entfernen; gibt die Zahl der betroffenen Karten zurück
@@ -211,5 +270,25 @@ mod tests {
         reopened.apply_templates(&mut deck);
         assert_eq!(deck[0].stats[0].value, 80);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn import_maps_by_name_and_previews() {
+        let b = CardBalance::open(None);
+        b.apply_templates(&mut [template(1, 80), template(2, 70)]);
+        b.set(2, [("REP".to_string(), 10)].into()).unwrap();
+        // anderer Server: K1 hat dort ID 99
+        let file = json!([
+            { "id": 99, "name": "K1", "stats": { "REP": 50 } },
+            { "id": 5, "name": "Gibtsnicht", "stats": { "REP": 1 } },
+        ]);
+        let (lines, notes) = b.import(&file, false).unwrap();
+        assert_eq!(lines, ["Karte K1: REP 80 → 50", "Karte K2: REP 10 → 70"], "K2 fällt auf pr0data zurück");
+        assert_eq!(notes.len(), 1);
+        assert_eq!(b.export()[0]["name"], "K2", "Vorschau ändert nichts");
+        b.import(&file, true).unwrap();
+        let exported = b.export();
+        assert_eq!((exported[0]["name"].as_str(), exported.as_array().unwrap().len()), (Some("K1"), 1));
+        assert!(b.import(&json!([{ "id": 1, "name": "K1", "stats": { "REP": 300 } }]), false).is_err());
     }
 }
