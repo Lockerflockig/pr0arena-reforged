@@ -211,6 +211,10 @@ const MUSIC_DIR = '/audio/music/'
 const DEFAULT_FADE_S = 2
 /** Beim Wechsel (Lobby → Spiel, nächster Titel): alter Titel blendet so lange aus, während der neue schon lädt */
 const SWITCH_FADE_OUT_MS = 1500
+/** Titel laufen ineinander: so viele Sekunden vor dem Ende startet der nächste, der alte blendet aus */
+const CROSSFADE_S = 3
+/** So viele Sekunden vor dem Ende wird der nächste Titel schon geladen (sonst entsteht eine Lücke) */
+const PREFETCH_S = 25
 
 interface Track {
   file: string
@@ -327,12 +331,38 @@ function fadeOutAndStop(a: HTMLAudioElement, ms: number) {
   requestAnimationFrame(step)
 }
 
-function playIndex(list: Track[]) {
+/** Vorab geladener nächster Titel */
+let prefetched: HTMLAudioElement | null = null
+
+function prefetch(url: string) {
+  if (prefetched?.dataset.url === url) return
+  const p = new Audio()
+  p.preload = 'auto'
+  p.dataset.url = url
+  p.src = url
+  p.load()
+  prefetched = p
+}
+
+/** Vorab geladenen Titel übernehmen (spielt dann ohne Ladepause), sonst neu anlegen */
+function audioFor(url: string): HTMLAudioElement {
+  if (prefetched?.dataset.url === url) {
+    const p = prefetched
+    prefetched = null
+    return p
+  }
+  return new Audio(url)
+}
+
+/** `crossfade`: automatischer Übergang am Titelende – der alte läuft noch `fadeOutMs` aus */
+function playIndex(list: Track[], fadeOutMs = SWITCH_FADE_OUT_MS, crossfade = false) {
   // alten Titel nicht hart abbrechen, sondern ausblenden – der neue lädt währenddessen und blendet sich ein
-  if (music) fadeOutAndStop(music, SWITCH_FADE_OUT_MS)
+  if (music) fadeOutAndStop(music, fadeOutMs)
   const track = list[index % list.length]!
-  const a = new Audio(track.url)
-  a.volume = track.fade > 0 ? 0 : musicLevel()
+  const a = audioFor(track.url)
+  // beim Übergang immer kurz einblenden, sonst setzt der neue Titel über dem ausklingenden hart ein
+  const fade = crossfade ? Math.max(track.fade, 1) : track.fade
+  a.volume = fade > 0 ? 0 : musicLevel()
   // Einstiegspunkt setzen, sobald die Länge bekannt ist (liegt er hinter dem Ende: von vorn)
   if (track.start > 0) {
     a.addEventListener(
@@ -343,19 +373,30 @@ function playIndex(list: Track[]) {
       { once: true },
     )
   }
-  // Titel zu Ende → nächster; fehlt eine Datei, wird sie übersprungen (aber nicht endlos)
-  // nur der aktuelle Titel darf weiterschalten (ein ausblendender alter nicht)
-  a.addEventListener('ended', () => music === a && void nextTrack())
+  // Kurz vor dem Ende: nächsten Titel laden und überblenden. `ended` bleibt als Rückfall
+  // (z.B. wenn timeupdate im Hintergrund-Tab gedrosselt war).
+  // Nur der aktuelle Titel darf weiterschalten (ein ausblendender alter nicht).
+  let handedOver = false
+  a.addEventListener('timeupdate', () => {
+    if (music !== a || handedOver || !Number.isFinite(a.duration)) return
+    const left = a.duration - a.currentTime
+    if (left <= PREFETCH_S) prefetch(list[(index + 1) % list.length]!.url)
+    if (left <= CROSSFADE_S) {
+      handedOver = true
+      void advance(Math.max(300, left * 1000), true)
+    }
+  })
+  a.addEventListener('ended', () => music === a && !handedOver && void advance())
   a.addEventListener('playing', () => (failures = 0))
   // erst einblenden, wenn wirklich Ton kommt (nicht während des Ladens)
-  a.addEventListener('playing', () => fadeIn(a, track.fade), { once: true })
+  a.addEventListener('playing', () => fadeIn(a, fade), { once: true })
   a.addEventListener(
     'error',
     () => {
       logger.debug(`Musik nicht gefunden: ${track.file}`)
       if (music !== a) return
       failures++
-      if (failures < list.length) void nextTrack()
+      if (failures < list.length) void advance()
     },
     { once: true },
   )
@@ -394,12 +435,16 @@ async function startWanted() {
   playIndex(list)
 }
 
-/** Nächster Titel der aktuellen Playlist */
-export async function nextTrack() {
+async function advance(fadeOutMs = SWITCH_FADE_OUT_MS, crossfade = false) {
   if (!playing) return
   const list = (await loadPlaylists())[playing]
   index = (index + 1) % list.length
-  playIndex(list)
+  playIndex(list, fadeOutMs, crossfade)
+}
+
+/** Nächster Titel der aktuellen Playlist (Button in den Einstellungen) */
+export function nextTrack() {
+  return advance()
 }
 
 /** Zuordnung aus dem Dev-Panel übernehmen. Neue Effekte gelten sofort, neue Musik blendet über. */
