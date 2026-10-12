@@ -57,7 +57,7 @@ Dev-Panel und Test-Admin nutzen dieselben Konten (gespeichert im Arena-Backend, 
 
 **Patchnotes** (vierter Reiter): Entwurf bearbeiten (ein Punkt pro Zeile) und veröffentlichen; erscheint in der Lobby zusätzlich zu `frontend/public/patchnotes.json`. Veröffentlichte Einträge lassen sich wieder in den Editor laden oder entfernen. Protokoll und Patchnotes liegen in `/data` (Volume `backend_data`).
 
-**Import/Export**: Spielmechaniken (Einstellungen aus dem Dev-Panel) und Kartenwerte als JSON-Datei herunterladen; eine Datei hochladen zeigt erst eine Vorschau der Änderungen je Bereich, übernommen wird nur, was ausgewählt ist (Recht „Einstellungen & Balancing“). Kartenwerte werden über den Namen zugeordnet, wenn sich die IDs zwischen Servern unterscheiden. Assets, Patchnotes und Konten sind bewusst nicht enthalten.
+**Import/Export**: Spielmechaniken (Einstellungen aus dem Dev-Panel), Kartenwerte und Patchnotes als JSON-Datei herunterladen; eine Datei hochladen zeigt erst eine Vorschau der Änderungen je Bereich, übernommen wird nur, was ausgewählt ist (Recht des jeweiligen Bereichs). Kartenwerte werden über den Namen zugeordnet, wenn sich die IDs zwischen Servern unterscheiden. Assets (laufen über die Server-Backups) und Konten sind bewusst nicht enthalten.
 
 Jeder Wert zeigt, woher er kommt (Standard, `settings.toml`, pr0data, Dev-Panel); „zurücksetzen“ nimmt die Änderung zurück. Gespeichert wird im Volume `backend_data` (`/data/overrides.json`). Modi und Funktionen gelten sofort für alle in der Lobby, Spielregeln für neue Spiele.
 

@@ -985,13 +985,14 @@ document.getElementById('cardsReset').addEventListener('click', async () => {
 })
 
 // ==================== Import & Export ====================
-const SECTION_NAMES = { settings: 'Spielmechaniken', cards: 'Kartenwerte' }
+const SECTION_NAMES = { settings: 'Spielmechaniken', cards: 'Kartenwerte', patchnotes: 'Patchnotes' }
 let importData = null
 
 document.getElementById('doExport').addEventListener('click', async () => {
   const sections = [
     document.getElementById('exSettings').checked && 'settings',
     document.getElementById('exCards').checked && 'cards',
+    document.getElementById('exNotes').checked && 'patchnotes',
   ].filter(Boolean)
   if (!sections.length) return notify('Mindestens einen Bereich wählen', true)
   try {

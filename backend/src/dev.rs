@@ -715,9 +715,9 @@ async fn cards_reset(State(app): State<Arc<App>>, headers: HeaderMap) -> Respons
 // ==================== Export & Import ====================
 
 const EXPORT_FORMAT: &str = "pr0arena-dev-export";
-/// Bereiche (Spielmechaniken und Kartenbalancing) mit dem Recht, das zum Importieren nötig ist.
-/// Exportieren darf jedes Konto.
-const SECTIONS: &[(&str, &str)] = &[("settings", "settings"), ("cards", "settings")];
+/// Bereiche (Spielmechaniken, Kartenbalancing, Patchnotes) mit dem Recht, das zum Importieren nötig ist.
+/// Exportieren darf jedes Konto. Assets laufen über die Server-Backups.
+const SECTIONS: &[(&str, &str)] = &[("settings", "settings"), ("cards", "settings"), ("patchnotes", "patchnotes")];
 
 #[derive(Deserialize)]
 struct ExportQuery {
@@ -739,7 +739,8 @@ async fn export(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query
     for s in wanted(&q.sections) {
         let v = match s {
             "settings" => app.hub.settings.overrides(),
-            _ => app.hub.cards.export(),
+            "cards" => app.hub.cards.export(),
+            _ => app.hub.patchnotes.get(),
         };
         sections.insert(s.into(), v);
     }
@@ -772,7 +773,18 @@ fn import_section(app: &App, section: &str, data: &Value, apply: bool) -> Result
             }
             Ok((settings_lines(&before, &after).0, Vec::new()))
         }
-        _ => app.hub.cards.import(data, apply),
+        "cards" => app.hub.cards.import(data, apply),
+        _ => {
+            crate::patchnotes::validate(data)?;
+            let before = app.hub.patchnotes.get();
+            let count = |v: &Value| v.as_array().map_or(0, Vec::len);
+            let lines =
+                if &before == data { Vec::new() } else { vec![format!("Patchnotes: {} Einträge (bisher {})", count(data), count(&before))] };
+            if apply {
+                app.hub.patchnotes.set(data.clone())?;
+            }
+            Ok((lines, Vec::new()))
+        }
     }
 }
 

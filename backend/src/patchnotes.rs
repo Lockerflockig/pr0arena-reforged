@@ -12,7 +12,7 @@ pub struct PatchNotes {
 }
 
 /// Prüft die Liste: `[{ "date": "JJJJ-MM-TT", "title": "…", "items": ["…"] }]`
-fn validate(v: &Value) -> Result<(), String> {
+pub fn validate(v: &Value) -> Result<(), String> {
     let list = v.as_array().ok_or("Patchnotes müssen eine Liste sein")?;
     if list.len() > 200 {
         return Err("höchstens 200 Einträge".into());
