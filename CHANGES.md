@@ -5,6 +5,19 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Handy: Lobby-Navigation · schnellerer Ladebildschirm
+
+**Ergebnis:**
+- Lobby auf dem Handy: Die Navigation lief rechts aus dem Bild (⚙ Einstellungen, Name, Abmelden nicht erreichbar). Sie bricht jetzt um und ist kompakter.
+- Ladebildschirm wartet nicht mehr, bis der erste Lobby-Titel komplett geladen ist (vorher `fetch` des ganzen Songs) – der Titel wird nur angepuffert und lädt beim Abspielen weiter.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/views/LobbyView.vue` | Navigation umbrechen, Handy-Abstände. |
+| `frontend/src/utils/audio.ts`, `utils/preload.ts` | Erster Titel per Vorpuffern statt Komplett-Download. |
+
+---
+
 ## Deck-Editor: Hover-Zoom
 
 **Ergebnis:** Karten in der Sammlung wachsen beim Überfahren mit der Maus an Ort und Stelle auf das 1,6-Fache (wie kleine Karten im Spiel) und liegen über den Nachbarn; gleiche weiche Übergänge wie im Spiel. Nur mit Maus, auf Touch-Geräten unverändert.

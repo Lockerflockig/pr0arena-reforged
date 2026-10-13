@@ -301,6 +301,9 @@ nav {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* auf schmalen Bildschirmen umbrechen statt rechts aus dem Bild zu laufen */
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .user {
   display: flex;
@@ -461,6 +464,21 @@ td {
 @media (max-width: 820px) {
   main {
     grid-template-columns: 1fr;
+  }
+}
+/* Handy: Navigation kompakter und über die volle Breite */
+@media (max-width: 600px) {
+  nav {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  nav button {
+    padding: 6px 10px;
+    font-size: 0.85rem;
+  }
+  .user {
+    padding: 0 4px;
+    margin-left: auto;
   }
 }
 .leaderboard th {

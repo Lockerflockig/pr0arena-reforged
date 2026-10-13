@@ -407,13 +407,13 @@ function playIndex(list: Track[], fadeOutMs = SWITCH_FADE_OUT_MS, crossfade = fa
 /** Vorab gewählter erster Titel je Playlist (wird beim Vorladen schon geladen) */
 const firstIndex: Partial<Record<MusicTrack, number>> = {}
 
-/** Playlist laden und den ersten Lobby-Titel vorab holen, damit die Musik sofort startet */
+/** Playlist laden und den ersten Lobby-Titel anpuffern lassen. Wartet nicht auf den ganzen Titel –
+ *  Musik lädt beim Abspielen weiter, der Ladebildschirm soll nicht an einem großen Song hängen. */
 export async function preloadMusic() {
   const list = (await loadPlaylists()).lobby
   const i = Math.floor(Math.random() * list.length)
   firstIndex.lobby = i
-  const res = await fetch(list[i]!.url)
-  if (res.ok) await res.blob()
+  prefetch(list[i]!.url)
 }
 
 async function startWanted() {

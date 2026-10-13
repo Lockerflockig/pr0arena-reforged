@@ -1,4 +1,5 @@
-// Ladebildschirm nach dem Login: Sounds, erster Musiktitel und Schriften vorab laden.
+// Ladebildschirm nach dem Login: Sounds, Musik-Playlist und Schriften vorab laden
+// (der erste Musiktitel wird nur angepuffert, nicht ganz geladen).
 // Dauert es zu lange, geht es trotzdem weiter – Fehlendes lädt dann eben später nach.
 
 import { preloadMusic, preloadSfx } from './audio'
