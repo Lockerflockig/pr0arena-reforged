@@ -153,10 +153,14 @@ img {
 .card.interactive {
   cursor: pointer;
 }
-.card.interactive:hover {
-  --lift: -6px;
-  transform: translateY(var(--lift));
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+/* nur mit Maus: auf Touch-Geräten bleibt :hover nach dem Antippen an der Karte hängen
+   und überdeckte dort den Rahmen der Auswahl */
+@media (hover: hover) and (pointer: fine) {
+  .card.interactive:hover {
+    --lift: -6px;
+    transform: translateY(var(--lift));
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+  }
 }
 .card.selected {
   --lift: -12px;

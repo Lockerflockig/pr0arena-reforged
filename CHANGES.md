@@ -5,15 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
-## Handy: Lobby-Navigation · schnellerer Ladebildschirm
+## Handy: Lobby-Navigation · Auswahl-Rahmen · schnellerer Ladebildschirm
 
 **Ergebnis:**
 - Lobby auf dem Handy: Die Navigation lief rechts aus dem Bild (⚙ Einstellungen, Name, Abmelden nicht erreichbar). Sie bricht jetzt um und ist kompakter.
+- Handkarten auf dem Handy: Die zuletzt angetippte Karte zeigte keinen Auswahl-Rahmen (z.B. beim Starthand-Tausch), weil der Hover-Zustand nach dem Antippen hängen blieb und die Auswahl überdeckte. Hover-Anheben jetzt nur noch mit Maus.
 - Ladebildschirm wartet nicht mehr, bis der erste Lobby-Titel komplett geladen ist (vorher `fetch` des ganzen Songs) – der Titel wird nur angepuffert und lädt beim Abspielen weiter.
 
 | Datei | Änderung |
 |---|---|
 | `frontend/src/views/LobbyView.vue` | Navigation umbrechen, Handy-Abstände. |
+| `frontend/src/components/GameCard.vue` | `:hover` nur bei Maus. |
 | `frontend/src/utils/audio.ts`, `utils/preload.ts` | Erster Titel per Vorpuffern statt Komplett-Download. |
 
 ---
