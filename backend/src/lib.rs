@@ -18,6 +18,7 @@ pub mod net;
 pub mod patchnotes;
 pub mod session;
 pub mod settings;
+pub mod user_error;
 
 use std::sync::Arc;
 

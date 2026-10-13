@@ -228,7 +228,7 @@ impl GameActor {
                     Err(e) => {
                         // Abgelehnt → Fehlermeldung + aktueller Stand, damit der Client sicher synchron ist
                         if let Some(conn) = &self.seats[seat.index()].conn {
-                            conn.send(ServerMsg::error(e.to_string()));
+                            conn.send(ServerMsg::error(e));
                         }
                         self.send_state(seat, Vec::new());
                     }

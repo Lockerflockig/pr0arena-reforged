@@ -7,6 +7,8 @@ import { useGameStore } from '../stores/game'
 import { useSettingsStore } from '../stores/settings'
 import GameCard from './GameCard.vue'
 import { ABILITIES } from '../modes'
+import { t } from '../i18n'
+import { playerName } from '../utils/players'
 
 /** Kurzform für das Panel: „↯ +10“, „⛉“, „◎“ */
 function abilityTags(list: string[] | undefined, bonus: number): string[] {
@@ -21,16 +23,16 @@ const game = useGameStore()
 const settings = useSettingsStore()
 const battle = computed(() => game.lastBattle)
 const log = computed(() => [...(game.view?.log ?? [])].reverse())
-const names = computed(() => game.players?.map((p) => p.name) ?? ['', ''])
+const names = computed(() => game.players?.map(playerName) ?? ['', ''])
 const bonus = computed(() => Number((game.view?.extra as Record<string, unknown> | undefined)?.overload_bonus ?? 0))
 /** Links Gegner, rechts man selbst (Zuschauer: Platz 1 / Platz 0) */
 const order = computed<[Seat, Seat]>(() => [game.opp, game.me])
 
 function verdict(winner: Seat | null, blocked?: boolean): string {
-  if (winner === null) return 'Unentschieden'
-  if (blocked) return 'Geblockt'
-  if (game.isSpectator) return `${names.value[winner]} gewinnt`
-  return winner === game.me ? 'Gewonnen' : 'Verloren'
+  if (winner === null) return t('battle.draw')
+  if (blocked) return t('battle.blocked')
+  if (game.isSpectator) return t('battle.playerWins', { name: names.value[winner]! })
+  return winner === game.me ? t('battle.won') : t('battle.lost')
 }
 
 function tone(winner: Seat | null, blocked?: boolean): string {
@@ -57,7 +59,7 @@ onUnmounted(() => timer && clearTimeout(timer))
 <template>
   <div class="battle" :class="`mode-${settings.battleDisplay}`">
     <aside class="side panel">
-      <div class="label">Letzte Runde</div>
+      <div class="label">{{ t('battle.lastRound') }}</div>
       <div v-if="battle" :key="flash" class="last flash">
         <div class="stat">{{ battle.stat }}</div>
         <div class="duel">
@@ -74,10 +76,10 @@ onUnmounted(() => timer && clearTimeout(timer))
           {{ verdict(battle.winner, battle.blocked) }}
         </div>
       </div>
-      <p v-else class="muted empty">noch keine Runde</p>
+      <p v-else class="muted empty">{{ t('battle.noRound') }}</p>
 
       <template v-if="log.length">
-        <div class="label">Verlauf</div>
+        <div class="label">{{ t('battle.history') }}</div>
         <ol class="log">
           <li v-for="r in log" :key="r.round" :class="tone(r.winner, r.blocked)">
             <span class="r num">{{ r.round }}</span>

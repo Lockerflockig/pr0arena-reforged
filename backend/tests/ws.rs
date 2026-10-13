@@ -542,5 +542,7 @@ async fn expensive_requests_are_throttled() {
     a.send(json!({ "type": "get_history" })).await;
     a.send(json!({ "type": "get_history" })).await;
     a.expect("history").await;
-    assert_eq!(a.expect("error").await["message"], "Bitte kurz warten");
+    let err = a.expect("error").await;
+    assert_eq!(err["message"], "Bitte kurz warten");
+    assert_eq!(err["code"], "please_wait", "Code fürs Übersetzen im Frontend");
 }

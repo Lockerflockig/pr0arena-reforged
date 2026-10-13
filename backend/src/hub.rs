@@ -18,6 +18,7 @@ use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
 use crate::config::Config;
+use crate::user_error::UserError;
 use crate::data::DataSource;
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
 use crate::game::{ActorConfig, GameActor, GameCmd, Outbox, Participant};
@@ -68,6 +69,10 @@ pub struct Hub {
     /// Eigene Kartenwerte (Dev-Panel)
     pub cards: CardBalance,
     pub cfg: Config,
+}
+
+fn not_logged_in() -> UserError {
+    UserError::new("not_logged_in", "Nicht angemeldet")
 }
 
 /// Wer in ein neues Spiel kommt
@@ -166,13 +171,13 @@ impl Hub {
     }
 
     /// Beim Herunterfahren: alle Spiele abbrechen und alle Verbundenen informieren.
-    pub fn shutdown(&self, notice: &str) {
+    pub fn shutdown(&self, notice: UserError) {
         let st = self.lock();
         for g in st.games.values() {
             let _ = g.tx.send(GameCmd::End(Outcome::draw(EndReason::Aborted)));
         }
         for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
-            conn.send(ServerMsg::Notice { message: notice.to_string() });
+            conn.send(ServerMsg::Notice { notice: notice.clone() });
         }
     }
 
@@ -236,20 +241,23 @@ impl Hub {
 
     // ==================== Matchmaking ====================
 
-    pub fn queue_join(self: &Arc<Self>, user_id: i64, mode_id: String, deck_id: i64, vs_bot: bool) -> Result<(), String> {
+    pub fn queue_join(self: &Arc<Self>, user_id: i64, mode_id: String, deck_id: i64, vs_bot: bool) -> Result<(), UserError> {
         let snapshot = self.settings.get();
-        let mode = snapshot.registry.get(&mode_id).ok_or("Diesen Spielmodus gibt es gerade nicht")?;
+        let mode = snapshot
+            .registry
+            .get(&mode_id)
+            .ok_or_else(|| UserError::new("mode_unavailable", "Diesen Spielmodus gibt es gerade nicht"))?;
         if vs_bot && !snapshot.bots_enabled {
-            return Err("Spiele gegen die KI sind gerade deaktiviert".into());
+            return Err(UserError::new("bots_disabled", "Spiele gegen die KI sind gerade deaktiviert"));
         }
 
         let mut st = self.lock();
-        let entry = st.users.get_mut(&user_id).ok_or("Nicht angemeldet")?;
+        let entry = st.users.get_mut(&user_id).ok_or_else(not_logged_in)?;
         if entry.game.is_some() {
-            return Err("Du bist bereits in einem Spiel".into());
+            return Err(UserError::new("already_in_game", "Du bist bereits in einem Spiel"));
         }
         if entry.spectating.is_some() {
-            return Err("Verlasse zuerst den Zuschauermodus".into());
+            return Err(UserError::new("leave_spectating_first", "Verlasse zuerst den Zuschauermodus"));
         }
 
         if vs_bot {
@@ -309,44 +317,52 @@ impl Hub {
         }
     }
 
-    async fn load_human(&self, user_id: i64, deck_id: i64) -> Result<(Participant, Vec<CardTemplate>), String> {
+    async fn load_human(&self, user_id: i64, deck_id: i64) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         let decks = self.data.user_decks(user_id).await.map_err(|e| {
             tracing::warn!("Decks von {user_id} nicht ladbar: {e}");
-            "Deine Decks konnten nicht geladen werden".to_string()
+            UserError::new("decks_load_failed", "Deine Decks konnten nicht geladen werden")
         })?;
         let Some(deck_name) = decks.into_iter().find(|d| d.id == deck_id).map(|d| d.name) else {
-            return Err("Dieses Deck gehört dir nicht".into());
+            return Err(UserError::new("not_your_deck", "Dieses Deck gehört dir nicht"));
         };
         let cards = self.data.deck_cards(deck_id).await.map_err(|e| {
             tracing::warn!("Deck {deck_id} nicht ladbar: {e}");
-            "Dein Deck konnte nicht geladen werden".to_string()
+            UserError::new("deck_load_failed", "Dein Deck konnte nicht geladen werden")
         })?;
-        let info = self.lock().users.get(&user_id).map(|u| u.info.clone()).ok_or("Spieler nicht mehr da")?;
+        let info = self
+            .lock()
+            .users
+            .get(&user_id)
+            .map(|u| u.info.clone())
+            .ok_or_else(|| UserError::new("player_gone", "Spieler nicht mehr da"))?;
         Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name }, cards))
     }
 
     /// Lädt Spieler + Deck. Karten aus ausgeschalteten Sets werden herausgenommen.
-    async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), String> {
+    async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         let (who, mut cards) = self.load_seat_raw(seat).await?;
         self.cards.apply_templates(&mut cards);
         let settings = self.settings.get();
         cards.retain(|c| settings.set_enabled(c.set.as_deref()));
         if cards.is_empty() {
             return Err(match seat {
-                Seat::Human { .. } => "Dein Deck enthält nur Karten aus ausgeschalteten Sets".into(),
-                Seat::Bot { .. } => "Das KI-Deck enthält nur Karten aus ausgeschalteten Sets – bitte erneut versuchen".into(),
+                Seat::Human { .. } => UserError::new("deck_only_disabled_sets", "Dein Deck enthält nur Karten aus ausgeschalteten Sets"),
+                Seat::Bot { .. } => UserError::new(
+                    "bot_deck_only_disabled_sets",
+                    "Das KI-Deck enthält nur Karten aus ausgeschalteten Sets – bitte erneut versuchen",
+                ),
             });
         }
         Ok((who, cards))
     }
 
-    async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), String> {
+    async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         match *seat {
             Seat::Human { user_id, deck_id } => self.load_human(user_id, deck_id).await,
             Seat::Bot { opponent_of } => {
                 let d = self.data.random_deck(opponent_of).await.map_err(|e| {
                     tracing::warn!("Bot-Deck nicht ladbar: {e}");
-                    "Für die KI wurde kein Deck gefunden".to_string()
+                    UserError::new("bot_deck_missing", "Für die KI wurde kein Deck gefunden")
                 })?;
                 Ok((
                     Participant::Bot {
@@ -374,8 +390,8 @@ impl Hub {
         let loaded = async {
             let (a, b) = tokio::join!(self.load_seat(&seats[0]), self.load_seat(&seats[1]));
             let ((p1, d1), (p2, d2)) = (a?, b?);
-            let game = mode.create([d1, d2], rand::random()).map_err(|e| e.to_string())?;
-            Ok::<_, String>((p1, p2, game))
+            let game = mode.create([d1, d2], rand::random()).map_err(UserError::from)?;
+            Ok::<_, UserError>((p1, p2, game))
         }
         .await;
 
@@ -388,7 +404,9 @@ impl Hub {
                     if let Some(u) = st.users.get_mut(id) {
                         u.game = None;
                         if let Some(c) = &u.conn {
-                            c.send(ServerMsg::error(format!("Spiel konnte nicht starten: {msg}")));
+                            c.send(ServerMsg::error(
+                                UserError::new("game_start_failed", "Spiel konnte nicht starten").because(msg.clone()),
+                            ));
                         }
                     }
                 }
@@ -413,7 +431,7 @@ impl Hub {
     pub fn game_crashed(&self, game_id: &str) {
         {
             let st = self.lock();
-            let msg = ServerMsg::error("Das Spiel wurde wegen eines Serverfehlers abgebrochen.");
+            let msg = ServerMsg::error(UserError::new("game_crashed", "Das Spiel wurde wegen eines Serverfehlers abgebrochen."));
             for u in st.users.values() {
                 let involved = u.game.as_deref() == Some(game_id) || u.spectating.as_deref() == Some(game_id);
                 if let (true, Some(c)) = (involved, &u.conn) {
@@ -442,18 +460,25 @@ impl Hub {
 
     // ==================== Im Spiel ====================
 
-    fn game_tx(&self, user_id: i64) -> Result<mpsc::UnboundedSender<GameCmd>, String> {
+    fn game_tx(&self, user_id: i64) -> Result<mpsc::UnboundedSender<GameCmd>, UserError> {
         let st = self.lock();
-        let gid = st.users.get(&user_id).and_then(|u| u.game.clone()).ok_or("Du bist in keinem Spiel")?;
-        st.games.get(&gid).map(|g| g.tx.clone()).ok_or_else(|| "Das Spiel wird noch vorbereitet".into())
+        let gid = st
+            .users
+            .get(&user_id)
+            .and_then(|u| u.game.clone())
+            .ok_or_else(|| UserError::new("not_in_game", "Du bist in keinem Spiel"))?;
+        st.games
+            .get(&gid)
+            .map(|g| g.tx.clone())
+            .ok_or_else(|| UserError::new("game_preparing", "Das Spiel wird noch vorbereitet"))
     }
 
-    pub fn action(&self, user_id: i64, action: Action) -> Result<(), String> {
+    pub fn action(&self, user_id: i64, action: Action) -> Result<(), UserError> {
         let _ = self.game_tx(user_id)?.send(GameCmd::Action { user_id, action });
         Ok(())
     }
 
-    pub fn forfeit(&self, user_id: i64) -> Result<(), String> {
+    pub fn forfeit(&self, user_id: i64) -> Result<(), UserError> {
         let _ = self.game_tx(user_id)?.send(GameCmd::Forfeit { user_id });
         Ok(())
     }
@@ -477,19 +502,19 @@ impl Hub {
 
     // ==================== Zuschauen ====================
 
-    pub fn spectate(&self, user_id: i64, game_id: &str) -> Result<(), String> {
+    pub fn spectate(&self, user_id: i64, game_id: &str) -> Result<(), UserError> {
         let mut st = self.lock();
-        let entry = st.users.get(&user_id).ok_or("Nicht angemeldet")?;
+        let entry = st.users.get(&user_id).ok_or_else(not_logged_in)?;
         if entry.game.is_some() {
-            return Err("Während eines eigenen Spiels kannst du nicht zuschauen".into());
+            return Err(UserError::new("spectate_own_game", "Während eines eigenen Spiels kannst du nicht zuschauen"));
         }
-        let outbox = entry.conn.clone().ok_or("Keine Verbindung")?;
+        let outbox = entry.conn.clone().ok_or_else(|| UserError::new("no_connection", "Keine Verbindung"))?;
         let previous = entry.spectating.clone();
         if previous.as_deref() == Some(game_id) {
             return Ok(());
         }
         if !st.games.contains_key(game_id) {
-            return Err("Dieses Spiel läuft nicht mehr".into());
+            return Err(UserError::new("game_not_running", "Dieses Spiel läuft nicht mehr"));
         }
         if let Some(g) = previous.and_then(|p| st.games.get_mut(&p)) {
             g.spectators = g.spectators.saturating_sub(1);

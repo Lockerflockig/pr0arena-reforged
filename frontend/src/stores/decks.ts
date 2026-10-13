@@ -4,6 +4,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { DeckDetail, OwnedCard } from '../protocol'
+import { t, tp } from '../i18n'
 
 export const MAX_NAME_CHARS = 40
 
@@ -41,11 +42,11 @@ export const useDeckStore = defineStore('decks', () => {
   )
 
   const problem = computed<string | null>(() => {
-    if (!name.value.trim()) return 'Name fehlt'
-    if (name.value.trim().length > MAX_NAME_CHARS) return `Name zu lang (max. ${MAX_NAME_CHARS})`
-    if (cardIds.value.length === 0) return 'Noch keine Karten'
+    if (!name.value.trim()) return t('editor.problemName')
+    if (name.value.trim().length > MAX_NAME_CHARS) return t('editor.problemNameLong', { max: MAX_NAME_CHARS })
+    if (cardIds.value.length === 0) return t('editor.problemNoCards')
     const off = disabledCount.value
-    if (off) return `${off} Karte${off === 1 ? '' : 'n'} aus ausgeschalteten Sets – bitte entfernen`
+    if (off) return tp('editor.problemDisabled', off)
     return null
   })
 

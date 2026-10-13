@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Card } from '../protocol'
+import { t } from '../i18n'
 
 defineProps<{
   card: Card
@@ -27,7 +28,7 @@ defineEmits<{ pick: [stat: string] }>()
       :key="s.name"
       class="stat"
       :disabled="allowed && allowed.length > 0 && !allowed.includes(s.name)"
-      :title="`Taste ${i + 1}`"
+      :title="t('game.key', { n: i + 1 })"
       @click="$emit('pick', s.name)"
     >
       <span>{{ s.name }}</span>

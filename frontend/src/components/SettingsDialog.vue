@@ -7,14 +7,15 @@ import type { BattleDisplay } from '../stores/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useSessionStore } from '../stores/session'
 import { nextTrack, playSfx, setVolumes } from '../utils/audio'
+import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
 
 const settings = useSettingsStore()
 const session = useSessionStore()
 
-const displays: { id: BattleDisplay; label: string }[] = [
-  { id: 'auto', label: 'Automatisch' },
-  { id: 'panel', label: 'Panel' },
-  { id: 'banner', label: 'Leiste' },
+const displays: { id: BattleDisplay; label: Key }[] = [
+  { id: 'auto', label: 'settings.displayAuto' },
+  { id: 'panel', label: 'settings.displayPanel' },
+  { id: 'banner', label: 'settings.displayBanner' },
 ]
 
 const current = () => ({
@@ -67,11 +68,27 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 
 <template>
   <div v-if="settings.open" class="modal pop-in" @click.self="discard">
-      <div class="box panel" role="dialog" aria-label="Einstellungen">
-        <h2>Einstellungen</h2>
+      <div class="box panel" role="dialog" :aria-label="t('common.settings')">
+        <h2>{{ t('common.settings') }}</h2>
 
         <div class="row">
-          <span class="label">Rundenergebnis</span>
+          <span class="label">{{ t('common.language') }}</span>
+          <div class="seg">
+            <button
+              v-for="l in LOCALES"
+              :key="l.id"
+              class="chip"
+              :class="{ on: locale === l.id }"
+              :aria-pressed="locale === l.id"
+              @click="setLocale(l.id)"
+            >
+              {{ l.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="row">
+          <span class="label">{{ t('settings.battleDisplay') }}</span>
           <div class="seg">
             <button
               v-for="d in displays"
@@ -80,21 +97,21 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               :class="{ on: draft.battleDisplay === d.id }"
               @click="draft.battleDisplay = d.id"
             >
-              {{ d.label }}
+              {{ t(d.label) }}
             </button>
           </div>
         </div>
 
         <div class="row" :class="{ muted: !draft.sfxOn }">
           <div class="label">
-            <span>Effekte</span>
+            <span>{{ t('settings.sfx') }}</span>
             <button
               class="chip toggle"
               :class="{ on: draft.sfxOn }"
               :aria-pressed="draft.sfxOn"
               @click="draft.sfxOn = !draft.sfxOn"
             >
-              {{ draft.sfxOn ? 'An' : 'Aus' }}
+              {{ draft.sfxOn ? t('common.on') : t('common.off') }}
             </button>
           </div>
           <label class="slider">
@@ -104,7 +121,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               min="0"
               max="1"
               step="0.05"
-              aria-label="Lautstärke Effekte"
+              :aria-label="t('settings.sfxVolume')"
               :disabled="!draft.sfxOn"
               @change="playSfx('select')"
             />
@@ -114,14 +131,14 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 
         <div class="row" :class="{ muted: !draft.musicOn }">
           <div class="label">
-            <span>Musik</span>
+            <span>{{ t('settings.music') }}</span>
             <button
               class="chip toggle"
               :class="{ on: draft.musicOn }"
               :aria-pressed="draft.musicOn"
               @click="draft.musicOn = !draft.musicOn"
             >
-              {{ draft.musicOn ? 'An' : 'Aus' }}
+              {{ draft.musicOn ? t('common.on') : t('common.off') }}
             </button>
           </div>
           <label class="slider">
@@ -131,43 +148,43 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               min="0"
               max="1"
               step="0.05"
-              aria-label="Lautstärke Musik"
+              :aria-label="t('settings.musicVolume')"
               :disabled="!draft.musicOn"
             />
             <span class="num">{{ pct(draft.musicVolume) }}</span>
           </label>
         </div>
         <button class="ghost next" :disabled="!draft.musicOn || draft.musicVolume <= 0" @click="nextTrack()">
-          ⏭ Nächster Titel
+          {{ t('settings.nextTrack') }}
         </button>
 
         <div class="row">
           <div class="label">
-            <span>Animationen <span class="muted">(Test)</span></span>
+            <span>{{ t('settings.animations') }} <span class="muted">{{ t('common.test') }}</span></span>
             <button class="chip toggle" :class="{ on: draft.fx }" :aria-pressed="draft.fx" @click="draft.fx = !draft.fx">
-              {{ draft.fx ? 'An' : 'Aus' }}
+              {{ draft.fx ? t('common.on') : t('common.off') }}
             </button>
           </div>
         </div>
 
         <div v-if="session.feature('stat_overlay')" class="row">
           <div class="label">
-            <span>Aktuelle Kartenwerte anzeigen <span class="muted">(Test)</span></span>
+            <span>{{ t('settings.statOverlay') }} <span class="muted">{{ t('common.test') }}</span></span>
             <button
               class="chip toggle"
               :class="{ on: draft.statOverlay }"
               :aria-pressed="draft.statOverlay"
               @click="draft.statOverlay = !draft.statOverlay"
             >
-              {{ draft.statOverlay ? 'An' : 'Aus' }}
+              {{ draft.statOverlay ? t('common.on') : t('common.off') }}
             </button>
           </div>
         </div>
 
-        <p class="muted note">Gilt für dieses Gerät.</p>
+        <p class="muted note">{{ t('settings.deviceNote') }}</p>
         <div class="buttons">
-          <button class="ghost" @click="discard">Verwerfen</button>
-          <button class="primary" :disabled="!dirty()" @click="apply">Übernehmen</button>
+          <button class="ghost" @click="discard">{{ t('settings.discard') }}</button>
+          <button class="primary" :disabled="!dirty()" @click="apply">{{ t('settings.apply') }}</button>
         </div>
       </div>
   </div>

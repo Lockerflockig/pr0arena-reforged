@@ -109,7 +109,10 @@ async fn main() {
         .with_graceful_shutdown(async move {
             shutdown_signal().await;
             // Laufende Spiele sauber beenden und alle informieren, kurz Zeit zum Zustellen lassen
-            hub.shutdown("Der Server startet neu – gleich geht es weiter. Laufende Spiele wurden abgebrochen.");
+            hub.shutdown(pr0_arena::user_error::UserError::new(
+                "server_restarting",
+                "Der Server startet neu – gleich geht es weiter. Laufende Spiele wurden abgebrochen.",
+            ));
             tokio::time::sleep(Duration::from_millis(800)).await;
         })
         .await

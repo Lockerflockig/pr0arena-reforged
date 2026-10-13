@@ -6,12 +6,13 @@
 // - Der Server antwortet mit einer eigenen Session-ID; nur die wird gespeichert und
 //   für Reconnects benutzt (gilt nur für diesen Server, läuft ab).
 
-import type { ClientMsg, ServerMsg } from '../protocol'
+import type { ClientMsg, ServerMsg, ServerText } from '../protocol'
 import { useSessionStore } from '../stores/session'
 import { useLobbyStore } from '../stores/lobby'
 import { useGameStore } from '../stores/game'
 import { useDeckStore } from '../stores/decks'
 import { logger } from '../utils/logger'
+import { t, tMaybe } from '../i18n'
 
 const SESSION_KEY = 'pr0arena.session'
 const MAX_BACKOFF_MS = 15_000
@@ -53,6 +54,13 @@ function takeTokenFromUrl(): string | null {
   return token
 }
 
+/** Text einer Server-Meldung in der Sprache des Spielers (unbekannter Code → Text des Servers) */
+function serverText(e: ServerText): string {
+  if (!e.code) return e.message
+  const own = tMaybe(`server.${e.code}`, e.message, e.params)
+  return e.cause ? `${own}: ${serverText(e.cause)}` : own
+}
+
 function wsUrl(): string {
   const override = import.meta.env.VITE_WS_URL
   if (override) return `${override.replace(/\/$/, '')}/ws`
@@ -62,7 +70,7 @@ function wsUrl(): string {
 
 export function send(msg: ClientMsg): boolean {
   if (socket?.readyState !== WebSocket.OPEN || !authenticated) {
-    useSessionStore().notify('Keine Verbindung zum Server', 'error')
+    useSessionStore().notify(t('toast.noConnection'), 'error')
     return false
   }
   socket.send(JSON.stringify(msg))
@@ -109,7 +117,7 @@ export function connect() {
       saveSession(null)
       stopped = true
       session.status = 'login_required'
-      session.loginError = usedToken ? msg.message : null
+      session.loginError = usedToken ? serverText(msg) : null
       ws.close()
       return
     }
@@ -201,20 +209,20 @@ function handle(msg: ServerMsg) {
       break
     case 'deck_saved':
       useDeckStore().saved(msg.deck_id)
-      session.notify('Deck gespeichert')
+      session.notify(t('toast.deckSaved'))
       break
     case 'deck_deleted':
       useDeckStore().deleted(msg.deck_id)
-      session.notify('Deck gelöscht')
+      session.notify(t('toast.deckDeleted'))
       break
     case 'error':
       game.waiting = false
       lobby.startingGame = false
       useDeckStore().busy = false
-      session.notify(msg.message, 'error')
+      session.notify(serverText(msg), 'error')
       break
     case 'notice':
-      session.notify(msg.message)
+      session.notify(serverText(msg))
       break
     case 'replaced':
       stopped = true

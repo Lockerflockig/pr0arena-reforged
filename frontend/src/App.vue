@@ -15,6 +15,7 @@ import GameView from './views/GameView.vue'
 import DeckEditorView from './views/DeckEditorView.vue'
 import ToastHost from './components/ToastHost.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
+import { t } from './i18n'
 
 // Früh anlegen, damit die Lautstärken ab dem ersten Ton gelten
 const settings = useSettingsStore()
@@ -95,7 +96,7 @@ onMounted(() => {
 
   <div class="app">
     <div v-if="session.status === 'reconnecting' && session.user" class="offline">
-      <span class="dot" /> Verbindung unterbrochen – verbinde neu…
+      <span class="dot" /> {{ t('app.reconnecting') }}
     </div>
 
     <!-- Reine Einblend-Animation per CSS: blockiert nie (auch nicht in Hintergrund-Tabs) -->
@@ -103,7 +104,7 @@ onMounted(() => {
       <LoginView v-if="shown === 'login'" />
       <main v-else-if="shown === 'loading'" class="loading">
         <div v-if="session.user" class="loader">
-          <span class="label">Lade Sounds &amp; Musik</span>
+          <span class="label">{{ t('app.loadingAssets') }}</span>
           <div class="bar" role="progressbar" :aria-valuenow="Math.round(loadShare * 100)" aria-valuemin="0" aria-valuemax="100">
             <span :style="{ width: `${loadShare * 100}%` }" />
           </div>

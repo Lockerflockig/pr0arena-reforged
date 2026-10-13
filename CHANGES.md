@@ -5,6 +5,25 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Zweisprachig: Deutsch und Englisch
+
+**Ergebnis:**
+- Die Spieloberfläche gibt es auf Deutsch und Englisch. Beim ersten Besuch nach Browsersprache (Deutsch, sonst Englisch), umschaltbar in den Einstellungen und auf der Login-Seite, pro Gerät gemerkt. Umschalten wirkt sofort, auch mitten im Spiel.
+- Eigenes kleines Übersetzungsmodul (`frontend/src/i18n`): Texte in `de.ts` / `en.ts`, `t()` mit Platzhaltern, `tp()` für Einzahl/Mehrzahl. `en.ts` muss jeden Schlüssel aus `de.ts` haben – sonst schlägt der Type-Check fehl. Keine neue Abhängigkeit, CSP-sicher.
+- Server-Meldungen mit Code: Fehler und Hinweise kommen als `{ code, message, params, cause }`; das Frontend übersetzt den Code, `message` (deutsch) bleibt Rückfall für unbekannte Codes, Logs und Tests. Neuer Typ `UserError` im Backend statt `String`-Fehlern; Regelfehler (`RuleError`) bekommen eigene Codes.
+- Die KI heißt je nach Sprache „KI“ oder „AI“; Modusnamen kommen aus den Übersetzungen.
+- Bleibt deutsch: Dev-Panel und Test-Admin (intern), Kartennamen/-texte (von pr0data/Bildern), Patchnotes-Inhalte.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/i18n/*` | **Neu:** Modul, deutsche und englische Texte. |
+| `frontend/src/views/*`, `components/*`, `modes/*`, `stores/decks.ts`, `sets.ts`, `App.vue`, `services/connection.ts`, `protocol.ts` | Texte über `t()`, Sprachwahl, Server-Codes übersetzen. |
+| `frontend/src/utils/players.ts` | **Neu:** Anzeigename (KI/AI). |
+| `backend/src/user_error.rs` | **Neu:** `UserError` (Code, Text, Parameter, Ursache). |
+| `backend/src/net/*`, `hub.rs`, `decks.rs`, `game/actor.rs`, `main.rs`, `lib.rs` | Fehler und Hinweise mit Codes. Tests prüfen Codes. |
+
+---
+
 ## Audio im Hintergrund
 
 **Ergebnis:**

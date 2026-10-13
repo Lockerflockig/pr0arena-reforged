@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { loginUrl } from '../runtimeConfig'
+import { LOCALES, locale, setLocale, t } from '../i18n'
 
 const session = useSessionStore()
 const replaced = computed(() => session.status === 'replaced')
@@ -14,14 +15,26 @@ const reload = () => window.location.reload()
       <div class="orbit" aria-hidden="true"><span /></div>
       <h1>pr0game <span class="accent">Arena</span></h1>
       <template v-if="replaced">
-        <p class="muted">In einem anderen Tab oder auf einem anderen Gerät geöffnet.</p>
-        <button class="primary" @click="reload">Hier weiterspielen</button>
+        <p class="muted">{{ t('login.replaced') }}</p>
+        <button class="primary" @click="reload">{{ t('login.continueHere') }}</button>
       </template>
       <template v-else>
         <p v-if="session.loginError" class="error">{{ session.loginError }}</p>
-        <a class="primary button" :href="loginUrl">Anmelden</a>
-        <p class="muted small">über pr0data</p>
+        <a class="primary button" :href="loginUrl">{{ t('login.login') }}</a>
+        <p class="muted small">{{ t('login.via') }}</p>
       </template>
+      <div class="langs" role="group" :aria-label="t('common.language')">
+        <button
+          v-for="l in LOCALES"
+          :key="l.id"
+          class="chip"
+          :class="{ on: locale === l.id }"
+          :aria-pressed="locale === l.id"
+          @click="setLocale(l.id)"
+        >
+          {{ l.label }}
+        </button>
+      </div>
     </div>
   </main>
 </template>
@@ -56,6 +69,11 @@ h1 {
 }
 .small {
   font-size: 0.8rem;
+}
+.langs {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
 }
 .orbit {
   width: 72px;

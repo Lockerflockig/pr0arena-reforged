@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import type { PlayerInfo, PlayerView } from '../protocol'
+import { t } from '../i18n'
+import { playerName } from '../utils/players'
 
 const props = defineProps<{
   info: PlayerInfo
@@ -34,8 +36,8 @@ const initial = computed(() => props.info.name.charAt(0).toUpperCase())
 /** Hover über „Deck“: Deckname (bei der KI mit Besitzer) */
 const deckTitle = computed(() => {
   const { deck_name: name, deck_owner: owner } = props.info
-  if (!name) return owner ? `Deck von ${owner}` : undefined
-  return owner ? `${name} (von ${owner})` : name
+  if (!name) return owner ? t('player.deckOf', { owner }) : undefined
+  return owner ? t('player.deckNamedOf', { name, owner }) : name
 })
 </script>
 
@@ -47,14 +49,14 @@ const deckTitle = computed(() => {
     </div>
 
     <div class="who">
-      <div class="name">{{ info.name }}</div>
+      <div class="name">{{ playerName(info) }}</div>
       <div v-if="!info.connected" class="warn">
-        getrennt<template v-if="left != null"> · verliert in {{ left }}s</template>
+        {{ t('player.disconnected') }}<template v-if="left != null">{{ t('player.losesIn', { n: left }) }}</template>
       </div>
-      <div v-else class="meta num" :title="deckTitle">Deck · {{ player.deck_count }}</div>
+      <div v-else class="meta num" :title="deckTitle">{{ t('player.deck') }} · {{ player.deck_count }}</div>
     </div>
 
-    <div v-if="energy" class="energy" :title="`Energie ${energy.value}/${energy.max}`">
+    <div v-if="energy" class="energy" :title="t('player.energy', { value: energy.value, max: energy.max })">
       <span v-for="i in energy.max" :key="i" class="pip" :class="{ full: i <= energy.value }" />
     </div>
 

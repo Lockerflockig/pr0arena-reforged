@@ -11,6 +11,8 @@ import { useSettingsStore } from '../stores/settings'
 import { ABILITIES } from '../modes'
 import { duckMusic, playSfx } from '../utils/audio'
 import { motionAllowed, playSupernova } from '../utils/warp'
+import { t, tp, type Key } from '../i18n'
+import { playerName } from '../utils/players'
 
 const emit = defineEmits<{ leave: [] }>()
 
@@ -26,7 +28,7 @@ const session = useSessionStore()
 const fxOn = computed(() => settings.fx && session.feature('end_effects'))
 const settings = useSettingsStore()
 const outcome = computed(() => game.view?.outcome ?? null)
-const names = computed(() => game.players?.map((p) => p.name) ?? ['', ''])
+const names = computed(() => game.players?.map(playerName) ?? ['', ''])
 
 const visible = ref(false)
 const fx = ref<HTMLCanvasElement | null>(null)
@@ -61,25 +63,26 @@ const opp = computed<Seat>(() => game.opp)
 const subject = computed<Seat>(() => (game.isSpectator ? (outcome.value?.winner ?? 0) : me.value))
 
 /** Grund nur zeigen, wenn du gewonnen hast, weil der Gegner aufgegeben hat oder rausgeflogen ist */
-const OPPONENT_LOST: Partial<Record<EndReason, string>> = {
-  forfeit: 'Gegner hat aufgegeben',
-  disconnect: 'Gegner war zu lange getrennt',
-  inactivity: 'Gegner war zu lange inaktiv',
+const OPPONENT_LOST: Partial<Record<EndReason, Key>> = {
+  forfeit: 'result.opponentForfeit',
+  disconnect: 'result.opponentDisconnect',
+  inactivity: 'result.opponentInactive',
 }
 const reason = computed(() => {
   const o = outcome.value
-  if (o?.reason === 'admin') return 'Vom Admin beendet (Test)'
+  if (o?.reason === 'admin') return t('result.adminEnd')
   if (!o || game.isSpectator || o.winner !== me.value) return ''
-  return OPPONENT_LOST[o.reason] ?? ''
+  const key = OPPONENT_LOST[o.reason]
+  return key ? t(key) : ''
 })
 
 const title = computed(() => {
   const o = outcome.value
   if (!o) return ''
-  if (o.reason === 'aborted') return 'ABGEBROCHEN'
-  if (o.winner === null) return 'UNENTSCHIEDEN'
-  if (game.isSpectator) return `${names.value[o.winner]} GEWINNT`
-  return o.winner === me.value ? 'SIEG' : 'NIEDERLAGE'
+  if (o.reason === 'aborted') return t('result.aborted')
+  if (o.winner === null) return t('result.draw')
+  if (game.isSpectator) return t('result.playerWins', { name: names.value[o.winner]! })
+  return o.winner === me.value ? t('result.victory') : t('result.defeat')
 })
 
 const tone = computed(() => {
@@ -103,7 +106,9 @@ const rounds = computed(() =>
       round: r.round,
       kind,
       blocked: !!r.blocked,
-      title: `Runde ${r.round}: ${r.stat} ${r.values[s]} : ${r.values[s === 0 ? 1 : 0]}${r.blocked ? ' (geblockt)' : ''}`,
+      title:
+        t('result.roundTitle', { round: r.round, stat: r.stat, a: r.values[s], b: r.values[s === 0 ? 1 : 0] }) +
+        (r.blocked ? t('result.blockedSuffix') : ''),
     }
   }),
 )
@@ -141,25 +146,25 @@ const highlights = computed(() => {
     }
     if (theirs - mine > worst.gap) worst = { gap: theirs - mine, at: `${mine}:${theirs}` }
   }
-  if (won && worst.gap >= 2) out.push(`Comeback nach ${worst.at}`)
-  if (won && theirs === 0 && log.value.length > 0) out.push('Zu null gewonnen')
+  if (won && worst.gap >= 2) out.push(t('result.comeback', { score: worst.at }))
+  if (won && theirs === 0 && log.value.length > 0) out.push(t('result.shutout'))
 
   const strongest = log.value.reduce<{ v: number; stat: string } | null>(
     (best, r) => (r.attacker === s && (!best || r.values[s] > best.v) ? { v: r.values[s], stat: r.stat } : best),
     null,
   )
-  if (strongest) out.push(`Stärkster Angriff: ${strongest.stat} ${strongest.v}`)
+  if (strongest) out.push(t('result.strongest', { stat: strongest.stat, value: strongest.v }))
 
   const used = Object.entries(game.abilityCounts[s] ?? {})
     .filter(([, n]) => n)
     .map(([a, n]) => `${ABILITIES[a as keyof typeof ABILITIES]?.icon ?? a} ${n}`)
-  if (used.length) out.push(`Fähigkeiten: ${used.join(' · ')}`)
+  if (used.length) out.push(t('result.abilities', { list: used.join(' · ') }))
 
   if (game.startedAt) {
     const secs = Math.max(0, Math.round((Date.now() - game.startedAt) / 1000))
     const dauer = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} min`
     const n = log.value.length
-    out.push(n ? `${n} ${n === 1 ? 'Runde' : 'Runden'} · ${dauer}` : `Dauer ${dauer}`)
+    out.push(n ? tp('result.roundsDuration', n, { duration: dauer }) : t('result.duration', { duration: dauer }))
   }
   return out.slice(0, 4)
 })
@@ -198,7 +203,7 @@ function leave() {
       <div class="score num">{{ score }}</div>
       <div v-if="reason" class="muted">{{ reason }}</div>
 
-      <ol v-if="rounds.length" class="strip" aria-label="Rundenverlauf">
+      <ol v-if="rounds.length" class="strip" :aria-label="t('result.roundStrip')">
         <li v-for="(r, i) in rounds" :key="r.round" :class="r.kind" :title="r.title" :style="{ '--i': i }">
           {{ r.blocked ? '⛉' : '' }}
         </li>
@@ -207,9 +212,9 @@ function leave() {
       <div v-if="mvp" class="mvp">
         <img :src="mvp.card.image_url" :alt="mvp.card.name" />
         <div class="mvp-text">
-          <span class="label">Beste Karte</span>
+          <span class="label">{{ t('result.bestCard') }}</span>
           <strong>{{ mvp.card.name }}</strong>
-          <span class="muted">{{ mvp.wins }} {{ mvp.wins === 1 ? 'Runde' : 'Runden' }} gewonnen</span>
+          <span class="muted">{{ tp('result.roundsWon', mvp.wins) }}</span>
         </div>
       </div>
 
@@ -218,10 +223,10 @@ function leave() {
       </ul>
 
       <div class="buttons">
-        <button v-if="canRematch" class="primary" :disabled="!game.closed" autofocus @click="rematch">Revanche</button>
-        <button :class="canRematch ? 'ghost' : 'primary'" :autofocus="!canRematch" @click="leave">Zur Lobby</button>
+        <button v-if="canRematch" class="primary" :disabled="!game.closed" autofocus @click="rematch">{{ t('result.rematch') }}</button>
+        <button :class="canRematch ? 'ghost' : 'primary'" :autofocus="!canRematch" @click="leave">{{ t('result.toLobby') }}</button>
       </div>
-      <div v-if="!game.closed" class="saving muted">Ergebnis wird gespeichert…</div>
+      <div v-if="!game.closed" class="saving muted">{{ t('result.saving') }}</div>
     </div>
   </div>
 </template>

@@ -4,6 +4,7 @@
 import { computed } from 'vue'
 import type { Ability, GameView, Seat } from '../protocol'
 import { ABILITIES } from '../modes'
+import { t, type Key } from '../i18n'
 
 const props = defineProps<{
   view: GameView
@@ -44,22 +45,19 @@ const DEFAULT_RULES: Record<Ability, { when?: When; condition: Condition }> = {
 }
 const rules = computed(() => ({ ...DEFAULT_RULES, ...((extra.value.rules ?? {}) as Partial<typeof DEFAULT_RULES>) }))
 
-const WHEN_TEXT: Record<When, string> = {
-  attack: 'Nur beim Angriff mit auswählen.',
-  defend: 'Nur beim Kontern mit auswählen.',
-  both: 'Beim Angriff oder beim Kontern mit auswählen.',
+const WHEN_TEXT: Record<When, Key> = {
+  attack: 'abilities.whenAttack',
+  defend: 'abilities.whenDefend',
+  both: 'abilities.whenBoth',
 }
-const WHEN_REASON: Record<When, string> = { attack: 'nur beim Angriff', defend: 'nur beim Kontern', both: 'nur beim Angriff oder Kontern' }
-const CONDITION_TEXT: Record<Condition, string> = {
-  always: '',
-  behind: 'Nur wenn du nach Punkten hinten liegst.',
-  not_leading: 'Nur wenn du nicht führst.',
-}
+const WHEN_REASON: Record<When, Key> = { attack: 'abilities.reasonAttack', defend: 'abilities.reasonDefend', both: 'abilities.reasonBoth' }
+const conditionText = (c: Condition) =>
+  c === 'behind' ? t('abilities.conditionBehind') : c === 'not_leading' ? t('abilities.conditionNotLeading') : ''
 /** Grund, wenn die Spiellage die Fähigkeit gerade sperrt */
 function conditionReason(a: Ability): string | null {
   const c = rules.value[a].condition
-  if (c === 'behind' && !behind.value) return 'nur wenn du hinten liegst'
-  if (c === 'not_leading' && leading.value) return 'nur wenn du nicht führst'
+  if (c === 'behind' && !behind.value) return t('abilities.reasonBehind')
+  if (c === 'not_leading' && leading.value) return t('abilities.reasonNotLeading')
   return null
 }
 function whenAllows(a: Ability, kind: string | undefined) {
@@ -69,41 +67,37 @@ function whenAllows(a: Ability, kind: string | undefined) {
 
 /** Ausführliche Beschreibung für den Tooltip */
 const DETAILS: Record<Ability, () => string[]> = {
-  scan: () => [
-    'Du siehst vor deinem Angriff die komplette Hand des Gegners – bis die Runde vorbei ist.',
-    CONDITION_TEXT[rules.value.scan.condition],
-    'Nur als Angreifer, einmal pro Runde.',
-  ],
+  scan: () => [t('abilities.scanDesc'), conditionText(rules.value.scan.condition), t('abilities.scanAttacker')],
   overload: () => [
-    `Deine Karte bekommt in dieser Runde +${bonus.value} auf den gewählten Wert (max. 99).`,
-    WHEN_TEXT[rules.value.overload.when ?? 'attack'],
-    CONDITION_TEXT[rules.value.overload.condition],
-    'Der Gegner sieht, dass du sie eingesetzt hast.',
+    t('abilities.overloadDesc', { bonus: bonus.value }),
+    t(WHEN_TEXT[rules.value.overload.when ?? 'attack']),
+    conditionText(rules.value.overload.condition),
+    t('abilities.overloadVisible'),
   ],
   shield: () => [
-    'Verlierst du diese Runde, bekommt der Gegner keinen Punkt.',
-    WHEN_TEXT[rules.value.shield.when ?? 'defend'],
-    CONDITION_TEXT[rules.value.shield.condition],
+    t('abilities.shieldDesc'),
+    t(WHEN_TEXT[rules.value.shield.when ?? 'defend']),
+    conditionText(rules.value.shield.condition),
   ],
 }
 
 /** null = einsetzbar, sonst Grund */
 function reason(a: Ability): string | null {
-  if (props.view.outcome) return 'Spiel vorbei'
+  if (props.view.outcome) return t('abilities.reasonGameOver')
   if (a === 'scan') {
     if (scanAllowed.value) return null
-    if (scanning.value) return 'diese Runde schon gescannt'
-    if (main.value?.kind !== 'attack') return 'nur vor deinem Angriff'
+    if (scanning.value) return t('abilities.reasonScanned')
+    if (main.value?.kind !== 'attack') return t('abilities.reasonBeforeAttack')
     if (conditionReason('scan')) return conditionReason('scan')
-    if (energy.value < costs.value.scan) return `braucht ${costs.value.scan} Energie`
-    return 'gerade nicht möglich'
+    if (energy.value < costs.value.scan) return t('abilities.reasonEnergy', { n: costs.value.scan })
+    return t('abilities.reasonOther')
   }
   if (battleOptions.value.includes(a)) return null
-  if (!whenAllows(a, main.value?.kind)) return WHEN_REASON[rules.value[a].when ?? 'attack']
-  if (used.value) return 'diese Runde schon eingesetzt'
+  if (!whenAllows(a, main.value?.kind)) return t(WHEN_REASON[rules.value[a].when ?? 'attack'])
+  if (used.value) return t('abilities.reasonUsed')
   if (conditionReason(a)) return conditionReason(a)
-  if (energy.value < costs.value[a]) return `braucht ${costs.value[a]} Energie`
-  return 'gerade nicht möglich'
+  if (energy.value < costs.value[a]) return t('abilities.reasonEnergy', { n: costs.value[a] })
+  return t('abilities.reasonOther')
 }
 
 function click(a: Ability) {
@@ -116,7 +110,7 @@ const list: Ability[] = ['scan', 'overload', 'shield']
 </script>
 
 <template>
-  <div class="abilities" role="group" aria-label="Fähigkeiten">
+  <div class="abilities" role="group" :aria-label="t('abilities.group')">
     <div v-for="a in list" :key="a" class="slot">
       <button
         class="ability"
@@ -134,11 +128,11 @@ const list: Ability[] = ['scan', 'overload', 'shield']
         <div class="tip-head">
           <span class="icon">{{ ABILITIES[a].icon }}</span>
           <strong>{{ ABILITIES[a].label }}</strong>
-          <span class="tip-cost">{{ costs[a] }} Energie</span>
+          <span class="tip-cost">{{ t('abilities.cost', { n: costs[a] }) }}</span>
         </div>
         <p v-for="(line, i) in DETAILS[a]().filter(Boolean)" :key="i">{{ line }}</p>
         <p class="status" :class="{ blocked: !!reason(a) }">
-          {{ reason(a) ? `Gerade nicht möglich: ${reason(a)}` : 'Jetzt einsetzbar' }}
+          {{ reason(a) ? t('abilities.blocked', { reason: reason(a)! }) : t('abilities.usable') }}
         </p>
       </div>
     </div>

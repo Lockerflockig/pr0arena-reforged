@@ -7,6 +7,7 @@ import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { setLabel, setOrder } from '../sets'
 import StatOverlay from '../components/StatOverlay.vue'
+import { t, tp } from '../i18n'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -87,7 +88,7 @@ function shown(g: Group): OwnedCard {
   return g.variants.find((v) => v.id === id) ?? g.variants[0]!
 }
 function variantLabel(c: OwnedCard, i: number) {
-  return c.variant || `Variante ${i + 1}`
+  return c.variant || t('editor.variantN', { n: i + 1 })
 }
 function chooseVariant(g: Group, id: number) {
   pickedVariant.value = { ...pickedVariant.value, [g.baseId]: id }
@@ -97,7 +98,7 @@ function chooseVariant(g: Group, id: number) {
 }
 
 function leaveAllowed(): boolean {
-  return !deck.dirty || window.confirm('Ungespeicherte Änderungen verwerfen?')
+  return !deck.dirty || window.confirm(t('editor.discardChanges'))
 }
 
 function openDeck(id: number) {
@@ -136,13 +137,13 @@ function back() {
 <template>
   <div class="editor">
     <header>
-      <h1>Decks</h1>
-      <button class="ghost" @click="back">← Lobby</button>
+      <h1>{{ t('editor.title') }}</h1>
+      <button class="ghost" @click="back">{{ t('common.toLobby') }}</button>
     </header>
 
     <div class="layout">
       <aside>
-        <button class="primary new" @click="newDeck">+ Neues Deck</button>
+        <button class="primary new" @click="newDeck">{{ t('editor.newDeck') }}</button>
         <ul>
           <li v-for="d in session.decks" :key="d.id">
             <button class="deck" :class="{ active: d.id === deck.deckId }" @click="openDeck(d.id)">{{ d.name }}</button>
@@ -156,34 +157,34 @@ function back() {
             v-model="deck.name"
             class="name"
             :maxlength="MAX_NAME_CHARS"
-            placeholder="Name des Decks"
-            aria-label="Name des Decks"
+            :placeholder="t('editor.namePlaceholder')"
+            :aria-label="t('editor.namePlaceholder')"
           />
           <div class="actions">
-            <span class="hint">{{ deck.cardIds.length }} Karten</span>
+            <span class="hint">{{ tp('editor.cardCount', deck.cardIds.length) }}</span>
             <span v-if="(deck.dirty || deck.disabledCount) && deck.problem" class="hint warn">{{ deck.problem }}</span>
-            <button class="primary" :disabled="!deck.dirty || !!deck.problem || deck.busy" @click="save">Speichern</button>
+            <button class="primary" :disabled="!deck.dirty || !!deck.problem || deck.busy" @click="save">{{ t('common.save') }}</button>
             <template v-if="deck.deckId !== null">
-              <button v-if="!confirmDelete" class="danger" :disabled="deck.busy" @click="confirmDelete = true">Löschen</button>
+              <button v-if="!confirmDelete" class="danger" :disabled="deck.busy" @click="confirmDelete = true">{{ t('common.delete') }}</button>
               <span v-else class="confirm">
-                Wirklich löschen?
-                <button class="danger" @click="remove">Ja</button>
-                <button @click="confirmDelete = false">Nein</button>
+                {{ t('editor.reallyDelete') }}
+                <button class="danger" @click="remove">{{ t('common.yes') }}</button>
+                <button @click="confirmDelete = false">{{ t('common.no') }}</button>
               </span>
             </template>
           </div>
         </section>
 
         <section>
-          <h2>Im Deck</h2>
-          <p v-if="deck.cards.length === 0" class="hint">leer – klicke unten auf Karten, um sie hinzuzufügen</p>
+          <h2>{{ t('editor.inDeck') }}</h2>
+          <p v-if="deck.cards.length === 0" class="hint">{{ t('editor.emptyHint') }}</p>
           <div class="strip">
             <button
               v-for="c in deck.cards"
               :key="c.id"
               class="mini"
               :class="{ off: deck.isDisabled(c) }"
-              :title="deck.isDisabled(c) ? `${c.name}: Set ausgeschaltet – entfernen` : `${c.name} entfernen`"
+              :title="deck.isDisabled(c) ? t('editor.removeDisabled', { card: c.name }) : t('editor.remove', { card: c.name })"
               @click="deck.remove(c.id)"
             >
               <img :src="c.image_url" :alt="c.name" />
@@ -194,30 +195,30 @@ function back() {
 
         <section>
           <div class="collection-head">
-            <h2>Sammlung</h2>
+            <h2>{{ t('editor.collection') }}</h2>
             <div class="tools">
-              <input v-model="filter" class="filter" placeholder="Suchen…" aria-label="Karten suchen" />
-              <select v-model="setFilter" aria-label="Set filtern">
-                <option value="">Alle Sets</option>
+              <input v-model="filter" class="filter" :placeholder="t('editor.search')" :aria-label="t('editor.searchLabel')" />
+              <select v-model="setFilter" :aria-label="t('editor.setFilter')">
+                <option value="">{{ t('editor.allSets') }}</option>
                 <option v-for="s in sets" :key="s" :value="s">
-                  {{ setLabel(s) }}{{ deck.disabledSets.has(s) ? ' (aus)' : '' }}
+                  {{ setLabel(s) }}{{ deck.disabledSets.has(s) ? t('editor.setOff') : '' }}
                 </option>
               </select>
-              <select v-model="sortBy" aria-label="Sortierung">
-                <option value="set">nach Set</option>
-                <option value="name">nach Name</option>
+              <select v-model="sortBy" :aria-label="t('editor.sort')">
+                <option value="set">{{ t('editor.sortSet') }}</option>
+                <option value="name">{{ t('editor.sortName') }}</option>
               </select>
             </div>
           </div>
           <p v-if="deck.collection === null" class="hint">
-            Lädt…
-            <button class="ghost" @click="send({ type: 'get_collection' })">erneut versuchen</button>
+            {{ t('editor.loading') }}
+            <button class="ghost" @click="send({ type: 'get_collection' })">{{ t('editor.retry') }}</button>
           </p>
-          <p v-else-if="groups.length === 0" class="hint">leer</p>
+          <p v-else-if="groups.length === 0" class="hint">{{ t('common.empty') }}</p>
           <div v-for="s in sections" :key="s.key" class="set-section">
             <h3 v-if="s.title" class="set-title">
               {{ s.title }} <span class="hint">· {{ s.groups.length }}</span>
-              <span v-if="s.off" class="hint warn">· ausgeschaltet</span>
+              <span v-if="s.off" class="hint warn">· {{ t('editor.disabled') }}</span>
             </h3>
             <div class="grid">
               <div v-for="g in s.groups" :key="g.baseId" class="tile" :class="{ in: !!g.chosen, off: g.off }">
@@ -225,7 +226,7 @@ function back() {
                   class="pick"
                   :aria-pressed="!!g.chosen"
                   :disabled="g.off && !g.chosen"
-                  :title="g.off ? 'Set ausgeschaltet' : undefined"
+                  :title="g.off ? t('editor.setDisabled') : undefined"
                   @click="deck.toggle(shown(g))"
                 >
                   <img :src="shown(g).image_url" :alt="g.name" loading="lazy" @load="loaded.add(shown(g).image_url)" />
@@ -236,7 +237,7 @@ function back() {
                 <select
                   v-if="g.variants.length > 1"
                   :value="shown(g).id"
-                  aria-label="Variante"
+                  :aria-label="t('editor.variant')"
                   @change="chooseVariant(g, Number(($event.target as HTMLSelectElement).value))"
                 >
                   <option v-for="(v, i) in g.variants" :key="v.id" :value="v.id">{{ variantLabel(v, i) }}</option>

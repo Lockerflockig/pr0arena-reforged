@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::api::types::GameResult;
+use crate::user_error::UserError;
 use crate::data::{DeckInfo, OwnedCard};
 use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
@@ -155,19 +156,22 @@ pub enum ServerMsg {
     DeckDeleted {
         deck_id: i64,
     },
+    /// Fehler: `code` übersetzt das Frontend, `message` ist der deutsche Rückfall
     Error {
-        message: String,
+        #[serde(flatten)]
+        error: UserError,
     },
-    /// Allgemeiner Hinweis (z.B. Server-Neustart)
+    /// Allgemeiner Hinweis (z.B. Server-Neustart), aufgebaut wie ein Fehler: Code + deutscher Rückfall
     Notice {
-        message: String,
+        #[serde(flatten)]
+        notice: UserError,
     },
     /// Verbindung wurde durch eine neuere ersetzt (z.B. zweiter Tab)
     Replaced,
 }
 
 impl ServerMsg {
-    pub fn error(message: impl Into<String>) -> Self {
-        ServerMsg::Error { message: message.into() }
+    pub fn error(error: impl Into<UserError>) -> Self {
+        ServerMsg::Error { error: error.into() }
     }
 }

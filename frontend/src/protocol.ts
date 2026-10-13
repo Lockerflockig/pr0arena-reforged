@@ -223,6 +223,14 @@ export interface LiveAssets {
   background?: { file: string; dim: number } | null
 }
 
+/** Fehler/Hinweis vom Server: `code` wird übersetzt, `message` ist der deutsche Rückfall */
+export interface ServerText {
+  code?: string
+  message: string
+  params?: Record<string, string>
+  cause?: ServerText
+}
+
 export type ServerMsg =
   | {
       type: 'session'
@@ -252,6 +260,6 @@ export type ServerMsg =
   | { type: 'deck'; deck: DeckDetail }
   | { type: 'deck_saved'; deck_id: number }
   | { type: 'deck_deleted'; deck_id: number }
-  | { type: 'error'; message: string }
-  | { type: 'notice'; message: string }
+  | ({ type: 'error' } & ServerText)
+  | ({ type: 'notice' } & ServerText)
   | { type: 'replaced' }

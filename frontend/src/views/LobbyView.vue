@@ -6,6 +6,9 @@ import { useSessionStore } from '../stores/session'
 import { useSettingsStore } from '../stores/settings'
 import { playSfx } from '../utils/audio'
 import { loadPatchnotes, markPatchnotesSeen, patchnotes, unseen } from '../utils/patchnotes'
+import { localeTag, t } from '../i18n'
+import { modeName as modeLabel } from '../modes'
+import { playerName } from '../utils/players'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -36,7 +39,7 @@ onMounted(() => {
 })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 
-const modeName = (id: string) => session.modes.find((m) => m.id === id)?.name ?? id
+const modeName = (id: string) => modeLabel(id, session.modes.find((m) => m.id === id)?.name)
 /** Historie: KI-Spiele heißen bei pr0data „ai“ (Classic) bzw. „<modus>_ai“ */
 const historyMode = (id: string) => modeName(id === 'ai' ? 'classic' : id.replace(/_ai$/, ''))
 const selectedMode = computed(() => session.modes.find((m) => m.id === session.modeId) ?? null)
@@ -75,13 +78,13 @@ function openHistory() {
 
 function formatDay(s: string) {
   const d = new Date(s + 'T00:00:00')
-  return isNaN(d.getTime()) ? s : d.toLocaleDateString('de-DE', { dateStyle: 'medium' })
+  return isNaN(d.getTime()) ? s : d.toLocaleDateString(localeTag.value, { dateStyle: 'medium' })
 }
 
 function formatDate(s?: string) {
   if (!s) return ''
   const d = new Date(s.replace(' ', 'T') + (s.endsWith('Z') ? '' : 'Z'))
-  return isNaN(d.getTime()) ? s : d.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+  return isNaN(d.getTime()) ? s : d.toLocaleString(localeTag.value, { dateStyle: 'short', timeStyle: 'short' })
 }
 </script>
 
@@ -90,24 +93,24 @@ function formatDate(s?: string) {
     <header>
       <h1>pr0game <span class="accent">Arena</span></h1>
       <nav>
-        <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">Decks</button>
-        <button class="ghost" @click="openHistory">Historie</button>
-        <button v-if="session.feature('leaderboard')" class="ghost" @click="openLeaderboard">Bestenliste</button>
+        <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">{{ t('lobby.decks') }}</button>
+        <button class="ghost" @click="openHistory">{{ t('lobby.history') }}</button>
+        <button v-if="session.feature('leaderboard')" class="ghost" @click="openLeaderboard">{{ t('lobby.leaderboard') }}</button>
         <button v-if="session.feature('patchnotes')" class="ghost" :class="{ unseen }" @click="openPatchnotes">
-          Patchnotes<span v-if="unseen" class="dot" aria-label="neu"></span>
+          {{ t('lobby.patchnotes') }}<span v-if="unseen" class="dot" :aria-label="t('lobby.new')"></span>
         </button>
-        <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
+        <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <span class="user">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
           {{ session.user?.name }}
         </span>
-        <button class="ghost" title="Abmelden" aria-label="Abmelden" @click="logout">⏻</button>
+        <button class="ghost" :title="t('lobby.logout')" :aria-label="t('lobby.logout')" @click="logout">⏻</button>
       </nav>
     </header>
 
     <main>
       <section class="play panel">
-        <div class="label">Modus</div>
+        <div class="label">{{ t('lobby.mode') }}</div>
         <div class="modes">
           <button
             v-for="m in session.modes"
@@ -117,50 +120,50 @@ function formatDate(s?: string) {
             :disabled="busy"
             @click="session.selectMode(m.id)"
           >
-            {{ m.name }}
+            {{ modeName(m.id) }}
           </button>
         </div>
 
-        <div class="label">Deck</div>
+        <div class="label">{{ t('lobby.deck') }}</div>
         <div v-if="session.decks.length === 0" class="muted">
-          Noch kein Deck.
-          <button class="ghost link-accent" @click="lobby.page = 'decks'">Jetzt erstellen →</button>
+          {{ t('lobby.noDeck') }}
+          <button class="ghost link-accent" @click="lobby.page = 'decks'">{{ t('lobby.createNow') }}</button>
         </div>
         <div v-else class="row">
           <select
             :value="session.deckId ?? undefined"
             :disabled="busy"
-            aria-label="Deck"
+            :aria-label="t('lobby.deck')"
             @change="session.selectDeck(Number(($event.target as HTMLSelectElement).value))"
           >
             <option v-for="d in session.decks" :key="d.id" :value="d.id">{{ d.name }}</option>
           </select>
           <div class="seg">
-            <button class="chip" :class="{ on: !vsBot }" :disabled="busy" @click="vsBot = false">Mensch</button>
+            <button class="chip" :class="{ on: !vsBot }" :disabled="busy" @click="vsBot = false">{{ t('common.human') }}</button>
             <button
               class="chip"
               :class="{ on: vsBot }"
               :disabled="!session.botsEnabled || busy"
-              :title="session.botsEnabled ? '' : 'KI-Spiele sind gerade deaktiviert'"
+              :title="session.botsEnabled ? '' : t('lobby.botsDisabled')"
               @click="vsBot = true"
             >
-              KI
+              {{ t('common.ai') }}
             </button>
           </div>
         </div>
 
         <div class="cta">
           <template v-if="lobby.queuedMode">
-            <div class="searching"><span class="spinner" /> Suche Gegner · {{ modeName(lobby.queuedMode) }}</div>
-            <button class="ghost" @click="send({ type: 'queue_leave' })">Abbrechen</button>
+            <div class="searching"><span class="spinner" /> {{ t('lobby.searching', { mode: modeName(lobby.queuedMode) }) }}</div>
+            <button class="ghost" @click="send({ type: 'queue_leave' })">{{ t('common.cancel') }}</button>
           </template>
-          <div v-else-if="lobby.startingGame" class="searching"><span class="spinner" /> Starte…</div>
+          <div v-else-if="lobby.startingGame" class="searching"><span class="spinner" /> {{ t('lobby.starting') }}</div>
           <template v-else>
             <button class="primary big" :disabled="!canPlay" @click="play">
-              {{ selectedMode ? `${selectedMode.name} spielen` : 'Spielen' }}
+              {{ selectedMode ? t('lobby.playMode', { mode: modeName(selectedMode.id) }) : t('lobby.play') }}
             </button>
             <div v-if="!vsBot && waitingInMyMode.length" class="muted small">
-              {{ waitingInMyMode.map((q) => q.name).join(', ') }} wartet – sofort los
+              {{ t('lobby.waiting', { names: waitingInMyMode.map((q) => q.name).join(', ') }) }}
             </div>
           </template>
         </div>
@@ -168,23 +171,23 @@ function formatDate(s?: string) {
 
       <aside>
         <section class="panel list">
-          <div class="label">Laufende Spiele</div>
-          <p v-if="lobby.games.length === 0" class="muted">leer</p>
+          <div class="label">{{ t('lobby.runningGames') }}</div>
+          <p v-if="lobby.games.length === 0" class="muted">{{ t('common.empty') }}</p>
           <ul>
             <li v-for="g in lobby.games" :key="g.game_id">
               <div>
-                <div>{{ g.players[0].name }} <span class="muted">vs</span> {{ g.players[1].name }}</div>
+                <div>{{ playerName(g.players[0]) }} <span class="muted">{{ t('common.vs') }}</span> {{ playerName(g.players[1]) }}</div>
                 <div class="muted small">{{ modeName(g.mode) }} · {{ g.spectators }} 👁</div>
               </div>
               <button class="ghost" :disabled="busy" @click="send({ type: 'spectate', game_id: g.game_id })">
-                Zuschauen
+                {{ t('lobby.watch') }}
               </button>
             </li>
           </ul>
         </section>
         <section class="panel list">
-          <div class="label">Warteschlange</div>
-          <p v-if="lobby.queue.length === 0" class="muted">leer</p>
+          <div class="label">{{ t('lobby.queue') }}</div>
+          <p v-if="lobby.queue.length === 0" class="muted">{{ t('common.empty') }}</p>
           <ul>
             <li v-for="(q, i) in lobby.queue" :key="i">
               {{ q.name }} <span class="muted small">{{ modeName(q.mode) }}</span>
@@ -197,20 +200,20 @@ function formatDate(s?: string) {
     <div v-if="showLeaderboard" class="modal pop-in" @click.self="showLeaderboard = false">
       <div class="box panel">
         <div class="box-head">
-          <h2>Bestenliste</h2>
-          <button class="ghost" aria-label="Schließen" @click="showLeaderboard = false">✕</button>
+          <h2>{{ t('lobby.leaderboard') }}</h2>
+          <button class="ghost" :aria-label="t('common.close')" @click="showLeaderboard = false">✕</button>
         </div>
-        <p v-if="lobby.leaderboard === null" class="muted">lädt…</p>
-        <p v-else-if="lobby.leaderboard.length === 0" class="muted">noch keine Spiele</p>
+        <p v-if="lobby.leaderboard === null" class="muted">{{ t('common.loading') }}</p>
+        <p v-else-if="lobby.leaderboard.length === 0" class="muted">{{ t('lobby.noGames') }}</p>
         <table v-else class="leaderboard">
           <thead>
             <tr>
               <th>#</th>
-              <th>Spieler</th>
-              <th class="num">Siege</th>
-              <th class="num">vs Mensch</th>
-              <th class="num">vs KI</th>
-              <th class="num">Spiele</th>
+              <th>{{ t('lobby.player') }}</th>
+              <th class="num">{{ t('lobby.wins') }}</th>
+              <th class="num">{{ t('lobby.vsHuman') }}</th>
+              <th class="num">{{ t('lobby.vsAi') }}</th>
+              <th class="num">{{ t('lobby.games') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -230,10 +233,10 @@ function formatDate(s?: string) {
     <div v-if="showPatchnotes" class="modal pop-in" @click.self="showPatchnotes = false">
       <div class="box panel">
         <div class="box-head">
-          <h2>Patchnotes</h2>
-          <button class="ghost" aria-label="Schließen" @click="showPatchnotes = false">✕</button>
+          <h2>{{ t('lobby.patchnotes') }}</h2>
+          <button class="ghost" :aria-label="t('common.close')" @click="showPatchnotes = false">✕</button>
         </div>
-        <p v-if="!patchnotes?.length" class="muted">keine Einträge</p>
+        <p v-if="!patchnotes?.length" class="muted">{{ t('lobby.noEntries') }}</p>
         <article v-for="n in patchnotes ?? []" :key="n.date + n.title" class="note">
           <h3>
             {{ n.title }} <span class="muted small">{{ formatDay(n.date) }}</span>
@@ -248,20 +251,20 @@ function formatDate(s?: string) {
     <div v-if="showHistory" class="modal pop-in" @click.self="showHistory = false">
         <div class="box panel">
           <div class="box-head">
-            <h2>Historie</h2>
-            <button class="ghost" aria-label="Schließen" @click="showHistory = false">✕</button>
+            <h2>{{ t('lobby.history') }}</h2>
+            <button class="ghost" :aria-label="t('common.close')" @click="showHistory = false">✕</button>
           </div>
-          <p v-if="lobby.history === null" class="muted">lädt…</p>
-          <p v-else-if="lobby.history.length === 0" class="muted">leer</p>
+          <p v-if="lobby.history === null" class="muted">{{ t('common.loading') }}</p>
+          <p v-else-if="lobby.history.length === 0" class="muted">{{ t('common.empty') }}</p>
           <table v-else>
             <tbody>
               <tr v-for="(m, i) in lobby.history" :key="m.id ?? i">
                 <td :class="m.winner_id === session.user?.id ? 'good' : 'bad'">
-                  {{ m.winner_id === session.user?.id ? 'Sieg' : 'Niederlage' }}
+                  {{ m.winner_id === session.user?.id ? t('lobby.win') : t('lobby.loss') }}
                 </td>
                 <td>
                   {{ m.winner_id === session.user?.id ? m.loser_username : m.winner_username }}
-                  <span v-if="m.pvp_flag === 0" class="muted">(KI)</span>
+                  <span v-if="m.pvp_flag === 0" class="muted">{{ t('lobby.aiSuffix') }}</span>
                 </td>
                 <td class="num">
                   {{

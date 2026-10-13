@@ -1,5 +1,7 @@
 // Kartensets: Anzeigenamen und Reihenfolge. Unbekannte Sets erscheinen mit ihrer Kennung am Ende.
 
+import { t } from './i18n'
+
 const SETS: { id: string; label: string }[] = [
   { id: 'classic', label: 'Classic' },
   { id: 'allstars', label: 'Allstars' },
@@ -12,7 +14,7 @@ const SETS: { id: string; label: string }[] = [
 export const NO_SET = ''
 
 export function setLabel(id: string | null | undefined): string {
-  if (!id) return 'Ohne Set'
+  if (!id) return t('editor.noSet')
   return SETS.find((s) => s.id === id)?.label ?? id
 }
 

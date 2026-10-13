@@ -1,6 +1,7 @@
 //! WebSocket-Verbindung: Anmeldung, dann Nachrichten an den Hub weiterreichen.
 //! Diese Schicht enthält keine Spiellogik.
 
+use crate::user_error::UserError;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -103,13 +104,17 @@ async fn send(sink: &mut futures::stream::SplitSink<WebSocket, Message>, msg: &S
     }
 }
 
+fn invalid_message() -> UserError {
+    UserError::new("invalid_message", "Ungültige Nachricht")
+}
+
 /// Erste Nachricht muss `authenticate` oder `resume` sein.
-async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), String> {
+async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), UserError> {
     match msg {
         ClientMsg::Authenticate { token } => {
             let claims = app.jwt.validate(&token).map_err(|e| {
                 tracing::info!("Login abgelehnt: {e}");
-                "Anmeldung fehlgeschlagen – bitte über pr0data neu einloggen".to_string()
+                UserError::new("login_failed", "Anmeldung fehlgeschlagen – bitte über pr0data neu einloggen")
             })?;
             // claims.user.token (API-Token des Users) wird bewusst nicht gespeichert
             let user = UserInfo { id: claims.user.user_id, name: claims.user.username, avatar: claims.user.avatar };
@@ -124,8 +129,8 @@ async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), S
                 let renewed = app.sessions.issue(&user, app.hub.cfg.session_ttl);
                 (user, renewed)
             })
-            .ok_or_else(|| "Sitzung abgelaufen – bitte neu anmelden".to_string()),
-        _ => Err("Zuerst anmelden".into()),
+            .ok_or_else(|| UserError::new("session_expired", "Sitzung abgelaufen – bitte neu anmelden")),
+        _ => Err(UserError::new("login_first", "Zuerst anmelden")),
     }
 }
 
@@ -133,9 +138,9 @@ async fn run(socket: WebSocket, app: Arc<App>) {
     let (mut sink, mut stream) = socket.split();
 
     let first = match tokio::time::timeout(AUTH_TIMEOUT, stream.next()).await {
-        Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<ClientMsg>(&text).map_err(|_| "Ungültige Nachricht".to_string()),
+        Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<ClientMsg>(&text).map_err(|_| invalid_message()),
         Ok(_) => return,
-        Err(_) => Err("Zeitüberschreitung bei der Anmeldung".into()),
+        Err(_) => Err(UserError::new("login_timeout", "Zeitüberschreitung bei der Anmeldung")),
     };
     let (user, session) = match first {
         Ok(msg) => match authenticate(&app, msg).await {
@@ -194,18 +199,18 @@ async fn run(socket: WebSocket, app: Arc<App>) {
                             break;
                         }
                         if limit.rejected_in_row == 1 {
-                            outbox.send(ServerMsg::error("Zu viele Aktionen – bitte langsamer"));
+                            outbox.send(ServerMsg::error(UserError::new("too_many_actions", "Zu viele Aktionen – bitte langsamer")));
                         }
                         continue;
                     }
                     match serde_json::from_str::<ClientMsg>(&text) {
                         Ok(msg) if is_expensive(&msg) && !limit.allow_expensive() => {
-                            outbox.send(ServerMsg::error("Bitte kurz warten"));
+                            outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
                         }
                         Ok(msg) => dispatch(&app, &user, &outbox, msg).await,
                         Err(e) => {
                             tracing::debug!("Ungültige Nachricht von {}: {e}", user.id);
-                            outbox.send(ServerMsg::error("Ungültige Nachricht"));
+                            outbox.send(ServerMsg::error(invalid_message()));
                         }
                     }
                 }
@@ -263,7 +268,7 @@ fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
 async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
-        ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } => Err("Bereits angemeldet".into()),
+        ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } => Err(UserError::new("already_logged_in", "Bereits angemeldet")),
         ClientMsg::QueueJoin { mode, deck_id, vs_bot } => hub.queue_join(user.id, mode, deck_id, vs_bot),
         ClientMsg::QueueLeave => {
             hub.queue_leave(user.id);
@@ -283,7 +288,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             }
             Err(e) => {
                 tracing::warn!("Decks von {} nicht ladbar: {e}", user.id);
-                Err("Decks konnten nicht geladen werden".into())
+                Err(UserError::new("decks_load_failed", "Decks konnten nicht geladen werden"))
             }
         },
         ClientMsg::GetHistory => match hub.data.match_history().await {
@@ -296,7 +301,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             }
             Err(e) => {
                 tracing::warn!("Historie nicht ladbar: {e}");
-                Err("Spielhistorie konnte nicht geladen werden".into())
+                Err(UserError::new("history_load_failed", "Spielhistorie konnte nicht geladen werden"))
             }
         },
         ClientMsg::GetLeaderboard => match hub.data.match_history().await {
@@ -308,7 +313,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             }
             Err(e) => {
                 tracing::warn!("Bestenliste nicht ladbar: {e}");
-                Err("Bestenliste konnte nicht geladen werden".into())
+                Err(UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden"))
             }
         },
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
@@ -320,7 +325,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             }
             Err(e) => {
                 tracing::warn!("Sammlung von {} nicht ladbar: {e}", user.id);
-                Err("Deine Karten konnten nicht geladen werden".into())
+                Err(UserError::new("collection_load_failed", "Deine Karten konnten nicht geladen werden"))
             }
         },
         ClientMsg::GetDeck { deck_id } => decks::load(hub.data.as_ref(), user.id, deck_id).await.map(|deck| {
@@ -346,8 +351,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             Err(e) => Err(e),
         },
     };
-    if let Err(message) = result {
-        out.send(ServerMsg::Error { message });
+    if let Err(e) = result {
+        out.send(ServerMsg::error(e));
     }
 }
 

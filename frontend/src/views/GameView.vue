@@ -17,6 +17,8 @@ import AbilityBar from '../components/AbilityBar.vue'
 import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
 import CardPreview from '../components/CardPreview.vue'
+import { t } from '../i18n'
+import { playerName } from '../utils/players'
 
 const game = useGameStore()
 const settings = useSettingsStore()
@@ -191,20 +193,20 @@ const hint = computed(() => {
   const v = view.value
   if (v.outcome) return ''
   if (game.isSpectator) {
-    if (v.phase === 'mulligan') return 'Starthand'
+    if (v.phase === 'mulligan') return t('game.startHand')
     const seat = v.phase === 'defend' ? (v.turn === 0 ? 1 : 0) : v.turn
-    return `${players.value[seat].name} ist dran`
+    return t('game.playerTurn', { name: playerName(players.value[seat]) })
   }
   switch (main.value?.kind) {
     case 'mulligan':
-      return 'Starthand tauschen?'
+      return t('game.swapStartHand')
     case 'attack':
     case 'choose_stat':
-      return 'Dein Zug'
+      return t('game.yourTurn')
     case 'defend':
-      return 'Kontern'
+      return t('game.counter')
   }
-  return v.phase === 'mulligan' ? 'Warte auf Gegner' : 'Gegner ist dran'
+  return v.phase === 'mulligan' ? t('game.waitingOpponent') : t('game.opponentTurn')
 })
 const yourMove = computed(() => !!main.value && !view.value.outcome)
 
@@ -223,7 +225,7 @@ const endClass = computed(() => {
       <PlayerBar
         :info="players[game.opp]"
         :player="opp"
-        :score-label="mode.scoreLabel"
+        :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.opp"
         :energy="energyOf(game.opp)"
       />
@@ -231,17 +233,17 @@ const endClass = computed(() => {
         <div class="hint" :class="{ yours: yourMove }">{{ hint }}</div>
         <div class="info muted">
           <component :is="mode.info" v-if="mode.info" :view="view" />
-          <span v-if="game.isSpectator">· Zuschauer</span>
+          <span v-if="game.isSpectator">· {{ t('game.spectator') }}</span>
         </div>
       </div>
       <div class="menu">
-        <button class="ghost" title="Einstellungen" aria-label="Einstellungen" @click="settings.open = true">⚙</button>
-        <button v-if="game.isSpectator" class="ghost" @click="leave">Verlassen</button>
+        <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
+        <button v-if="game.isSpectator" class="ghost" @click="leave">{{ t('game.leave') }}</button>
         <template v-else-if="!view.outcome">
-          <button v-if="!confirmForfeit" class="ghost" @click="confirmForfeit = true">Aufgeben</button>
+          <button v-if="!confirmForfeit" class="ghost" @click="confirmForfeit = true">{{ t('game.forfeit') }}</button>
           <span v-else class="confirm">
-            <button class="danger" @click="forfeit">Aufgeben</button>
-            <button class="ghost" @click="confirmForfeit = false">Abbrechen</button>
+            <button class="danger" @click="forfeit">{{ t('game.forfeit') }}</button>
+            <button class="ghost" @click="confirmForfeit = false">{{ t('common.cancel') }}</button>
           </span>
         </template>
       </div>
@@ -249,7 +251,7 @@ const endClass = computed(() => {
 
     <!-- Gegnerhand -->
     <section class="hand opp" :class="{ scanned: scanning }">
-      <span v-if="scanning" class="scan-tag">◎ Scan</span>
+      <span v-if="scanning" class="scan-tag">{{ t('game.scan') }}</span>
       <template v-if="opp.hand">
         <GameCard
           v-for="c in opp.hand"
@@ -277,7 +279,7 @@ const endClass = computed(() => {
           :bonus="used[attacker] === 'overload' ? bonus : 0"
         />
         <div class="played-info">
-          <span class="label">{{ attacker === game.me && !game.isSpectator ? 'Dein Angriff' : players[attacker].name }}</span>
+          <span class="label">{{ attacker === game.me && !game.isSpectator ? t('game.yourAttack') : playerName(players[attacker]) }}</span>
           <span v-if="used[attacker]" class="ability-tag">
             {{ ABILITIES[used[attacker]!].icon }} {{ ABILITIES[used[attacker]!].label }}
           </span>
@@ -287,13 +289,13 @@ const endClass = computed(() => {
       <div class="actions">
         <!-- Scan: Werte der angeklickten Gegnerkarte (nur ansehen) -->
         <div v-if="inspectedCard" class="inspect">
-          <span class="label">Gegnerkarte · {{ inspectedCard.name }}</span>
+          <span class="label">{{ t('game.opponentCard', { name: inspectedCard.name }) }}</span>
           <StatPicker :card="inspectedCard" readonly />
         </div>
 
         <!-- Starthand -->
         <button v-if="main?.kind === 'mulligan'" class="primary" @click="confirmMulligan">
-          {{ mulligan.size ? `${mulligan.size} tauschen` : 'Behalten' }}
+          {{ mulligan.size ? t('game.swap', { n: mulligan.size }) : t('game.keep') }}
         </button>
 
         <!-- Chaos: alle Fähigkeiten immer sichtbar (mit Grund, wenn gerade nicht nutzbar) -->
@@ -316,7 +318,7 @@ const endClass = computed(() => {
 
         <!-- Kontern -->
         <button v-if="main?.kind === 'defend' && pickedCard" class="primary" @click="defend">
-          Kontern
+          {{ t('game.counter') }}
           <span class="num">{{ defendValue }}</span>
         </button>
 
@@ -350,7 +352,7 @@ const endClass = computed(() => {
       <PlayerBar
         :info="players[game.me]"
         :player="me"
-        :score-label="mode.scoreLabel"
+        :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.me"
         :energy="energyOf(game.me)"
       />
