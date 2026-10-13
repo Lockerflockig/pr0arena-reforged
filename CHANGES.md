@@ -5,6 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Audio im Hintergrund
+
+**Ergebnis:**
+- Handy/Tablet (Touch): Musik und Effekte pausieren, wenn die Seite in den Hintergrund geht (App gewechselt, Bildschirm aus), und laufen beim Zurückkommen an derselben Stelle weiter. Am Desktop läuft die Musik in einem anderen Tab weiter wie bisher.
+- Fehler behoben: Im Hintergrund-Tab läuft `requestAnimationFrame` nicht – ein Titelwechsel dort ließ den alten Titel endlos weiterlaufen (Ausblenden wurde nie fertig) und den neuen stumm. Im Hintergrund wird jetzt sofort umgeschaltet statt geblendet.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/utils/audio.ts` | `visibilitychange` (nur Touch), Blenden im Hintergrund sofort, ausblendende Titel mit anhalten. |
+
+---
+
 ## Handy: Lobby-Navigation · Auswahl-Rahmen · schnellerer Ladebildschirm
 
 **Ergebnis:**

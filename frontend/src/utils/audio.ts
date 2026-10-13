@@ -297,7 +297,8 @@ async function loadPlaylists(): Promise<Playlists> {
 
 /** Lautstärke von 0 auf die eingestellte Musiklautstärke hochziehen (folgt Änderungen in den Einstellungen) */
 function fadeIn(a: HTMLAudioElement, secs: number) {
-  if (secs <= 0) {
+  // im Hintergrund-Tab läuft requestAnimationFrame nicht – dann gleich auf volle Lautstärke
+  if (secs <= 0 || document.hidden) {
     a.volume = musicLevel()
     return
   }
@@ -315,18 +316,26 @@ function fadeIn(a: HTMLAudioElement, secs: number) {
 }
 
 /** Titel ausblenden und danach anhalten (Lautstärke ab dem aktuellen Stand) */
+/** Titel, die gerade ausblenden (werden beim Wechsel in den Hintergrund mit angehalten) */
+const fadingOut = new Set<HTMLAudioElement>()
+
 function fadeOutAndStop(a: HTMLAudioElement, ms: number) {
-  if (a.paused || a.volume <= 0) {
+  // im Hintergrund-Tab läuft requestAnimationFrame nicht – sonst liefe der alte Titel endlos weiter
+  if (a.paused || a.volume <= 0 || document.hidden) {
     a.pause()
     return
   }
+  fadingOut.add(a)
   const from = a.volume
   const begin = performance.now()
   const step = (now: number) => {
     const t = Math.min(1, (now - begin) / ms)
     a.volume = from * (1 - t)
     if (t < 1) requestAnimationFrame(step)
-    else a.pause()
+    else {
+      a.pause()
+      fadingOut.delete(a)
+    }
   }
   requestAnimationFrame(step)
 }
@@ -502,8 +511,26 @@ export function duckMusic(factor: number, ms = 600) {
   } else requestAnimationFrame(step)
 }
 
+/** Touch-Geräte: Musik und Effekte pausieren, wenn die Seite in den Hintergrund geht
+ *  (App gewechselt, Bildschirm aus) und laufen beim Zurückkommen weiter. Am Desktop läuft Musik weiter. */
+const pauseInBackground = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
+function onVisibilityChange() {
+  if (document.hidden) {
+    if (!pauseInBackground) return
+    music?.pause()
+    for (const a of fadingOut) a.pause()
+    fadingOut.clear()
+    void ctx?.suspend().catch(() => {})
+  } else {
+    if (unlocked) void ctx?.resume().catch(() => {})
+    void startWanted()
+  }
+}
+
 /** Browser erlauben Audio erst nach einer Nutzeraktion */
 export function installAudioUnlock() {
+  document.addEventListener('visibilitychange', onVisibilityChange)
   const unlock = () => {
     unlocked = true
     void audioContext()?.resume().catch(() => {})
