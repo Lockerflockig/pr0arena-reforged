@@ -24,9 +24,20 @@ use crate::settings::DeckRules;
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     /// Erste Nachricht: JWT von pr0data
-    Authenticate { token: String },
+    Authenticate {
+        token: String,
+        /// Zufällige Geräte-ID aus dem Browser (Hinweis auf Mehrfach-Accounts, nur als Hash gespeichert)
+        #[serde(default)]
+        #[ts(optional)]
+        device: Option<String>,
+    },
     /// Erste Nachricht alternativ: Session-ID aus einer früheren Verbindung
-    Resume { session: String },
+    Resume {
+        session: String,
+        #[serde(default)]
+        #[ts(optional)]
+        device: Option<String>,
+    },
     QueueJoin {
         mode: String,
         deck_id: i64,

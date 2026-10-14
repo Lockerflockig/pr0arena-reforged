@@ -759,3 +759,132 @@ async fn dev_panel_lists_and_updates_tickets_with_right() {
     let missing = http.put(format!("{url}/999")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "status": "open" })).send().await.unwrap();
     assert_eq!(missing.status(), 404);
 }
+
+/// Anmelden mit Geräte-ID (wie der Browser sie schickt)
+async fn login_on_device(addr: SocketAddr, user_id: i64, name: &str, device: &str) -> Client {
+    let mut c = Client::connect(addr, json!({ "type": "authenticate", "token": jwt(user_id, name), "device": device })).await;
+    c.expect("session").await;
+    c
+}
+
+/// PvP Anna (1) gegen Bert (2) starten; gibt (Anna, Bert, Spiel-ID) zurück
+async fn start_pvp(mut a: Client, mut b: Client) -> (Client, Client, Value) {
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    a.expect("queued").await;
+    b.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 20 })).await;
+    let game = a.expect("game").await;
+    (a, b, game["game_id"].clone())
+}
+
+#[tokio::test]
+async fn alt_account_spectating_own_game_sees_no_hands_and_is_marked() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let a = login_on_device(addr, 1, "Anna", "geraet-anna").await;
+    let b = login_on_device(addr, 2, "Bert", "geraet-bert").await;
+    let mut alt = login_on_device(addr, 3, "AnnasAlt", "geraet-anna").await;
+    let mut other = login_on_device(addr, 4, "Zoe", "geraet-zoe").await;
+    let (_a, _b, game_id) = start_pvp(a, b).await;
+
+    alt.send(json!({ "type": "spectate", "game_id": game_id })).await;
+    let v = alt.expect("game").await;
+    assert!(v["view"]["players"][0]["hand"].is_null() && v["view"]["players"][1]["hand"].is_null(), "keine Hände: {}", v["view"]["players"]);
+    other.send(json!({ "type": "spectate", "game_id": game_id })).await;
+    let v = other.expect("game").await;
+    assert!(v["view"]["players"][0]["hand"].is_array(), "unverdächtige Zuschauer sehen weiter alles");
+
+    let hub = data.hub.get().unwrap();
+    let cases = hub.integrity.suspicions(None, 10).unwrap();
+    assert!(cases.iter().any(|c| c.kind == "spectator_link" && c.user_a == 1 && c.user_b == 3), "{cases:?}");
+}
+
+#[tokio::test]
+async fn pvp_on_same_device_and_early_forfeit_are_marked() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let a = login_on_device(addr, 1, "Anna", "ein-geraet").await;
+    let b = login_on_device(addr, 2, "Bert", "ein-geraet").await;
+    let (mut a, _b, _) = start_pvp(a, b).await;
+    a.send(json!({ "type": "forfeit" })).await;
+    a.expect("game_closed").await;
+    wait_for_result(&data).await;
+
+    let kinds: Vec<String> = data.hub.get().unwrap().integrity.suspicions(None, 10).unwrap().into_iter().map(|c| c.kind).collect();
+    assert!(kinds.contains(&"same_device".to_string()), "{kinds:?}");
+    assert!(kinds.contains(&"early_end".to_string()), "{kinds:?}");
+}
+
+#[tokio::test]
+async fn flagged_accounts_see_no_hands_and_their_games_do_not_count() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    let result = |w: i64, l: i64| GameResult {
+        id: None, winner_id: w, winner_username: Some(format!("u{w}")), winner_avatar: None, loser_id: l,
+        loser_username: Some(format!("u{l}")), loser_avatar: None, winner_points: 5, loser_points: 0, fought_at: None,
+        winner_deck_id: w * 10, loser_deck_id: l * 10, gamemode: "classic".into(), pvp_flag: 1, human_id: None, data: None,
+    };
+    // Main (1) farmt gegen Alt (5), außerdem ein normales Spiel 2 gegen 3
+    for _ in 0..3 {
+        hub.results.insert(&result(1, 5)).unwrap();
+    }
+    hub.results.insert(&result(2, 3)).unwrap();
+    hub.integrity.flag(5, "Alt", "Zweitaccount von 1", "admin").unwrap();
+
+    let mut c = login_on_device(addr, 9, "Leser", "x").await;
+    c.send(json!({ "type": "get_leaderboard" })).await;
+    let lb = c.expect("leaderboard").await;
+    let ids: Vec<i64> = lb["entries"].as_array().unwrap().iter().map(|e| e["user_id"].as_i64().unwrap()).collect();
+    assert!(!ids.contains(&5) && !ids.contains(&1), "Farm-Spiele zählen nicht: {lb}");
+    assert!(ids.contains(&2) && ids.contains(&3));
+
+    // markiertes Konto als Zuschauer: keine Hände
+    let a = login_on_device(addr, 1, "Anna", "a").await;
+    let b = login_on_device(addr, 2, "Bert", "b").await;
+    let mut flagged = login_on_device(addr, 5, "Alt", "c").await;
+    let (_a, _b, game_id) = start_pvp(a, b).await;
+    flagged.send(json!({ "type": "spectate", "game_id": game_id })).await;
+    let v = flagged.expect("game").await;
+    assert!(v["view"]["players"][0]["hand"].is_null() && v["view"]["players"][1]["hand"].is_null());
+}
+
+#[tokio::test]
+async fn dev_panel_integrity_flags_links_and_reviews() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    let (addr, data) = start_with(cfg).await;
+    let _main = login_on_device(addr, 1, "Main", "geteilt").await;
+    let _alt = login_on_device(addr, 2, "Alt", "geteilt").await;
+    data.hub.get().unwrap().integrity.suspect(pr0_arena::integrity::SuspicionKind::SameDevice, "g1", (1, "Main"), (2, "Alt"), "Test").unwrap();
+
+    let http = reqwest::Client::new();
+    let base = format!("http://{addr}/dev/api/integrity");
+    let get = |url: String| http.get(url).bearer_auth("admin").header("X-Admin", "1").send();
+
+    let links: Value = get(format!("{base}/links/1")).await.unwrap().json().await.unwrap();
+    assert_eq!(links["links"][0]["user_id"], 2, "{links}");
+    assert_eq!(links["links"][0]["shared"], json!(["device"]));
+
+    // ohne Grund keine Markierung
+    let r = http.post(format!("{base}/flags")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "user_id": 2 })).send().await.unwrap();
+    assert_eq!(r.status(), 400);
+    let r = http
+        .post(format!("{base}/flags"))
+        .bearer_auth("admin")
+        .header("X-Admin", "1")
+        .json(&json!({ "user_id": 2, "reason": "Zweitaccount von Main" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let overview: Value = get(base.clone()).await.unwrap().json().await.unwrap();
+    assert_eq!(overview["flags"][0]["user_name"], "Alt", "Name aus den Verbindungen: {overview}");
+    assert_eq!(overview["open"], 1);
+
+    let id = overview["suspicions"][0]["id"].as_i64().unwrap();
+    let r = http.put(format!("{base}/suspicions/{id}")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "status": "confirmed" })).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let r = http.delete(format!("{base}/flags/2")).bearer_auth("admin").header("X-Admin", "1").send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let overview: Value = get(base).await.unwrap().json().await.unwrap();
+    assert!(overview["flags"].as_array().unwrap().is_empty());
+    assert_eq!(overview["open"], 0);
+}
+

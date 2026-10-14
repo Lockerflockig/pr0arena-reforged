@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
+use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures::{SinkExt, StreamExt};
@@ -84,7 +84,30 @@ fn is_expensive(msg: &ClientMsg) -> bool {
     )
 }
 
-pub async fn handler(ws: WebSocketUpgrade, headers: HeaderMap, State(app): State<Arc<App>>) -> Response {
+/// Client-IP: hinter unserem Proxy (private Adresse) aus `X-Forwarded-For` (letzter Eintrag –
+/// den setzt nginx), sonst die Gegenstelle selbst.
+fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> Option<String> {
+    let peer = peer.map(|p| p.ip());
+    let behind_proxy = peer.is_none_or(|ip| match ip {
+        std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_loopback(),
+        std::net::IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+    });
+    let forwarded = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit(',').next())
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.parse::<std::net::IpAddr>().is_ok());
+    if behind_proxy { forwarded.or(peer.map(|p| p.to_string())) } else { peer.map(|p| p.to_string()) }
+}
+
+pub async fn handler(
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    peer: Option<ConnectInfo<std::net::SocketAddr>>,
+    State(app): State<Arc<App>>,
+) -> Response {
+    let ip = client_ip(&headers, peer.map(|ConnectInfo(p)| p));
     if let Some(allowed) = &app.hub.cfg.allowed_origin {
         let origin = headers.get("origin").and_then(|v| v.to_str().ok());
         if origin != Some(allowed.as_str()) {
@@ -92,7 +115,7 @@ pub async fn handler(ws: WebSocketUpgrade, headers: HeaderMap, State(app): State
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    ws.max_message_size(MAX_MESSAGE_BYTES).on_upgrade(move |socket| run(socket, app))
+    ws.max_message_size(MAX_MESSAGE_BYTES).on_upgrade(move |socket| run(socket, app, ip))
 }
 
 async fn send(sink: &mut futures::stream::SplitSink<WebSocket, Message>, msg: &ServerMsg) -> bool {
@@ -112,7 +135,7 @@ fn invalid_message() -> UserError {
 /// Erste Nachricht muss `authenticate` oder `resume` sein.
 async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), UserError> {
     match msg {
-        ClientMsg::Authenticate { token } => {
+        ClientMsg::Authenticate { token, .. } => {
             let claims = app.jwt.validate(&token).map_err(|e| {
                 tracing::info!("Login abgelehnt: {e}");
                 UserError::new("login_failed", "Anmeldung fehlgeschlagen – bitte über pr0data neu einloggen")
@@ -123,7 +146,7 @@ async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), U
             Ok((user, session))
         }
         // Gültige Sitzung → neues Token mit verlängerter Laufzeit
-        ClientMsg::Resume { session } => app
+        ClientMsg::Resume { session, .. } => app
             .sessions
             .verify(&session)
             .map(|user| {
@@ -135,13 +158,19 @@ async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), U
     }
 }
 
-async fn run(socket: WebSocket, app: Arc<App>) {
+async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     let (mut sink, mut stream) = socket.split();
 
     let first = match tokio::time::timeout(AUTH_TIMEOUT, stream.next()).await {
         Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<ClientMsg>(&text).map_err(|_| invalid_message()),
         Ok(_) => return,
         Err(_) => Err(UserError::new("login_timeout", "Zeitüberschreitung bei der Anmeldung")),
+    };
+    let device = match &first {
+        Ok(ClientMsg::Authenticate { device, .. } | ClientMsg::Resume { device, .. }) => {
+            device.as_ref().filter(|d| d.len() <= 64).cloned()
+        }
+        _ => None,
     };
     let (user, session) = match first {
         Ok(msg) => match authenticate(&app, msg).await {
@@ -157,6 +186,11 @@ async fn run(socket: WebSocket, app: Arc<App>) {
             return;
         }
     };
+
+    // Hinweise auf Mehrfach-Accounts (nur als Hash gespeichert, siehe integrity.rs)
+    if let Err(e) = app.hub.integrity.record(user.id, &user.name, ip.as_deref(), device.as_deref()) {
+        tracing::warn!("Verbindungsdaten von {} nicht gespeichert: {e}", user.id);
+    }
 
     let decks = match app.hub.data.user_decks(user.id).await {
         Ok(d) => d,
@@ -382,7 +416,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         },
         ClientMsg::GetLeaderboard => match hub.results.all() {
             Ok(all) => {
-                let mut entries = crate::leaderboard::compute(&all);
+                // Spiele mit markierten Konten zählen nicht
+                let mut entries = crate::leaderboard::compute(&hub.counting(all));
                 entries.truncate(LEADERBOARD_LIMIT);
                 out.send(ServerMsg::Leaderboard { entries });
                 Ok(())

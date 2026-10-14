@@ -4,7 +4,11 @@ import type { PlayerPrefs } from "./PlayerPrefs";
 import type { TicketCategory } from "./TicketCategory";
 import type { TicketContext } from "./TicketContext";
 
-export type ClientMsg = { "type": "authenticate", token: string, } | { "type": "resume", session: string, } | { "type": "queue_join", mode: string, deck_id: number, vs_bot: boolean, } | { "type": "queue_leave" } | { "type": "action", action: Action, } | { "type": "forfeit" } | { "type": "spectate", game_id: string, } | { "type": "spectate_leave" } | { "type": "refresh_decks" } | { "type": "get_history" } | { "type": "get_leaderboard" } | { "type": "get_collection" } | { "type": "get_deck", deck_id: number, } | { "type": "save_deck", 
+export type ClientMsg = { "type": "authenticate", token: string, 
+/**
+ * Zufällige Geräte-ID aus dem Browser (Hinweis auf Mehrfach-Accounts, nur als Hash gespeichert)
+ */
+device?: string, } | { "type": "resume", session: string, device?: string, } | { "type": "queue_join", mode: string, deck_id: number, vs_bot: boolean, } | { "type": "queue_leave" } | { "type": "action", action: Action, } | { "type": "forfeit" } | { "type": "spectate", game_id: string, } | { "type": "spectate_leave" } | { "type": "refresh_decks" } | { "type": "get_history" } | { "type": "get_leaderboard" } | { "type": "get_collection" } | { "type": "get_deck", deck_id: number, } | { "type": "save_deck", 
 /**
  * `None` = neues Deck
  */

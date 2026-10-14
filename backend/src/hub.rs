@@ -21,6 +21,7 @@ use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
 use crate::prefs::PrefsStore;
+use crate::integrity::{IntegrityStore, SuspicionKind};
 use crate::tickets::TicketStore;
 use crate::results::ResultStore;
 use crate::config::Config;
@@ -52,6 +53,8 @@ struct GameEntry {
     mode: String,
     players: [PlayerInfo; 2],
     spectators: usize,
+    /// Menschliche Spieler (id, Name) – für die Prüfung von Zuschauern
+    humans: Vec<(i64, String)>,
 }
 
 #[derive(Default)]
@@ -86,6 +89,8 @@ pub struct Hub {
     pub prefs: PrefsStore,
     /// Meldungen von Spielern (Dev-Panel „Tickets“)
     pub tickets: TicketStore,
+    /// Hinweise auf Mehrfach-Accounts, Verdachtsfälle, markierte Konten
+    pub integrity: IntegrityStore,
 }
 
 fn not_logged_in() -> UserError {
@@ -124,6 +129,9 @@ impl Hub {
         let tickets_path = data_dir.as_ref().map(|d| d.join("tickets.sqlite"));
         let tickets = TicketStore::open(tickets_path.as_deref())
             .unwrap_or_else(|e| panic!("Ticket-DB {tickets_path:?} nicht nutzbar: {e}"));
+        let integrity_path = data_dir.as_ref().map(|d| d.join("integrity.sqlite"));
+        let integrity = IntegrityStore::open(integrity_path.as_deref())
+            .unwrap_or_else(|e| panic!("Integritäts-DB {integrity_path:?} nicht nutzbar: {e}"));
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
@@ -137,6 +145,7 @@ impl Hub {
             results,
             prefs,
             tickets,
+            integrity,
             cfg,
         })
     }
@@ -451,6 +460,7 @@ impl Hub {
                 return None;
             }
         };
+        let results = self.counting(results);
         let ranking = Arc::new(bots::rank_decks(&results));
         *self.deck_ranking.lock().expect("Mutex vergiftet") = Some((Instant::now(), ranking.clone()));
         Some(ranking)
@@ -494,6 +504,35 @@ impl Hub {
     }
 
     /// `timer` stammt wie `mode` aus den Einstellungen beim Matchmaking – laufende Spiele behalten ihre Regeln.
+    /// PvP zwischen Konten mit gleicher IP oder gleichem Gerät → Verdachtsfall
+    fn check_linked_players(&self, game_id: &str, a: &(i64, String), b: &(i64, String)) {
+        for kind in self.integrity.shared(a.0, b.0).unwrap_or_default() {
+            let (k, what) = if kind == "ip" { (SuspicionKind::SameIp, "dieselbe IP") } else { (SuspicionKind::SameDevice, "dasselbe Gerät") };
+            if let Err(e) = self.integrity.suspect(k, game_id, (a.0, &a.1), (b.0, &b.1), &format!("PvP über {what}")) {
+                tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
+            }
+        }
+    }
+
+    /// Ergebnisse, die zählen: ohne Spiele mit markierten Konten (Bestenliste, KI-Deckwahl).
+    /// So bringt auch der Sieg gegen den eigenen, markierten Zweitaccount nichts.
+    pub fn counting(&self, results: Vec<crate::api::types::GameResult>) -> Vec<crate::api::types::GameResult> {
+        let flagged: std::collections::HashSet<i64> = match self.integrity.flags() {
+            Ok(f) => f.into_iter().map(|f| f.user_id).collect(),
+            Err(e) => {
+                tracing::warn!("Markierte Konten nicht lesbar: {e}");
+                return results;
+            }
+        };
+        if flagged.is_empty() {
+            return results;
+        }
+        results
+            .into_iter()
+            .filter(|r| !flagged.contains(&r.winner_id) && !flagged.contains(&r.loser_id) && !r.human_id.is_some_and(|h| flagged.contains(&h)))
+            .collect()
+    }
+
     /// Beim ersten Start mit leerer Ergebnis-DB: bisherige Historie von pr0data (bzw. devapi) übernehmen.
     pub async fn import_results_once(&self) {
         match self.results.is_empty() {
@@ -565,7 +604,15 @@ impl Hub {
             turn_timeout_missed: timer.missed,
         };
         let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone());
-        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0 });
+        let humans: Vec<(i64, String)> =
+            [&p1, &p2].iter().filter_map(|p| p.human_id().map(|id| (id, p.name().to_string()))).collect();
+        if let [a, b] = humans.as_slice() {
+            self.check_linked_players(&game_id, a, b);
+        }
+        st.games.insert(
+            game_id,
+            GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans },
+        );
         self.broadcast_lobby(&st);
     }
 
@@ -662,9 +709,22 @@ impl Hub {
             g.spectators = g.spectators.saturating_sub(1);
             let _ = g.tx.send(GameCmd::Unspectate { conn_id: outbox.conn_id });
         }
+        // Markierte Konten und Konten, die IP/Gerät mit einem Spieler teilen, sehen keine Hände
+        let my_name = st.users.get(&user_id).map(|u| u.info.name.clone()).unwrap_or_default();
+        let mut blind = self.integrity.is_flagged(user_id);
+        for (pid, pname) in &st.games[game_id].humans {
+            let shared = self.integrity.shared(*pid, user_id).unwrap_or_default();
+            if !shared.is_empty() {
+                blind = true;
+                let detail = format!("Zuschauer {my_name} teilt {} mit Spieler {pname}", shared.join(" + "));
+                if let Err(e) = self.integrity.suspect(SuspicionKind::SpectatorLink, game_id, (*pid, pname), (user_id, &my_name), &detail) {
+                    tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
+                }
+            }
+        }
         let g = st.games.get_mut(game_id).expect("geprüft");
         g.spectators += 1;
-        let _ = g.tx.send(GameCmd::Spectate { outbox: outbox.clone() });
+        let _ = g.tx.send(GameCmd::Spectate { outbox: outbox.clone(), blind });
         if let Some(u) = st.users.get_mut(&user_id) {
             u.queued = None;
             u.spectating = Some(game_id.to_string());

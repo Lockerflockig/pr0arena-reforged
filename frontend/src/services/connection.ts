@@ -69,6 +69,20 @@ function wsUrl(): string {
   return `${proto}://${window.location.host}/ws`
 }
 
+/** Zufällige Geräte-ID (Hinweis auf Mehrfach-Accounts, der Server speichert nur einen Hash) */
+function deviceId(): string | undefined {
+  try {
+    let id = localStorage.getItem('pr0arena.device')
+    if (!id) {
+      id = crypto.randomUUID()
+      localStorage.setItem('pr0arena.device', id)
+    }
+    return id
+  } catch {
+    return undefined
+  }
+}
+
 export function send(msg: ClientMsg): boolean {
   if (socket?.readyState !== WebSocket.OPEN || !authenticated) {
     useSessionStore().notify(t('toast.noConnection'), 'error')
@@ -102,7 +116,8 @@ export function connect() {
   const usedToken = !!token
 
   ws.onopen = () => {
-    ws.send(JSON.stringify(token ? { type: 'authenticate', token } : { type: 'resume', session: resumeId }))
+    const device = deviceId()
+    ws.send(JSON.stringify(token ? { type: 'authenticate', token, device } : { type: 'resume', session: resumeId, device }))
   }
 
   ws.onmessage = (ev) => {

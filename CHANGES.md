@@ -5,6 +5,39 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Integrität: Verdachtsfälle und markierte Konten (Backend + API)
+
+**Ergebnis:**
+- **Signale:** Bei jeder Anmeldung werden IP und Geräte-ID (Zufallswert im Browser) gespeichert, nur als HMAC (Schlüssel aus dem JWT-Secret, nicht in der DB). Löschung nach 30 Tagen. Datei: `DATA_DIR/integrity.sqlite`.
+- **Automatische Verdachtsfälle** (nichts wird automatisch bestraft):
+  - PvP über dieselbe IP oder dasselbe Gerät;
+  - Zuschauer teilt IP oder Gerät mit einem Spieler – dieser Zuschauer sieht dann keine Hände;
+  - PvP vor Runde 3 durch Aufgabe oder Trennung beendet;
+  - dasselbe Paar 5+ Mal in 24 h.
+- **Markierte Konten** (von Hand):
+  - sehen als Zuschauer keine Hände;
+  - Spiele mit ihnen zählen nicht für Bestenliste und KI-Deckwahl, auch nicht der Sieg des Hauptaccounts gegen den markierten Zweitaccount;
+  - `hub.integrity.is_flagged()` steht fürs spätere Punktesystem bereit.
+- **Dev-Panel-API** (neues Recht „Integrität“):
+  - `GET /dev/api/integrity`
+  - `PUT /dev/api/integrity/suspicions/:id`
+  - `POST`/`DELETE /dev/api/integrity/flags`
+  - `GET /dev/api/integrity/links/:user_id`
+  - Markieren und Entfernen landen im Protokoll.
+- **Noch offen:** der Reiter „Integrität“ im Dev-Panel (Oberfläche). Die API ist fertig und getestet.
+- Tests: 4 Unit-Tests, 4 WS-Tests (Zweitaccount schaut zu, gleiches Gerät + frühe Aufgabe, markiertes Konto, Dev-Panel-API).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/integrity.rs` | **Neu:** Spuren, Markierungen, Verdachtsfälle. |
+| `backend/src/hub.rs`, `game/actor.rs`, `results.rs` | Prüfungen bei Spielstart, Zuschauen und Spielende; blinde Zuschauer; `counting()`. |
+| `backend/src/net/ws.rs`, `protocol.rs`, `main.rs` | Client-IP, Geräte-ID, Schlüssel, tägliches Aufräumen. |
+| `backend/src/dev.rs`, `accounts.rs` | API und Recht „integrity“. |
+| `frontend/src/services/connection.ts`, `src/generated/*` | Geräte-ID beim Anmelden. |
+| `backend/tests/ws.rs` | Tests. |
+
+---
+
 ## Problem melden: Tickets für Spieler, Warteschlange im Dev-Panel
 
 **Ergebnis:**

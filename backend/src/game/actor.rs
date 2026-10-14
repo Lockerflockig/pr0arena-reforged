@@ -133,7 +133,8 @@ pub enum GameCmd {
     /// Verbindung weg – nur wirksam, wenn `conn_id` die aktuelle ist
     Detach { user_id: i64, conn_id: u64 },
     Forfeit { user_id: i64 },
-    Spectate { outbox: Outbox },
+    /// `blind`: Zuschauer sieht keine Hände (markiertes Konto oder mit einem Spieler verknüpft)
+    Spectate { outbox: Outbox, blind: bool },
     Unspectate { conn_id: u64 },
     /// Spiel von außen beenden (Admin, Herunterfahren)
     End(Outcome),
@@ -166,6 +167,8 @@ pub struct GameActor {
     game: Box<dyn Game>,
     seats: [SeatState; 2],
     spectators: Vec<Outbox>,
+    /// Zuschauer (conn_id), die keine Hände sehen dürfen
+    blind: std::collections::HashSet<u64>,
     version: u64,
     last_activity: Instant,
     bot_due: Option<Instant>,
@@ -199,6 +202,7 @@ impl GameActor {
             game,
             seats: [seat(p1, c1), seat(p2, c2)],
             spectators: Vec::new(),
+            blind: Default::default(),
             version: 0,
             last_activity: now,
             bot_due: None,
@@ -284,8 +288,11 @@ impl GameActor {
                     self.end(Outcome::win(seat.other(), EndReason::Forfeit));
                 }
             }
-            GameCmd::Spectate { outbox } => {
-                let view = self.spectator_view();
+            GameCmd::Spectate { outbox, blind } => {
+                if blind {
+                    self.blind.insert(outbox.conn_id);
+                }
+                let view = self.spectator_view(blind);
                 outbox.send(ServerMsg::Game {
                     game_id: self.id.clone(),
                     version: self.version,
@@ -295,7 +302,10 @@ impl GameActor {
                 });
                 self.spectators.push(outbox);
             }
-            GameCmd::Unspectate { conn_id } => self.spectators.retain(|s| s.conn_id != conn_id),
+            GameCmd::Unspectate { conn_id } => {
+                self.spectators.retain(|s| s.conn_id != conn_id);
+                self.blind.remove(&conn_id);
+            }
             GameCmd::End(outcome) => self.end(outcome),
         }
     }
@@ -439,10 +449,11 @@ impl GameActor {
 
     /// Sicht der Zuschauer: alles offen, außer den Händen von Spielern, die das verbergen
     /// (Spieler-Einstellung). Gilt für jeden Modus – Hände stehen nur in `players[].hand`.
-    fn spectator_view(&self) -> GameView {
+    /// `blind`: gar keine Hände (Zuschauer ist markiert oder mit einem Spieler verknüpft).
+    fn spectator_view(&self, blind: bool) -> GameView {
         let mut view = self.game.view(Viewer::Spectator);
         for seat in Seat::BOTH {
-            if self.seats[seat.index()].who.hides_hand() {
+            if blind || self.seats[seat.index()].who.hides_hand() {
                 view.players[seat.index()].hand = None;
             }
         }
@@ -458,14 +469,20 @@ impl GameActor {
             self.send_state(seat, events.clone());
         }
         if !self.spectators.is_empty() {
-            let msg = ServerMsg::Game {
+            let msg = |blind: bool| ServerMsg::Game {
                 game_id: self.id.clone(),
                 version: self.version,
                 players: self.player_infos(),
-                view: Box::new(self.spectator_view()),
-                events,
+                view: Box::new(self.spectator_view(blind)),
+                events: events.clone(),
             };
-            self.spectators.retain(|s| s.send(msg.clone()));
+            let open = msg(false);
+            let hidden = (!self.blind.is_empty()).then(|| msg(true));
+            let blind = &self.blind;
+            self.spectators.retain(|s| match (&hidden, blind.contains(&s.conn_id)) {
+                (Some(h), true) => s.send(h.clone()),
+                _ => s.send(open.clone()),
+            });
         }
 
         let bot_must_act = self.game.outcome().is_none()
@@ -485,6 +502,7 @@ impl GameActor {
         }
 
         let players = [self.seats[0].who.clone(), self.seats[1].who.clone()];
+        self.check_suspicious_end(&outcome);
         if let Some(result) = result::build(&self.mode, &players, &outcome, self.game.scores(), self.game.log()) {
             match self.hub.results.insert(&result) {
                 Ok(n) => tracing::info!("Spiel {}: Ergebnis {n} gespeichert", self.id),
@@ -496,6 +514,45 @@ impl GameActor {
             }
         }
 
+        self.check_repeated_pair();
         self.hub.game_closed(&self.id);
+    }
+
+    /// Beide Plätze menschlich? → ((id, Name), (id, Name))
+    fn humans(&self) -> Option<((i64, String), (i64, String))> {
+        let [a, b] = &self.seats;
+        Some(((a.who.human_id()?, a.who.name().to_string()), (b.who.human_id()?, b.who.name().to_string())))
+    }
+
+    /// PvP sehr früh durch Aufgabe/Trennung beendet → Verdachtsfall (Punkte schieben?)
+    fn check_suspicious_end(&self, outcome: &Outcome) {
+        use crate::integrity::{SuspicionKind, EARLY_END_ROUNDS};
+        let Some((a, b)) = self.humans() else { return };
+        let early = matches!(outcome.reason, EndReason::Forfeit | EndReason::Disconnect) && self.game.log().len() < EARLY_END_ROUNDS;
+        let Some(winner) = outcome.winner.filter(|_| early) else { return };
+        let (loser, won) = if winner == Seat::One { (&b, &a) } else { (&a, &b) };
+        let how = if outcome.reason == EndReason::Forfeit { "Aufgabe" } else { "Trennung" };
+        let detail = format!("{how} nach {} Runde(n), Sieg für {}", self.game.log().len(), won.1);
+        if let Err(e) = self.hub.integrity.suspect(SuspicionKind::EarlyEnd, &self.id, (loser.0, &loser.1), (won.0, &won.1), &detail) {
+            tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
+        }
+    }
+
+    /// Dieselben zwei Konten spielen auffällig oft gegeneinander → ein Verdachtsfall pro Tag
+    fn check_repeated_pair(&self) {
+        use crate::integrity::{SuspicionKind, REPEATED_PAIR_GAMES};
+        let Some((a, b)) = self.humans() else { return };
+        let Ok(n) = self.hub.results.pvp_count_between(a.0, b.0, 24) else { return };
+        if n < REPEATED_PAIR_GAMES {
+            return;
+        }
+        let (lo, hi) = if a.0 < b.0 { (&a, &b) } else { (&b, &a) };
+        let day = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0);
+        let detail = format!("{n} PvP-Spiele in 24 h");
+        if let Err(e) =
+            self.hub.integrity.suspect(SuspicionKind::RepeatedPair, &format!("tag-{day}"), (lo.0, &lo.1), (hi.0, &hi.1), &detail)
+        {
+            tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
+        }
     }
 }

@@ -102,6 +102,19 @@ impl ResultStore {
         )
     }
 
+    /// PvP-Spiele zwischen zwei Konten in den letzten `hours` Stunden (Verdacht „auffällig oft“)
+    pub fn pvp_count_between(&self, a: i64, b: i64, hours: u32) -> rusqlite::Result<u32> {
+        self.lock().query_row(
+            &format!(
+                "SELECT count(*) FROM match_results WHERE pvp_flag != 0
+                   AND ((winner_id = ?1 AND loser_id = ?2) OR (winner_id = ?2 AND loser_id = ?1))
+                   AND fought_at > strftime('%Y-%m-%d %H:%M:%S', 'now', '-{hours} hours')"
+            ),
+            params![a, b],
+            |r| r.get(0),
+        )
+    }
+
     /// Für den Export an pr0data: Ergebnisse mit `id > after_id`, aufsteigend
     pub fn after(&self, after_id: i64, limit: usize) -> rusqlite::Result<Vec<GameResult>> {
         self.rows(

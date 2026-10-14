@@ -57,6 +57,11 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/changelog", get(changelog))
         .route("/dev/api/patchnotes", get(patchnotes).put(save_patchnotes))
         .route("/dev/api/tickets", get(tickets_list))
+        .route("/dev/api/integrity", get(integrity_overview))
+        .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
+        .route("/dev/api/integrity/flags", post(integrity_flag))
+        .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
+        .route("/dev/api/integrity/links/:user_id", get(integrity_links))
         .route("/dev/api/tickets/:id", put(ticket_update))
 }
 
@@ -878,6 +883,114 @@ async fn ticket_update(
         Ok(true) => Json(json!({ "ok": true })).into_response(),
         Ok(false) => error(StatusCode::NOT_FOUND, "Ticket gibt es nicht"),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("Ticket nicht gespeichert: {e}")),
+    }
+}
+
+// ==================== Integrität (Mehrfach-Accounts) ====================
+
+#[derive(Deserialize)]
+struct SuspicionQuery {
+    /// open | dismissed | confirmed; fehlt → alle
+    status: Option<crate::integrity::SuspicionStatus>,
+}
+
+async fn integrity_overview(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<SuspicionQuery>) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("integrity")) {
+        return r;
+    }
+    let i = &app.hub.integrity;
+    match (i.suspicions(q.status, 500), i.flags(), i.open_suspicions()) {
+        (Ok(suspicions), Ok(flags), Ok(open)) => {
+            let body = json!({ "suspicions": suspicions, "flags": flags, "open": open,
+                               "persistent": app.hub.cfg.data_dir.as_deref().is_some_and(|d| !d.is_empty()),
+                               "retention_days": crate::integrity::RETENTION_DAYS });
+            ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+        }
+        _ => error(StatusCode::INTERNAL_SERVER_ERROR, "Integritätsdaten nicht lesbar"),
+    }
+}
+
+#[derive(Deserialize)]
+struct SuspicionReview {
+    status: crate::integrity::SuspicionStatus,
+}
+
+async fn integrity_review(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(r): Json<SuspicionReview>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("integrity")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.integrity.review(id, r.status, &me.username) {
+        Ok(true) => Json(json!({ "ok": true })).into_response(),
+        Ok(false) => error(StatusCode::NOT_FOUND, "Verdachtsfall gibt es nicht"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct FlagReq {
+    user_id: i64,
+    /// optional; sonst der zuletzt gesehene Name
+    #[serde(default)]
+    user_name: Option<String>,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn integrity_flag(State(app): State<Arc<App>>, headers: HeaderMap, Json(f): Json<FlagReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("integrity")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if f.reason.trim().is_empty() {
+        return error(StatusCode::BAD_REQUEST, "Bitte einen Grund angeben");
+    }
+    let name = f
+        .user_name
+        .filter(|n| !n.trim().is_empty())
+        .or_else(|| app.hub.integrity.name_of(f.user_id))
+        .unwrap_or_else(|| format!("#{}", f.user_id));
+    match app.hub.integrity.flag(f.user_id, &name, &f.reason, &me.username) {
+        Ok(()) => {
+            app.hub.changelog.record(
+                &me.username,
+                "integrity",
+                vec![format!("Konto markiert: {name} ({}) – {}", f.user_id, f.reason.trim())],
+                json!({ "user_id": f.user_id }),
+            );
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+async fn integrity_unflag(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("integrity")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.integrity.unflag(user_id) {
+        Ok(true) => {
+            app.hub.changelog.record(&me.username, "integrity", vec![format!("Markierung entfernt: {user_id}")], json!({ "user_id": user_id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::NOT_FOUND, "Konto ist nicht markiert"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+async fn integrity_links(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("integrity")) {
+        return r;
+    }
+    match app.hub.integrity.links(user_id) {
+        Ok(links) => Json(json!({ "user_id": user_id, "name": app.hub.integrity.name_of(user_id), "links": links })).into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht lesbar: {e}")),
     }
 }
 

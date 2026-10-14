@@ -70,6 +70,22 @@ async fn main() {
     }
 
     let hub = Hub::new(data.clone(), settings.clone(), cfg.clone());
+    // IP-/Geräte-Hashes über Neustarts vergleichbar halten (Schlüssel liegt nicht in der DB)
+    hub.integrity.set_key(secrets.jwt_secret.expose().as_bytes());
+    {
+        let hub = hub.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(24 * 3600));
+            loop {
+                tick.tick().await;
+                match hub.integrity.purge_old() {
+                    Ok(n) if n > 0 => tracing::info!("{n} alte Verbindungsspuren gelöscht"),
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!("Alte Verbindungsspuren nicht gelöscht: {e}"),
+                }
+            }
+        });
+    }
     // bisherige Historie einmalig übernehmen (im Hintergrund, blockiert den Start nicht)
     {
         let hub = hub.clone();
@@ -119,7 +135,7 @@ async fn main() {
         .unwrap_or_else(|e| fail(format!("{} nicht verfügbar: {e}", cfg.address())));
     tracing::info!("Arena-Server läuft auf {} (pr0data: {})", cfg.address(), cfg.api_base_url);
 
-    axum::serve(listener, router(app))
+    axum::serve(listener, router(app).into_make_service_with_connect_info::<std::net::SocketAddr>())
         .with_graceful_shutdown(async move {
             shutdown_signal().await;
             // Laufende Spiele sauber beenden und alle informieren, kurz Zeit zum Zustellen lassen

@@ -12,6 +12,7 @@ pub mod dev;
 pub mod engine;
 pub mod game;
 pub mod hub;
+pub mod integrity;
 pub mod leaderboard;
 pub mod modes;
 pub mod net;
