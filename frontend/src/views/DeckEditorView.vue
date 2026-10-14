@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import type { OwnedCard } from '../protocol'
 import { send } from '../services/connection'
 import { MAX_NAME_CHARS, useDeckStore } from '../stores/decks'
@@ -20,6 +20,30 @@ const loaded = reactive(new Set<string>())
 /** Set-Filter: '' = alle */
 const setFilter = ref('')
 const sortBy = ref<'name' | 'set'>('set')
+
+/** Touch-Geräte: Antippen öffnet die Karte groß (ohne Hover sind die Werte zu klein zum Lesen) */
+const touch = typeof matchMedia === 'function' && matchMedia('(hover: none), (pointer: coarse)').matches
+/** Groß geöffnete Karte (Basiskarte) */
+const detailId = ref<number | null>(null)
+const detail = computed(() => (detailId.value === null ? null : (groups.value.find((g) => g.baseId === detailId.value) ?? null)))
+
+function onTileClick(g: Group) {
+  if (touch) detailId.value = g.baseId
+  else deck.toggle(shown(g))
+}
+
+function toggleFromDetail() {
+  const g = detail.value
+  if (!g) return
+  deck.toggle(shown(g))
+  detailId.value = null
+}
+
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && detailId.value !== null) detailId.value = null
+}
+window.addEventListener('keydown', onKey)
+onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 onMounted(() => {
   // bei jedem Öffnen neu: Kartenwerte können sich im Dev-Panel geändert haben (bis dahin bleibt die alte Liste stehen)
@@ -219,9 +243,9 @@ async function back() {
                 <button
                   class="pick"
                   :aria-pressed="!!g.chosen"
-                  :disabled="g.off && !g.chosen"
+                  :disabled="!touch && g.off && !g.chosen"
                   :title="g.off ? t('editor.setDisabled') : undefined"
-                  @click="deck.toggle(shown(g))"
+                  @click="onTileClick(g)"
                 >
                   <img :src="shown(g).image_url" :alt="g.name" loading="lazy" @load="loaded.add(shown(g).image_url)" />
                   <StatOverlay v-if="loaded.has(shown(g).image_url)" :card="shown(g)" />
@@ -241,6 +265,43 @@ async function back() {
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Touch: Karte groß, darunter Edition und Ins Deck / Aus dem Deck -->
+    <div v-if="detail" class="detail-modal pop-in" @click.self="detailId = null">
+      <div class="detail panel" role="dialog" aria-modal="true" :aria-label="detail.name">
+        <div class="detail-card">
+          <img :src="shown(detail).image_url" :alt="detail.name" />
+          <StatOverlay :card="shown(detail)" />
+        </div>
+        <div class="detail-name">
+          {{ detail.name }} <span class="hint">· {{ setLabel(detail.set) }}</span>
+        </div>
+        <div v-if="detail.variants.length > 1" class="editions" role="group" :aria-label="t('editor.edition')">
+          <span class="hint">{{ t('editor.edition') }}</span>
+          <button
+            v-for="(v, i) in detail.variants"
+            :key="v.id"
+            class="chip"
+            :class="{ on: shown(detail).id === v.id }"
+            :aria-pressed="shown(detail).id === v.id"
+            @click="chooseVariant(detail, v.id)"
+          >
+            {{ variantLabel(v, i) }}
+          </button>
+        </div>
+        <p v-if="detail.off && !detail.chosen" class="hint warn">{{ t('editor.setDisabled') }}</p>
+        <div class="detail-buttons">
+          <button class="ghost" @click="detailId = null">{{ t('common.back') }}</button>
+          <button
+            :class="detail.chosen ? 'danger' : 'primary'"
+            :disabled="detail.off && !detail.chosen"
+            @click="toggleFromDetail"
+          >
+            {{ detail.chosen ? t('editor.removeFromDeck') : t('editor.addToDeck') }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -512,5 +573,57 @@ select {
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
     gap: 8px;
   }
+}
+.detail-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(2, 3, 8, 0.75);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+.detail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  width: min(420px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: rgba(10, 12, 22, 0.97);
+}
+.detail-card {
+  position: relative;
+  width: min(80vw, calc(58svh * 2 / 3), 340px);
+  aspect-ratio: 2 / 3;
+}
+.detail-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--card-radius);
+  display: block;
+}
+.detail-name {
+  font-weight: 600;
+}
+.editions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.detail-buttons {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.detail-buttons button {
+  flex: 1;
+  padding: 10px;
 }
 </style>

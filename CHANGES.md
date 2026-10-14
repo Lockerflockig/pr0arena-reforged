@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Deck-Editor auf dem Handy: Kartenansicht
+
+**Ergebnis:** Auf Touch-Geräten öffnet Antippen einer Karte in der Sammlung eine große Ansicht (Werte lesbar, mit Werte-Overlay), darunter die Editionen (Varianten) zur Auswahl sowie „Ins Deck“ / „Aus dem Deck“ und „Zurück“. Ins Deck/Aus dem Deck schließt die Ansicht. Karten aus ausgeschalteten Sets lassen sich ansehen, aber nicht hinzufügen. Am Desktop unverändert (Klick = hinzufügen/entfernen, Hover-Zoom).
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/views/DeckEditorView.vue`, `i18n/*` | Kartenansicht für Touch. |
+
+---
+
 ## Touch: Hover überall nur mit Maus · eigene Bestätigungsdialoge
 
 **Ergebnis:**
