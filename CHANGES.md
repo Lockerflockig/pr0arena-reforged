@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Handy: Runden-Panel als Schublade
+
+**Ergebnis:** Mit der Einstellung „Panel“ verdeckte die Seitenleiste auf schmalen Bildschirmen (≤ 1100 px) das Spielbrett, das Spiel war nicht bedienbar. Jetzt ist das Panel dort zu; ein Reiter „Verlauf“ am rechten Rand öffnet es als Schublade (✕ oder Tipp daneben schließt sie). Solange es zu ist, kommen die Rundenergebnisse wie bei „Automatisch“ als kurze Leiste. „Noch keine Runde“ erscheint nicht mehr über einem vorhandenen Verlauf (z.B. nach Wiederverbinden).
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/components/BattlePanel.vue` | Schublade mit Reiter für schmale Bildschirme. |
+
+---
+
 ## Deck-Editor auf dem Handy: Kartenansicht
 
 **Ergebnis:** Auf Touch-Geräten öffnet Antippen einer Karte in der Sammlung eine große Ansicht (Werte lesbar, mit Werte-Overlay), darunter die Editionen (Varianten) zur Auswahl sowie „Ins Deck“ / „Aus dem Deck“ und „Zurück“. Ins Deck/Aus dem Deck schließt die Ansicht. Karten aus ausgeschalteten Sets lassen sich ansehen, aber nicht hinzufügen. Am Desktop unverändert (Klick = hinzufügen/entfernen, Hover-Zoom).

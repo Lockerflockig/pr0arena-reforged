@@ -41,6 +41,9 @@ function tone(winner: Seat | null, blocked?: boolean): string {
   return winner === game.me ? 'good' : 'bad'
 }
 
+/** Schmale Bildschirme, Einstellung „Panel“: Panel als Schublade (sonst verdeckt es das Spielbrett) */
+const drawer = ref(false)
+
 const flash = ref(0)
 const banner = ref(false)
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -58,7 +61,12 @@ onUnmounted(() => timer && clearTimeout(timer))
 
 <template>
   <div class="battle" :class="`mode-${settings.battleDisplay}`">
-    <aside class="side panel">
+    <button class="drawer-toggle panel" :aria-expanded="drawer" @click="drawer = !drawer">
+      {{ t('battle.history') }}
+    </button>
+    <div v-if="drawer" class="drawer-backdrop" aria-hidden="true" @click="drawer = false" />
+    <aside class="side panel" :class="{ open: drawer }">
+      <button class="drawer-close ghost" :aria-label="t('common.close')" @click="drawer = false">✕</button>
       <div class="label">{{ t('battle.lastRound') }}</div>
       <div v-if="battle" :key="flash" class="last flash">
         <div class="stat">{{ battle.stat }}</div>
@@ -76,7 +84,7 @@ onUnmounted(() => timer && clearTimeout(timer))
           {{ verdict(battle.winner, battle.blocked) }}
         </div>
       </div>
-      <p v-else class="muted empty">{{ t('battle.noRound') }}</p>
+      <p v-else-if="!log.length" class="muted empty">{{ t('battle.noRound') }}</p>
 
       <template v-if="log.length">
         <div class="label">{{ t('battle.history') }}</div>
@@ -267,6 +275,62 @@ onUnmounted(() => timer && clearTimeout(timer))
 @media (max-width: 1100px) {
   .mode-auto .side {
     display: none;
+  }
+}
+
+/* Schublade: nur auf schmalen Bildschirmen in der Einstellung „Panel“ */
+.drawer-toggle,
+.drawer-close,
+.drawer-backdrop {
+  display: none;
+}
+@media (max-width: 1100px) {
+  /* zu: kurze Leiste wie bei „Automatisch“, dazu der Reiter am Rand */
+  .mode-panel .banner {
+    display: flex;
+  }
+  .mode-panel .side {
+    display: none;
+  }
+  .mode-panel .side.open {
+    display: flex;
+    left: auto;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(300px, 86vw);
+    z-index: 46;
+    border-radius: 0;
+    background: rgba(8, 10, 18, 0.97);
+  }
+  .mode-panel .drawer-toggle {
+    display: block;
+    position: fixed;
+    right: 0;
+    /* neben der Gegnerhand – in der Bildmitte läge er über der Fähigkeitsleiste */
+    top: 150px;
+    z-index: 30;
+    transform: rotate(180deg);
+    writing-mode: vertical-rl;
+    padding: 12px 6px;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: rgba(8, 10, 18, 0.9);
+    border-right: none;
+  }
+  .mode-panel .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background: rgba(2, 3, 8, 0.5);
+  }
+  .mode-panel .drawer-close {
+    display: block;
+    align-self: flex-end;
+    margin: -6px -6px -10px 0;
   }
 }
 @media (min-width: 1101px) {
