@@ -1,0 +1,37 @@
+# Wöchentliche Update-PRs gegen `experimental`. Die Basis-Images sind per Digest festgenagelt
+# (reproduzierbare Builds) – Dependabot hält die Digests aktuell, die CI prüft jedes Update.
+# Mehrere Updates je Bereich kommen gebündelt als ein PR.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/backend", "/devapi", "/frontend"]
+    target-branch: experimental
+    schedule: { interval: weekly }
+    groups:
+      docker: { patterns: ["*"] }
+
+  - package-ecosystem: docker-compose
+    directory: /deploy/testserver
+    target-branch: experimental
+    schedule: { interval: weekly }
+
+  - package-ecosystem: cargo
+    directories: ["/backend", "/devapi"]
+    target-branch: experimental
+    schedule: { interval: weekly }
+    groups:
+      cargo-patch:
+        update-types: ["patch", "minor"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: experimental
+    schedule: { interval: weekly }
+    groups:
+      npm-patch:
+        update-types: ["patch", "minor"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: experimental
+    schedule: { interval: weekly }

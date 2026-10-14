@@ -70,6 +70,15 @@ docker exec $(docker ps -qf name=pr0arena_frontend) wget -qO- \
   --header "Authorization: Bearer <ADMIN_TOKEN>" http://backend:8080/admin/status
 ```
 
+### Schutz vor Verbindungsfluten
+Das nginx im Frontend-Image begrenzt `/ws` je Client-IP: höchstens `WS_CONN_LIMIT` offene WebSockets (Standard 50) und `WS_CONN_RATE` neue Verbindungen (Standard `60r/m`, kurze Spitzen bis 30 erlaubt). Darüber gibt es HTTP 429.
+- Die Client-IP kommt aus `X-Forwarded-For`, aber nur, wenn die Verbindung von einem Proxy im privaten Netz kommt (10/8, 172.16/12, 192.168/16, localhost). Caddy und Traefik setzen den Header von selbst.
+- Ist der Frontend-Port ohne Proxy direkt im Internet und Docker reicht die Verbindungen über seinen eigenen Proxy weiter (Quelle dann 172.17.0.1), könnte ein Angreifer `X-Forwarded-For` fälschen. In dem Fall einen Reverse-Proxy davorsetzen.
+- Werte anpassen (z.B. bei vielen Spielern hinter einer gemeinsamen Mobilfunk-IP): Umgebungsvariablen des Frontend-Containers.
+
+### Basis-Images
+Alle Basis-Images sind per Digest festgenagelt (reproduzierbare Builds). Dependabot (`.github/dependabot.yml`) schlägt wöchentlich Updates als PR gegen `experimental` vor, ebenso für Cargo, npm und GitHub Actions; die CI prüft sie.
+
 ### Spielergebnisse
 Ergebnisse speichert das Backend selbst in `DATA_DIR/results.sqlite` (Volume `backend_data`). Daraus kommen Historie, Bestenliste und die KI-Deckwahl. pr0data bekommt keine Ergebnisse mehr gemeldet, sondern holt sie ab:
 ```

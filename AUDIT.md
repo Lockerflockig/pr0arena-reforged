@@ -92,7 +92,7 @@ Diese Punkte konnte ich mangels Zugang zum echten pr0data nicht verifizieren. Si
 |---|---|---|
 | 🔶 mittel | **Genau eine Backend-Instanz**: Spielzustand im Speicher; ein Neustart beendet laufende Spiele (sauber, mit Hinweis) | ok für den Start; für Neustarts ohne Spielabbruch bräuchte es persistente Spielstände |
 | 🔶 mittel | **Sitzungen sind nicht widerrufbar** (signiert, 12 h). „Abmelden“ löscht nur das Token im Browser | Bei Bedarf eine Sperrliste; ein Wechsel des JWT-Secrets macht alle Sitzungen ungültig |
-| 🔶 mittel | **Keine Begrenzung der Verbindungen pro IP**. Vor dem Login hält jede Verbindung 10 s; danach braucht es einen gültigen pr0data-Login | im Reverse-Proxy begrenzen (nginx `limit_conn` bzw. Caddy-Plugin) |
+| ✅ | *(erledigt: nginx `limit_conn`/`limit_req` auf `/ws`)* **Keine Begrenzung der Verbindungen pro IP**. Vor dem Login hält jede Verbindung 10 s; danach braucht es einen gültigen pr0data-Login | im Reverse-Proxy begrenzen (nginx `limit_conn` bzw. Caddy-Plugin) |
 | ℹ️ | Fehlgeschlagene Ergebnismeldungen landen nach 4 Versuchen nur im Log (mit Benutzernamen) | ggf. in eine Datei/Warteschlange schreiben und später nachmelden; Log-Aufbewahrung (DSGVO) beachten |
 | ℹ️ | Historie: bei jeder Anfrage wird die komplette pr0data-Historie geladen und gefiltert | pr0data-Endpunkt mit Filter pro User wäre besser (Frage von früher, siehe U-Liste) |
 | ℹ️ | Zuschauer sehen alle Handkarten (bewusste Entscheidung) | Multi-Accounts könnten mitlesen; vom Nutzer als nicht relevant eingestuft |
@@ -101,7 +101,7 @@ Diese Punkte konnte ich mangels Zugang zum echten pr0data nicht verifizieren. Si
 ### devapi / Deployment
 | Prio | Punkt | Empfehlung |
 |---|---|---|
-| 🔶 mittel | **Basis-Images nicht fest gepinnt** (`rust:1-slim-bookworm`, `node:22-alpine`, `nginx-unprivileged:1-alpine`, `distroless`, `caddy:2-alpine`) | Für reproduzierbare Builds per Digest pinnen; regelmäßig aktualisieren |
+| ✅ | *(erledigt: Digests + Dependabot)* **Basis-Images nicht fest gepinnt** (`rust:1-slim-bookworm`, `node:22-alpine`, `nginx-unprivileged:1-alpine`, `distroless`, `caddy:2-alpine`) | Für reproduzierbare Builds per Digest pinnen; regelmäßig aktualisieren |
 | ✅ | *(erledigt: `.github/workflows/ci.yml`)* **Keine CI** (der alte GitHub-Workflow gehörte zum gelöschten Server) | Workflow: `cargo test`, `cargo clippy`, `npm run build`, `npm audit --omit=dev` |
 | 🔶 niedrig | Verbleibende Funde in Entwicklungswerkzeugen (`@vue/eslint-config-typescript` → `fast-glob`/`micromatch`/`braces`) | brauchen ein Major-Update der ESLint-Konfiguration; betrifft nicht die ausgelieferte App |
 | ✅ | *(erledigt: läuft in der CI)* `cargo audit` ist lokal nicht installiert – Rust-Abhängigkeiten nicht auf bekannte Lücken geprüft | in CI ergänzen (`cargo install cargo-audit`) |

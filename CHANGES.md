@@ -5,6 +5,33 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Verbindungslimits je IP, Basis-Images festgenagelt, Dependabot
+
+**Ergebnis:**
+- **nginx (Frontend-Image) begrenzt `/ws` je Client-IP:**
+  - höchstens 50 offene WebSockets (`WS_CONN_LIMIT`);
+  - 60 neue Verbindungen pro Minute mit Spitzen bis 30 (`WS_CONN_RATE`);
+  - darüber HTTP 429.
+  - Hintergrund: Vor dem Login hält jede Verbindung bis zu 10 s, das Backend läuft nur einmal. Ein Skript ohne Account konnte bisher Tausende Verbindungen offen halten.
+- **Echte Client-IP** aus `X-Forwarded-For`, nur von Proxys im privaten Netz (Caddy/Traefik/Docker). Sonst hätten hinter einem Proxy alle Spieler dieselbe IP.
+- **Geprüft** mit dem echten nginx-Image:
+  - `nginx -t` ok.
+  - 40 schnelle Anfragen von einer IP: 33 durch, dann 429.
+  - Eine andere IP und normale Seiten nicht betroffen.
+  - Gebautes Image setzt die Standardwerte ein.
+- **Basis-Images per Digest festgenagelt:** rust, distroless, node, nginx-unprivileged, caddy.
+- **Dependabot:** wöchentliche, gebündelte Update-PRs gegen `experimental` für Docker, Compose, Cargo, npm und GitHub Actions.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/nginx.conf.template` | `real_ip` von privaten Netzen, `limit_conn`/`limit_req` auf `/ws`, Status 429. |
+| `frontend/Dockerfile` | Standardwerte `WS_CONN_LIMIT=50`, `WS_CONN_RATE=60r/m`. Basis-Images per Digest. |
+| `backend/Dockerfile`, `devapi/Dockerfile`, `deploy/testserver/docker-compose.yml` | Basis-Images per Digest. |
+| `.github/dependabot.yml` | **Neu.** |
+| `deploy/README.md`, `AUDIT.md` | Doku, zwei Audit-Punkte erledigt. |
+
+---
+
 ## Dialoge: Fokus bleibt drin und kommt zurück
 
 **Ergebnis:**

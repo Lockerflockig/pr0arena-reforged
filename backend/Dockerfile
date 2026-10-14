@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Arena-Server: Build mit Rust, Laufzeit in distroless (kein Shell, kein Paketmanager, non-root).
 
-FROM rust:1-slim-bookworm AS build
+FROM rust:1-slim-bookworm@sha256:2c3a22f0a5533ea2dd5a16627bc841228151faa2d4de2644ac9987e4a2f1f2fa AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
@@ -9,7 +9,7 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
     --mount=type=cache,id=backend-target,target=/src/target \
     cargo build --release --locked && cp target/release/pr0_arena /pr0_arena     && mkdir -p /data-empty
 
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 WORKDIR /app
 COPY --from=build /pr0_arena /app/pr0_arena
 COPY settings.toml /app/settings.toml
