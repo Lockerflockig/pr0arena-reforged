@@ -9,6 +9,7 @@ import { loadPatchnotes, markPatchnotesSeen, patchnotes, unseen } from '../utils
 import { localeTag, t } from '../i18n'
 import { modeName as modeLabel } from '../modes'
 import { playerName } from '../utils/players'
+import { vFocusTrap } from '../utils/focusTrap'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -217,7 +218,7 @@ function formatDate(s?: string) {
     </main>
 
     <div v-if="showLeaderboard" class="modal pop-in" @click.self="showLeaderboard = false">
-      <div class="box panel">
+      <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('lobby.leaderboard')">
         <div class="box-head">
           <h2>{{ t('lobby.leaderboard') }}</h2>
           <button class="ghost" :aria-label="t('common.close')" @click="showLeaderboard = false">✕</button>
@@ -250,7 +251,7 @@ function formatDate(s?: string) {
     </div>
 
     <div v-if="showPatchnotes" class="modal pop-in" @click.self="showPatchnotes = false">
-      <div class="box panel">
+      <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('lobby.patchnotes')">
         <div class="box-head">
           <h2>{{ t('lobby.patchnotes') }}</h2>
           <button class="ghost" :aria-label="t('common.close')" @click="showPatchnotes = false">✕</button>
@@ -268,7 +269,7 @@ function formatDate(s?: string) {
     </div>
 
     <div v-if="showHistory" class="modal pop-in" @click.self="showHistory = false">
-        <div class="box panel">
+        <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('lobby.history')">
           <div class="box-head">
             <h2>{{ t('lobby.history') }}</h2>
             <button class="ghost" :aria-label="t('common.close')" @click="showHistory = false">✕</button>

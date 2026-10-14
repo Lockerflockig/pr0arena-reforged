@@ -5,6 +5,26 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dialoge: Fokus bleibt drin und kommt zurück
+
+**Ergebnis:**
+- Neue Direktive `v-focus-trap` für alle 7 Dialoge: Einstellungen, Bestätigung, Ergebnis, Historie, Bestenliste, Patchnotes und Karten-Großansicht im Deck-Editor.
+  - Beim Öffnen springt der Fokus hinein (`autofocus` bzw. erstes bedienbares Element).
+  - Tab und Umschalt+Tab bleiben im Dialog.
+  - Beim Schließen kommt der Fokus zum auslösenden Button zurück.
+- Liegen zwei Dialoge übereinander, fängt nur der oberste.
+- Historie, Bestenliste und Patchnotes haben jetzt `role="dialog"`, `aria-modal` und eine Beschriftung für Screenreader; die übrigen Dialoge `aria-modal`.
+- Tests: 4 Unit-Tests (jsdom) und ein Ende-zu-Ende-Test (Einstellungen per Tastatur öffnen, 30× Tab, Esc → Fokus wieder auf ⚙).
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/utils/focusTrap.ts` | **Neu:** `v-focus-trap`. |
+| `frontend/src/components/{SettingsDialog,ConfirmDialog,ResultOverlay}.vue`, `views/{LobbyView,DeckEditorView}.vue` | Direktive und ARIA-Attribute. |
+| `frontend/src/utils/__tests__/focusTrap.spec.ts`, `e2e/arena.spec.ts` | Tests. |
+| `AUDIT.md` | Punkt „Dialoge ohne Fokusfalle“ erledigt. |
+
+---
+
 ## Anmelden zum Spiel mit eigener Drossel
 
 **Ergebnis:**

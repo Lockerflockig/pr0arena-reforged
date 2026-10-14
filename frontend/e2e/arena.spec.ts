@@ -82,3 +82,24 @@ test('Handy: Karte im Deck-Editor antippen öffnet die Großansicht', async ({ p
   await expect(page.getByRole('button', { name: /^(Ins Deck|Aus dem Deck)$/ })).toBeVisible()
   await page.getByRole('button', { name: 'Zurück' }).click()
 })
+
+test('Tastatur: Fokus bleibt im Einstellungsdialog und kommt danach zurück', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Tastaturbedienung am Desktop')
+  await login(page, 1001)
+  const opener = page.getByRole('button', { name: 'Einstellungen' })
+  await opener.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
+  await expect(dialog).toBeVisible()
+
+  const focusInDialog = () => dialog.evaluate((d) => d.contains(document.activeElement))
+  await expect.poll(focusInDialog).toBe(true)
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab')
+    expect(await focusInDialog()).toBe(true)
+  }
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+})

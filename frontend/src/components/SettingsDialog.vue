@@ -8,6 +8,7 @@ import { useSettingsStore } from '../stores/settings'
 import { useSessionStore } from '../stores/session'
 import { nextTrack, playSfx, setVolumes } from '../utils/audio'
 import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
+import { vFocusTrap } from '../utils/focusTrap'
 
 const settings = useSettingsStore()
 const session = useSessionStore()
@@ -68,7 +69,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 
 <template>
   <div v-if="settings.open" class="modal pop-in" @click.self="discard">
-      <div class="box panel" role="dialog" :aria-label="t('common.settings')">
+      <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('common.settings')">
         <h2>{{ t('common.settings') }}</h2>
 
         <div class="row">

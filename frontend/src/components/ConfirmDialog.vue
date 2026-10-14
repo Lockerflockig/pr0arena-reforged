@@ -3,6 +3,7 @@
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { pendingConfirm } from '../utils/confirm'
 import { t } from '../i18n'
+import { vFocusTrap } from '../utils/focusTrap'
 
 const okButton = ref<HTMLButtonElement | null>(null)
 
@@ -26,7 +27,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div v-if="pendingConfirm" class="modal pop-in" @click.self="pendingConfirm.resolve(false)">
-    <div class="box panel" role="alertdialog" aria-modal="true" :aria-label="pendingConfirm.text">
+    <div v-focus-trap class="box panel" role="alertdialog" aria-modal="true" :aria-label="pendingConfirm.text">
       <p class="text">{{ pendingConfirm.text }}</p>
       <div class="buttons">
         <button class="ghost" @click="pendingConfirm.resolve(false)">{{ pendingConfirm.cancel ?? t('common.cancel') }}</button>

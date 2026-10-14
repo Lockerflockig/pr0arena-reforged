@@ -13,6 +13,7 @@ import { duckMusic, playSfx } from '../utils/audio'
 import { motionAllowed, playSupernova } from '../utils/warp'
 import { t, tp, type Key } from '../i18n'
 import { playerName } from '../utils/players'
+import { vFocusTrap } from '../utils/focusTrap'
 
 const emit = defineEmits<{ leave: [] }>()
 
@@ -196,7 +197,7 @@ function leave() {
 <template>
   <div v-if="outcome && visible" class="overlay pop-in" :class="[tone, { fx: fxOn }]">
     <canvas ref="fx" class="fx-canvas" aria-hidden="true" />
-    <div class="box panel" :class="tone" role="dialog" :aria-label="title">
+    <div v-focus-trap class="box panel" :class="tone" role="dialog" aria-modal="true" :aria-label="title">
       <h2 class="title" aria-hidden="true">
         <span v-for="(ch, i) in title" :key="i" class="ch" :style="{ '--i': i }">{{ ch === ' ' ? ' ' : ch }}</span>
       </h2>

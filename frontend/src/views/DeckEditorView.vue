@@ -9,6 +9,7 @@ import { setLabel, setOrder } from '../sets'
 import StatOverlay from '../components/StatOverlay.vue'
 import { t, tp } from '../i18n'
 import { askConfirm } from '../utils/confirm'
+import { vFocusTrap } from '../utils/focusTrap'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -283,7 +284,7 @@ async function back() {
 
     <!-- Touch: Karte groß, darunter Edition und Ins Deck / Aus dem Deck -->
     <div v-if="detail" class="detail-modal pop-in" @click.self="detailId = null">
-      <div class="detail panel" role="dialog" aria-modal="true" :aria-label="detail.name">
+      <div v-focus-trap class="detail panel" role="dialog" aria-modal="true" :aria-label="detail.name">
         <div class="detail-card">
           <img :src="shown(detail).image_url" :alt="detail.name" />
           <StatOverlay :card="shown(detail)" />
