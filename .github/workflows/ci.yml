@@ -78,11 +78,49 @@ jobs:
       - run: npm ci
       - name: ESLint
         run: npx eslint .
+      - name: Unit-Tests (Vitest)
+        run: npx vitest run
       - name: Typprüfung + Build
         run: npm run build
       # Nur ausgelieferte Abhängigkeiten; Funde in Entwicklungswerkzeugen stehen in AUDIT.md
       - name: npm audit
         run: npm audit --omit=dev
+
+  e2e:
+    name: Ende-zu-Ende (Playwright, Desktop + Handy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            backend
+            devapi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+      - name: Chromium für Playwright
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      # startet devapi + Backend + Frontend selbst (e2e/stack.mjs)
+      - name: Playwright
+        working-directory: frontend
+        run: npx playwright test
+      - name: Bericht bei Fehlern
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
 
   rust-audit:
     name: Rust-Abhängigkeiten (cargo audit)

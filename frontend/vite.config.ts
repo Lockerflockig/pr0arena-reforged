@@ -15,7 +15,8 @@ export default defineConfig({
   server: {
     // Wie im Docker-Image: /ws geht an das Backend → gleiche Origin
     proxy: {
-      '/ws': { target: 'ws://localhost:8080', ws: true },
+      // VITE_BACKEND_URL: anderes Backend, z.B. für die Ende-zu-Ende-Tests (e2e/)
+      '/ws': { target: process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080', ws: true },
     },
   },
 })

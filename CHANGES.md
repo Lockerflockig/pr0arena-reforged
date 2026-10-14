@@ -5,6 +5,37 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Frontend-Tests: Vitest (Logik) + Playwright (Ende-zu-Ende, Desktop + Handy)
+
+**Ergebnis:**
+- **Unit-Tests (Vitest, 14 Tests):**
+  - Deck-Regeln und -Probleme im Editor, Varianten tauschen, ausgeschaltete Sets.
+  - Deck-Prüfung in der Session (Reset bei neuen Einstellungen), gemerktes Deck.
+  - Spielstand: alte Versionen verwerfen, Fähigkeiten dem nächsten Kampf zuordnen, unbekannte überspringen, neues Spiel setzt zurück.
+  - Übersetzungen: Englisch hat alle deutschen Schlüssel, Platzhalter und Einzahl/Mehrzahl.
+  - Aufruf: `npx vitest run`.
+- **Ende-zu-Ende (Playwright):**
+  - `e2e/stack.mjs` startet devapi, Backend und Vite auf eigenen Ports (18090/18080/15173) mit Wegwerf-Secrets. Classic geht dort auf 1 Punkt.
+  - Getestet:
+    - Desktop: Login → Deck im Editor anlegen → gegen die KI bis zum Ergebnis → Historie.
+    - Handy (Pixel 7, Touch): Spiel gegen die KI bis zum Ende, Antippen im Deck-Editor öffnet die Großansicht.
+  - Aufruf: `npm run test:e2e` (einmalig `npx playwright install chromium`). Der erste Lauf kompiliert Backend und devapi, danach etwa 30 s.
+- **CI:** Unit-Tests im Frontend-Job, neuer Job „Ende-zu-Ende“; bei Fehlern wird der Playwright-Bericht als Artefakt hochgeladen.
+- **Gefunden:** Wer ein Deck speichert und sofort „spielen“ klickt, bekommt „Bitte kurz warten“. Die 800-ms-Drossel gilt für alle teuren Anfragen gemeinsam. Der Test klickt wie ein Mensch nochmal; die Ursache ist als Folgeaufgabe offen.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/package.json`, `package-lock.json` | vitest, jsdom, @vue/test-utils, @playwright/test. Skripte `test:unit`, `test:e2e`. |
+| `frontend/vitest.config.ts`, `tsconfig.vitest.json`, `tsconfig.json`, `e2e/tsconfig.json` | **Neu:** Test-Konfiguration; Tests werden mit typgeprüft. |
+| `frontend/vite.config.ts` | Backend-Ziel des `/ws`-Proxys per `VITE_BACKEND_URL` einstellbar. |
+| `frontend/src/stores/__tests__/*.spec.ts`, `src/i18n/__tests__/i18n.spec.ts` | **Neu:** Unit-Tests. |
+| `frontend/playwright.config.ts`, `e2e/stack.mjs`, `e2e/arena.spec.ts` | **Neu:** Ende-zu-Ende-Tests. |
+| `frontend/.gitignore` | Playwright-Ausgaben. |
+| `.github/workflows/ci.yml` | Vitest im Frontend-Job, neuer Job `e2e`. |
+| `AUDIT.md` | Punkt „Keine automatisierten Frontend-Tests“ erledigt. |
+
+---
+
 ## Protokoll-Typen aus dem Rust-Code erzeugt (ts-rs)
 
 **Ergebnis:**

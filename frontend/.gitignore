@@ -30,3 +30,9 @@ dist-ssr
 
 # ESLint cache
 .eslintcache
+
+# Playwright (Ende-zu-Ende-Tests)
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

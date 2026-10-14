@@ -3,3 +3,6 @@ dist/
 .env
 .env.*
 .old/
+test-results/
+playwright-report/
+blob-report/
