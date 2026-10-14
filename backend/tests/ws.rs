@@ -665,3 +665,40 @@ async fn results_are_stored_locally_and_exported_with_key() {
     let rest: Value = http("/api/export/matchresults?after_id=1", Some("export-key")).await.json().await.unwrap();
     assert!(rest["data"]["results"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn player_can_hide_own_hand_from_spectators() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(session["prefs"]["hide_hand_from_spectators"], false, "Standard: offen");
+    a.send(json!({ "type": "set_prefs", "prefs": { "hide_hand_from_spectators": true } })).await;
+    assert_eq!(a.expect("prefs").await["prefs"]["hide_hand_from_spectators"], true);
+
+    let (mut b, _) = Client::login(addr, 2, "Bert").await;
+    let (mut s, _) = Client::login(addr, 3, "Zoe").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    a.expect("queued").await;
+    b.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 20 })).await;
+    let game = a.expect("game").await;
+    let anna = game["view"]["you"].as_u64().unwrap() as usize;
+    let bert = 1 - anna;
+    assert!(game["view"]["players"][anna]["hand"].is_array(), "eigene Hand bleibt sichtbar");
+
+    loop {
+        let l = s.expect("lobby").await;
+        if !l["games"].as_array().unwrap().is_empty() {
+            break;
+        }
+    }
+    s.send(json!({ "type": "spectate", "game_id": game["game_id"] })).await;
+    let v = s.expect("game").await;
+    assert!(v["view"]["players"][anna]["hand"].is_null(), "Annas Hand verborgen: {}", v["view"]["players"][anna]);
+    assert!(v["view"]["players"][anna]["hand_count"].as_u64().unwrap() > 0, "Anzahl bleibt sichtbar");
+    assert!(v["view"]["players"][bert]["hand"].is_array(), "Bert hat nichts eingestellt");
+    assert_eq!(v["players"][anna]["hides_hand"], true);
+    assert!(v["players"][bert]["hides_hand"].is_null(), "nur gesendet, wenn an");
+
+    // Einstellung bleibt fürs Konto (neue Verbindung)
+    let (_, again) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(again["prefs"]["hide_hand_from_spectators"], true);
+}

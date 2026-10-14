@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { DeckInfo, DeckRules, LiveAssets, ModeInfo, ServerMsg, ServerText, UserInfo } from '../protocol'
+import type { DeckInfo, DeckRules, LiveAssets, ModeInfo, PlayerPrefs, ServerMsg, ServerText, UserInfo } from '../protocol'
 import { applyLiveAssets } from '../utils/liveAssets'
 
 export type Status = 'connecting' | 'reconnecting' | 'online' | 'login_required' | 'replaced'
@@ -43,6 +43,8 @@ export const useSessionStore = defineStore('session', () => {
   const feature = (name: string) => features.value[name] !== false
   const deckId = ref<number | null>(null)
   const modeId = ref<string | null>(null)
+  /** Konto-Einstellungen (gespeichert auf dem Server) */
+  const prefs = ref<PlayerPrefs>({ hide_hand_from_spectators: false })
   /** Erlaubte Deckgröße (Dev-Panel) */
   const deckRules = ref<DeckRules>({ min_cards: 0, max_cards: 0, exact_cards: 0 })
   /** Ergebnis von `check_deck` je Deck: `null` = spielbar, fehlt = noch nicht geprüft */
@@ -66,6 +68,7 @@ export const useSessionStore = defineStore('session', () => {
     status.value = 'online'
     loginError.value = null
     user.value = msg.user
+    prefs.value = msg.prefs
     setDecks(msg.decks)
     onConfig({
       type: 'config',
@@ -129,6 +132,7 @@ export const useSessionStore = defineStore('session', () => {
     deckId,
     modeId,
     deckRules,
+    prefs,
     deckChecks,
     deckProblem,
     deckChecked,

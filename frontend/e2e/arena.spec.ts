@@ -103,3 +103,45 @@ test('Tastatur: Fokus bleibt im Einstellungsdialog und kommt danach zurück', as
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
 })
+
+test('Zuschauer sehen verborgene Hände nicht (Einstellung „Karten vor Zuschauern verbergen“)', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'drei Sitzungen gleichzeitig – einmal reicht')
+  const session = async () => {
+    const ctx = await browser.newContext({ locale: 'de-DE' })
+    return { ctx, page: await ctx.newPage() }
+  }
+  const a = await session() // Testspieler1 verbirgt seine Hand
+  const b = await session() // Testspieler2
+  const s = await session() // Claude-Test schaut zu
+  try {
+    await login(a.page, 1001)
+    await a.page.getByRole('button', { name: 'Einstellungen' }).click()
+    const row = a.page.locator('.row', { hasText: 'Karten vor Zuschauern verbergen' })
+    await row.getByRole('button').click()
+    await a.page.getByRole('button', { name: 'Übernehmen' }).click()
+
+    await a.page.getByRole('button', { name: 'Mensch', exact: true }).click()
+    await a.page.getByRole('button', { name: 'Classic spielen' }).click()
+    await login(b.page, 1002)
+    await b.page.getByRole('button', { name: 'Mensch', exact: true }).click()
+    await b.page.getByRole('button', { name: 'Classic spielen' }).click()
+    await expect(a.page.locator('section.hand.mine .card').first()).toBeVisible({ timeout: 20_000 })
+
+    await login(s.page, 1099)
+    await s.page.getByRole('button', { name: 'Zuschauen' }).first().click()
+    await expect(s.page.getByText('Zuschauer', { exact: false }).first()).toBeVisible()
+    // genau eine Hand verborgen: Hinweis + Kartenrücken, die andere offen
+    await expect(s.page.getByText('🔒 Karten verborgen')).toHaveCount(1)
+    const hidden = s.page.locator('section.hand', { hasText: 'Karten verborgen' })
+    await expect(hidden.locator('.back').first()).toBeVisible()
+    await expect(hidden.locator('.card')).toHaveCount(0)
+    await expect(s.page.locator('section.hand:not(:has-text("Karten verborgen")) .card').first()).toBeVisible()
+
+    // Spieler selbst sieht seine Hand weiterhin
+    await expect(a.page.locator('section.hand.mine .card').first()).toBeVisible()
+    await a.page.getByRole('button', { name: 'Aufgeben' }).click()
+    await a.page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
+  } finally {
+    await Promise.all([a.ctx.close(), b.ctx.close(), s.ctx.close()])
+  }
+})

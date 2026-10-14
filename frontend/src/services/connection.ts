@@ -204,6 +204,9 @@ function handle(msg: ServerMsg) {
     case 'collection':
       useDeckStore().setCollection(msg.cards, msg.disabled_sets)
       break
+    case 'prefs':
+      session.prefs = msg.prefs
+      break
     case 'deck_check':
       session.deckChecked(msg.deck_id, msg.problem ?? null)
       break

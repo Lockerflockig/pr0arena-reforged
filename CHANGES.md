@@ -5,6 +5,36 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Spieler-Einstellung „Karten vor Zuschauern verbergen“
+
+**Ergebnis:**
+- Neue Konto-Einstellung im Einstellungsdialog (Abschnitt unter den Geräte-Einstellungen). Sie wird auf dem Server gespeichert (`DATA_DIR/players.sqlite`) und gilt damit auf allen Geräten, ab dem nächsten Spiel.
+- Ist sie an, entfernt das Backend die Hand dieses Spielers aus jeder Zuschauer-Sicht, unabhängig vom Modus (Hände stehen nur in `players[].hand`).
+  - Kartenzahl, ausgespielte Karten und das Rundenprotokoll bleiben sichtbar.
+  - Der Spieler selbst und sein Gegner sehen alles wie bisher.
+- Zuschauer sehen stattdessen Kartenrücken mit „🔒 Karten verborgen“ (`PlayerInfo.hides_hand`).
+- Protokoll: `set_prefs` → `prefs`; `prefs` in der `session`-Nachricht. Die TS-Typen kommen automatisch aus ts-rs.
+- **Tests:**
+  - 2 Unit-Tests (Speicher, alte Einträge lesbar).
+  - WS-Test: Einstellung setzen, PvP, Zuschauer sieht nur die eine Hand nicht, Einstellung bleibt nach neuem Login.
+  - Ende-zu-Ende mit drei Sitzungen: Testspieler1 schaltet es im Dialog an, spielt gegen Testspieler2, Claude-Test schaut zu.
+  - Optik per Screenshot geprüft; der Hinweis sitzt mittig über den Kartenrücken.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/prefs.rs` | **Neu:** `PlayerPrefs`, `PrefsStore` (SQLite). Tests. |
+| `backend/src/hub.rs`, `game/actor.rs`, `game/result.rs` | Einstellung beim Spielstart in `Participant::Human`, `spectator_view()` filtert, `PlayerInfo.hides_hand`. |
+| `backend/src/net/protocol.rs`, `ws.rs`, `lib.rs` | `SetPrefs`/`Prefs`, `prefs` in `Session`. |
+| `backend/tests/ws.rs` | Test Zuschauer-Filter. |
+| `frontend/src/generated/*` | Neu erzeugt (`PlayerPrefs`, Felder). |
+| `frontend/src/protocol.ts`, `stores/session.ts`, `services/connection.ts` | `prefs` im Session-Store. |
+| `frontend/src/components/SettingsDialog.vue`, `i18n/de.ts`, `en.ts` | Konto-Einstellung im Dialog (wird mit „Übernehmen“ gespeichert). |
+| `frontend/src/views/GameView.vue` | Kartenrücken + Hinweis für Zuschauer. |
+| `frontend/e2e/arena.spec.ts` | Ende-zu-Ende-Test mit drei Sitzungen. |
+| `AUDIT.md`, `PLAN.md`, `deploy/README.md` | Stand nachgezogen, Backup-Hinweis `players.sqlite`. |
+
+---
+
 ## Verbindungslimits je IP, Basis-Images festgenagelt, Dependabot
 
 **Ergebnis:**

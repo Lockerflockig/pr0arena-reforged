@@ -285,7 +285,7 @@ Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte z
 
 ### Später
 - Rundentimer
-- Multi-Account-Erkennung und Spieler-Einstellung „Karten vor Zuschauern verbergen“. Für die Einstellung braucht es dauerhafte Speicherung: Entweder bietet die pr0data-API das an, oder wir brauchen eine eigene kleine DB (z.B. SQLite-Volume).
+- Multi-Account-Erkennung (offen). Die Spieler-Einstellung „Karten vor Zuschauern verbergen“ ist umgesetzt (eigene SQLite `DATA_DIR/players.sqlite`).
 
 ---
 
@@ -333,7 +333,7 @@ Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Ände
   - CORS der echten Bildquelle prüfen (ohne CORS keine Farbmessung → Rückfallfarbe).
   - Schrift: Segoe UI gibt es nur unter Windows; auf anderen Systemen weicht die Schrift ab.
 - Rundentimer
-- Multi-Account-Erkennung und Einstellung „Karten vor Zuschauern verbergen“ (braucht dauerhafte Speicherung)
+- Multi-Account-Erkennung (die Einstellung „Karten vor Zuschauern verbergen“ ist umgesetzt)
 - Persistente Spielstände (Neustart ohne Spielabbruch)
 - Sitzungen widerrufbar (Sperrliste)
 

@@ -9,6 +9,7 @@ import { useSessionStore } from '../stores/session'
 import { nextTrack, playSfx, setVolumes } from '../utils/audio'
 import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
 import { vFocusTrap } from '../utils/focusTrap'
+import { send } from '../services/connection'
 
 const settings = useSettingsStore()
 const session = useSessionStore()
@@ -29,12 +30,17 @@ const current = () => ({
   statOverlay: settings.statOverlay,
 })
 const draft = reactive(current())
+/** Konto-Einstellung (Server), getrennt von den Geräte-Einstellungen */
+const account = reactive({ hideHand: false })
 
 // Beim Öffnen: Entwurf = aktueller Stand
 watch(
   () => settings.open,
   (open) => {
-    if (open) Object.assign(draft, current())
+    if (open) {
+      Object.assign(draft, current())
+      account.hideHand = session.prefs.hide_hand_from_spectators
+    }
   },
 )
 
@@ -46,10 +52,12 @@ watch(
     setVolumes(draft.sfxOn ? draft.sfxVolume : 0, draft.musicOn ? draft.musicVolume : 0),
 )
 
-const dirty = () => (Object.keys(draft) as (keyof typeof draft)[]).some((k) => draft[k] !== settings[k])
+const accountDirty = () => !!session.user && account.hideHand !== session.prefs.hide_hand_from_spectators
+const dirty = () => accountDirty() || (Object.keys(draft) as (keyof typeof draft)[]).some((k) => draft[k] !== settings[k])
 
 function apply() {
   Object.assign(settings, { ...draft })
+  if (accountDirty()) send({ type: 'set_prefs', prefs: { ...session.prefs, hide_hand_from_spectators: account.hideHand } })
   settings.open = false
 }
 
@@ -180,6 +188,22 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               {{ draft.statOverlay ? t('common.on') : t('common.off') }}
             </button>
           </div>
+        </div>
+
+        <!-- Konto: gilt auf allen Geräten, gespeichert auf dem Server -->
+        <div v-if="session.user" class="row">
+          <div class="label">
+            <span>{{ t('settings.hideHand') }}</span>
+            <button
+              class="chip toggle"
+              :class="{ on: account.hideHand }"
+              :aria-pressed="account.hideHand"
+              @click="account.hideHand = !account.hideHand"
+            >
+              {{ account.hideHand ? t('common.on') : t('common.off') }}
+            </button>
+          </div>
+          <p class="muted note">{{ t('settings.accountNote') }}</p>
         </div>
 
         <!-- Tastenkürzel (siehe GameView.vue `onKey`); auf reinen Touch-Geräten ausgeblendet -->

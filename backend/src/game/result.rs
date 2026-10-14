@@ -74,7 +74,14 @@ mod tests {
     use super::*;
 
     fn human(id: i64) -> Participant {
-        Participant::Human { user_id: id, name: format!("u{id}"), avatar: String::new(), deck_id: id * 10, deck_name: String::new() }
+        Participant::Human {
+            user_id: id,
+            name: format!("u{id}"),
+            avatar: String::new(),
+            deck_id: id * 10,
+            deck_name: String::new(),
+            hide_hand: false,
+        }
     }
 
     #[test]

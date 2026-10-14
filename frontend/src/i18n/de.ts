@@ -117,6 +117,7 @@ export default {
     problemMax: 'Ein Deck darf höchstens {max} Karten haben',
   },
   game: {
+    handHidden: 'Karten verborgen',
     leave: 'Verlassen',
     forfeit: 'Aufgeben',
     spectator: 'Zuschauer',
@@ -218,6 +219,8 @@ export default {
     cost: '{n} Energie',
   },
   settings: {
+    hideHand: 'Karten vor Zuschauern verbergen',
+    accountNote: 'Gilt für dein Konto (alle Geräte), ab dem nächsten Spiel.',
     battleDisplay: 'Rundenergebnis',
     displayAuto: 'Automatisch',
     displayPanel: 'Panel',

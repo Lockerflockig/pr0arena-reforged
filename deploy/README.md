@@ -88,7 +88,7 @@ Authorization: Bearer <pr0arena_export_api_key>
 ```
 - Ohne `EXPORT_API_KEY_FILE` ist der Export aus (404).
 - Beim ersten Start mit leerer Datenbank übernimmt das Backend die bisherige Historie von pr0data (`getmatchresults`).
-- Sichern: das Volume `backend_data` (bzw. `results.sqlite`) regelmäßig kopieren.
+- Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler).
 
 ### Spieleinstellungen
 Sie kommen von pr0data (`/api/getsettings`) und werden alle 5 Minuten neu geladen. `backend/settings.toml` ist der Fallback für fehlende Felder und für den Fall, dass pr0data nicht erreichbar ist. Im Stack wird die Datei als Docker-Config eingebunden.

@@ -20,4 +20,8 @@ forfeits_in?: number,
 /**
  * Rundentimer, solange dieser Spieler handeln muss
  */
-turn_timer?: TurnTimer, };
+turn_timer?: TurnTimer, 
+/**
+ * Zuschauer sehen die Hand dieses Spielers nicht (Spieler-Einstellung)
+ */
+hides_hand?: boolean, };

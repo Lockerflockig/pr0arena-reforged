@@ -118,6 +118,7 @@ const en: Messages = {
     problemMax: 'A deck may have at most {max} cards',
   },
   game: {
+    handHidden: 'Cards hidden',
     leave: 'Leave',
     forfeit: 'Forfeit',
     spectator: 'Spectator',
@@ -219,6 +220,8 @@ const en: Messages = {
     cost: '{n} energy',
   },
   settings: {
+    hideHand: 'Hide my cards from spectators',
+    accountNote: 'Applies to your account (all devices), from your next game.',
     battleDisplay: 'Round result',
     displayAuto: 'Automatic',
     displayPanel: 'Panel',

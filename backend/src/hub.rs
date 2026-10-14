@@ -20,6 +20,7 @@ use crate::bots::{self, DeckStats};
 use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
+use crate::prefs::PrefsStore;
 use crate::results::ResultStore;
 use crate::config::Config;
 use crate::user_error::UserError;
@@ -80,6 +81,8 @@ pub struct Hub {
     pub cfg: Config,
     /// Spielergebnisse (eigene DB)
     pub results: ResultStore,
+    /// Konto-Einstellungen der Spieler (eigene DB)
+    pub prefs: PrefsStore,
 }
 
 fn not_logged_in() -> UserError {
@@ -112,6 +115,9 @@ impl Hub {
         }
         let results = ResultStore::open(results_path.as_deref())
             .unwrap_or_else(|e| panic!("Ergebnis-DB {results_path:?} nicht nutzbar: {e}"));
+        let prefs_path = data_dir.as_ref().map(|d| d.join("players.sqlite"));
+        let prefs = PrefsStore::open(prefs_path.as_deref())
+            .unwrap_or_else(|e| panic!("Spieler-DB {prefs_path:?} nicht nutzbar: {e}"));
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
@@ -123,6 +129,7 @@ impl Hub {
             accounts,
             cards,
             results,
+            prefs,
             cfg,
         })
     }
@@ -366,7 +373,8 @@ impl Hub {
             .get(&user_id)
             .map(|u| u.info.clone())
             .ok_or_else(|| UserError::new("player_gone", "Spieler nicht mehr da"))?;
-        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name }, cards))
+        let hide_hand = self.prefs.get(user_id).hide_hand_from_spectators;
+        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name, hide_hand }, cards))
     }
 
     /// Lädt Spieler + Deck. Ein Spielerdeck muss den aktuellen Regeln entsprechen (die Einstellungen

@@ -16,6 +16,7 @@ pub mod leaderboard;
 pub mod modes;
 pub mod net;
 pub mod patchnotes;
+pub mod prefs;
 pub mod results;
 pub mod session;
 pub mod settings;

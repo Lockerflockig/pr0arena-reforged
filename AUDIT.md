@@ -95,7 +95,7 @@ Diese Punkte konnte ich mangels Zugang zum echten pr0data nicht verifizieren. Si
 | ✅ | *(erledigt: nginx `limit_conn`/`limit_req` auf `/ws`)* **Keine Begrenzung der Verbindungen pro IP**. Vor dem Login hält jede Verbindung 10 s; danach braucht es einen gültigen pr0data-Login | im Reverse-Proxy begrenzen (nginx `limit_conn` bzw. Caddy-Plugin) |
 | ℹ️ | Fehlgeschlagene Ergebnismeldungen landen nach 4 Versuchen nur im Log (mit Benutzernamen) | ggf. in eine Datei/Warteschlange schreiben und später nachmelden; Log-Aufbewahrung (DSGVO) beachten |
 | ℹ️ | Historie: bei jeder Anfrage wird die komplette pr0data-Historie geladen und gefiltert | pr0data-Endpunkt mit Filter pro User wäre besser (Frage von früher, siehe U-Liste) |
-| ℹ️ | Zuschauer sehen alle Handkarten (bewusste Entscheidung) | Multi-Accounts könnten mitlesen; vom Nutzer als nicht relevant eingestuft |
+| ✅ | *(Spieler-Einstellung „Karten vor Zuschauern verbergen“ umgesetzt)* Zuschauer sehen alle Handkarten (bewusste Entscheidung) | Multi-Accounts könnten mitlesen; vom Nutzer als nicht relevant eingestuft |
 | ℹ️ | Bot-Strategie ist einfach (keine Bluffs, kaum Planung) | für den Spielspaß ok |
 
 ### devapi / Deployment

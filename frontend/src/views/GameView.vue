@@ -247,6 +247,7 @@ const endClass = computed(() => {
     <!-- Gegnerhand -->
     <section class="hand opp" :class="{ scanned: scanning }">
       <span v-if="scanning" class="scan-tag">{{ t('game.scan') }}</span>
+      <span v-else-if="game.isSpectator && players[game.opp].hides_hand" class="hidden-tag">🔒 {{ t('game.handHidden') }}</span>
       <template v-if="opp.hand">
         <GameCard
           v-for="c in opp.hand"
@@ -329,6 +330,11 @@ const endClass = computed(() => {
 
     <!-- Eigene Hand -->
     <section class="hand mine">
+      <!-- Zuschauer: Spieler hat seine Hand verborgen -->
+      <template v-if="!me.hand">
+        <span v-if="players[game.me].hides_hand" class="hidden-tag">🔒 {{ t('game.handHidden') }}</span>
+        <CardBack v-for="n in me.hand_count" :key="n" />
+      </template>
       <GameCard
         v-for="c in me.hand ?? []"
         :key="c.id"
@@ -448,6 +454,20 @@ const endClass = computed(() => {
   border-radius: var(--radius);
   border: 1px dashed rgba(166, 139, 255, 0.5);
   background: var(--ability-soft);
+}
+.hidden-tag {
+  position: absolute;
+  top: -10px;
+  /* mittig über den Kartenrücken (die Hand-Zeile ist breiter als die Karten) */
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.2));
+  color: var(--muted);
 }
 .scan-tag {
   position: absolute;

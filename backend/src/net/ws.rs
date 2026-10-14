@@ -178,6 +178,7 @@ async fn run(socket: WebSocket, app: Arc<App>) {
         modes: snapshot.modes(),
         bots_enabled: snapshot.bots_enabled,
         deck_rules: snapshot.deck_rules,
+        prefs: app.hub.prefs.get(user.id),
         features: snapshot.features.clone(),
         assets: app.hub.assets.manifest(),
         game_id: app.hub.current_game(user.id),
@@ -285,6 +286,16 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             Err(e) => {
                 out.send(ServerMsg::DeckCheck { deck_id, problem: Some(e.clone()) });
                 Err(e)
+            }
+        },
+        ClientMsg::SetPrefs { prefs } => match hub.prefs.set(user.id, prefs) {
+            Ok(()) => {
+                out.send(ServerMsg::Prefs { prefs });
+                Ok(())
+            }
+            Err(e) => {
+                tracing::warn!("Einstellungen von {} nicht gespeichert: {e}", user.id);
+                Err(UserError::new("prefs_save_failed", "Einstellungen konnten nicht gespeichert werden"))
             }
         },
         ClientMsg::CheckDeck { deck_id } => {

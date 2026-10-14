@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::bots;
-use crate::engine::{Action, EndReason, Event, Game, Outcome, Seat, Viewer};
+use crate::engine::{Action, EndReason, Event, Game, GameView, Outcome, Seat, Viewer};
 use crate::hub::Hub;
 use crate::net::protocol::{PlayerInfo, ServerMsg, TurnTimer};
 
@@ -23,7 +23,15 @@ use super::result;
 
 #[derive(Debug, Clone)]
 pub enum Participant {
-    Human { user_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String },
+    Human {
+        user_id: i64,
+        name: String,
+        avatar: String,
+        deck_id: i64,
+        deck_name: String,
+        /// Spieler-Einstellung beim Spielstart: Zuschauer sehen seine Hand nicht
+        hide_hand: bool,
+    },
     /// Bot spielt mit dem Deck eines anderen Users und tritt unter dessen Namen auf
     Bot { owner_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String },
 }
@@ -56,7 +64,7 @@ impl Participant {
     /// Öffentliche Infos: KI heißt „KI“, der Deck-Besitzer steht dabei
     pub fn public_info(&self) -> PlayerInfo {
         match self {
-            Participant::Human { name, avatar, deck_name, .. } => PlayerInfo {
+            Participant::Human { name, avatar, deck_name, hide_hand, .. } => PlayerInfo {
                 name: name.clone(),
                 avatar: avatar.clone(),
                 bot: false,
@@ -65,6 +73,7 @@ impl Participant {
                 connected: true,
                 forfeits_in: None,
                 turn_timer: None,
+                hides_hand: *hide_hand,
             },
             Participant::Bot { name, deck_name, .. } => PlayerInfo {
                 name: "KI".into(),
@@ -75,8 +84,14 @@ impl Participant {
                 connected: true,
                 forfeits_in: None,
                 turn_timer: None,
+                hides_hand: false,
             },
         }
+    }
+
+    /// Zuschauer dürfen die Hand dieses Spielers nicht sehen
+    pub fn hides_hand(&self) -> bool {
+        matches!(self, Participant::Human { hide_hand: true, .. })
     }
     pub fn human_id(&self) -> Option<i64> {
         match self {
@@ -270,7 +285,7 @@ impl GameActor {
                 }
             }
             GameCmd::Spectate { outbox } => {
-                let view = self.game.view(Viewer::Spectator);
+                let view = self.spectator_view();
                 outbox.send(ServerMsg::Game {
                     game_id: self.id.clone(),
                     version: self.version,
@@ -422,6 +437,18 @@ impl GameActor {
         }
     }
 
+    /// Sicht der Zuschauer: alles offen, außer den Händen von Spielern, die das verbergen
+    /// (Spieler-Einstellung). Gilt für jeden Modus – Hände stehen nur in `players[].hand`.
+    fn spectator_view(&self) -> GameView {
+        let mut view = self.game.view(Viewer::Spectator);
+        for seat in Seat::BOTH {
+            if self.seats[seat.index()].who.hides_hand() {
+                view.players[seat.index()].hand = None;
+            }
+        }
+        view
+    }
+
     /// Neue Version an alle: jeder bekommt seine eigene, gefilterte View.
     /// `acted` = wer diese Änderung ausgelöst hat (setzt seinen Rundentimer neu).
     fn broadcast(&mut self, events: Vec<Event>, acted: Option<Seat>) {
@@ -435,7 +462,7 @@ impl GameActor {
                 game_id: self.id.clone(),
                 version: self.version,
                 players: self.player_infos(),
-                view: Box::new(self.game.view(Viewer::Spectator)),
+                view: Box::new(self.spectator_view()),
                 events,
             };
             self.spectators.retain(|s| s.send(msg.clone()));
