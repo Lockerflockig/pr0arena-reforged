@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## KI: Rapidfire nur, wenn es die Runde dreht
+
+**Ergebnis:** Nach einem Scan setzte die KI Rapidfire ein, sobald „Rückstand + Bonus > 0“ war – ohne die Obergrenze 99. Bei 99 gegen 99 verschwendete sie so Energie (99 bleibt 99). Jetzt nur, wenn der Wert mit Bonus (max. 99) den besten Gegenwert wirklich übertrifft. Test für 99:99, 90:95, 80:95, 96:95.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/bots.rs` | Rapidfire-Prüfung mit Obergrenze. |
+| `backend/src/modes/chaos.rs` | Test. |
+
+---
+
 ## Handy: Runden-Panel als Schublade
 
 **Ergebnis:** Mit der Einstellung „Panel“ verdeckte die Seitenleiste auf schmalen Bildschirmen (≤ 1100 px) das Spielbrett, das Spiel war nicht bedienbar. Jetzt ist das Panel dort zu; ein Reiter „Verlauf“ am rechten Rand öffnet es als Schublade (✕ oder Tipp daneben schließt sie). Solange es zu ist, kommen die Rundenergebnisse wie bei „Automatisch“ als kurze Leiste. „Noch keine Runde“ erscheint nicht mehr über einem vorhandenen Verlauf (z.B. nach Wiederverbinden).

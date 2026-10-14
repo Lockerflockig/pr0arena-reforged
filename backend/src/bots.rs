@@ -63,16 +63,18 @@ pub fn choose(view: &GameView) -> Option<Action> {
             match opp_hand {
                 // Gegnerhand bekannt: Karte + Eigenschaft mit dem größten Vorsprung
                 Some(oh) => {
-                    let (card, stat, margin) = cards
+                    let (card, stat, value, best_opp) = cards
                         .iter()
                         .flat_map(|c| c.stats.iter().map(move |s| (*c, s)))
                         .map(|(c, s)| {
                             let best_opp = oh.iter().map(|o| o.stat(&s.name).unwrap_or(0)).max().unwrap_or(0);
-                            (c, s.name.clone(), s.value as i64 - best_opp as i64)
+                            (c, s.name.clone(), s.value, best_opp)
                         })
-                        .max_by_key(|(_, _, m)| *m)?;
-                    // Rapidfire nur, wenn es aus einem Unentschieden/einer Niederlage einen Sieg macht
-                    let ability = (margin <= 0 && margin + bonus as i64 > 0 && has(abilities, OVERLOAD))
+                        .max_by_key(|(_, _, v, o)| *v as i64 - *o as i64)?;
+                    // Rapidfire nur, wenn es aus einem Unentschieden/einer Niederlage einen Sieg macht –
+                    // mit Obergrenze 99 (99 gegen 99 bleibt auch mit Bonus unentschieden)
+                    let boosted = (value + bonus).min(99);
+                    let ability = (value <= best_opp && boosted > best_opp && has(abilities, OVERLOAD))
                         .then(|| OVERLOAD.to_string());
                     Some(Action::Attack { card_id: card.id, stat, ability })
                 }

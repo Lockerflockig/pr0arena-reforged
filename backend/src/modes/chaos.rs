@@ -520,6 +520,23 @@ mod tests {
         assert_eq!(abilities, &vec![SHIELD.to_string()], "Verteidiger: nur Schild");
     }
 
+    /// KI nach Scan: Rapidfire nur, wenn es die Runde wirklich dreht (Obergrenze 99 beachtet)
+    #[test]
+    fn bot_uses_overload_only_when_it_wins_the_round() {
+        let bot_ability = |a: u32, d: u32| {
+            let mut g = duel(a, d, rich());
+            g.apply(Seat::One, Action::Special { name: SCAN.into() }).unwrap();
+            match crate::bots::choose(&g.view(Viewer::Player(Seat::One))) {
+                Some(Action::Attack { ability, .. }) => ability,
+                other => panic!("Angriff erwartet, nicht {other:?}"),
+            }
+        };
+        assert_eq!(bot_ability(99, 99), None, "99 gegen 99 bleibt auch mit Bonus unentschieden");
+        assert_eq!(bot_ability(90, 95), Some(OVERLOAD.to_string()), "90+10 schlägt 95");
+        assert_eq!(bot_ability(80, 95), None, "80+10 reicht nicht");
+        assert_eq!(bot_ability(96, 95), None, "gewinnt schon ohne");
+    }
+
     #[test]
     fn when_and_condition_are_configurable() {
         let cfg = ChaosConfig { overload_when: When::Both, shield_when: When::Both, ..rich() };
