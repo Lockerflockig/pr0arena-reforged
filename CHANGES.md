@@ -5,6 +5,58 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Rundentimer, KI mit Top-Decks, Ergebnisse in eigener DB, Musik auf dem Handy, Tastenkürzel
+
+Übernommen aus einer veralteten Arbeitskopie (`Desktop\pr0arena`) und an reforged angepasst: Dev-Panel statt devapi-Admin, Übersetzungen, Musik-Überblendung.
+
+**Ergebnis:**
+- **Rundentimer:**
+  - 60 s pro Zug. Läuft die Zeit ab, wählt die KI den Zug für den Spieler; danach gelten 10 s, bis er wieder selbst handelt.
+  - Anzeige in der Spielerleiste: Countdown, ablaufender Balken, „Auto“ nach einem verpassten Zug.
+  - Einstellbar im Dev-Panel (Abschnitt „Rundentimer“) und in `settings.toml` `[turn_timer]`.
+  - Bewusst **nicht** von pr0data: dessen altes `turn_time_limit` (devapi: 30) hätte sonst still die eigenen Werte ersetzt.
+  - Ein verpasster Zug zählt nicht als Aktivität, die Inaktivitätsregel greift weiter.
+- **KI-Deck:** zufällig eines der 5 erfolgreichsten Decks (Siegquote ab 5 Spielen, danach Siege), nie ein Deck des Gegners. Rangliste 10 min zwischengespeichert. Ohne Historie oder bei gelöschtem Deck nimmt die KI wie bisher ein Zufallsdeck.
+- **Spielergebnisse in eigener DB** (`DATA_DIR/results.sqlite`):
+  - Historie (jetzt pro User per SQL), Bestenliste und KI-Deckwahl lesen von dort.
+  - pr0data bekommt **nichts mehr gemeldet**, sondern holt die Ergebnisse über `GET /api/export/matchresults?after_id=` ab (Bearer `EXPORT_API_KEY`, ohne Schlüssel aus). nginx leitet `/api/export/` ans Backend.
+  - Beim ersten Start mit leerer DB wird die bisherige Historie von pr0data/devapi einmal übernommen.
+  - Produktion: Volume `backend_data` für `/data` und Secret `pr0arena_export_api_key`.
+- **Musik auf dem Handy:**
+  - Freischaltung auch per touchend/click (ein Touch-`pointerdown` zählt auf Mobilgeräten nicht als Nutzeraktion). Sie bleibt aktiv, bis wirklich Ton läuft.
+  - `play()` läuft synchron in der Geste.
+  - Wenige wiederverwendete Musik-Elemente, die beim ersten Antippen freigeschaltet werden; nötig für die Überblendung unter iOS.
+  - Auf iOS regelt ein Web-Audio-Gain die Lautstärke, weil iOS `audio.volume` ignoriert.
+- **Tastenkürzel** (1–9, Enter, Esc) aufklappbar in den Einstellungen, auf Touch-Geräten ausgeblendet. Deutsch und Englisch.
+- **Lokal geprüft:**
+  - Übernahme von 6 alten Ergebnissen.
+  - KI wählt ein Top-Deck.
+  - Timer 20 s/6 s aus dem Dev-Panel, „Auto“ nach verpasstem Zug.
+  - Tastenkürzel im Dialog, Musikwechsel Lobby → Spiel.
+  - Ergebnis nur lokal (devapi unverändert), Historie, Export mit und ohne Schlüssel.
+  - iOS nicht geprüft.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/game/actor.rs` | Rundentimer je Sitzplatz, bei Ablauf spielt die KI (`play_for`, ersetzt `bot_turn`). Ergebnis in die eigene DB statt an pr0data (ohne Retry-Task, ohne `data`). |
+| `backend/src/settings.rs` | `TurnTimerSettings` (`[turn_timer]`, 1–3600 s), Standardwerte, Tests. |
+| `backend/src/results.rs` | **Neu:** SQLite-Ergebnis-DB: speichern, Historie pro User, alle, Export ab ID, einmalige Übernahme. Tests. |
+| `backend/src/hub.rs` | Ergebnis-DB öffnen, `import_results_once`, KI-Deck aus Top 5 (Deckname aus den Decks des Besitzers), Timer aus den Einstellungen an den Actor. |
+| `backend/src/bots.rs` | `rank_decks`, `top_decks_against`. Tests. |
+| `backend/src/lib.rs`, `main.rs`, `config.rs` | Route `/api/export/matchresults`, optionales Secret `EXPORT_API_KEY`, Übernahme beim Start. |
+| `backend/src/data.rs` | `submit_result` entfernt. `match_history` nur noch für die Übernahme. |
+| `backend/src/net/protocol.rs`, `ws.rs` | `PlayerInfo.turn_timer`. Historie und Bestenliste aus der DB. |
+| `backend/src/dev.rs` | Dev-Panel-Abschnitt „Rundentimer“. |
+| `backend/settings.toml`, `.env.example`, `Cargo.toml` | `[turn_timer]`, Hinweis Export-Schlüssel, `rusqlite`. |
+| `backend/tests/ws.rs` | Tests: Timer (verpasst → Auto → volle Zeit), Timer aus, Ergebnis lokal + Export. Fake ohne `submit_result`. |
+| `frontend/src/components/PlayerBar.vue`, `protocol.ts` | Timer-Anzeige, Typ `TurnTimer`. |
+| `frontend/src/utils/audio.ts` | Mobile Freischaltung, Element-Pool, iOS-Lautstärke. |
+| `frontend/src/components/SettingsDialog.vue`, `i18n/de.ts`, `en.ts` | Tastenkürzel, Timer-Texte. |
+| `frontend/nginx.conf.template` | `/api/export/` ans Backend. |
+| `deploy/stack.yml`, `create-secrets.sh`, `README.md` | Volume `backend_data`, `DATA_DIR`, Secret `pr0arena_export_api_key`, Doku Ergebnisse/Export. |
+
+---
+
 ## Decks: ausgeschaltete Sets sperren das Anmelden, Deckgröße einstellbar
 
 **Ergebnis:**

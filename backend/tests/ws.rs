@@ -32,7 +32,10 @@ type SavedDeck = (i64, i64, String, Vec<i64>);
 
 #[derive(Default)]
 struct FakeData {
+    /// Bisherige Historie „bei pr0data“ (nur für die einmalige Übernahme)
     results: Mutex<Vec<GameResult>>,
+    /// Zugriff auf den Server (Ergebnis-DB) für die Tests
+    hub: std::sync::OnceLock<Arc<Hub>>,
     saved: Mutex<Vec<SavedDeck>>,
     deleted: Mutex<Vec<i64>>,
 }
@@ -90,10 +93,6 @@ impl DataSource for FakeData {
     }
     async fn random_deck(&self, _exclude_user: i64) -> Result<BotDeck, ApiError> {
         Ok(BotDeck { deck_id: 990, deck_name: "Botdeck".into(), owner_id: 99, owner_name: "Botbesitzer".into(), owner_avatar: String::new(), cards: cards(99) })
-    }
-    async fn submit_result(&self, result: &GameResult) -> Result<(), ApiError> {
-        self.results.lock().unwrap().push(result.clone());
-        Ok(())
     }
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
         Ok(self.results.lock().unwrap().clone())
@@ -159,11 +158,13 @@ async fn start_with_overrides(cfg: Config, overrides: Value) -> (SocketAddr, Arc
     let settings = Arc::new(SettingsStore::new(None).unwrap());
     settings.set_overrides(overrides).unwrap();
     let hub = Hub::new(data.clone(), settings, cfg);
+    let _ = data.hub.set(hub.clone());
     let app = Arc::new(App {
         hub,
         jwt: JwtValidator::new(JWT_SECRET, ISSUER.into(), ISSUER.into()),
         sessions: SessionSigner::new(&Secret::new(JWT_SECRET)),
         admin_token: Secret::new("admin"),
+        export_api_key: Some(Secret::new("export-key")),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -294,13 +295,14 @@ fn choose(view: &Value) -> Option<Value> {
 }
 
 async fn wait_for_result(data: &FakeData) -> GameResult {
+    let hub = data.hub.get().expect("Server läuft");
     for _ in 0..100 {
-        if let Some(r) = data.results.lock().unwrap().last() {
-            return r.clone();
+        if let Some(r) = hub.results.all().unwrap().pop() {
+            return r;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("kein Ergebnis an pr0data gemeldet");
+    panic!("kein Ergebnis gespeichert");
 }
 
 // ==================== Tests ====================
@@ -461,10 +463,10 @@ async fn history_shows_only_own_games_not_bot_games_with_own_deck() {
         winner_deck_id: 0, loser_deck_id: 0, gamemode: "classic".into(), pvp_flag: pvp, human_id: human, data: None,
     };
     {
-        let mut r = data.results.lock().unwrap();
-        r.push(result(1, 2, 1, None)); // PvP: User 1 gegen 2
-        r.push(result(1, 99, 0, Some(1))); // User 1 gegen KI
-        r.push(result(2, 1, 0, Some(2))); // User 2 gegen KI mit Deck von User 1 → nicht User 1s Spiel
+        let r = &data.hub.get().unwrap().results;
+        r.insert(&result(1, 2, 1, None)).unwrap(); // PvP: User 1 gegen 2
+        r.insert(&result(1, 99, 0, Some(1))).unwrap(); // User 1 gegen KI
+        r.insert(&result(2, 1, 0, Some(2))).unwrap(); // User 2 gegen KI mit Deck von User 1 → nicht User 1s Spiel
     }
     let (mut c, _) = Client::login(addr, 1, "Anna").await;
     c.send(json!({ "type": "get_history" })).await;
@@ -581,4 +583,71 @@ async fn deck_matching_the_rules_checks_ok() {
     a.send(json!({ "type": "check_deck", "deck_id": 10 })).await;
     let check = a.expect("deck_check").await;
     assert!(check["problem"].is_null(), "{check}");
+}
+
+#[tokio::test]
+async fn missed_turn_is_autoplayed_with_short_timer_until_player_acts_again() {
+    let o = json!({ "turn_timer": { "seconds": 2, "missed_seconds": 1 } });
+    let (addr, _) = start_with_overrides(config(Duration::from_secs(60)), o).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+
+    let start = a.expect_game(|g| !g["players"][0]["turn_timer"].is_null()).await;
+    assert_eq!(start["players"][0]["turn_timer"]["total_ms"], 2000);
+    assert_eq!(start["players"][0]["turn_timer"]["missed"], false);
+    assert!(start["players"][1]["turn_timer"].is_null(), "KI hat keinen Timer");
+
+    // Nichts tun → KI spielt für Anna, danach nur noch die kurze Zeit
+    let short = a.expect_game(|g| g["players"][0]["turn_timer"]["missed"] == true).await;
+    assert_eq!(short["players"][0]["turn_timer"]["total_ms"], 1000);
+    assert!(short["version"].as_u64() > start["version"].as_u64());
+
+    // Wieder selbst handeln → beim nächsten Zug wieder volle Zeit
+    let action = choose(&short["view"]).expect("Anna muss handeln");
+    a.send(json!({ "type": "action", "action": action })).await;
+    let back = a
+        .expect_game(|g| g["players"][0]["turn_timer"]["missed"] == false && !g["players"][0]["turn_timer"].is_null())
+        .await;
+    assert_eq!(back["players"][0]["turn_timer"]["total_ms"], 2000);
+}
+
+#[tokio::test]
+async fn turn_timer_can_be_disabled_via_settings() {
+    let o = json!({ "turn_timer": { "enabled": false } });
+    let (addr, _) = start_with_overrides(config(Duration::from_secs(60)), o).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let g = a.expect_game(|g| !g["view"]["allowed"].as_array().unwrap().is_empty()).await;
+    assert!(g["players"][0]["turn_timer"].is_null(), "Timer ist aus: {}", g["players"][0]);
+}
+
+#[tokio::test]
+async fn results_are_stored_locally_and_exported_with_key() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    a.expect("game").await;
+    a.send(json!({ "type": "forfeit" })).await;
+    a.expect("game_closed").await;
+    assert_eq!(wait_for_result(&data).await.human_id, Some(1));
+    assert!(data.results.lock().unwrap().is_empty(), "nichts an pr0data gemeldet");
+
+    let http = |path: &str, key: Option<&str>| {
+        let url = format!("http://{addr}{path}");
+        let key = key.map(String::from);
+        async move {
+            let mut req = reqwest::Client::new().get(url);
+            if let Some(k) = key {
+                req = req.bearer_auth(k);
+            }
+            req.send().await.unwrap()
+        }
+    };
+    assert_eq!(http("/api/export/matchresults", None).await.status(), 401);
+    assert_eq!(http("/api/export/matchresults", Some("falsch")).await.status(), 401);
+    let body: Value = http("/api/export/matchresults?after_id=0", Some("export-key")).await.json().await.unwrap();
+    assert_eq!(body["data"]["results"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(body["data"]["next_after_id"], 1);
+    let rest: Value = http("/api/export/matchresults?after_id=1", Some("export-key")).await.json().await.unwrap();
+    assert!(rest["data"]["results"].as_array().unwrap().is_empty());
 }

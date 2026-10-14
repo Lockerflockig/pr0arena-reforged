@@ -901,6 +901,11 @@ fn schema() -> Value {
             bool_("sets.u6heroes", "U6 Heroes"),
             bool_("sets.unbreakable_bonds", "Unbreakable Bonds"),
         ]},
+        { "title": "Rundentimer", "hint": "Zeit pro Zug. Verpasst → die KI spielt den Zug, danach gilt die kürzere Zeit, bis der Spieler wieder selbst handelt. Gilt für neue Spiele.", "fields": [
+            bool_("turn_timer.enabled", "aktiv"),
+            int("turn_timer.seconds", "Sekunden pro Zug", 1, 3600),
+            int("turn_timer.missed_seconds", "nach verpasstem Zug", 1, 3600),
+        ]},
         { "title": "Decks", "hint": "Anzahl Karten pro Deck, 0 = keine Grenze. „genau“ hat Vorrang vor min./max. Gilt beim Speichern und beim Anmelden zum Spiel.", "fields": [
             int("decks.min_cards", "mindestens", 0, crate::settings::MAX_DECK_CARDS),
             int("decks.max_cards", "höchstens", 0, crate::settings::MAX_DECK_CARDS),

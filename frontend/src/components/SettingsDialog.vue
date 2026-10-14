@@ -181,6 +181,19 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
           </div>
         </div>
 
+        <!-- Tastenkürzel (siehe GameView.vue `onKey`); auf reinen Touch-Geräten ausgeblendet -->
+        <details class="keys">
+          <summary>{{ t('settings.shortcuts') }}</summary>
+          <dl>
+            <dt><kbd>1</kbd>–<kbd>9</kbd></dt>
+            <dd>{{ t('settings.keyStat') }}</dd>
+            <dt><kbd>Enter</kbd></dt>
+            <dd>{{ t('settings.keyEnter') }}</dd>
+            <dt><kbd>Esc</kbd></dt>
+            <dd>{{ t('settings.keyEsc') }}</dd>
+          </dl>
+        </details>
+
         <p class="muted note">{{ t('settings.deviceNote') }}</p>
         <div class="buttons">
           <button class="ghost" @click="discard">{{ t('settings.discard') }}</button>
@@ -257,6 +270,37 @@ input[type='range'] {
 }
 .note {
   font-size: 0.78rem;
+}
+.keys summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.keys dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+}
+.keys dd {
+  margin: 0;
+  color: var(--muted);
+}
+kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: center;
+}
+@media (hover: none) and (pointer: coarse) {
+  .keys {
+    display: none;
+  }
 }
 .buttons {
   display: flex;

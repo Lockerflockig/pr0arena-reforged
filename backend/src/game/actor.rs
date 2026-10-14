@@ -2,8 +2,11 @@
 //! Befehle strikt nacheinander – keine Locks, keine Races.
 //!
 //! Lebenszyklus: läuft → Ergebnis steht fest → finale Views + `game_closed` →
-//! Ergebnis an pr0data (mit Retry, im Hintergrund) → Hub räumt auf → Task endet.
+//! Ergebnis in die eigene Ergebnis-DB (`results.rs`) → Hub räumt auf → Task endet.
 //! Jedes Spielende (Punkte, Aufgabe, Disconnect, Inaktivität, Admin) läuft hier durch.
+//!
+//! Rundentimer: Wer handeln muss, hat `turn_timeout` Zeit. Läuft sie ab, wählt die KI
+//! für ihn und er hat ab dann nur noch `turn_timeout_missed` – bis er wieder selbst handelt.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,10 +15,9 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::bots;
-use crate::data::DataSource;
 use crate::engine::{Action, EndReason, Event, Game, Outcome, Seat, Viewer};
 use crate::hub::Hub;
-use crate::net::protocol::{PlayerInfo, ServerMsg};
+use crate::net::protocol::{PlayerInfo, ServerMsg, TurnTimer};
 
 use super::result;
 
@@ -62,6 +64,7 @@ impl Participant {
                 deck_name: deck_name.clone(),
                 connected: true,
                 forfeits_in: None,
+                turn_timer: None,
             },
             Participant::Bot { name, deck_name, .. } => PlayerInfo {
                 name: "KI".into(),
@@ -71,6 +74,7 @@ impl Participant {
                 deck_name: deck_name.clone(),
                 connected: true,
                 forfeits_in: None,
+                turn_timer: None,
             },
         }
     }
@@ -125,12 +129,20 @@ pub struct ActorConfig {
     pub disconnect_grace: Duration,
     pub idle_timeout: Duration,
     pub bot_delay: Duration,
+    /// 0 = kein Rundentimer
+    pub turn_timeout: Duration,
+    pub turn_timeout_missed: Duration,
 }
 
 struct SeatState {
     who: Participant,
     conn: Option<Outbox>,
     disconnected_at: Option<Instant>,
+    /// Rundentimer läuft, solange dieser (menschliche) Spieler handeln muss
+    turn_due: Option<Instant>,
+    turn_total: Duration,
+    /// Letzten Zug verpasst → verkürzter Timer, bis er wieder selbst handelt
+    missed: bool,
 }
 
 pub struct GameActor {
@@ -144,11 +156,9 @@ pub struct GameActor {
     bot_due: Option<Instant>,
     cfg: ActorConfig,
     hub: Arc<Hub>,
-    data: Arc<dyn DataSource>,
 }
 
 impl GameActor {
-    #[allow(clippy::too_many_arguments)]
     pub fn spawn(
         id: String,
         mode: String,
@@ -156,7 +166,6 @@ impl GameActor {
         players: [(Participant, Option<Outbox>); 2],
         cfg: ActorConfig,
         hub: Arc<Hub>,
-        data: Arc<dyn DataSource>,
     ) -> mpsc::UnboundedSender<GameCmd> {
         let (tx, rx) = mpsc::unbounded_channel();
         let now = Instant::now();
@@ -165,6 +174,9 @@ impl GameActor {
             disconnected_at: (conn.is_none() && !who.is_bot()).then_some(now),
             who,
             conn,
+            turn_due: None,
+            turn_total: Duration::ZERO,
+            missed: false,
         };
         let actor = GameActor {
             id,
@@ -177,7 +189,6 @@ impl GameActor {
             bot_due: None,
             cfg,
             hub,
-            data,
         };
         // Überwachung: Stürzt der Spiel-Task ab (Programmfehler), werden die Spieler
         // trotzdem freigegeben – sonst hingen sie bis zum Neustart „im Spiel“ fest.
@@ -196,7 +207,7 @@ impl GameActor {
 
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<GameCmd>) {
         tracing::info!("Spiel {} ({}) gestartet: {} vs {}", self.id, self.mode, self.seats[0].who.name(), self.seats[1].who.name());
-        self.broadcast(Vec::new());
+        self.broadcast(Vec::new(), None);
 
         while self.game.outcome().is_none() {
             let deadline = self.next_deadline();
@@ -223,7 +234,9 @@ impl GameActor {
                 match self.game.apply(seat, action) {
                     Ok(events) => {
                         self.last_activity = Instant::now();
-                        self.broadcast(events);
+                        // Spieler ist wieder da → wieder volle Zeit
+                        self.seats[seat.index()].missed = false;
+                        self.broadcast(events, Some(seat));
                     }
                     Err(e) => {
                         // Abgelehnt → Fehlermeldung + aktueller Stand, damit der Client sicher synchron ist
@@ -239,7 +252,7 @@ impl GameActor {
                 let s = &mut self.seats[seat.index()];
                 s.conn = Some(outbox);
                 s.disconnected_at = None;
-                self.broadcast(Vec::new());
+                self.broadcast(Vec::new(), None);
             }
             GameCmd::Detach { user_id, conn_id } => {
                 let Some(seat) = self.seat_of(user_id) else { return };
@@ -248,7 +261,7 @@ impl GameActor {
                     s.conn = None;
                     s.disconnected_at = Some(Instant::now());
                     tracing::info!("Spiel {}: {} getrennt", self.id, s.who.name());
-                    self.broadcast(Vec::new());
+                    self.broadcast(Vec::new(), None);
                 }
             }
             GameCmd::Forfeit { user_id } => {
@@ -276,6 +289,7 @@ impl GameActor {
         let disconnects = self.seats.iter().filter_map(|s| s.disconnected_at).map(|t| t + self.cfg.disconnect_grace);
         disconnects
             .chain(self.bot_due)
+            .chain(self.seats.iter().filter_map(|s| s.turn_due))
             .chain([self.last_activity + self.cfg.idle_timeout])
             .min()
             .expect("idle-Deadline existiert immer")
@@ -298,7 +312,24 @@ impl GameActor {
 
         if self.bot_due.is_some_and(|t| t <= now) {
             self.bot_due = None;
-            self.bot_turn();
+            if let Some(bot) = Seat::BOTH.into_iter().find(|s| self.seats[s.index()].who.is_bot()) {
+                self.play_for(bot);
+            }
+            return;
+        }
+
+        // Rundentimer abgelaufen → KI spielt für den Spieler, ab jetzt verkürzte Zeit
+        let missed = Seat::BOTH
+            .into_iter()
+            .filter_map(|s| self.seats[s.index()].turn_due.map(|t| (s, t)))
+            .filter(|(_, t)| *t <= now)
+            .min_by_key(|(_, t)| *t);
+        if let Some((seat, _)) = missed {
+            let s = &mut self.seats[seat.index()];
+            tracing::info!("Spiel {}: {} hat den Zug verpasst – KI spielt", self.id, s.who.name());
+            s.missed = true;
+            s.turn_due = None;
+            self.play_for(seat);
             return;
         }
 
@@ -316,30 +347,49 @@ impl GameActor {
         }
     }
 
-    fn bot_turn(&mut self) {
-        for seat in Seat::BOTH {
-            if !self.seats[seat.index()].who.is_bot() {
-                continue;
-            }
-            let Some(action) = bots::choose(&self.game.view(Viewer::Player(seat))) else { continue };
-            match self.game.apply(seat, action) {
-                Ok(events) => {
+    /// KI wählt die Aktion für `seat` – für Bots und für Spieler, die den Rundentimer verpasst haben.
+    /// Ein verpasster Zug zählt nicht als Aktivität: Sind beide weg, greift weiter die Inaktivität.
+    fn play_for(&mut self, seat: Seat) {
+        let Some(action) = bots::choose(&self.game.view(Viewer::Player(seat))) else { return };
+        match self.game.apply(seat, action) {
+            Ok(events) => {
+                if self.seats[seat.index()].who.is_bot() {
                     self.last_activity = Instant::now();
-                    self.broadcast(events);
                 }
-                Err(e) => {
-                    tracing::error!("Spiel {}: Bot-Aktion abgelehnt ({e}) – Spiel wird abgebrochen", self.id);
-                    self.end(Outcome::draw(EndReason::Aborted));
-                }
+                self.broadcast(events, Some(seat));
             }
-            return;
+            Err(e) => {
+                tracing::error!("Spiel {}: KI-Aktion abgelehnt ({e}) – Spiel wird abgebrochen", self.id);
+                self.end(Outcome::draw(EndReason::Aborted));
+            }
+        }
+    }
+
+    /// Rundentimer neu setzen: läuft für jeden Menschen, der handeln muss. Ein bereits
+    /// laufender Timer bleibt stehen (z.B. Starthand: der Gegner bestätigt), außer
+    /// dieser Spieler hat selbst gerade gehandelt (`acted`).
+    fn update_turn_timers(&mut self, acted: Option<Seat>) {
+        let now = Instant::now();
+        let enabled = !self.cfg.turn_timeout.is_zero() && self.game.outcome().is_none();
+        let (full, short) = (self.cfg.turn_timeout, self.cfg.turn_timeout_missed);
+        for seat in Seat::BOTH {
+            let must_act = enabled
+                && !self.seats[seat.index()].who.is_bot()
+                && !self.game.view(Viewer::Player(seat)).allowed.is_empty();
+            let s = &mut self.seats[seat.index()];
+            if !must_act {
+                s.turn_due = None;
+            } else if s.turn_due.is_none() || acted == Some(seat) {
+                s.turn_total = if s.missed && !short.is_zero() { short } else { full };
+                s.turn_due = Some(now + s.turn_total);
+            }
         }
     }
 
     fn end(&mut self, outcome: Outcome) {
         let events = self.game.finish(outcome);
         if !events.is_empty() {
-            self.broadcast(events);
+            self.broadcast(events, None);
         }
     }
 
@@ -350,6 +400,11 @@ impl GameActor {
             forfeits_in: s
                 .disconnected_at
                 .map(|t| (t + self.cfg.disconnect_grace).saturating_duration_since(now).as_secs()),
+            turn_timer: s.turn_due.map(|t| TurnTimer {
+                remaining_ms: t.saturating_duration_since(now).as_millis() as u64,
+                total_ms: s.turn_total.as_millis() as u64,
+                missed: s.missed,
+            }),
             ..s.who.public_info()
         };
         [info(&self.seats[0]), info(&self.seats[1])]
@@ -368,8 +423,10 @@ impl GameActor {
     }
 
     /// Neue Version an alle: jeder bekommt seine eigene, gefilterte View.
-    fn broadcast(&mut self, events: Vec<Event>) {
+    /// `acted` = wer diese Änderung ausgelöst hat (setzt seinen Rundentimer neu).
+    fn broadcast(&mut self, events: Vec<Event>, acted: Option<Seat>) {
         self.version += 1;
+        self.update_turn_timers(acted);
         for seat in Seat::BOTH {
             self.send_state(seat, events.clone());
         }
@@ -402,26 +459,14 @@ impl GameActor {
 
         let players = [self.seats[0].who.clone(), self.seats[1].who.clone()];
         if let Some(result) = result::build(&self.mode, &players, &outcome, self.game.scores(), self.game.log()) {
-            let data = self.data.clone();
-            let id = self.id.clone();
-            tokio::spawn(async move {
-                for (attempt, wait) in [2u64, 10, 30, 0].into_iter().enumerate() {
-                    match data.submit_result(&result).await {
-                        Ok(()) => {
-                            tracing::info!("Spiel {id}: Ergebnis an pr0data gemeldet");
-                            return;
-                        }
-                        Err(e) => tracing::warn!("Spiel {id}: Ergebnis melden fehlgeschlagen (Versuch {}): {e}", attempt + 1),
-                    }
-                    if wait > 0 {
-                        tokio::time::sleep(Duration::from_secs(wait)).await;
-                    }
-                }
-                tracing::error!(
-                    "Spiel {id}: Ergebnis konnte nicht gemeldet werden – manuell nachtragen: {}",
+            match self.hub.results.insert(&result) {
+                Ok(n) => tracing::info!("Spiel {}: Ergebnis {n} gespeichert", self.id),
+                Err(e) => tracing::error!(
+                    "Spiel {}: Ergebnis nicht gespeichert ({e}) – manuell nachtragen: {}",
+                    self.id,
                     serde_json::to_string(&result).unwrap_or_default()
-                );
-            });
+                ),
+            }
         }
 
         self.hub.game_closed(&self.id);

@@ -89,6 +89,19 @@ pub struct PlayerInfo {
     /// Sekunden, bis ein getrennter Spieler automatisch verliert
     #[serde(skip_serializing_if = "Option::is_none")]
     pub forfeits_in: Option<u64>,
+    /// Rundentimer, solange dieser Spieler handeln muss
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn_timer: Option<TurnTimer>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct TurnTimer {
+    /// Restzeit beim Senden
+    pub remaining_ms: u64,
+    /// Gesamtzeit dieses Zugs (für die Anzeige als Balken)
+    pub total_ms: u64,
+    /// Letzter Zug wurde verpasst und automatisch gespielt → verkürzte Zeit
+    pub missed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -308,11 +308,10 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("decks_load_failed", "Decks konnten nicht geladen werden"))
             }
         },
-        ClientMsg::GetHistory => match hub.data.match_history().await {
-            Ok(all) => {
-                let mut matches: Vec<_> = all.into_iter().filter(|m| played_in(m, user.id)).collect();
-                matches.reverse();
-                matches.truncate(HISTORY_LIMIT);
+        ClientMsg::GetHistory => match hub.results.history(user.id, HISTORY_LIMIT) {
+            Ok(own) => {
+                // die DB filtert schon; doppelt hält besser (KI-Spiele mit eigenem Deck sind nicht deine)
+                let matches: Vec<_> = own.into_iter().filter(|m| played_in(m, user.id)).collect();
                 out.send(ServerMsg::History { matches });
                 Ok(())
             }
@@ -321,7 +320,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("history_load_failed", "Spielhistorie konnte nicht geladen werden"))
             }
         },
-        ClientMsg::GetLeaderboard => match hub.data.match_history().await {
+        ClientMsg::GetLeaderboard => match hub.results.all() {
             Ok(all) => {
                 let mut entries = crate::leaderboard::compute(&all);
                 entries.truncate(LEADERBOARD_LIMIT);

@@ -13,9 +13,12 @@ services:
       API_BASE_URL: https://tcg.pr0data.com
       ALLOWED_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN setzen, z.B. https://arena.example.org}
       RUST_LOG: info
+      # Spielergebnisse (results.sqlite), Änderungsprotokoll, Admin-Konten – im Volume, überlebt Neustarts
+      DATA_DIR: /data
+      # pr0data holt Ergebnisse über /api/export/matchresults (Bearer-Schlüssel)
+      EXPORT_API_KEY_FILE: /run/secrets/export_api_key
       # Dev-Panel unter /dev (Zugang mit dem Admin-Token). In Produktion nur bewusst einschalten,
-      # dann auch ein Volume für /data einhängen, OVERRIDES_FILE=/data/overrides.json und
-      # ASSETS_DIR=/data/assets und DATA_DIR=/data setzen.
+      # dann auch OVERRIDES_FILE=/data/overrides.json und ASSETS_DIR=/data/assets setzen.
       DEV_PANEL: "0"
     secrets:
       - source: pr0arena_pr0data_api_key
@@ -24,6 +27,10 @@ services:
         target: jwt_secret
       - source: pr0arena_admin_token
         target: admin_token
+      - source: pr0arena_export_api_key
+        target: export_api_key
+    volumes:
+      - backend_data:/data
     configs:
       - source: pr0arena_settings
         target: /app/settings.toml
@@ -61,6 +68,11 @@ secrets:
     external: true
   pr0arena_admin_token:
     external: true
+  pr0arena_export_api_key:
+    external: true
+
+volumes:
+  backend_data:
 
 configs:
   pr0arena_settings:

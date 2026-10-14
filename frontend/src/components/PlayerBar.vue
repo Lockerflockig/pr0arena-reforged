@@ -32,6 +32,33 @@ watch(
 )
 onUnmounted(() => timer && clearInterval(timer))
 
+// Rundentimer: Server schickt die Restzeit, lokal läuft sie weiter (Balken per CSS-Animation)
+const turnLeft = ref<number | null>(null)
+/** Neu starten der Balken-Animation bei jedem neuen Timer-Stand */
+const turnKey = ref(0)
+let turnTick: ReturnType<typeof setInterval> | null = null
+watch(
+  () => props.info.turn_timer,
+  (t) => {
+    if (turnTick) clearInterval(turnTick)
+    turnTick = null
+    turnLeft.value = null
+    if (!t) return
+    const end = performance.now() + t.remaining_ms
+    const update = () => (turnLeft.value = Math.max(0, Math.ceil((end - performance.now()) / 1000)))
+    update()
+    turnKey.value++
+    turnTick = setInterval(update, 250)
+  },
+  { immediate: true },
+)
+onUnmounted(() => turnTick && clearInterval(turnTick))
+const turnStyle = computed(() => {
+  const t = props.info.turn_timer
+  if (!t) return {}
+  return { '--from': String(t.total_ms > 0 ? t.remaining_ms / t.total_ms : 0), '--dur': `${t.remaining_ms}ms` }
+})
+
 const initial = computed(() => props.info.name.charAt(0).toUpperCase())
 /** Hover über „Deck“: Deckname (bei der KI mit Besitzer) */
 const deckTitle = computed(() => {
@@ -60,10 +87,21 @@ const deckTitle = computed(() => {
       <span v-for="i in energy.max" :key="i" class="pip" :class="{ full: i <= energy.value }" />
     </div>
 
+    <div
+      v-if="info.turn_timer && turnLeft != null"
+      class="turn num"
+      :class="{ urgent: turnLeft <= 10, missed: info.turn_timer.missed }"
+      :title="info.turn_timer.missed ? t('player.turnMissed') : t('player.turnTime')"
+    >
+      <span v-if="info.turn_timer.missed" class="auto">{{ t('player.auto') }}</span>{{ turnLeft }}s
+    </div>
+
     <div class="score num">
       <strong>{{ player.score }}</strong>
       <span class="label">{{ scoreLabel }}</span>
     </div>
+
+    <div v-if="info.turn_timer" :key="turnKey" class="turn-bar" :class="{ urgent: turnLeft != null && turnLeft <= 10 }" :style="turnStyle" />
   </div>
 </template>
 
@@ -151,6 +189,57 @@ const deckTitle = computed(() => {
 .pip.full {
   background: var(--ability);
   box-shadow: 0 0 8px rgba(166, 139, 255, 0.6);
+}
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent);
+  min-width: 3ch;
+  justify-content: flex-end;
+}
+.turn.urgent {
+  color: var(--warn);
+}
+.turn.missed {
+  color: var(--bad);
+}
+.auto {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+}
+.turn-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: turn-drain var(--dur) linear forwards;
+}
+.turn-bar.urgent {
+  background: var(--warn);
+}
+@keyframes turn-drain {
+  from {
+    transform: scaleX(var(--from));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-bar {
+    display: none;
+  }
 }
 .score {
   display: flex;

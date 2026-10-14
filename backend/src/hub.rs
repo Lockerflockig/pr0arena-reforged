@@ -7,23 +7,27 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
+use rand::seq::SliceRandom;
 use rand::RngCore;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::accounts::Accounts;
 use crate::assets::AssetStore;
+use crate::bots::{self, DeckStats};
 use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
+use crate::results::ResultStore;
 use crate::config::Config;
 use crate::user_error::UserError;
-use crate::data::DataSource;
+use crate::data::{BotDeck, DataSource};
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
 use crate::game::{ActorConfig, GameActor, GameCmd, Outbox, Participant};
 use crate::net::protocol::{GameSummary, PlayerInfo, QueueEntry, ServerMsg, UserInfo};
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, TurnTimerSettings};
 
 struct UserEntry {
     info: UserInfo,
@@ -55,8 +59,13 @@ struct State {
     next_conn: u64,
 }
 
+/// Wie lange die Deck-Rangliste für die KI gilt, bevor die Historie neu geladen wird
+const DECK_RANKING_TTL: Duration = Duration::from_secs(10 * 60);
+
 pub struct Hub {
     state: Mutex<State>,
+    /// Erfolgreichste Decks (aus der Match-Historie), zwischengespeichert
+    deck_ranking: Mutex<Option<(Instant, Arc<Vec<DeckStats>>)>>,
     pub data: Arc<dyn DataSource>,
     pub settings: Arc<SettingsStore>,
     /// Live-Assets (Dev-Panel)
@@ -69,6 +78,8 @@ pub struct Hub {
     /// Eigene Kartenwerte (Dev-Panel)
     pub cards: CardBalance,
     pub cfg: Config,
+    /// Spielergebnisse (eigene DB)
+    pub results: ResultStore,
 }
 
 fn not_logged_in() -> UserError {
@@ -95,7 +106,25 @@ impl Hub {
         let patchnotes = PatchNotes::open(data_dir.as_ref().map(|d| d.join("patchnotes.json")));
         let accounts = Accounts::open(data_dir.as_ref().map(|d| d.join("accounts.json")));
         let cards = CardBalance::open(data_dir.clone());
-        Arc::new(Self { state: Mutex::new(State::default()), data, settings, assets, changelog, patchnotes, accounts, cards, cfg })
+        let results_path = data_dir.as_ref().map(|d| d.join("results.sqlite"));
+        if results_path.is_none() {
+            tracing::warn!("DATA_DIR nicht gesetzt – Spielergebnisse nur im Speicher, weg nach Neustart");
+        }
+        let results = ResultStore::open(results_path.as_deref())
+            .unwrap_or_else(|e| panic!("Ergebnis-DB {results_path:?} nicht nutzbar: {e}"));
+        Arc::new(Self {
+            state: Mutex::new(State::default()),
+            deck_ranking: Mutex::new(None),
+            data,
+            settings,
+            assets,
+            changelog,
+            patchnotes,
+            accounts,
+            cards,
+            results,
+            cfg,
+        })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -244,6 +273,7 @@ impl Hub {
 
     pub fn queue_join(self: &Arc<Self>, user_id: i64, mode_id: String, deck_id: i64, vs_bot: bool) -> Result<(), UserError> {
         let snapshot = self.settings.get();
+        let timer = snapshot.turn_timer;
         let mode = snapshot
             .registry
             .get(&mode_id)
@@ -268,7 +298,7 @@ impl Hub {
             self.broadcast_lobby(&st);
             drop(st);
             let seats = [Seat::Human { user_id, deck_id }, Seat::Bot { opponent_of: user_id }];
-            tokio::spawn(self.clone().start_game(game_id, mode_id, mode, seats));
+            tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
             return Ok(());
         }
 
@@ -292,7 +322,7 @@ impl Hub {
                 drop(st);
                 let seats =
                     [Seat::Human { user_id: opp_id, deck_id: opp_deck }, Seat::Human { user_id, deck_id }];
-                tokio::spawn(self.clone().start_game(game_id, mode_id, mode, seats));
+                tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
             }
             None => {
                 let entry = st.users.get_mut(&user_id).expect("existiert");
@@ -372,10 +402,13 @@ impl Hub {
         match *seat {
             Seat::Human { user_id, deck_id } => self.load_human(user_id, deck_id).await,
             Seat::Bot { opponent_of } => {
-                let d = self.data.random_deck(opponent_of).await.map_err(|e| {
-                    tracing::warn!("Bot-Deck nicht ladbar: {e}");
-                    UserError::new("bot_deck_missing", "Für die KI wurde kein Deck gefunden")
-                })?;
+                let d = match self.top_deck(opponent_of).await {
+                    Some(d) => d,
+                    None => self.data.random_deck(opponent_of).await.map_err(|e| {
+                        tracing::warn!("Bot-Deck nicht ladbar: {e}");
+                        UserError::new("bot_deck_missing", "Für die KI wurde kein Deck gefunden")
+                    })?,
+                };
                 Ok((
                     Participant::Bot {
                         owner_id: d.owner_id,
@@ -390,7 +423,87 @@ impl Hub {
         }
     }
 
-    async fn start_game(self: Arc<Self>, game_id: String, mode_id: String, mode: Arc<dyn GameMode>, seats: [Seat; 2]) {
+    async fn deck_ranking(&self) -> Option<Arc<Vec<DeckStats>>> {
+        if let Some((at, ranking)) = &*self.deck_ranking.lock().expect("Mutex vergiftet")
+            && at.elapsed() < DECK_RANKING_TTL
+        {
+            return Some(ranking.clone());
+        }
+        let results = match self.results.all() {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("Ergebnisse für KI-Deckwahl nicht lesbar: {e}");
+                return None;
+            }
+        };
+        let ranking = Arc::new(bots::rank_decks(&results));
+        *self.deck_ranking.lock().expect("Mutex vergiftet") = Some((Instant::now(), ranking.clone()));
+        Some(ranking)
+    }
+
+    /// Zufälliges Deck aus den erfolgreichsten (nicht vom Gegner selbst).
+    /// `None` → Aufrufer nimmt ein beliebiges Zufallsdeck (z.B. noch keine Historie).
+    async fn top_deck(&self, opponent: i64) -> Option<BotDeck> {
+        let ranking = self.deck_ranking().await?;
+        let pick = bots::top_decks_against(&ranking, opponent).choose(&mut rand::thread_rng()).map(|d| (*d).clone())?;
+        match self.data.deck_cards(pick.deck_id).await {
+            // Gelöschtes/leeres Deck → Fallback
+            Ok(cards) if !cards.is_empty() => {
+                tracing::info!(
+                    "KI spielt Top-Deck {} von {} ({}:{})",
+                    pick.deck_id,
+                    pick.owner_name,
+                    pick.wins,
+                    pick.losses
+                );
+                // Deckname steht nicht in der Historie → aus den Decks des Besitzers
+                let deck_name = match self.data.user_decks(pick.owner_id).await {
+                    Ok(decks) => decks.into_iter().find(|d| d.id == pick.deck_id).map(|d| d.name),
+                    Err(_) => None,
+                }?;
+                Some(BotDeck {
+                    deck_id: pick.deck_id,
+                    deck_name,
+                    owner_id: pick.owner_id,
+                    owner_name: pick.owner_name,
+                    owner_avatar: pick.owner_avatar,
+                    cards,
+                })
+            }
+            Ok(_) => None,
+            Err(e) => {
+                tracing::warn!("Top-Deck {} nicht ladbar: {e}", pick.deck_id);
+                None
+            }
+        }
+    }
+
+    /// `timer` stammt wie `mode` aus den Einstellungen beim Matchmaking – laufende Spiele behalten ihre Regeln.
+    /// Beim ersten Start mit leerer Ergebnis-DB: bisherige Historie von pr0data (bzw. devapi) übernehmen.
+    pub async fn import_results_once(&self) {
+        match self.results.is_empty() {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(e) => return tracing::warn!("Ergebnis-DB nicht lesbar: {e}"),
+        }
+        match self.data.match_history().await {
+            Ok(old) => match self.results.import_if_empty(&old) {
+                Ok(0) => {}
+                Ok(n) => tracing::info!("{n} bisherige Ergebnisse aus pr0data übernommen"),
+                Err(e) => tracing::warn!("Übernahme der bisherigen Ergebnisse fehlgeschlagen: {e}"),
+            },
+            Err(e) => tracing::info!("Bisherige Historie von pr0data nicht ladbar ({e}) – starte leer"),
+        }
+    }
+
+    async fn start_game(
+        self: Arc<Self>,
+        game_id: String,
+        mode_id: String,
+        mode: Arc<dyn GameMode>,
+        timer: TurnTimerSettings,
+        seats: [Seat; 2],
+    ) {
         let humans: Vec<i64> = seats
             .iter()
             .filter_map(|s| match s {
@@ -433,8 +546,10 @@ impl Hub {
             disconnect_grace: self.cfg.disconnect_grace,
             idle_timeout: self.cfg.idle_timeout,
             bot_delay: self.cfg.bot_delay,
+            turn_timeout: if timer.enabled { timer.full } else { Duration::ZERO },
+            turn_timeout_missed: timer.missed,
         };
-        let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone(), self.data.clone());
+        let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone());
         st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0 });
         self.broadcast_lobby(&st);
     }

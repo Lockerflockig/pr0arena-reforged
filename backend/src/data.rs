@@ -50,7 +50,7 @@ pub trait DataSource: Send + Sync {
     async fn deck_cards(&self, deck_id: i64) -> Result<Vec<CardTemplate>, ApiError>;
     /// Zufälliges Deck eines anderen Users
     async fn random_deck(&self, exclude_user: i64) -> Result<BotDeck, ApiError>;
-    async fn submit_result(&self, result: &GameResult) -> Result<(), ApiError>;
+    /// Bisherige Historie bei pr0data – nur für die einmalige Übernahme in die eigene Ergebnis-DB
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError>;
 
     // Deck-Editor
@@ -99,10 +99,6 @@ impl DataSource for Pr0Data {
             owner_avatar: info.user.avatar,
             cards,
         })
-    }
-
-    async fn submit_result(&self, result: &GameResult) -> Result<(), ApiError> {
-        self.client.post::<_, Value>("savematchresult", result).await.map(|_| ())
     }
 
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {

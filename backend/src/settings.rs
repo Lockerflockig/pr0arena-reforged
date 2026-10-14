@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -32,6 +33,8 @@ pub struct Snapshot {
     pub disabled_sets: BTreeSet<String>,
     /// Erlaubte Deckgröße (`[decks]`)
     pub deck_rules: DeckRules,
+    /// Rundentimer (`[turn_timer]`)
+    pub turn_timer: TurnTimerSettings,
     /// Alle bekannten Funktionen mit Zustand
     pub features: BTreeMap<String, bool>,
     /// Alle Ebenen zusammengeführt, inkl. Standardwerten – für das Dev-Panel
@@ -112,6 +115,21 @@ fn deck_rules(v: &Value) -> Result<DeckRules, SettingsError> {
         return Err(invalid(format!("min_cards ({}) ist größer als max_cards ({})", rules.min_cards, rules.max_cards)));
     }
     Ok(rules)
+}
+
+/// Rundentimer: Zeit pro Zug; nach einem verpassten Zug spielt die KI und es gilt
+/// `missed`, bis der Spieler wieder selbst handelt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TurnTimerSettings {
+    pub enabled: bool,
+    pub full: Duration,
+    pub missed: Duration,
+}
+
+impl Default for TurnTimerSettings {
+    fn default() -> Self {
+        Self { enabled: true, full: Duration::from_secs(60), missed: Duration::from_secs(10) }
+    }
 }
 
 pub struct SettingsStore {
@@ -200,10 +218,11 @@ impl SettingsStore {
         match build_layers(&self.file, Some(&api), &overrides, "pr0data") {
             Ok(snapshot) => {
                 tracing::info!(
-                    "Einstellungen geladen ({}): Modi {:?}, Bots {}",
+                    "Einstellungen geladen ({}): Modi {:?}, Bots {}, Rundentimer {:?}",
                     snapshot.source,
                     snapshot.registry.list().iter().map(|m| m.id).collect::<Vec<_>>(),
-                    snapshot.bots_enabled
+                    snapshot.bots_enabled,
+                    snapshot.turn_timer
                 );
                 *self.api.write().expect("settings lock") = Some(api);
                 *self.current.write().expect("settings lock") = Arc::new(snapshot);
@@ -274,6 +293,8 @@ fn from_pr0data(api: &Value) -> Value {
     if cs["enabled_sets"].is_object() {
         out["sets"] = cs["enabled_sets"].clone();
     }
+    // Rundentimer bewusst NICHT von pr0data: dessen altes `turn_time_limit` (devapi: 30) würde sonst
+    // still die eigenen Werte (settings.toml, Dev-Panel) ersetzen.
 
     let mut set_mode = |mode: &str, key: &str, value: &Value| {
         if !value.is_null() {
@@ -312,6 +333,7 @@ pub fn defaults() -> Value {
         "modes": crate::modes::defaults(),
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
+        "turn_timer": { "enabled": true, "seconds": 60, "missed_seconds": 10 },
         "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(true))).collect::<serde_json::Map<_, _>>(),
     })
 }
@@ -381,9 +403,43 @@ fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'
         _ => return Err(SettingsError::Invalid("[features] muss eine Tabelle sein".into())),
     }
 
+    let turn_timer = turn_timer(&effective["turn_timer"])?;
+
     let mut with_defaults = defaults();
     merge(&mut with_defaults, &effective);
-    Ok(Snapshot { registry, bots_enabled, disabled_sets, deck_rules, features, effective: with_defaults, source })
+    Ok(Snapshot { registry, bots_enabled, disabled_sets, deck_rules, turn_timer, features, effective: with_defaults, source })
+}
+
+/// `[turn_timer]`: enabled, seconds, missed_seconds – fehlende Werte = Standard.
+fn turn_timer(v: &Value) -> Result<TurnTimerSettings, SettingsError> {
+    let invalid = |msg: String| SettingsError::Invalid(format!("turn_timer: {msg}"));
+    let mut t = TurnTimerSettings::default();
+    match v {
+        Value::Null => return Ok(t),
+        Value::Object(o) => {
+            if let Some(k) = o.keys().find(|k| !["enabled", "seconds", "missed_seconds"].contains(&k.as_str())) {
+                return Err(invalid(format!("unbekannter Eintrag „{k}“")));
+            }
+        }
+        _ => return Err(invalid("muss eine Tabelle sein".into())),
+    }
+    match &v["enabled"] {
+        Value::Null => {}
+        Value::Bool(b) => t.enabled = *b,
+        other => return Err(invalid(format!("enabled muss true/false sein, nicht {other}"))),
+    }
+    let secs = |key: &str, default: Duration| -> Result<Duration, SettingsError> {
+        match &v[key] {
+            Value::Null => Ok(default),
+            other => match other.as_u64() {
+                Some(s @ 1..=3600) => Ok(Duration::from_secs(s)),
+                _ => Err(invalid(format!("{key} muss 1–3600 Sekunden sein, nicht {other}"))),
+            },
+        }
+    };
+    t.full = secs("seconds", t.full)?;
+    t.missed = secs("missed_seconds", t.missed)?;
+    Ok(t)
 }
 
 #[cfg(test)]
@@ -500,6 +556,26 @@ mod tests {
         let reloaded = SettingsStore::new(None).unwrap().with_overrides_file(path);
         assert_eq!(reloaded.get().effective["modes"]["chaos"]["overload_bonus"], 25, "nach Neustart noch da");
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn turn_timer_from_file_and_api() {
+        assert_eq!(build(&json!({}), None, "standard").unwrap().turn_timer, TurnTimerSettings::default());
+
+        let file = json!({ "turn_timer": { "enabled": true, "seconds": 45, "missed_seconds": 5 } });
+        let t = build(&file, None, "datei").unwrap().turn_timer;
+        assert_eq!((t.enabled, t.full.as_secs(), t.missed.as_secs()), (true, 45, 5));
+
+        let api = json!({ "combat_settings": { "turn_timer_enabled": false, "turn_time_limit": 30 } });
+        let t = build(&file, Some(&api), "pr0data").unwrap().turn_timer;
+        assert_eq!((t.enabled, t.full.as_secs(), t.missed.as_secs()), (true, 45, 5), "pr0data ändert den Timer nicht");
+        let o = json!({ "turn_timer": { "enabled": false } });
+        let t = build_layers(&file, Some(&api), &o, "pr0data").unwrap().turn_timer;
+        assert!(!t.enabled, "Dev-Panel schaltet ihn aus");
+
+        for bad in [json!({ "seconds": 0 }), json!({ "missed_seconds": "x" }), json!({ "enabled": 1 }), json!({ "secs": 5 })] {
+            assert!(build(&json!({ "turn_timer": bad }), None, "datei").is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -44,6 +44,7 @@ docker swarm init --autolock          # Unlock-Key sicher aufbewahren!
 | `pr0arena_pr0data_api_key` | Server-Key für pr0data (`X-ARENA-KEY`) |
 | `pr0arena_jwt_secret` | Secret, mit dem pr0data die Login-JWTs signiert |
 | `pr0arena_admin_token` | Token für `/admin/*` (leer lassen = zufällig) |
+| `pr0arena_export_api_key` | Schlüssel, mit dem pr0data die Spielergebnisse abholt (leer lassen = zufällig) |
 
 ### Bauen und deployen
 ```bash
@@ -68,6 +69,17 @@ PUBLIC_ORIGIN=… TAG=… docker stack deploy -c deploy/stack.yml pr0arena
 docker exec $(docker ps -qf name=pr0arena_frontend) wget -qO- \
   --header "Authorization: Bearer <ADMIN_TOKEN>" http://backend:8080/admin/status
 ```
+
+### Spielergebnisse
+Ergebnisse speichert das Backend selbst in `DATA_DIR/results.sqlite` (Volume `backend_data`). Daraus kommen Historie, Bestenliste und die KI-Deckwahl. pr0data bekommt keine Ergebnisse mehr gemeldet, sondern holt sie ab:
+```
+GET https://<arena>/api/export/matchresults?after_id=<letzte id>&limit=500
+Authorization: Bearer <pr0arena_export_api_key>
+→ { ok, data: { results: [...], next_after_id, more } }
+```
+- Ohne `EXPORT_API_KEY_FILE` ist der Export aus (404).
+- Beim ersten Start mit leerer Datenbank übernimmt das Backend die bisherige Historie von pr0data (`getmatchresults`).
+- Sichern: das Volume `backend_data` (bzw. `results.sqlite`) regelmäßig kopieren.
 
 ### Spieleinstellungen
 Sie kommen von pr0data (`/api/getsettings`) und werden alle 5 Minuten neu geladen. `backend/settings.toml` ist der Fallback für fehlende Felder und für den Fall, dass pr0data nicht erreichbar ist. Im Stack wird die Datei als Docker-Config eingebunden.

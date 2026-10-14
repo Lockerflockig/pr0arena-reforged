@@ -70,6 +70,11 @@ async fn main() {
     }
 
     let hub = Hub::new(data.clone(), settings.clone(), cfg.clone());
+    // bisherige Historie einmalig übernehmen (im Hintergrund, blockiert den Start nicht)
+    {
+        let hub = hub.clone();
+        tokio::spawn(async move { hub.import_results_once().await });
+    }
 
     // Einstellungen regelmäßig von pr0data neu laden
     {
@@ -98,7 +103,16 @@ async fn main() {
     // pr0data stellt die JWTs aus: iss = aud = API-Basis-URL
     let jwt = JwtValidator::new(secrets.jwt_secret.expose(), cfg.api_base_url.clone(), cfg.api_base_url.clone());
     let sessions = SessionSigner::new(&secrets.jwt_secret);
-    let app = Arc::new(App { hub: hub.clone(), jwt, sessions, admin_token: secrets.admin_token });
+    if secrets.export_api_key.is_none() {
+        tracing::info!("EXPORT_API_KEY_FILE nicht gesetzt – /api/export für pr0data ist aus");
+    }
+    let app = Arc::new(App {
+        hub: hub.clone(),
+        jwt,
+        sessions,
+        admin_token: secrets.admin_token,
+        export_api_key: secrets.export_api_key,
+    });
 
     let listener = tokio::net::TcpListener::bind(cfg.address())
         .await

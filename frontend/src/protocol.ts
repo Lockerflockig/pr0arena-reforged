@@ -133,6 +133,17 @@ export interface PlayerInfo {
   connected: boolean
   /** Sekunden, bis ein getrennter Spieler verliert */
   forfeits_in?: number
+  /** Rundentimer, solange dieser Spieler handeln muss */
+  turn_timer?: TurnTimer
+}
+
+export interface TurnTimer {
+  /** Restzeit beim Senden */
+  remaining_ms: number
+  /** Gesamtzeit dieses Zugs */
+  total_ms: number
+  /** Letzter Zug wurde verpasst und von der KI gespielt → verkürzte Zeit */
+  missed: boolean
 }
 
 export interface QueueEntry {

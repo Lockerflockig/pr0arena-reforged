@@ -1,0 +1,207 @@
+//! Spielergebnisse in eigener SQLite-Datenbank (`DATA_DIR/results.sqlite`, ohne `DATA_DIR` im Speicher).
+//! Quelle für Historie, Bestenliste und die KI-Deckwahl. pr0data bekommt nichts mehr gemeldet,
+//! sondern holt die Ergebnisse über `/api/export/matchresults` ab.
+//!
+//! Gespeichert wird das `GameResult` als JSON (Format wie früher bei pr0data) plus einige
+//! Spalten für Abfragen pro User. Zugriffe sind kurz und laufen unter einem Mutex.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use rusqlite::{params, Connection};
+
+use crate::api::types::GameResult;
+
+/// Spalten, die zusätzlich zum JSON gespeichert werden (für Abfragen)
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS match_results (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    fought_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now')),
+    payload        TEXT NOT NULL,
+    winner_id      INTEGER NOT NULL,
+    loser_id       INTEGER NOT NULL,
+    pvp_flag       INTEGER NOT NULL,
+    human_id       INTEGER
+);
+CREATE INDEX IF NOT EXISTS mr_winner ON match_results (winner_id);
+CREATE INDEX IF NOT EXISTS mr_loser ON match_results (loser_id);
+CREATE INDEX IF NOT EXISTS mr_human ON match_results (human_id);
+";
+
+pub struct ResultStore {
+    db: Mutex<Connection>,
+}
+
+impl ResultStore {
+    /// `path = None` → nur im Speicher (Tests, Entwicklung ohne `DATA_DIR`)
+    pub fn open(path: Option<&Path>) -> rusqlite::Result<Self> {
+        let db = match path {
+            Some(p) => Connection::open(p)?,
+            None => Connection::open_in_memory()?,
+        };
+        db.execute_batch(SCHEMA)?;
+        Ok(Self { db: Mutex::new(db) })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.db.lock().expect("Ergebnis-DB vergiftet")
+    }
+
+    pub fn is_empty(&self) -> rusqlite::Result<bool> {
+        self.lock().query_row("SELECT count(*) = 0 FROM match_results", [], |r| r.get(0))
+    }
+
+    /// Speichert ein Ergebnis; gibt die neue ID zurück. `fought_at` aus dem Ergebnis bleibt
+    /// erhalten (Übernahme aus pr0data), sonst „jetzt“.
+    pub fn insert(&self, r: &GameResult) -> rusqlite::Result<i64> {
+        let mut stored = r.clone();
+        stored.id = None;
+        let fought_at = stored.fought_at.take();
+        let payload = serde_json::to_string(&stored).expect("GameResult serialisierbar");
+        let db = self.lock();
+        db.execute(
+            "INSERT INTO match_results (fought_at, payload, winner_id, loser_id, pvp_flag, human_id)
+             VALUES (coalesce(?1, strftime('%Y-%m-%d %H:%M:%S', 'now')), ?2, ?3, ?4, ?5, ?6)",
+            params![fought_at, payload, r.winner_id, r.loser_id, r.pvp_flag, r.human_id],
+        )?;
+        Ok(db.last_insert_rowid())
+    }
+
+    fn rows(&self, sql: &str, p: impl rusqlite::Params) -> rusqlite::Result<Vec<GameResult>> {
+        let db = self.lock();
+        let mut stmt = db.prepare(sql)?;
+        let rows = stmt.query_map(p, |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, fought_at, payload) = row?;
+            match serde_json::from_str::<GameResult>(&payload) {
+                Ok(mut g) => {
+                    g.id = Some(id);
+                    g.fought_at = Some(fought_at);
+                    out.push(g);
+                }
+                Err(e) => tracing::warn!("Ergebnis {id} nicht lesbar: {e}"),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Alle Ergebnisse, älteste zuerst (Bestenliste, KI-Deckwahl)
+    pub fn all(&self) -> rusqlite::Result<Vec<GameResult>> {
+        self.rows("SELECT id, fought_at, payload FROM match_results ORDER BY id", [])
+    }
+
+    /// Spiele eines Users, neueste zuerst. KI-Spiele nur als menschlicher Spieler –
+    /// nicht, wenn die KI sein Deck gespielt hat.
+    pub fn history(&self, user_id: i64, limit: usize) -> rusqlite::Result<Vec<GameResult>> {
+        self.rows(
+            "SELECT id, fought_at, payload FROM match_results
+              WHERE (pvp_flag = 0 AND human_id = ?1) OR (pvp_flag != 0 AND (winner_id = ?1 OR loser_id = ?1))
+              ORDER BY id DESC LIMIT ?2",
+            params![user_id, limit as i64],
+        )
+    }
+
+    /// Für den Export an pr0data: Ergebnisse mit `id > after_id`, aufsteigend
+    pub fn after(&self, after_id: i64, limit: usize) -> rusqlite::Result<Vec<GameResult>> {
+        self.rows(
+            "SELECT id, fought_at, payload FROM match_results WHERE id > ?1 ORDER BY id LIMIT ?2",
+            params![after_id, limit as i64],
+        )
+    }
+
+    /// Einmalige Übernahme der bisherigen Historie (z.B. aus pr0data/devapi), nur in eine leere DB.
+    /// Gibt die Anzahl übernommener Ergebnisse zurück.
+    pub fn import_if_empty(&self, results: &[GameResult]) -> rusqlite::Result<usize> {
+        if !self.is_empty()? {
+            return Ok(0);
+        }
+        let mut sorted: Vec<&GameResult> = results.iter().collect();
+        sorted.sort_by_key(|r| r.id.unwrap_or(i64::MAX));
+        for r in &sorted {
+            self.insert(r)?;
+        }
+        Ok(sorted.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn result(winner: i64, loser: i64, pvp: u8, human: Option<i64>) -> GameResult {
+        GameResult {
+            id: None,
+            winner_id: winner,
+            winner_username: Some(format!("u{winner}")),
+            winner_avatar: None,
+            loser_id: loser,
+            loser_username: Some(format!("u{loser}")),
+            loser_avatar: None,
+            winner_points: 5,
+            loser_points: 1,
+            fought_at: None,
+            winner_deck_id: winner * 10,
+            loser_deck_id: loser * 10,
+            gamemode: "classic".into(),
+            pvp_flag: pvp,
+            human_id: human,
+            data: None,
+        }
+    }
+
+    #[test]
+    fn history_contains_only_own_games_newest_first() {
+        let s = ResultStore::open(None).unwrap();
+        s.insert(&result(1, 2, 1, None)).unwrap(); // PvP 1 gegen 2
+        s.insert(&result(1, 99, 0, Some(1))).unwrap(); // 1 gegen KI
+        s.insert(&result(2, 1, 0, Some(2))).unwrap(); // 2 gegen KI mit Deck von 1
+        let ids: Vec<i64> = s.history(1, 50).unwrap().iter().map(|r| r.id.unwrap()).collect();
+        assert_eq!(ids, vec![2, 1]);
+        assert_eq!(s.history(1, 1).unwrap().len(), 1, "Limit");
+        let all = s.all().unwrap();
+        assert_eq!(all.len(), 3);
+        assert!(all[0].fought_at.is_some(), "Zeitpunkt gesetzt");
+        assert_eq!(all[2].winner_deck_id, 20, "JSON vollständig");
+    }
+
+    #[test]
+    fn export_pages_by_id() {
+        let s = ResultStore::open(None).unwrap();
+        for i in 0..5 {
+            s.insert(&result(i, 100, 1, None)).unwrap();
+        }
+        let page = s.after(0, 2).unwrap();
+        assert_eq!(page.iter().map(|r| r.id.unwrap()).collect::<Vec<_>>(), vec![1, 2]);
+        let rest = s.after(2, 10).unwrap();
+        assert_eq!(rest.len(), 3);
+        assert!(s.after(5, 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn import_only_into_empty_store_and_keeps_order_and_time() {
+        let s = ResultStore::open(None).unwrap();
+        let mut old = vec![result(1, 2, 1, None), result(3, 4, 1, None)];
+        old[0].id = Some(7);
+        old[1].id = Some(3);
+        old[1].fought_at = Some("2026-01-02 03:04:05".into());
+        assert_eq!(s.import_if_empty(&old).unwrap(), 2);
+        let all = s.all().unwrap();
+        assert_eq!(all[0].winner_id, 3, "nach alter ID sortiert");
+        assert_eq!(all[0].fought_at.as_deref(), Some("2026-01-02 03:04:05"));
+        assert_eq!(s.import_if_empty(&old).unwrap(), 0, "nur einmal");
+    }
+
+    #[test]
+    fn survives_reopen_from_file() {
+        let path = std::env::temp_dir().join(format!("pr0arena-results-test-{}.sqlite", std::process::id()));
+        {
+            let s = ResultStore::open(Some(&path)).unwrap();
+            s.insert(&result(1, 2, 1, None)).unwrap();
+        }
+        let s = ResultStore::open(Some(&path)).unwrap();
+        assert_eq!(s.all().unwrap().len(), 1);
+        drop(s);
+        let _ = std::fs::remove_file(&path);
+    }
+}

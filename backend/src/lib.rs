@@ -16,6 +16,7 @@ pub mod leaderboard;
 pub mod modes;
 pub mod net;
 pub mod patchnotes;
+pub mod results;
 pub mod session;
 pub mod settings;
 pub mod user_error;
@@ -42,6 +43,8 @@ pub struct App {
     pub jwt: JwtValidator,
     pub sessions: SessionSigner,
     pub admin_token: Secret,
+    /// pr0data holt damit Ergebnisse ab; `None` → Export aus
+    pub export_api_key: Option<Secret>,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -71,7 +74,44 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(dev)
         .merge(live)
         .route("/live/patchnotes.json", get(live_patchnotes))
+        .route("/api/export/matchresults", get(export_matchresults))
         .with_state(app)
+}
+
+#[derive(serde::Deserialize)]
+struct ExportQuery {
+    #[serde(default)]
+    after_id: i64,
+    limit: Option<usize>,
+}
+
+/// Ergebnisse für pr0data: aufsteigend nach `id` ab `after_id`, `Authorization: Bearer <EXPORT_API_KEY>`.
+/// pr0data merkt sich `next_after_id` und holt beim nächsten Mal nur Neues.
+async fn export_matchresults(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<ExportQuery>,
+) -> Response {
+    let Some(key) = &app.export_api_key else {
+        return (StatusCode::NOT_FOUND, "Export nicht eingerichtet").into_response();
+    };
+    let given = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
+    if !given.is_some_and(|g| constant_time_eq(g.as_bytes(), key.expose().as_bytes())) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let limit = q.limit.unwrap_or(500).clamp(1, 1000);
+    match app.hub.results.after(q.after_id, limit) {
+        Ok(results) => {
+            let next = results.last().and_then(|r| r.id).unwrap_or(q.after_id);
+            let more = results.len() == limit;
+            Json(serde_json::json!({ "ok": true, "data": { "results": results, "next_after_id": next, "more": more }, "error": null }))
+                .into_response()
+        }
+        Err(e) => {
+            tracing::error!("Export: Ergebnisse nicht lesbar: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
 }
 
 /// Im Dev-Panel veröffentlichte Patchnotes (die Lobby ergänzt sie um die eingebauten)

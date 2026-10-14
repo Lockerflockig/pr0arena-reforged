@@ -2,8 +2,11 @@
 //! und kann daher nicht schummeln. Funktioniert in jedem Modus, der die
 //! Standard-Aktionen verwendet; Chaos-Fähigkeiten nutzt er, wenn sie angeboten werden.
 
+use std::collections::HashMap;
+
 use serde_json::Value;
 
+use crate::api::types::GameResult;
 use crate::engine::{Action, AllowedAction, Card, GameView};
 
 /// Unter diesem Bestwert wird eine Karte beim Mulligan getauscht.
@@ -127,6 +130,82 @@ fn best_stat(card: &Card) -> (String, u32) {
         .unwrap_or_default()
 }
 
+// ==================== Deckwahl der KI ====================
+
+/// Aus so vielen der erfolgreichsten Decks wählt die KI zufällig.
+pub const TOP_DECKS: usize = 5;
+/// Ab so vielen Spielen zählt die Siegquote; Decks mit weniger Spielen kommen danach.
+pub const MIN_GAMES: u32 = 5;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeckStats {
+    pub deck_id: i64,
+    pub owner_id: i64,
+    pub owner_name: String,
+    pub owner_avatar: String,
+    pub wins: u32,
+    pub losses: u32,
+}
+
+impl DeckStats {
+    fn win_rate(&self) -> f64 {
+        self.wins as f64 / (self.wins + self.losses).max(1) as f64
+    }
+}
+
+/// Alle Decks aus der Historie, das erfolgreichste zuerst: Decks mit mindestens
+/// `MIN_GAMES` Spielen nach Siegquote, dann nach Anzahl Siege.
+pub fn rank_decks(results: &[GameResult]) -> Vec<DeckStats> {
+    let mut by_deck: HashMap<i64, DeckStats> = HashMap::new();
+    for r in results {
+        let sides = [
+            (r.winner_deck_id, r.winner_id, &r.winner_username, &r.winner_avatar, true),
+            (r.loser_deck_id, r.loser_id, &r.loser_username, &r.loser_avatar, false),
+        ];
+        for (deck_id, owner_id, name, avatar, won) in sides {
+            // Alte Einträge ohne Deck-ID überspringen
+            if deck_id <= 0 {
+                continue;
+            }
+            let s = by_deck.entry(deck_id).or_insert_with(|| DeckStats {
+                deck_id,
+                owner_id,
+                owner_name: String::new(),
+                owner_avatar: String::new(),
+                wins: 0,
+                losses: 0,
+            });
+            // Neuere Einträge haben den aktuelleren Namen/Avatar
+            if let Some(n) = name.as_ref().filter(|n| !n.is_empty()) {
+                s.owner_name = n.clone();
+            }
+            if let Some(a) = avatar.as_ref() {
+                s.owner_avatar = a.clone();
+            }
+            if won {
+                s.wins += 1;
+            } else {
+                s.losses += 1;
+            }
+        }
+    }
+    let mut ranked: Vec<DeckStats> = by_deck.into_values().collect();
+    ranked.sort_by(|a, b| {
+        let qualified = |d: &DeckStats| d.wins + d.losses >= MIN_GAMES;
+        qualified(b)
+            .cmp(&qualified(a))
+            .then(b.win_rate().total_cmp(&a.win_rate()))
+            .then(b.wins.cmp(&a.wins))
+            .then(a.deck_id.cmp(&b.deck_id))
+    });
+    ranked
+}
+
+/// Die Top-Decks, die gegen `opponent` antreten dürfen (nicht seine eigenen).
+pub fn top_decks_against(ranked: &[DeckStats], opponent: i64) -> Vec<&DeckStats> {
+    ranked.iter().filter(|d| d.owner_id != opponent && !d.owner_name.is_empty()).take(TOP_DECKS).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,5 +237,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn result(winner: (i64, i64), loser: (i64, i64)) -> GameResult {
+        GameResult {
+            id: None,
+            winner_id: winner.0,
+            winner_username: Some(format!("u{}", winner.0)),
+            winner_avatar: None,
+            loser_id: loser.0,
+            loser_username: Some(format!("u{}", loser.0)),
+            loser_avatar: None,
+            winner_points: 5,
+            loser_points: 1,
+            fought_at: None,
+            winner_deck_id: winner.1,
+            loser_deck_id: loser.1,
+            gamemode: "classic".into(),
+            pvp_flag: 1,
+            human_id: None,
+            data: None,
+        }
+    }
+
+    #[test]
+    fn decks_ranked_by_win_rate_then_wins() {
+        // (User, Deck)
+        let (a, b, c, d) = ((1, 10), (2, 20), (3, 30), (4, 40));
+        let mut results = Vec::new();
+        // Deck 10: 5:1, Deck 20: 4:4, Deck 30: 2:0 (zu wenige Spiele), Deck 40 verliert nur
+        results.extend((0..5).map(|_| result(a, d)));
+        results.push(result(b, a));
+        results.extend((0..3).map(|_| result(b, d)));
+        results.extend((0..4).map(|_| result(d, b)));
+        results.extend((0..2).map(|_| result(c, d)));
+        // Altlast ohne Deck-ID
+        results.push(result((5, 0), d));
+
+        let ranked = rank_decks(&results);
+        let ids: Vec<i64> = ranked.iter().map(|d| d.deck_id).collect();
+        assert_eq!(ids, vec![10, 20, 40, 30]);
+        assert_eq!((ranked[0].wins, ranked[0].losses, ranked[0].owner_name.as_str()), (5, 1, "u1"));
+
+        // Eigene Decks spielt die KI nie gegen einen
+        let against_a: Vec<i64> = top_decks_against(&ranked, 1).iter().map(|d| d.deck_id).collect();
+        assert_eq!(against_a, vec![20, 40, 30]);
+    }
+
+    #[test]
+    fn at_most_five_top_decks() {
+        let results: Vec<GameResult> = (1..=8).map(|i| result((i, i * 10), (100, 1000))).collect();
+        assert_eq!(top_decks_against(&rank_decks(&results), 0).len(), TOP_DECKS);
     }
 }
