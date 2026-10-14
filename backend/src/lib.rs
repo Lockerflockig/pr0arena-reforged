@@ -20,6 +20,7 @@ pub mod prefs;
 pub mod results;
 pub mod session;
 pub mod settings;
+pub mod tickets;
 pub mod user_error;
 
 use std::sync::Arc;

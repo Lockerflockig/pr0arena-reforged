@@ -276,6 +276,49 @@ fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
     }
 }
 
+/// Meldung eines Spielers speichern. Spieler, Zeit und laufendes Spiel trägt der Server ein –
+/// die kann der Client nicht vorgeben.
+fn report(
+    hub: &crate::hub::Hub,
+    user: &UserInfo,
+    out: &Outbox,
+    category: crate::tickets::TicketCategory,
+    text: &str,
+    reported_player: Option<String>,
+    context: crate::tickets::TicketContext,
+) -> Result<(), UserError> {
+    use crate::tickets::{clean, NewTicket, MAX_PER_HOUR, MAX_TEXT_CHARS, MIN_TEXT_CHARS};
+    let (text, reported_player) = clean(text, reported_player.as_deref()).map_err(|code| {
+        let msg = match code {
+            "report_too_short" => format!("Bitte beschreibe das Problem etwas genauer (mind. {MIN_TEXT_CHARS} Zeichen)"),
+            "report_too_long" => format!("Die Meldung ist zu lang (max. {MAX_TEXT_CHARS} Zeichen)"),
+            _ => "Der Spielername ist zu lang".to_string(),
+        };
+        UserError::new(code, msg).with("min", MIN_TEXT_CHARS).with("max", MAX_TEXT_CHARS)
+    })?;
+    let failed = |e: rusqlite::Error| {
+        tracing::error!("Meldung von {} nicht gespeichert: {e}", user.id);
+        UserError::new("report_failed", "Die Meldung konnte nicht gespeichert werden – bitte später erneut versuchen")
+    };
+    if hub.tickets.recent_count(user.id).map_err(failed)? >= MAX_PER_HOUR {
+        return Err(UserError::new("too_many_reports", format!("Höchstens {MAX_PER_HOUR} Meldungen pro Stunde"))
+            .with("max", MAX_PER_HOUR));
+    }
+    let ticket = NewTicket {
+        user_id: user.id,
+        user_name: user.name.clone(),
+        category,
+        text,
+        reported_player,
+        game_id: hub.current_game(user.id),
+        context,
+    };
+    let id = hub.tickets.insert(&ticket).map_err(failed)?;
+    tracing::info!("Meldung #{id} von {} ({:?})", user.name, category);
+    out.send(ServerMsg::ReportReceived { id });
+    Ok(())
+}
+
 async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
@@ -288,6 +331,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(e)
             }
         },
+        ClientMsg::Report { category, text, reported_player, context } => report(hub, user, out, category, &text, reported_player, context),
         ClientMsg::SetPrefs { prefs } => match hub.prefs.set(user.id, prefs) {
             Ok(()) => {
                 out.send(ServerMsg::Prefs { prefs });

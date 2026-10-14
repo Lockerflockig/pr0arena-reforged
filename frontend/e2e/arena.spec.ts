@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
 // Ende-zu-Ende: Dummy-Login (devapi) → Lobby → Deck-Editor → Spiel gegen die KI → Ergebnis → Historie.
@@ -144,4 +147,47 @@ test('Zuschauer sehen verborgene Hände nicht (Einstellung „Karten vor Zuschau
   } finally {
     await Promise.all([a.ctx.close(), b.ctx.close(), s.ctx.close()])
   }
+})
+
+test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  // Spieler meldet
+  await login(page, 1002)
+  await page.getByRole('button', { name: 'Problem melden' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Problem melden' })
+  await dialog.getByRole('button', { name: 'Spieler melden' }).click()
+  await dialog.getByPlaceholder('Name des Spielers').fill('Testspieler1')
+  const text = `E2E: Verdacht auf Zweitaccount ${Date.now()}`
+  await dialog.getByRole('textbox', { name: /Beschreibung/ }).fill(text)
+  await dialog.getByRole('button', { name: 'Senden' }).click()
+  await expect(page.getByText(/Danke! Deine Meldung #\d+ ist eingegangen/)).toBeVisible()
+  await expect(dialog).toBeHidden()
+
+  // Admin mit nur dem Recht „Tickets“ anlegen (per Admin-Token) und im Dev-Panel anmelden
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-tickets', password: 'e2e-passwort-123', rights: ['tickets'] },
+  })
+  expect([200, 201, 409]).toContain(created.status()) // 409: schon angelegt (Server wiederverwendet)
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-tickets')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+
+  const tab = page.getByRole('button', { name: /^Tickets/ })
+  await expect(tab).toBeVisible()
+  await tab.click()
+  const ticket = page.locator('.ticket', { hasText: text })
+  await expect(ticket).toBeVisible()
+  await expect(ticket).toContainText('gemeldeter Spieler: Testspieler1')
+  await expect(ticket).toContainText('Testspieler2')
+  await ticket.locator('select').selectOption('closed')
+  await ticket.getByPlaceholder('Interne Notiz').fill('geprüft, kein Zweitaccount')
+  await ticket.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByText(/Ticket #\d+ gespeichert/)).toBeVisible()
+  // „Offen“-Filter: weg; „Erledigt“: da, mit Notiz
+  await expect(page.locator('.ticket', { hasText: text })).toHaveCount(0)
+  await page.locator('#ticketFilter').selectOption('closed')
+  await expect(page.locator('.ticket', { hasText: text }).locator('textarea')).toHaveValue('geprüft, kein Zweitaccount')
 })

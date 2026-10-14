@@ -6,7 +6,7 @@
 // nach einem Kampf endet.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -26,6 +26,9 @@ const secret = (name) => {
 const jwt = secret('jwt_secret')
 const pr0dataKey = secret('pr0data_api_key')
 const adminToken = secret('admin_token')
+// Tests brauchen das Admin-Token fürs Dev-Panel (Konto anlegen) – fester Ort, den arena.spec.ts kennt
+export const ADMIN_TOKEN_FILE = join(tmpdir(), `pr0arena-e2e-${PORTS.backend}-admin-token`)
+writeFileSync(ADMIN_TOKEN_FILE, readFileSync(adminToken, 'utf8'))
 const data = join(tmp, 'data')
 mkdirSync(data)
 writeFileSync(join(data, 'overrides.json'), JSON.stringify({ modes: { classic: { max_score: 1 } } }))
@@ -91,6 +94,7 @@ start('backend', 'cargo', cargo('backend'), {
     OVERRIDES_FILE: join(data, 'overrides.json'),
     DATA_DIR: data,
     BOT_DELAY_MS: '200',
+    DEV_PANEL: '1',
     RUST_LOG: 'warn',
   },
 })

@@ -40,7 +40,7 @@ game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_ena
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */
-disabled_sets: Array<string>, } | { "type": "prefs", prefs: PlayerPrefs, } | { "type": "deck_check", deck_id: number, problem?: UserError, } | { "type": "deck", deck: DeckDetail, } | { "type": "deck_saved", deck_id: number, } | { "type": "deck_deleted", deck_id: number, } | { "type": "error", code: string, message: string, params?: { [key in string]: string }, 
+disabled_sets: Array<string>, } | { "type": "report_received", id: number, } | { "type": "prefs", prefs: PlayerPrefs, } | { "type": "deck_check", deck_id: number, problem?: UserError, } | { "type": "deck", deck: DeckDetail, } | { "type": "deck_saved", deck_id: number, } | { "type": "deck_deleted", deck_id: number, } | { "type": "error", code: string, message: string, params?: { [key in string]: string }, 
 /**
  * Ursache, z.B. warum ein Spiel nicht starten konnte
  */

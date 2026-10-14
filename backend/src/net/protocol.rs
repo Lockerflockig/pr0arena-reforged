@@ -16,6 +16,7 @@ use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
 use crate::leaderboard::LeaderboardEntry;
 use crate::prefs::PlayerPrefs;
+use crate::tickets::{TicketCategory, TicketContext};
 use crate::settings::DeckRules;
 
 #[derive(Debug, Clone, Deserialize, ts_rs::TS)]
@@ -54,6 +55,16 @@ pub enum ClientMsg {
     CheckDeck { deck_id: i64 },
     /// Eigene Konto-Einstellungen speichern → `prefs`
     SetPrefs { prefs: PlayerPrefs },
+    /// Problem melden (Fehler, Spieler, Sonstiges) → `report_received`
+    Report {
+        category: TicketCategory,
+        text: String,
+        /// Bei „Spieler melden“: Name des Spielers
+        #[serde(default)]
+        reported_player: Option<String>,
+        #[serde(default)]
+        context: TicketContext,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -181,6 +192,10 @@ pub enum ServerMsg {
         cards: Vec<OwnedCard>,
         /// Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
         disabled_sets: Vec<String>,
+    },
+    /// Meldung angekommen (Antwort auf `report`), mit Nummer
+    ReportReceived {
+        id: i64,
     },
     /// Konto-Einstellungen gespeichert (Antwort auf `set_prefs`)
     Prefs {

@@ -5,6 +5,41 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Problem melden: Tickets für Spieler, Warteschlange im Dev-Panel
+
+**Ergebnis:**
+- **Spieler:**
+  - Neuer Button „⚑ Problem melden“ in Lobby und Spiel. Der Dialog bietet die Arten Fehler, Spieler melden (mit Spielername; im Spiel ist der Gegner vorausgefüllt) und Sonstiges.
+  - Der Text braucht 10–2000 Zeichen; als Bestätigung kommt „Danke! Deine Meldung #N ist eingegangen.“
+  - Spieler, Zeitpunkt und laufendes Spiel trägt der **Server** ein, der Client kann sie nicht vorgeben.
+  - Höchstens 5 Meldungen pro Spieler und Stunde.
+- **Dev-Panel:**
+  - Neuer Reiter „Tickets“ mit neuem Recht „Tickets“; die Zahl offener Tickets steht im Reiter.
+  - Filter nach Status (Offen / In Arbeit / Erledigt / Alle) und Art.
+  - Pro Ticket: Status und interne Notiz, gespeichert mit Admin-Name und Zeit.
+- Speicher: `DATA_DIR/tickets.sqlite`.
+- Allgemein: Textfelder (`textarea`) haben jetzt denselben Stil wie Eingabefelder.
+- **Tests:**
+  - 3 Unit-Tests (Speichern/Filtern/Ändern, Stundenlimit, Prüfung von Text und Name).
+  - 2 WS-Tests (Melden mit Grenzen; Dev-Panel-API mit und ohne Recht).
+  - Ende-zu-Ende: Spieler meldet über den Dialog, ein Admin nur mit Recht „Tickets“ meldet sich im Dev-Panel an, sieht das Ticket und schließt es mit Notiz.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/tickets.rs` | **Neu:** `TicketStore` (SQLite), Kategorien, Status, Prüfung. Tests. |
+| `backend/src/net/protocol.rs`, `ws.rs` | `report` → `report_received`. Server ergänzt Spieler und Spiel, Limit pro Stunde. |
+| `backend/src/dev.rs`, `accounts.rs`, `dev_panel/{index.html,panel.js,panel.css}` | API `GET /dev/api/tickets`, `PUT /dev/api/tickets/:id`, Recht „tickets“, Reiter „Tickets“. |
+| `backend/src/hub.rs`, `lib.rs` | Ticket-DB öffnen. |
+| `backend/tests/ws.rs` | Tests. |
+| `frontend/src/components/ReportDialog.vue`, `stores/report.ts` | **Neu:** Dialog (mit `v-focus-trap`). |
+| `frontend/src/App.vue`, `views/LobbyView.vue`, `views/GameView.vue`, `services/connection.ts` | Button ⚑, Dialog einbinden, Antworten. |
+| `frontend/src/i18n/de.ts`, `en.ts`, `style.css` | Texte, Stil für `textarea`. |
+| `frontend/src/generated/*` | Neu erzeugt. |
+| `frontend/e2e/stack.mjs`, `e2e/arena.spec.ts` | Dev-Panel im Test-Stack an, Ende-zu-Ende-Test. |
+| `deploy/README.md` | Tickets, Backup-Hinweis. |
+
+---
+
 ## Spieler-Einstellung „Karten vor Zuschauern verbergen“
 
 **Ergebnis:**

@@ -16,6 +16,7 @@ import DeckEditorView from './views/DeckEditorView.vue'
 import ToastHost from './components/ToastHost.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import ReportDialog from './components/ReportDialog.vue'
 import { t } from './i18n'
 
 // Früh anlegen, damit die Lautstärken ab dem ersten Ton gelten
@@ -119,6 +120,7 @@ onMounted(() => {
 
     <SettingsDialog />
     <ConfirmDialog />
+    <ReportDialog />
     <ToastHost />
   </div>
 </template>

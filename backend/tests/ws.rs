@@ -702,3 +702,60 @@ async fn player_can_hide_own_hand_from_spectators() {
     let (_, again) = Client::login(addr, 1, "Anna").await;
     assert_eq!(again["prefs"]["hide_hand_from_spectators"], true);
 }
+
+#[tokio::test]
+async fn players_can_report_problems_with_limits() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    let report = |text: &str| json!({ "type": "report", "category": "player", "text": text, "reported_player": " Bert ",
+                                       "context": { "screen": "lobby", "user_agent": "Test" } });
+
+    a.send(report("kurz")).await;
+    assert_eq!(a.expect("error").await["code"], "report_too_short");
+
+    a.send(report("Bert spielt vermutlich mit einem Zweitaccount")).await;
+    let first = a.expect("report_received").await["id"].as_i64().unwrap();
+    let stored = data.hub.get().unwrap().tickets.list(None, 10).unwrap();
+    assert_eq!(stored[0].id, first);
+    assert_eq!((stored[0].user_name.as_str(), stored[0].reported_player.as_deref()), ("Anna", Some("Bert")));
+    assert_eq!((stored[0].category.as_str(), stored[0].status.as_str()), ("player", "open"));
+
+    for _ in 0..4 {
+        a.send(report("noch eine Meldung zum Testen")).await;
+        a.expect("report_received").await;
+    }
+    a.send(report("die sechste in einer Stunde")).await;
+    assert_eq!(a.expect("error").await["code"], "too_many_reports");
+}
+
+#[tokio::test]
+async fn dev_panel_lists_and_updates_tickets_with_right() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    let (addr, data) = start_with(cfg).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "report", "category": "bug", "text": "Karte bleibt beim Konter hängen", "context": {} })).await;
+    let id = a.expect("report_received").await["id"].as_i64().unwrap();
+
+    let http = reqwest::Client::new();
+    let url = format!("http://{addr}/dev/api/tickets");
+    // ohne Anmeldung kein Zugriff
+    assert_eq!(http.get(&url).header("X-Admin", "1").send().await.unwrap().status(), 401);
+    // Admin-Token = Superadmin
+    let list: Value = http.get(format!("{url}?status=open")).bearer_auth("admin").header("X-Admin", "1").send().await.unwrap().json().await.unwrap();
+    assert_eq!((list["open"].as_u64(), list["tickets"][0]["id"].as_i64()), (Some(1), Some(id)), "{list}");
+
+    let res = http
+        .put(format!("{url}/{id}"))
+        .bearer_auth("admin")
+        .header("X-Admin", "1")
+        .json(&json!({ "status": "closed", "note": "behoben" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    let t = &data.hub.get().unwrap().tickets.list(None, 10).unwrap()[0];
+    assert_eq!((t.status.as_str(), t.note.as_str(), t.updated_by.as_deref()), ("closed", "behoben", Some("superadmin")));
+    let missing = http.put(format!("{url}/999")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "status": "open" })).send().await.unwrap();
+    assert_eq!(missing.status(), 404);
+}

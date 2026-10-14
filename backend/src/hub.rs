@@ -21,6 +21,7 @@ use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
 use crate::prefs::PrefsStore;
+use crate::tickets::TicketStore;
 use crate::results::ResultStore;
 use crate::config::Config;
 use crate::user_error::UserError;
@@ -83,6 +84,8 @@ pub struct Hub {
     pub results: ResultStore,
     /// Konto-Einstellungen der Spieler (eigene DB)
     pub prefs: PrefsStore,
+    /// Meldungen von Spielern (Dev-Panel „Tickets“)
+    pub tickets: TicketStore,
 }
 
 fn not_logged_in() -> UserError {
@@ -118,6 +121,9 @@ impl Hub {
         let prefs_path = data_dir.as_ref().map(|d| d.join("players.sqlite"));
         let prefs = PrefsStore::open(prefs_path.as_deref())
             .unwrap_or_else(|e| panic!("Spieler-DB {prefs_path:?} nicht nutzbar: {e}"));
+        let tickets_path = data_dir.as_ref().map(|d| d.join("tickets.sqlite"));
+        let tickets = TicketStore::open(tickets_path.as_deref())
+            .unwrap_or_else(|e| panic!("Ticket-DB {tickets_path:?} nicht nutzbar: {e}"));
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
@@ -130,6 +136,7 @@ impl Hub {
             cards,
             results,
             prefs,
+            tickets,
             cfg,
         })
     }

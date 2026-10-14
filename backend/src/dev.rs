@@ -56,6 +56,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/import", post(import).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
         .route("/dev/api/changelog", get(changelog))
         .route("/dev/api/patchnotes", get(patchnotes).put(save_patchnotes))
+        .route("/dev/api/tickets", get(tickets_list))
+        .route("/dev/api/tickets/:id", put(ticket_update))
 }
 
 /// Alle Blätter, die sich zwischen `old` und `new` unterscheiden: (Pfad, alt, neu)
@@ -832,6 +834,51 @@ async fn import(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json
         "sections": result,
     }))
     .into_response()
+}
+
+// ==================== Tickets (Meldungen von Spielern) ====================
+
+#[derive(Deserialize)]
+struct ReportQuery {
+    /// open | in_progress | closed; fehlt → alle
+    status: Option<crate::tickets::TicketStatus>,
+}
+
+async fn tickets_list(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<ReportQuery>) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("tickets")) {
+        return r;
+    }
+    match (app.hub.tickets.list(q.status, 500), app.hub.tickets.open_count()) {
+        (Ok(tickets), Ok(open)) => {
+            let body = json!({ "tickets": tickets, "open": open, "persistent": app.hub.cfg.data_dir.as_deref().is_some_and(|d| !d.is_empty()) });
+            ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+        }
+        (Err(e), _) | (_, Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("Tickets nicht lesbar: {e}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct ReportUpdate {
+    status: crate::tickets::TicketStatus,
+    #[serde(default)]
+    note: String,
+}
+
+async fn ticket_update(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Json(u): Json<ReportUpdate>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("tickets")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.tickets.update(id, u.status, &u.note, &me.username) {
+        Ok(true) => Json(json!({ "ok": true })).into_response(),
+        Ok(false) => error(StatusCode::NOT_FOUND, "Ticket gibt es nicht"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("Ticket nicht gespeichert: {e}")),
+    }
 }
 
 // ==================== Änderungsprotokoll & Patchnotes ====================

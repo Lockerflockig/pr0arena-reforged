@@ -13,6 +13,7 @@ import { useGameStore } from '../stores/game'
 import { useDeckStore } from '../stores/decks'
 import { logger } from '../utils/logger'
 import { t, tMaybe } from '../i18n'
+import { useReportStore } from '../stores/report'
 
 const SESSION_KEY = 'pr0arena.session'
 const MAX_BACKOFF_MS = 15_000
@@ -221,7 +222,15 @@ function handle(msg: ServerMsg) {
       useDeckStore().deleted(msg.deck_id)
       session.notify(t('toast.deckDeleted'))
       break
+    case 'report_received': {
+      const report = useReportStore()
+      report.busy = false
+      report.open = false
+      session.notify(t('report.thanks', { id: msg.id }))
+      break
+    }
     case 'error':
+      useReportStore().busy = false
       game.waiting = false
       lobby.startingGame = false
       useDeckStore().busy = false

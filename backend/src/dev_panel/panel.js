@@ -285,6 +285,7 @@ const tabLoaders = {
   log: () => loadLog(),
   cards: () => cardsData || loadCards(),
   notes: () => loadNotes(),
+  tickets: () => loadTickets(),
   accounts: () => loadAccounts(),
   transfer: () => {},
 }
@@ -811,8 +812,73 @@ async function start() {
   const allowed = (b) => !b.dataset.right || (b.dataset.right === 'superadmin' ? meInfo.superadmin : meInfo.rights.includes(b.dataset.right))
   const tabs = [...document.querySelectorAll('nav button')]
   tabs.forEach((b) => (b.hidden = !allowed(b)))
+  // Zahl offener Tickets gleich im Reiter zeigen
+  if (allowed(document.querySelector('nav button[data-tab=tickets]'))) {
+    api('/tickets?status=open', { method: 'GET' })
+      .then((d) => (document.getElementById('ticketCount').textContent = d.open ? String(d.open) : ''))
+      .catch(() => {})
+  }
   tabs.find((b) => !b.hidden)?.click()
 }
+
+// ==================== Tickets ====================
+const TICKET_CATS = { bug: 'Fehler', player: 'Spieler gemeldet', other: 'Sonstiges' }
+const TICKET_STATUS = { open: 'Offen', in_progress: 'In Arbeit', closed: 'Erledigt' }
+let ticketsData = null
+
+function renderTickets() {
+  document.getElementById('ticketsOff').hidden = ticketsData.persistent
+  document.getElementById('ticketCount').textContent = ticketsData.open ? String(ticketsData.open) : ''
+  const cat = document.getElementById('ticketCategory').value
+  const list = ticketsData.tickets.filter((t) => !cat || t.category === cat)
+  const rows = list.map((t) => {
+    const status = el('select', {}, ...Object.entries(TICKET_STATUS).map(([v, l]) => el('option', { value: v, textContent: l, selected: v === t.status })))
+    const note = el('textarea', { value: t.note, placeholder: 'Interne Notiz (nur Admins)', rows: 1, maxLength: 2000 })
+    const save = button('Speichern', async () => {
+      try {
+        await api('/tickets/' + t.id, { method: 'PUT', body: JSON.stringify({ status: status.value, note: note.value }) })
+        notify('Ticket #' + t.id + ' gespeichert')
+        loadTickets()
+      } catch (e) {
+        notify('Nicht gespeichert: ' + e.message, true)
+      }
+    }, 'primary')
+    const ctx = [
+      t.reported_player && 'gemeldeter Spieler: ' + t.reported_player,
+      t.game_id && 'Spiel ' + t.game_id,
+      t.screen && 'Ansicht: ' + t.screen,
+      t.updated_by && 'zuletzt: ' + t.updated_by + ' (' + t.updated_at + ')',
+    ].filter(Boolean)
+    return el('div', { className: 'ticket status-' + t.status },
+      el('div', { className: 'head' },
+        el('strong', { textContent: '#' + t.id }),
+        el('span', { className: 'area cat-' + t.category, textContent: TICKET_CATS[t.category] || t.category }),
+        el('span', { textContent: t.user_name + ' (' + t.user_id + ')' }),
+        el('span', { textContent: t.created_at + ' UTC' }),
+      ),
+      el('div', { className: 'text', textContent: t.text }),
+      ctx.length ? el('div', { className: 'ctx', textContent: ctx.join(' · ') }) : null,
+      t.user_agent ? el('div', { className: 'ctx', textContent: t.user_agent, title: 'Browser' }) : null,
+      el('div', { className: 'edit' }, status, note, save),
+    )
+  })
+  document.getElementById('ticketList').replaceChildren(
+    el('div', { className: 'group' }, ...(rows.length ? rows : [el('div', { className: 'empty', textContent: 'keine Tickets' })])),
+  )
+}
+
+async function loadTickets() {
+  const status = document.getElementById('ticketFilter').value
+  try {
+    ticketsData = await api('/tickets' + (status ? '?status=' + status : ''), { method: 'GET' })
+    renderTickets()
+  } catch (e) {
+    notify('Tickets nicht ladbar: ' + e.message, true)
+  }
+}
+document.getElementById('ticketFilter').addEventListener('change', loadTickets)
+document.getElementById('ticketCategory').addEventListener('change', () => ticketsData && renderTickets())
+document.getElementById('ticketsReload').addEventListener('click', loadTickets)
 
 // ==================== Konten (Superadmin) ====================
 let accountsData = null

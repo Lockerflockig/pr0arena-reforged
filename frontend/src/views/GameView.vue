@@ -20,10 +20,18 @@ import CardPreview from '../components/CardPreview.vue'
 import { t } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { playerName } from '../utils/players'
+import { useReportStore } from '../stores/report'
 
 const game = useGameStore()
 const settings = useSettingsStore()
 const session = useSessionStore()
+const report = useReportStore()
+/** Melden aus dem Spiel: menschlichen Gegner als Vorschlag für „Spieler melden“ */
+function openReport() {
+  const opp = game.isSpectator ? null : game.players?.[game.opp]
+  report.show(opp && !opp.bot ? opp.name : '')
+}
+
 
 const view = computed(() => game.view!)
 const players = computed(() => game.players!)
@@ -236,6 +244,7 @@ const endClass = computed(() => {
         </div>
       </div>
       <div class="menu">
+        <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="openReport">⚑</button>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <button v-if="game.isSpectator" class="ghost" @click="leave">{{ t('game.leave') }}</button>
         <template v-else-if="!view.outcome">

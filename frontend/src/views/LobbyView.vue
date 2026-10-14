@@ -10,10 +10,13 @@ import { localeTag, t } from '../i18n'
 import { modeName as modeLabel } from '../modes'
 import { playerName } from '../utils/players'
 import { vFocusTrap } from '../utils/focusTrap'
+import { useReportStore } from '../stores/report'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
 const settings = useSettingsStore()
+const report = useReportStore()
+
 
 const vsBot = ref(false)
 const showHistory = ref(false)
@@ -115,6 +118,7 @@ function formatDate(s?: string) {
         <button v-if="session.feature('patchnotes')" class="ghost" :class="{ unseen }" @click="openPatchnotes">
           {{ t('lobby.patchnotes') }}<span v-if="unseen" class="dot" :aria-label="t('lobby.new')"></span>
         </button>
+        <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <span class="user">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
