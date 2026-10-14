@@ -5,7 +5,7 @@ use super::card::Card;
 use super::outcome::Outcome;
 use super::seat::Seat;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     /// Starthand tauschen
@@ -36,7 +36,7 @@ impl Viewer {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct PlayerView {
     /// `None` = verdeckt, dann gilt nur `hand_count`
     pub hand: Option<Vec<Card>>,
@@ -50,7 +50,7 @@ pub struct PlayerView {
 }
 
 /// Eintrag im Rundenprotokoll (öffentlich).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct RoundRecord {
     pub round: u32,
     pub attacker: Seat,
@@ -61,12 +61,13 @@ pub struct RoundRecord {
     pub winner: Option<Seat>,
     /// Gewinner bekam keinen Punkt (z.B. Chaos-Schild)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
     pub blocked: bool,
 }
 
 /// Komplette Sicht eines Teilnehmers auf das Spiel. Enthält niemals Karten,
 /// die der Betrachter nicht sehen darf.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
 pub struct GameView {
     pub mode: String,
     pub phase: Phase,
@@ -81,5 +82,6 @@ pub struct GameView {
     pub log: Vec<RoundRecord>,
     pub outcome: Option<Outcome>,
     /// Modusspezifische Zusatzinfos (öffentlich)
+    #[ts(type = "Record<string, unknown>")]
     pub extra: serde_json::Value,
 }

@@ -5,6 +5,36 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Protokoll-Typen aus dem Rust-Code erzeugt (ts-rs)
+
+**Ergebnis:**
+- Die TypeScript-Typen des Protokolls werden aus den Rust-Typen erzeugt, statt sie in `frontend/src/protocol.ts` von Hand zu spiegeln.
+  - `cd backend && cargo test` schreibt `frontend/src/generated/*.ts` (29 Typen). `protocol.ts` exportiert sie nur noch weiter, teils unter den bisherigen Namen, und enthält reine Frontend-Ergänzungen (`Ability`, `isAbility`, `LiveAssets`, `GameMsg`).
+  - Die CI erzeugt die Dateien neu und schlägt fehl, wenn sie vom Commit abweichen – auch bei Hand-Änderungen oder Dateien zu gelöschten Typen.
+- Rust-Attribute, damit die Typen dem tatsächlichen JSON entsprechen:
+  - Felder, die bei leerem Wert weggelassen werden, sind optional (`#[ts(optional)]`).
+  - `GameResult.data` heißt auf der Leitung `raw_data`.
+  - `Seat` ist `0 | 1`.
+  - `extra` ist `Record<string, unknown>`, `assets` ist `unknown`.
+  - 64-Bit-Zahlen sind `number` (`TS_RS_LARGE_INT`).
+- **Gefundene Abweichungen** (kein Datenverlust, aber zu lockere Typen):
+  - `ServerText.code` war optional, wird aber immer gesendet.
+  - `OwnedCard.stats` war optional, ist aber immer da.
+  - `MatchResult` fehlten 6 gesendete Felder (Deck-IDs, Avatare, `human_id`, Rundenprotokoll).
+  - Fähigkeiten waren als feste Liste typisiert, das Protokoll erlaubt aber beliebige Texte. Unbekannte werden jetzt übersprungen (`isAbility`), statt das UI zu stören.
+
+| Datei | Änderung |
+|---|---|
+| `backend/Cargo.toml`, `backend/.cargo/config.toml` | `ts-rs` 12. Exportziel `../frontend/src/generated`, große Zahlen als `number`. |
+| `backend/src/{engine,net,data,decks,leaderboard,user_error,settings,api/types}.rs` | `ts_rs::TS` für 29 Protokolltypen, `#[ts(export)]` für `ServerMsg`/`ClientMsg`, `#[ts(...)]`-Anpassungen (siehe oben). |
+| `frontend/src/generated/*` | **Neu, erzeugt** – nicht von Hand ändern. |
+| `frontend/src/protocol.ts` | Nur noch Re-Exporte und Frontend-Ergänzungen. |
+| `frontend/src/stores/game.ts`, `components/AbilityBar.vue`, `views/GameView.vue`, `stores/session.ts` | Fähigkeiten per `isAbility` eingrenzen, `assets` als `LiveAssets`. |
+| `.github/workflows/ci.yml` | Prüfung „Protokoll-Typen aktuell?“ nach den Backend-Tests. |
+| `AUDIT.md` | Punkt „Protokoll-Typen von Hand gespiegelt“ erledigt. |
+
+---
+
 ## CI (GitHub Actions) + Sicherheitsupdates der Rust-Abhängigkeiten
 
 **Ergebnis:**

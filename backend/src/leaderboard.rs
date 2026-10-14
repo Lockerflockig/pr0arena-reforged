@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::api::types::GameResult;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct LeaderboardEntry {
     pub user_id: i64,
     pub name: String,

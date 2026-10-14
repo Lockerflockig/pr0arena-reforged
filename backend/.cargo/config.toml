@@ -1,0 +1,5 @@
+# ts-rs: TypeScript-Typen landen beim `cargo test` direkt im Frontend.
+# 64-Bit-Zahlen als `number` (JSON liefert Zahlen, keine BigInts; Werte bleiben weit unter 2^53).
+[env]
+TS_RS_EXPORT_DIR = { value = "../frontend/src/generated", relative = true }
+TS_RS_LARGE_INT = "number"

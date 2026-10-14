@@ -12,7 +12,7 @@ use crate::user_error::UserError;
 
 pub const MAX_NAME_CHARS: usize = 40;
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct DeckDetail {
     pub deck_id: i64,
     pub name: String,

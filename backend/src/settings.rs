@@ -54,7 +54,7 @@ impl Snapshot {
 }
 
 /// Erlaubte Anzahl Karten im Deck. 0 = keine Grenze; `exact_cards` hat Vorrang vor min/max.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct DeckRules {
     pub min_cards: u32,
     pub max_cards: u32,

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { DeckInfo, DeckRules, ModeInfo, ServerMsg, ServerText, UserInfo } from '../protocol'
+import type { DeckInfo, DeckRules, LiveAssets, ModeInfo, ServerMsg, ServerText, UserInfo } from '../protocol'
 import { applyLiveAssets } from '../utils/liveAssets'
 
 export type Status = 'connecting' | 'reconnecting' | 'online' | 'login_required' | 'replaced'
@@ -85,7 +85,7 @@ export const useSessionStore = defineStore('session', () => {
     // Sets oder Deckgröße können sich geändert haben → Decks neu prüfen
     deckChecks.value = {}
     features.value = msg.features
-    applyLiveAssets(msg.assets)
+    applyLiveAssets(msg.assets as LiveAssets | undefined)
     const savedMode = remembered(MODE_KEY)
     if (!msg.modes.some((m) => m.id === modeId.value)) {
       modeId.value = msg.modes.find((m) => m.id === savedMode)?.id ?? msg.modes[0]?.id ?? null

@@ -31,7 +31,7 @@ pub trait Game: Send {
 }
 
 /// Beschreibung eines Modus für die Lobby.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct ModeInfo {
     pub id: &'static str,
     pub name: &'static str,

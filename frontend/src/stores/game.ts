@@ -3,7 +3,7 @@
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { Ability, Card, GameEvent, GameMsg, Seat } from '../protocol'
+import { isAbility, type Ability, type Card, type GameEvent, type GameMsg, type Seat } from '../protocol'
 import { playSfx, type SfxHandle, type SfxName } from '../utils/audio'
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
@@ -107,18 +107,21 @@ export const useGameStore = defineStore('game', () => {
           battleSeq.value++
           playBattleSound()
           break
-        case 'ability_used':
-          roundAbilities[ev.seat].push(ev.ability)
-          abilityCounts.value[ev.seat][ev.ability] = (abilityCounts.value[ev.seat][ev.ability] ?? 0) + 1
+        case 'ability_used': {
+          const ability = ev.ability
+          if (!isAbility(ability)) break
+          roundAbilities[ev.seat].push(ability)
+          abilityCounts.value[ev.seat][ability] = (abilityCounts.value[ev.seat][ability] ?? 0) + 1
           if (
             you !== null &&
             ev.seat === you &&
-            ownAbilityPlayed?.ability === ev.ability &&
+            ownAbilityPlayed?.ability === ability &&
             performance.now() - ownAbilityPlayed.at < OWN_ECHO_MS
           )
             ownAbilityPlayed = null
-          else if (ABILITY_SFX[ev.ability]) abilitySound = { handle: playSfx(ABILITY_SFX[ev.ability]!), at: performance.now() }
+          else if (ABILITY_SFX[ability]) abilitySound = { handle: playSfx(ABILITY_SFX[ability]!), at: performance.now() }
           break
+        }
         case 'turn_started':
           if (you !== null && ev.seat === you) playSfx('turn')
           break

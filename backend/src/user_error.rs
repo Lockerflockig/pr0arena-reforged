@@ -8,14 +8,16 @@ use serde::Serialize;
 
 use crate::engine::{RuleError, SetupError};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct UserError {
     pub code: &'static str,
     pub message: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional, as = "Option<BTreeMap<String, String>>")]
     pub params: BTreeMap<&'static str, String>,
     /// Ursache, z.B. warum ein Spiel nicht starten konnte
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub cause: Option<Box<UserError>>,
 }
 

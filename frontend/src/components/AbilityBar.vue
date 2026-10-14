@@ -2,7 +2,7 @@
 // Chaos: alle Fähigkeiten immer sichtbar – mit Kosten. Wirkung und Grund, warum
 // eine gerade nicht geht, stehen im Tooltip. Die Regeln selbst prüft der Server; hier wird nur erklärt.
 import { computed } from 'vue'
-import type { Ability, GameView, Seat } from '../protocol'
+import { isAbility, type Ability, type GameView, type Seat } from '../protocol'
 import { ABILITIES } from '../modes'
 import { t, type Key } from '../i18n'
 
@@ -25,7 +25,7 @@ const scanning = computed(() => extra.value.scanning === true)
 const main = computed(() => props.view.allowed.find((a) => a.kind !== 'special') ?? null)
 const battleOptions = computed<Ability[]>(() => {
   const a = main.value
-  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []) : []
+  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []).filter(isAbility) : []
 })
 const scanAllowed = computed(() =>
   props.view.allowed.some((a) => a.kind === 'special' && a.name === 'scan'),

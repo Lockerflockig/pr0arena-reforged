@@ -2,7 +2,8 @@ use serde::{Deserialize, Serialize};
 
 /// Platz eines Spielers am Tisch. Wird als `0` / `1` serialisiert,
 /// damit das Frontend direkt `players[seat]` verwenden kann.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[ts(type = "0 | 1")]
 #[serde(into = "u8", try_from = "u8")]
 pub enum Seat {
     One,

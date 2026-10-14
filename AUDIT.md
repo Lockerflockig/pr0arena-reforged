@@ -77,7 +77,7 @@ Diese Punkte konnte ich mangels Zugang zum echten pr0data nicht verifizieren. Si
 | Prio | Punkt | Empfehlung |
 |---|---|---|
 | 🔶 hoch | **Keine automatisierten Frontend-Tests.** Bisher geprüft per Typprüfung, ESLint und manuell bzw. per Browser-Skript | Vitest für Stores/Logik, Playwright für Lobby → Spiel → Ende (auch mobil) |
-| 🔶 hoch | **Protokoll-Typen sind von Hand gespiegelt** (`frontend/src/protocol.ts` ↔ Rust). Der Plan sah Codegenerierung (`ts-rs`) vor, umgesetzt ist sie nicht | `ts-rs` einführen, sonst laufen beide Seiten bei Änderungen auseinander |
+| ✅ | *(erledigt: ts-rs, `frontend/src/generated`, CI prüft Aktualität)* **Protokoll-Typen sind von Hand gespiegelt** (`frontend/src/protocol.ts` ↔ Rust). Der Plan sah Codegenerierung (`ts-rs`) vor, umgesetzt ist sie nicht | `ts-rs` einführen, sonst laufen beide Seiten bei Änderungen auseinander |
 | 🔶 mittel | **Mobile Ansicht** nicht visuell geprüft (meine Browser-Ansicht war meist verdeckt) | Auf echten Handys testen, besonders Spielbrett und Fähigkeiten-Leiste |
 | 🔶 mittel | **Dialoge ohne Fokusfalle**: Tab springt aus Einstellungen/Historie heraus; Fokus kehrt nach dem Schließen nicht zurück | kleine Fokus-Hilfe für Dialoge |
 | 🔶 mittel | **Sitzungs-Token in `localStorage`** (12 h gültig). Ein eingeschleustes Skript (XSS) könnte es lesen. Die strenge CSP (nur eigene Skripte, keine Inline-Styles, kein `v-html`) macht das sehr unwahrscheinlich | Alternative: HttpOnly-Cookie über nginx – lohnt eher, wenn Sicherheit wichtiger als Einfachheit wird |

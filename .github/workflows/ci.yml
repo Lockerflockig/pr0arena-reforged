@@ -29,9 +29,20 @@ jobs:
       - name: clippy
         working-directory: backend
         run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Tests
+      # Der Ordner wird vorher geleert, damit auch Dateien zu gelöschten Typen auffallen
+      - name: Tests (erzeugt auch frontend/src/generated)
         working-directory: backend
-        run: cargo test --locked
+        run: |
+          rm -rf ../frontend/src/generated
+          cargo test --locked
+      - name: Protokoll-Typen aktuell?
+        run: |
+          if [ -n "$(git status --porcelain -- frontend/src/generated)" ]; then
+            git status --short -- frontend/src/generated
+            git diff -- frontend/src/generated
+            echo "::error::frontend/src/generated passt nicht zum Rust-Code – lokal 'cd backend && cargo test' ausführen und die Dateien committen"
+            exit 1
+          fi
 
   devapi:
     name: devapi (clippy, Tests)

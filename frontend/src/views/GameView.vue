@@ -2,7 +2,7 @@
 // Spielbrett für Spieler UND Zuschauer. Keine Spielregeln hier: Was klickbar ist,
 // steht in `view.allowed` vom Server. Lokal gemerkt wird nur die aktuelle Auswahl.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { Ability, AllowedAction, Card, CardId, ClientMsg } from '../protocol'
+import { isAbility, type Ability, type AllowedAction, type Card, type CardId, type ClientMsg } from '../protocol'
 import { send } from '../services/connection'
 import { useGameStore } from '../stores/game'
 import { useSettingsStore } from '../stores/settings'
@@ -88,7 +88,7 @@ watch(clickable, (ids) => {
 })
 const battleOptions = computed<Ability[]>(() => {
   const a = main.value
-  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []) : []
+  return a && (a.kind === 'attack' || a.kind === 'defend') ? (a.abilities ?? []).filter(isAbility) : []
 })
 watch(battleOptions, (opts) => {
   if (ability.value && !opts.includes(ability.value)) ability.value = null

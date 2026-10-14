@@ -8,7 +8,7 @@ use super::seat::Seat;
 ///
 /// Regel: Events gehen unverändert an alle Teilnehmer und dürfen daher
 /// **nur öffentliche Informationen** enthalten (keine verdeckten Karten).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Event {
     Mulliganed { seat: Seat, count: usize },
@@ -25,6 +25,7 @@ pub enum Event {
         winner: Option<Seat>,
         /// Gewinner bekommt keinen Punkt (z.B. Chaos-Schild)
         #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
         blocked: bool,
     },
     /// Fähigkeit eingesetzt (z.B. Chaos: overload, shield, scan)

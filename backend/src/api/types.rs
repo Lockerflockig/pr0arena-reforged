@@ -57,7 +57,7 @@ pub struct RandomDeckInfo {
 }
 
 /// Rundenprotokoll im bisherigen pr0data-Format.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, ts_rs::TS)]
 pub struct RoundLog {
     pub round_number: u64,
     pub player1_card_id: u32,
@@ -70,25 +70,31 @@ pub struct RoundLog {
 }
 
 /// Spielergebnis – wird an pr0data gemeldet und von dort als Historie geladen.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, ts_rs::TS)]
 pub struct GameResult {
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub id: Option<i64>,
     pub winner_id: i64,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub winner_username: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub winner_avatar: Option<String>,
     pub loser_id: i64,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub loser_username: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub loser_avatar: Option<String>,
     #[serde(default)]
     pub winner_points: u32,
     #[serde(default)]
     pub loser_points: u32,
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub fought_at: Option<String>,
     #[serde(default)]
     pub winner_deck_id: i64,
@@ -101,8 +107,10 @@ pub struct GameResult {
     pub pvp_flag: u8,
     /// Bei KI-Spielen: ID des menschlichen Spielers
     #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
     pub human_id: Option<i64>,
     #[serde(rename(serialize = "raw_data"), alias = "raw_data", skip_serializing_if = "Option::is_none", default)]
+    #[ts(rename = "raw_data", optional)]
     pub data: Option<Vec<RoundLog>>,
 }
 

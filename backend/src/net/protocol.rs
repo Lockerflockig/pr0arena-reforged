@@ -17,7 +17,8 @@ use crate::engine::{Action, Event, GameView, ModeInfo};
 use crate::leaderboard::LeaderboardEntry;
 use crate::settings::DeckRules;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ts_rs::TS)]
+#[ts(export)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     /// Erste Nachricht: JWT von pr0data
@@ -52,21 +53,21 @@ pub enum ClientMsg {
     CheckDeck { deck_id: i64 },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct UserInfo {
     pub id: i64,
     pub name: String,
     pub avatar: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct QueueEntry {
     pub name: String,
     pub avatar: String,
     pub mode: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct GameSummary {
     pub game_id: String,
     pub mode: String,
@@ -75,26 +76,29 @@ pub struct GameSummary {
 }
 
 /// Öffentliche Infos zu einem Spieler im Spiel.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct PlayerInfo {
     pub name: String,
     pub avatar: String,
     pub bot: bool,
     /// Bei KI: wessen Deck sie spielt
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub deck_owner: Option<String>,
     /// Name des gespielten Decks
     pub deck_name: String,
     pub connected: bool,
     /// Sekunden, bis ein getrennter Spieler automatisch verliert
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub forfeits_in: Option<u64>,
     /// Rundentimer, solange dieser Spieler handeln muss
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub turn_timer: Option<TurnTimer>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize, ts_rs::TS)]
 pub struct TurnTimer {
     /// Restzeit beim Senden
     pub remaining_ms: u64,
@@ -104,7 +108,8 @@ pub struct TurnTimer {
     pub missed: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[ts(export)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMsg {
     Session {
@@ -118,6 +123,7 @@ pub enum ServerMsg {
         /// Funktionen für alle an/aus (Dev-Panel)
         features: BTreeMap<String, bool>,
         /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
+        #[ts(type = "unknown")]
         assets: serde_json::Value,
         /// Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
         /// einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
@@ -129,6 +135,7 @@ pub enum ServerMsg {
         bots_enabled: bool,
         deck_rules: DeckRules,
         features: BTreeMap<String, bool>,
+        #[ts(type = "unknown")]
         assets: serde_json::Value,
     },
     Lobby {
@@ -170,6 +177,7 @@ pub enum ServerMsg {
     DeckCheck {
         deck_id: i64,
         #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         problem: Option<UserError>,
     },
     Deck {

@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use super::seat::Seat;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 pub enum EndReason {
     /// Punktelimit erreicht
@@ -23,7 +23,7 @@ pub enum EndReason {
     Admin,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct Outcome {
     /// `None` = Unentschieden bzw. keine Wertung
     pub winner: Option<Seat>,

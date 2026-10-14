@@ -2,18 +2,18 @@ use serde::{Deserialize, Serialize};
 
 /// Instanz-ID einer Karte innerhalb eines Spiels.
 /// Wird pro Spiel zufällig vergeben und verrät daher nichts über die Deck-Reihenfolge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ts_rs::TS)]
 #[serde(transparent)]
 pub struct CardId(pub u32);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Stat {
     pub name: String,
     pub value: u32,
 }
 
 /// Karte im Spiel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Card {
     pub id: CardId,
     pub base_card_id: u32,

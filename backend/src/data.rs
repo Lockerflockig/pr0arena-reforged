@@ -9,14 +9,14 @@ use crate::api::types::{ApiCard, ApiCombatValue, GameResult, RandomDeckInfo, Sav
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct DeckInfo {
     pub id: i64,
     pub name: String,
 }
 
 /// Karte in der Sammlung eines Users (Deck-Editor).
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct OwnedCard {
     /// ID des Exemplars (kommt ins Deck)
     pub id: i64,
