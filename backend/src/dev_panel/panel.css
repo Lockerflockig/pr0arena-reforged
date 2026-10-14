@@ -113,6 +113,8 @@ dialog::backdrop { background: rgba(2, 3, 8, 0.6); }
 .pwform h2 { font-size: 15px; margin: 0; }
 .pwform label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 .row-end { display: flex; gap: 8px; justify-content: flex-end; }
+.ask-text { margin: 0; white-space: pre-line; line-height: 1.45; max-width: 420px; }
+button.danger-btn { background: var(--bad); border-color: var(--bad); color: #1a0308; }
 
 /* ---------- Karten ---------- */
 table.cards { width: 100%; border-collapse: collapse; }

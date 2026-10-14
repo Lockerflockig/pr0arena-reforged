@@ -65,19 +65,24 @@ defineEmits<{ pick: [stat: string] }>()
 .stat strong {
   font-size: 1.1rem;
 }
-.stat:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
 .stat .base {
   color: var(--faint);
   font-size: 0.85rem;
 }
-.stat .boosted,
-.stat:hover:not(:disabled) .boosted {
+.stat .boosted {
   color: var(--ability);
 }
-.stat:hover:not(:disabled) > span {
-  color: var(--text);
+/* nur mit Maus (auf Touch-Geräten bleibt :hover nach dem Antippen hängen) */
+@media (hover: hover) and (pointer: fine) {
+  .stat:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .stat:hover:not(:disabled) .boosted {
+    color: var(--ability);
+  }
+  .stat:hover:not(:disabled) > span {
+    color: var(--text);
+  }
 }
 </style>

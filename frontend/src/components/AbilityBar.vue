@@ -156,9 +156,11 @@ const list: Ability[] = ['scan', 'overload', 'shield']
   min-width: 120px;
   text-align: left;
 }
-.ability:hover:not(.off) {
-  border-color: var(--ability);
-  background: rgba(166, 139, 255, 0.24);
+@media (hover: hover) and (pointer: fine) {
+  .ability:hover:not(.off) {
+    border-color: var(--ability);
+    background: rgba(166, 139, 255, 0.24);
+  }
 }
 .ability.on,
 .ability.active {

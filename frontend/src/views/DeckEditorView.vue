@@ -8,6 +8,7 @@ import { useSessionStore } from '../stores/session'
 import { setLabel, setOrder } from '../sets'
 import StatOverlay from '../components/StatOverlay.vue'
 import { t, tp } from '../i18n'
+import { askConfirm } from '../utils/confirm'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -19,7 +20,6 @@ const loaded = reactive(new Set<string>())
 /** Set-Filter: '' = alle */
 const setFilter = ref('')
 const sortBy = ref<'name' | 'set'>('set')
-const confirmDelete = ref(false)
 
 onMounted(() => {
   // bei jedem Öffnen neu: Kartenwerte können sich im Dev-Panel geändert haben (bis dahin bleibt die alte Liste stehen)
@@ -97,20 +97,18 @@ function chooseVariant(g: Group, id: number) {
   if (card && g.chosen && g.chosen.id !== id) deck.toggle(card)
 }
 
-function leaveAllowed(): boolean {
-  return !deck.dirty || window.confirm(t('editor.discardChanges'))
+async function leaveAllowed(): Promise<boolean> {
+  return !deck.dirty || (await askConfirm(t('editor.discardChanges'), { ok: t('editor.discard'), danger: true }))
 }
 
-function openDeck(id: number) {
-  if (id === deck.deckId || !leaveAllowed()) return
-  confirmDelete.value = false
+async function openDeck(id: number) {
+  if (id === deck.deckId || !(await leaveAllowed())) return
   deck.busy = true
   send({ type: 'get_deck', deck_id: id })
 }
 
-function newDeck() {
-  if (!leaveAllowed()) return
-  confirmDelete.value = false
+async function newDeck() {
+  if (!(await leaveAllowed())) return
   deck.startNew()
 }
 
@@ -120,15 +118,16 @@ function save() {
   send({ type: 'save_deck', deck_id: deck.deckId, name: deck.name.trim(), card_ids: deck.cardIds })
 }
 
-function remove() {
+async function remove() {
   if (deck.deckId === null) return
-  confirmDelete.value = false
+  const ok = await askConfirm(t('editor.deleteConfirm', { name: deck.name.trim() || '–' }), { ok: t('common.delete'), danger: true })
+  if (!ok || deck.deckId === null) return
   deck.busy = true
   send({ type: 'delete_deck', deck_id: deck.deckId })
 }
 
-function back() {
-  if (!leaveAllowed()) return
+async function back() {
+  if (!(await leaveAllowed())) return
   deck.startNew()
   lobby.page = 'main'
 }
@@ -165,12 +164,7 @@ function back() {
             <span v-if="(deck.dirty || deck.disabledCount) && deck.problem" class="hint warn">{{ deck.problem }}</span>
             <button class="primary" :disabled="!deck.dirty || !!deck.problem || deck.busy" @click="save">{{ t('common.save') }}</button>
             <template v-if="deck.deckId !== null">
-              <button v-if="!confirmDelete" class="danger" :disabled="deck.busy" @click="confirmDelete = true">{{ t('common.delete') }}</button>
-              <span v-else class="confirm">
-                {{ t('editor.reallyDelete') }}
-                <button class="danger" @click="remove">{{ t('common.yes') }}</button>
-                <button @click="confirmDelete = false">{{ t('common.no') }}</button>
-              </span>
+              <button class="danger" :disabled="deck.busy" @click="remove">{{ t('common.delete') }}</button>
             </template>
           </div>
         </section>
@@ -329,8 +323,7 @@ input {
   min-width: 220px;
   font-size: 1.1rem;
 }
-.actions,
-.confirm {
+.actions {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -360,9 +353,11 @@ input {
   object-fit: cover;
   border-radius: var(--radius-sm);
 }
-.mini:hover {
-  border-color: var(--bad);
-  text-decoration: line-through;
+@media (hover: hover) and (pointer: fine) {
+  .mini:hover {
+    border-color: var(--bad);
+    text-decoration: line-through;
+  }
 }
 .mini.off {
   border-color: var(--warn);

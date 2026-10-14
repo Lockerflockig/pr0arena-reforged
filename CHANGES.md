@@ -5,6 +5,22 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Touch: Hover überall nur mit Maus · eigene Bestätigungsdialoge
+
+**Ergebnis:**
+- Auf Touch-Geräten blieb `:hover` nach dem Antippen hängen und überdeckte Markierungen, z.B. ausgewählte Chips (Mensch/KI, Modus, Sprache), weil `button:hover` spezifischer ist als `.chip.on`. Alle Hover-Regeln (Buttons, Eingaben, Fähigkeiten, Eigenschaften, Deck-Liste) gelten jetzt nur mit Maus.
+- Statt der Browser-Abfrage („Abbrechen / OK“) überall eigene Dialoge mit klaren Buttons („Verwerfen“, „Löschen“, „Beenden“ …); Esc bricht ab. Im Spiel: ungespeicherte Deck-Änderungen, Deck löschen, Aufgeben (vorher eingeklappte Bestätigung in der Kopfzeile). Im Dev-Panel und Test-Admin alle Lösch-, Beenden-, Zurücksetzen- und Import-Abfragen.
+- Nicht ersetzbar: die Abfrage des Browsers beim Verlassen der Seite mit ungespeicherten Änderungen (Dev-Panel) – die gibt der Browser selbst vor.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/style.css`, `components/AbilityBar.vue`, `StatPicker.vue`, `views/DeckEditorView.vue` | Hover nur mit Maus. |
+| `frontend/src/utils/confirm.ts`, `components/ConfirmDialog.vue` | **Neu:** `askConfirm()` und Dialog. |
+| `frontend/src/App.vue`, `views/GameView.vue`, `views/DeckEditorView.vue`, `i18n/*` | Dialoge statt `confirm` bzw. eingeklappter Bestätigung. |
+| `backend/src/dev_panel/panel.js`, `panel.css`, `devapi/admin.html` | `ask()` mit `<dialog>` statt `confirm`. |
+
+---
+
 ## Zweisprachig: Deutsch und Englisch
 
 **Ergebnis:**

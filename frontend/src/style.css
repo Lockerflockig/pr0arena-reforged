@@ -198,10 +198,14 @@ a.button {
     opacity var(--fast);
 }
 
-button:hover:not(:disabled),
-a.button:hover {
-  border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.1);
+/* Hover nur mit Maus: auf Touch-Geräten bleibt :hover nach dem Antippen hängen und überdeckte
+   z.B. die Markierung ausgewählter Chips (.chip.on) */
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled),
+  a.button:hover {
+    border-color: var(--line-strong);
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 button:active:not(:disabled),
@@ -238,10 +242,12 @@ a.button.primary:active {
   box-shadow: 1px 1px 0 rgba(94, 231, 255, 0.28);
 }
 
-button.primary:hover:not(:disabled),
-a.button.primary:hover {
-  background: #8af0ff;
-  border-color: #8af0ff;
+@media (hover: hover) and (pointer: fine) {
+  button.primary:hover:not(:disabled),
+  a.button.primary:hover {
+    background: #8af0ff;
+    border-color: #8af0ff;
+  }
 }
 
 button.danger {
@@ -258,11 +264,13 @@ button.link {
   padding: 6px 8px;
 }
 
-button.ghost:hover:not(:disabled),
-button.link:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--surface);
-  border-color: transparent;
+@media (hover: hover) and (pointer: fine) {
+  button.ghost:hover:not(:disabled),
+  button.link:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--surface);
+    border-color: transparent;
+  }
 }
 
 /* Schalter-Chips (z.B. Fähigkeiten, Mensch/KI) */
@@ -296,9 +304,11 @@ select {
   transition: border-color var(--fast);
 }
 
-input:hover,
-select:hover {
-  border-color: var(--line-strong);
+@media (hover: hover) and (pointer: fine) {
+  input:hover,
+  select:hover {
+    border-color: var(--line-strong);
+  }
 }
 
 select option {

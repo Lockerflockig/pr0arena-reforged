@@ -26,6 +26,13 @@
   .win { color: var(--accent); } .tag { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); }
   details summary { cursor: pointer; color: var(--muted); }
   table.rounds { margin-top: 6px; font-size: 13px; } table.rounds td { padding: 3px 8px; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 0; }
+  dialog::backdrop { background: rgba(2, 3, 8, 0.6); }
+  .pwform { display: grid; gap: 14px; padding: 16px; min-width: 280px; }
+  .ask-text { margin: 0; white-space: pre-line; line-height: 1.45; max-width: 420px; }
+  .row-end { display: flex; gap: 8px; justify-content: flex-end; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #04121a; }
+  button.danger-btn { background: var(--bad); border-color: var(--bad); color: #1a0308; }
   #msg { position: fixed; right: 16px; bottom: 16px; padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); display: none; }
 </style>
 </head>
@@ -67,6 +74,37 @@
 <div id="msg"></div>
 
 <script>
+
+/** Bestätigungsdialog im Stil der Seite statt confirm() (das zeigt „Abbrechen / OK“ des Browsers) */
+function ask(text, okLabel, danger = false) {
+  return new Promise((resolve) => {
+    const ok = el('button', { className: danger ? 'danger-btn' : 'primary', textContent: okLabel })
+    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
+    const dlg = el('dialog', { className: 'ask' },
+      el('form', { method: 'dialog', className: 'pwform' },
+        el('p', { className: 'ask-text', textContent: text }),
+        el('div', { className: 'row-end' }, cancel, ok),
+      ),
+    )
+    const done = (v) => {
+      dlg.close()
+      dlg.remove()
+      resolve(v)
+    }
+    ok.addEventListener('click', (e) => {
+      e.preventDefault()
+      done(true)
+    })
+    cancel.addEventListener('click', () => done(false))
+    dlg.addEventListener('cancel', (e) => {
+      e.preventDefault()
+      done(false)
+    })
+    document.body.append(dlg)
+    dlg.showModal()
+    ok.focus()
+  })
+}
 
 async function api(path, options = {}) {
   const res = await fetch('/admin/api' + path, {
@@ -127,7 +165,7 @@ async function loadGames() {
 }
 
 async function endGame(g, result, label) {
-  if (!confirm(`Spiel ${g.players.map((p) => p.name).join(' vs ')} beenden: ${label}?`)) return
+  if (!(await ask(`Spiel ${g.players.map((p) => p.name).join(' vs ')} beenden: ${label}?`, 'Beenden', true))) return
   try { await api(`/games/${g.game_id}/end`, { method: 'POST', body: JSON.stringify({ result }) }); notify('Spiel beendet: ' + label); setTimeout(loadGames, 500) }
   catch (e) { notify(e.message, true) }
 }
@@ -158,13 +196,13 @@ async function createUser(ev) {
 }
 
 async function newLink(u) {
-  if (!confirm(`Neuen Login-Link für ${u.name}? Der alte funktioniert dann nicht mehr.`)) return
+  if (!(await ask(`Neuen Login-Link für ${u.name}? Der alte funktioniert dann nicht mehr.`, 'Neuen Link erstellen'))) return
   try { await api(`/users/${u.id}/new-link`, { method: 'POST' }); notify('Neuer Link erstellt'); loadUsers() }
   catch (e) { notify(e.message, true) }
 }
 
 async function deleteUser(u) {
-  if (!confirm(`${u.name} mit allen Karten und Decks löschen? Die Spielergebnisse bleiben in der Historie.`)) return
+  if (!(await ask(`${u.name} mit allen Karten und Decks löschen? Die Spielergebnisse bleiben in der Historie.`, 'Löschen', true))) return
   try { await api(`/users/${u.id}`, { method: 'DELETE' }); notify(`${u.name} gelöscht`); loadUsers() }
   catch (e) { notify(e.message, true) }
 }
@@ -202,13 +240,13 @@ async function loadHistory() {
 }
 
 async function deleteResult(r) {
-  if (!confirm(`Ergebnis ${r.winner.name} gegen ${r.loser.name} (${r.fought_at}) löschen?`)) return
+  if (!(await ask(`Ergebnis ${r.winner.name} gegen ${r.loser.name} (${r.fought_at}) löschen?`, 'Löschen', true))) return
   try { await api(`/history/${r.id}`, { method: 'DELETE' }); notify('Ergebnis gelöscht'); loadHistory() }
   catch (e) { notify(e.message, true) }
 }
 
 async function resetHistory() {
-  if (!confirm('Alle Spielergebnisse löschen? Historie und Bestenliste beginnen neu.')) return
+  if (!(await ask('Alle Spielergebnisse löschen? Historie und Bestenliste beginnen neu.', 'Alle löschen', true))) return
   try { await api('/history', { method: 'DELETE' }); notify('Historie zurückgesetzt'); loadHistory() }
   catch (e) { notify(e.message, true) }
 }

@@ -23,6 +23,37 @@ function notify(text, bad = false) {
   notify.t = setTimeout(() => (m.style.display = 'none'), bad ? 8000 : 3000)
 }
 
+/** Bestätigungsdialog im Stil der Seite statt confirm() (das zeigt „Abbrechen / OK“ des Browsers) */
+function ask(text, okLabel, danger = false) {
+  return new Promise((resolve) => {
+    const ok = el('button', { className: danger ? 'danger-btn' : 'primary', textContent: okLabel })
+    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
+    const dlg = el('dialog', { className: 'ask' },
+      el('form', { method: 'dialog', className: 'pwform' },
+        el('p', { className: 'ask-text', textContent: text }),
+        el('div', { className: 'row-end' }, cancel, ok),
+      ),
+    )
+    const done = (v) => {
+      dlg.close()
+      dlg.remove()
+      resolve(v)
+    }
+    ok.addEventListener('click', (e) => {
+      e.preventDefault()
+      done(true)
+    })
+    cancel.addEventListener('click', () => done(false))
+    dlg.addEventListener('cancel', (e) => {
+      e.preventDefault()
+      done(false)
+    })
+    document.body.append(dlg)
+    dlg.showModal()
+    ok.focus()
+  })
+}
+
 async function api(path, options = {}) {
   // location.origin statt relativer URL: funktioniert auch, wenn die Seite mit user:pw@ in der Adresse geöffnet wurde
   const res = await fetch(location.origin + '/dev/api' + path, {
@@ -515,7 +546,7 @@ async function uploadFiles() {
 
 async function deleteAsset(name) {
   const used = usedBy(name)
-  if (!confirm(name + ' löschen?' + (used ? '\nWird benutzt für: ' + used + ' – dort entfernt.' : ''))) return
+  if (!(await ask(name + ' löschen?' + (used ? '\nWird benutzt für: ' + used + ' – dort entfernt.' : ''), 'Löschen', true))) return
   try {
     assets = await api('/assets/files/' + encodeURIComponent(name), { method: 'DELETE' })
     // Verweise auch aus der ungespeicherten Bearbeitung entfernen
@@ -633,7 +664,7 @@ function renderNotes() {
   const cards = published.map((n, i) => {
     const remove = el('button', { className: 'small', textContent: 'Entfernen' })
     remove.addEventListener('click', async () => {
-      if (!confirm('„' + n.title + '“ aus den Patchnotes entfernen?')) return
+      if (!(await ask('„' + n.title + '“ aus den Patchnotes entfernen?', 'Entfernen', true))) return
       await saveNotes(published.filter((_, j) => j !== i), 'Entfernt')
     })
     const edit = el('button', { className: 'small', textContent: 'In den Editor', title: 'Zum Bearbeiten in den Editor laden (danach erneut veröffentlichen)' })
@@ -805,7 +836,7 @@ function renderAccounts() {
       }
     }, 'small')
     const del = button('Löschen', async () => {
-      if (!confirm('Konto ' + a.username + ' löschen?')) return
+      if (!(await ask('Konto ' + a.username + ' löschen?', 'Löschen', true))) return
       try {
         accountsData = await api('/accounts/' + encodeURIComponent(a.username), { method: 'DELETE' })
         renderAccounts()
@@ -974,7 +1005,7 @@ document.getElementById('cardSearch').addEventListener('input', () => cardsData 
 document.getElementById('cardSet').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardOwnOnly').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardsReset').addEventListener('click', async () => {
-  if (!confirm('Alle eigenen Kartenwerte entfernen? Danach gelten wieder die Werte von pr0data.')) return
+  if (!(await ask('Alle eigenen Kartenwerte entfernen? Danach gelten wieder die Werte von pr0data.', 'Zurücksetzen', true))) return
   try {
     cardsData = await api('/cards/reset', { method: 'POST' })
     renderCards()
@@ -1032,7 +1063,7 @@ function renderImport(result, applied) {
   const apply = button('Ausgewählte übernehmen', async () => {
     const sections = Object.entries(boxes).filter(([, b]) => b.checked).map(([s]) => s)
     if (!sections.length) return notify('Nichts ausgewählt', true)
-    if (!confirm('Ausgewählte Bereiche übernehmen? Die bisherigen Werte dieser Bereiche werden ersetzt.')) return
+    if (!(await ask('Ausgewählte Bereiche übernehmen? Die bisherigen Werte dieser Bereiche werden ersetzt.', 'Übernehmen'))) return
     try {
       const res = await api('/import', { method: 'POST', body: JSON.stringify({ data: importData, sections, apply: true }) })
       renderImport(res, true)

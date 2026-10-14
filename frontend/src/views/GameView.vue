@@ -18,6 +18,7 @@ import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
 import CardPreview from '../components/CardPreview.vue'
 import { t } from '../i18n'
+import { askConfirm } from '../utils/confirm'
 import { playerName } from '../utils/players'
 
 const game = useGameStore()
@@ -62,7 +63,6 @@ function onOppCardClick(card: Card) {
 const picked = ref<CardId | null>(null)
 const mulligan = ref<Set<CardId>>(new Set())
 const ability = ref<Ability | null>(null)
-const confirmForfeit = ref(false)
 watch(
   () => {
     const v = game.view
@@ -148,9 +148,8 @@ function scan() {
   game.playOwnAbility('scan')
   act({ type: 'action', action: { kind: 'special', name: 'scan' } })
 }
-function forfeit() {
-  confirmForfeit.value = false
-  send({ type: 'forfeit' })
+async function forfeit() {
+  if (await askConfirm(t('game.forfeitConfirm'), { ok: t('game.forfeit'), danger: true })) send({ type: 'forfeit' })
 }
 function leave() {
   if (game.isSpectator && !view.value.outcome) send({ type: 'spectate_leave' })
@@ -240,11 +239,7 @@ const endClass = computed(() => {
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <button v-if="game.isSpectator" class="ghost" @click="leave">{{ t('game.leave') }}</button>
         <template v-else-if="!view.outcome">
-          <button v-if="!confirmForfeit" class="ghost" @click="confirmForfeit = true">{{ t('game.forfeit') }}</button>
-          <span v-else class="confirm">
-            <button class="danger" @click="forfeit">{{ t('game.forfeit') }}</button>
-            <button class="ghost" @click="confirmForfeit = false">{{ t('common.cancel') }}</button>
-          </span>
+          <button class="ghost" @click="forfeit">{{ t('game.forfeit') }}</button>
         </template>
       </div>
     </header>
@@ -424,8 +419,7 @@ const endClass = computed(() => {
 .info {
   font-size: 0.82rem;
 }
-.menu,
-.confirm {
+.menu {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -634,11 +628,6 @@ const endClass = computed(() => {
   }
   .menu button {
     padding: 6px 10px;
-  }
-  /* „Wirklich aufgeben?“ bekommt eine eigene Zeile, statt die Gegnerleiste zu quetschen */
-  .menu:has(.confirm) {
-    grid-column: 1 / -1;
-    justify-content: center;
   }
   .hand {
     gap: 6px;
