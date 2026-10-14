@@ -176,6 +176,7 @@ async fn run(socket: WebSocket, app: Arc<App>) {
         decks,
         modes: snapshot.modes(),
         bots_enabled: snapshot.bots_enabled,
+        deck_rules: snapshot.deck_rules,
         features: snapshot.features.clone(),
         assets: app.hub.assets.manifest(),
         game_id: app.hub.current_game(user.id),
@@ -188,6 +189,9 @@ async fn run(socket: WebSocket, app: Arc<App>) {
     let mut ping = tokio::time::interval(cfg.ping_interval);
     let mut last_pong = Instant::now();
     let mut limit = RateLimit::new(cfg.expensive_cooldown);
+    // Eigene Drossel für die Deck-Prüfung der Lobby, damit sie das Anmelden nicht blockiert.
+    // Gedrosselt → keine Antwort; das Anmelden prüft ohnehin noch einmal.
+    let mut check_limit = RateLimit::new(cfg.expensive_cooldown);
 
     loop {
         tokio::select! {
@@ -204,6 +208,7 @@ async fn run(socket: WebSocket, app: Arc<App>) {
                         continue;
                     }
                     match serde_json::from_str::<ClientMsg>(&text) {
+                        Ok(ClientMsg::CheckDeck { .. }) if !check_limit.allow_expensive() => {}
                         Ok(msg) if is_expensive(&msg) && !limit.allow_expensive() => {
                             outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
                         }
@@ -269,7 +274,19 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
         ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } => Err(UserError::new("already_logged_in", "Bereits angemeldet")),
-        ClientMsg::QueueJoin { mode, deck_id, vs_bot } => hub.queue_join(user.id, mode, deck_id, vs_bot),
+        // Erst prüfen, ob das Deck den aktuellen Regeln entspricht (Sets, Größe) – sonst gar nicht anmelden
+        ClientMsg::QueueJoin { mode, deck_id, vs_bot } => match hub.check_deck(user.id, deck_id).await {
+            Ok(()) => hub.queue_join(user.id, mode, deck_id, vs_bot),
+            Err(e) => {
+                out.send(ServerMsg::DeckCheck { deck_id, problem: Some(e.clone()) });
+                Err(e)
+            }
+        },
+        ClientMsg::CheckDeck { deck_id } => {
+            let problem = hub.check_deck(user.id, deck_id).await.err();
+            out.send(ServerMsg::DeckCheck { deck_id, problem });
+            Ok(())
+        }
         ClientMsg::QueueLeave => {
             hub.queue_leave(user.id);
             Ok(())

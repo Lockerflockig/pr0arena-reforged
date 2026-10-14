@@ -150,8 +150,14 @@ async fn start(disconnect_grace: Duration) -> (SocketAddr, Arc<FakeData>) {
 }
 
 async fn start_with(cfg: Config) -> (SocketAddr, Arc<FakeData>) {
+    start_with_overrides(cfg, json!({})).await
+}
+
+/// Mit Dev-Panel-Einstellungen (Format wie `settings.toml`)
+async fn start_with_overrides(cfg: Config, overrides: Value) -> (SocketAddr, Arc<FakeData>) {
     let data = Arc::new(FakeData::default());
     let settings = Arc::new(SettingsStore::new(None).unwrap());
+    settings.set_overrides(overrides).unwrap();
     let hub = Hub::new(data.clone(), settings, cfg);
     let app = Arc::new(App {
         hub,
@@ -545,4 +551,34 @@ async fn expensive_requests_are_throttled() {
     let err = a.expect("error").await;
     assert_eq!(err["message"], "Bitte kurz warten");
     assert_eq!(err["code"], "please_wait", "Code fürs Übersetzen im Frontend");
+}
+
+#[tokio::test]
+async fn deck_breaking_the_size_rule_cannot_queue_and_gets_a_hint() {
+    // Fake-Decks haben 12 Karten
+    let (addr, _) = start_with_overrides(config(Duration::from_secs(60)), json!({ "decks": { "exact_cards": 15 } })).await;
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(session["deck_rules"]["exact_cards"], 15, "Regeln kommen mit der Session");
+
+    a.send(json!({ "type": "check_deck", "deck_id": 10 })).await;
+    let check = a.expect("deck_check").await;
+    assert_eq!((check["deck_id"].as_i64(), check["problem"]["code"].as_str()), (Some(10), Some("deck_size_exact")), "{check}");
+    assert_eq!(check["problem"]["params"]["count"], "12");
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let check = a.expect("deck_check").await;
+    assert_eq!(check["problem"]["code"], "deck_size_exact");
+    let err = a.expect("error").await;
+    assert_eq!(err["code"], "deck_size_exact", "{err}");
+    assert!(a.recv(Duration::from_millis(300)).await.is_none_or(|m| m["type"] != "game"), "kein Spiel gestartet");
+}
+
+#[tokio::test]
+async fn deck_matching_the_rules_checks_ok() {
+    let (addr, _) = start_with_overrides(config(Duration::from_secs(60)), json!({ "decks": { "min_cards": 10, "max_cards": 12 } })).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "check_deck", "deck_id": 10 })).await;
+    let check = a.expect("deck_check").await;
+    assert!(check["problem"].is_null(), "{check}");
 }

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import type { OwnedCard } from '../protocol'
 import { send } from '../services/connection'
-import { MAX_NAME_CHARS, useDeckStore } from '../stores/decks'
+import { MAX_NAME_CHARS, deckRuleText, useDeckStore } from '../stores/decks'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { setLabel, setOrder } from '../sets'
@@ -48,8 +48,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 onMounted(() => {
   // bei jedem Öffnen neu: Kartenwerte können sich im Dev-Panel geändert haben (bis dahin bleibt die alte Liste stehen)
   send({ type: 'get_collection' })
-  if (deck.deckId === null && !deck.dirty) deck.startNew()
+  // aus der Lobby („Deck bearbeiten“): dieses Deck öffnen
+  const wanted = lobby.editDeckId
+  lobby.editDeckId = null
+  if (wanted !== null && wanted !== deck.deckId && !deck.dirty) {
+    deck.busy = true
+    // Der Server drosselt teure Anfragen (EXPENSIVE_COOLDOWN_MS, Standard 800 ms) – direkt nach
+    // get_collection käme sonst „Bitte kurz warten“
+    openTimer = setTimeout(() => send({ type: 'get_deck', deck_id: wanted }), 1000)
+  } else if (deck.deckId === null && !deck.dirty) deck.startNew()
 })
+let openTimer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(openTimer))
+
+const ruleText = computed(() => deckRuleText(session.deckRules))
 
 /** Sammlung gruppiert nach Basiskarte – jede Basiskarte darf nur einmal ins Deck */
 interface Group {
@@ -184,8 +196,10 @@ async function back() {
             :aria-label="t('editor.namePlaceholder')"
           />
           <div class="actions">
-            <span class="hint">{{ tp('editor.cardCount', deck.cardIds.length) }}</span>
-            <span v-if="(deck.dirty || deck.disabledCount) && deck.problem" class="hint warn">{{ deck.problem }}</span>
+            <span class="hint" :class="{ warn: deck.sizeProblem && deck.cardIds.length > 0 }">
+              {{ tp('editor.cardCount', deck.cardIds.length) }}<template v-if="ruleText"> · {{ ruleText }}</template>
+            </span>
+            <span v-if="(deck.dirty || deck.disabledCount || (deck.deckId !== null && deck.sizeProblem)) && deck.problem" class="hint warn">{{ deck.problem }}</span>
             <button class="primary" :disabled="!deck.dirty || !!deck.problem || deck.busy" @click="save">{{ t('common.save') }}</button>
             <template v-if="deck.deckId !== null">
               <button class="danger" :disabled="deck.busy" @click="remove">{{ t('common.delete') }}</button>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { send, logout } from '../services/connection'
+import { send, logout, serverText } from '../services/connection'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { useSettingsStore } from '../stores/settings'
@@ -44,7 +44,22 @@ const modeName = (id: string) => modeLabel(id, session.modes.find((m) => m.id ==
 const historyMode = (id: string) => modeName(id === 'ai' ? 'classic' : id.replace(/_ai$/, ''))
 const selectedMode = computed(() => session.modes.find((m) => m.id === session.modeId) ?? null)
 const busy = computed(() => !!lobby.queuedMode || lobby.startingGame)
-const canPlay = computed(() => !!session.modeId && session.deckId !== null && !busy.value)
+// Gewähltes Deck prüfen lassen (Sets, Deckgröße) – bei Wechsel und wenn sich die Regeln ändern
+watch(
+  () => [session.deckId, session.deckChecks, session.status] as const,
+  ([id, checks, status]) => {
+    if (id !== null && status === 'online' && !(id in checks)) send({ type: 'check_deck', deck_id: id })
+  },
+  { immediate: true },
+)
+const deckProblemText = computed(() => (session.deckProblem ? serverText(session.deckProblem) : null))
+function editDeck() {
+  lobby.editDeckId = session.deckId
+  lobby.page = 'decks'
+}
+const canPlay = computed(
+  () => !!session.modeId && session.deckId !== null && !session.deckProblem && !busy.value,
+)
 const waitingInMyMode = computed(() =>
   lobby.queue.filter((q) => q.mode === session.modeId && q.name !== session.user?.name),
 )
@@ -151,6 +166,10 @@ function formatDate(s?: string) {
             </button>
           </div>
         </div>
+        <p v-if="deckProblemText" class="deck-problem" role="alert">
+          {{ deckProblemText }}
+          <button class="ghost link-accent" @click="editDeck">{{ t('lobby.editDeck') }}</button>
+        </p>
 
         <div class="cta">
           <template v-if="lobby.queuedMode">
@@ -363,6 +382,11 @@ select {
 .seg {
   display: flex;
   gap: 6px;
+}
+.deck-problem {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  color: var(--warn);
 }
 .cta {
   margin-top: 16px;

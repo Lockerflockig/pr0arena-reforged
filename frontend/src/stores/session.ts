@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import type { DeckInfo, ModeInfo, ServerMsg, UserInfo } from '../protocol'
+import { computed, ref } from 'vue'
+import type { DeckInfo, DeckRules, ModeInfo, ServerMsg, ServerText, UserInfo } from '../protocol'
 import { applyLiveAssets } from '../utils/liveAssets'
 
 export type Status = 'connecting' | 'reconnecting' | 'online' | 'login_required' | 'replaced'
@@ -43,11 +43,19 @@ export const useSessionStore = defineStore('session', () => {
   const feature = (name: string) => features.value[name] !== false
   const deckId = ref<number | null>(null)
   const modeId = ref<string | null>(null)
+  /** Erlaubte Deckgröße (Dev-Panel) */
+  const deckRules = ref<DeckRules>({ min_cards: 0, max_cards: 0, exact_cards: 0 })
+  /** Ergebnis von `check_deck` je Deck: `null` = spielbar, fehlt = noch nicht geprüft */
+  const deckChecks = ref<Record<number, ServerText | null>>({})
+  /** Warum das gewählte Deck gerade nicht spielen darf (`null` = darf bzw. noch unbekannt) */
+  const deckProblem = computed(() => (deckId.value === null ? null : (deckChecks.value[deckId.value] ?? null)))
   const toasts = ref<Toast[]>([])
   let toastSeq = 0
 
   function setDecks(list: DeckInfo[]) {
     decks.value = list
+    // nach Speichern/Löschen im Editor neu prüfen
+    deckChecks.value = {}
     const saved = Number(remembered(DECK_KEY))
     if (!list.some((d) => d.id === deckId.value)) {
       deckId.value = list.find((d) => d.id === saved)?.id ?? list[0]?.id ?? null
@@ -63,6 +71,7 @@ export const useSessionStore = defineStore('session', () => {
       type: 'config',
       modes: msg.modes,
       bots_enabled: msg.bots_enabled,
+      deck_rules: msg.deck_rules,
       features: msg.features ?? {},
       assets: msg.assets,
     })
@@ -72,6 +81,9 @@ export const useSessionStore = defineStore('session', () => {
   function onConfig(msg: Extract<ServerMsg, { type: 'config' }>) {
     modes.value = msg.modes
     botsEnabled.value = msg.bots_enabled
+    if (msg.deck_rules) deckRules.value = msg.deck_rules
+    // Sets oder Deckgröße können sich geändert haben → Decks neu prüfen
+    deckChecks.value = {}
     features.value = msg.features
     applyLiveAssets(msg.assets)
     const savedMode = remembered(MODE_KEY)
@@ -83,6 +95,10 @@ export const useSessionStore = defineStore('session', () => {
   function selectDeck(id: number) {
     deckId.value = id
     remember(DECK_KEY, String(id))
+  }
+
+  function deckChecked(id: number, problem: ServerText | null) {
+    deckChecks.value = { ...deckChecks.value, [id]: problem }
   }
 
   function selectMode(id: string) {
@@ -112,6 +128,10 @@ export const useSessionStore = defineStore('session', () => {
     feature,
     deckId,
     modeId,
+    deckRules,
+    deckChecks,
+    deckProblem,
+    deckChecked,
     toasts,
     setDecks,
     onSession,

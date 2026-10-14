@@ -206,6 +206,8 @@ export type ClientMsg =
   | { type: 'get_deck'; deck_id: number }
   | { type: 'save_deck'; deck_id: number | null; name: string; card_ids: number[] }
   | { type: 'delete_deck'; deck_id: number }
+  /** Darf mit dem Deck gerade gespielt werden? → `deck_check` */
+  | { type: 'check_deck'; deck_id: number }
 
 export interface GameMsg {
   type: 'game'
@@ -221,6 +223,13 @@ export interface LiveAssets {
   sfx?: Partial<Record<string, string>>
   music?: Partial<Record<'lobby' | 'game', { file: string; start: number; fade: number }[]>>
   background?: { file: string; dim: number } | null
+}
+
+/** Karten pro Deck; 0 = keine Grenze, `exact_cards` hat Vorrang vor min/max */
+export interface DeckRules {
+  min_cards: number
+  max_cards: number
+  exact_cards: number
 }
 
 /** Fehler/Hinweis vom Server: `code` wird übersetzt, `message` ist der deutsche Rückfall */
@@ -239,6 +248,8 @@ export type ServerMsg =
       decks: DeckInfo[]
       modes: ModeInfo[]
       bots_enabled: boolean
+      /** Erlaubte Deckgröße (Dev-Panel) */
+      deck_rules?: DeckRules
       /** Funktionen für alle an/aus (Dev-Panel); fehlt = an */
       features?: Record<string, boolean>
       /** Musik, Soundeffekte, Hintergrund aus dem Dev-Panel */
@@ -246,7 +257,14 @@ export type ServerMsg =
       /** laufendes Spiel (nach Reconnect); null = keins */
       game_id: string | null
     }
-  | { type: 'config'; modes: ModeInfo[]; bots_enabled: boolean; features: Record<string, boolean>; assets?: LiveAssets }
+  | {
+      type: 'config'
+      modes: ModeInfo[]
+      bots_enabled: boolean
+      deck_rules?: DeckRules
+      features: Record<string, boolean>
+      assets?: LiveAssets
+    }
   | { type: 'lobby'; queue: QueueEntry[]; games: GameSummary[] }
   | { type: 'queued'; mode: string }
   | { type: 'queue_left' }
@@ -257,6 +275,8 @@ export type ServerMsg =
   | { type: 'history'; matches: MatchResult[] }
   | { type: 'leaderboard'; entries: LeaderboardEntry[] }
   | { type: 'collection'; cards: OwnedCard[]; disabled_sets: string[] }
+  /** Antwort auf `check_deck` (auch beim Anmelden): `problem` = warum das Deck nicht spielen darf */
+  | { type: 'deck_check'; deck_id: number; problem?: ServerText }
   | { type: 'deck'; deck: DeckDetail }
   | { type: 'deck_saved'; deck_id: number }
   | { type: 'deck_deleted'; deck_id: number }

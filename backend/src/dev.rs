@@ -894,12 +894,17 @@ fn schema() -> Value {
             bool_("features.end_effects", "Effekte am Spielende"),
             bool_("features.touch_preview", "Handy: Kartenvorschau beim Halten"),
         ]},
-        { "title": "Kartensets", "hint": "aus = Karten können nicht ins Deck und fallen beim Spielstart heraus", "fields": [
+        { "title": "Kartensets", "hint": "aus = Karten können nicht ins Deck; Decks mit solchen Karten können nicht spielen (Hinweis in der Lobby). Die KI lässt sie weg.", "fields": [
             bool_("sets.classic", "Classic"),
             bool_("sets.allstars", "Allstars"),
             bool_("sets.u1l", "U1L"),
             bool_("sets.u6heroes", "U6 Heroes"),
             bool_("sets.unbreakable_bonds", "Unbreakable Bonds"),
+        ]},
+        { "title": "Decks", "hint": "Anzahl Karten pro Deck, 0 = keine Grenze. „genau“ hat Vorrang vor min./max. Gilt beim Speichern und beim Anmelden zum Spiel.", "fields": [
+            int("decks.min_cards", "mindestens", 0, crate::settings::MAX_DECK_CARDS),
+            int("decks.max_cards", "höchstens", 0, crate::settings::MAX_DECK_CARDS),
+            int("decks.exact_cards", "genau", 0, crate::settings::MAX_DECK_CARDS),
         ]},
         { "title": "Classic", "fields": [
             bool_("modes.classic.enabled", "aktiv"),

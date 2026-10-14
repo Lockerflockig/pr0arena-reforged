@@ -6,8 +6,9 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::data::{DataSource, OwnedCard};
+use crate::engine::CardTemplate;
+use crate::settings::{DeckRules, Snapshot};
 use crate::user_error::UserError;
-use crate::settings::Snapshot;
 
 pub const MAX_NAME_CHARS: usize = 40;
 
@@ -19,12 +20,14 @@ pub struct DeckDetail {
 }
 
 /// Prüft ein Deck gegen die Sammlung des Users. Gibt den bereinigten Namen zurück.
-/// Regeln: Name nicht leer, nur eigene Karten, jede Basiskarte höchstens einmal, keine Karten aus ausgeschalteten Sets.
+/// Regeln: Name nicht leer, nur eigene Karten, jede Basiskarte höchstens einmal, keine Karten aus
+/// ausgeschalteten Sets, Deckgröße laut Einstellungen.
 pub fn validate(
     name: &str,
     card_ids: &[i64],
     owned: &[OwnedCard],
     set_enabled: impl Fn(Option<&str>) -> bool,
+    rules: DeckRules,
 ) -> Result<String, UserError> {
     let name = name.trim();
     if name.is_empty() {
@@ -57,7 +60,28 @@ pub fn validate(
                 .with("card", &card.name));
         }
     }
+    rules.check(card_ids.len())?;
     Ok(name.to_string())
+}
+
+/// Darf mit diesem Deck gespielt werden? (Anmelden zum Spiel und Spielstart)
+/// Prüft die aktuellen Einstellungen: keine Karten aus ausgeschalteten Sets, Deckgröße.
+pub fn check_playable(cards: &[CardTemplate], settings: &Snapshot) -> Result<(), UserError> {
+    let off: Vec<&str> = cards.iter().filter(|c| !settings.set_enabled(c.set.as_deref())).map(|c| c.name.as_str()).collect();
+    if !off.is_empty() {
+        const SHOWN: usize = 3;
+        let mut names = off.iter().take(SHOWN).copied().collect::<Vec<_>>().join(", ");
+        if off.len() > SHOWN {
+            names.push_str(", …");
+        }
+        return Err(UserError::new(
+            "deck_has_disabled_sets",
+            format!("Dein Deck enthält {} Karte(n) aus ausgeschalteten Sets ({names}) – im Deck-Editor austauschen", off.len()),
+        )
+        .with("count", off.len())
+        .with("cards", names));
+    }
+    settings.deck_rules.check(cards.len())
 }
 
 fn api_err(code: &'static str, action: &'static str) -> impl Fn(crate::api::ApiError) -> UserError {
@@ -95,7 +119,7 @@ pub async fn save(
         owned_deck_name(data, user_id, id).await?;
     }
     let owned = data.user_cards(user_id).await.map_err(api_err("collection_load_failed", "Sammlung laden"))?;
-    let name = validate(name, card_ids, &owned, |s| settings.set_enabled(s))?;
+    let name = validate(name, card_ids, &owned, |s| settings.set_enabled(s), settings.deck_rules)?;
     data.save_deck(user_id, deck_id, &name, card_ids).await.map_err(api_err("deck_save_failed", "Speichern"))
 }
 
@@ -112,17 +136,43 @@ mod tests {
         OwnedCard { id, base_card_id: base, name: format!("K{base}"), variant: None, image_url: String::new(), set: None, stats: Vec::new() }
     }
 
+    const FREE: DeckRules = DeckRules { min_cards: 0, max_cards: 0, exact_cards: 0 };
+
     #[test]
     fn validation_rules() {
         let owned = [card(1, 10), card(2, 20), card(3, 10)];
         let all = |_: Option<&str>| true;
-        assert_eq!(validate("  Mein Deck ", &[1, 2], &owned, all), Ok("Mein Deck".into()));
-        assert!(validate("   ", &[1], &owned, all).is_err(), "leerer Name");
-        assert!(validate(&"x".repeat(41), &[1], &owned, all).is_err(), "Name zu lang");
-        assert!(validate("D", &[], &owned, all).is_err(), "leeres Deck");
-        assert!(validate("D", &[1, 1], &owned, all).is_err(), "Exemplar doppelt");
-        assert_eq!(validate("D", &[1, 3], &owned, all).unwrap_err().code, "card_variant_duplicate", "Basiskarte doppelt");
-        assert_eq!(validate("D", &[99], &owned, all).unwrap_err().code, "card_not_owned", "fremde Karte");
+        assert_eq!(validate("  Mein Deck ", &[1, 2], &owned, all, FREE), Ok("Mein Deck".into()));
+        assert!(validate("   ", &[1], &owned, all, FREE).is_err(), "leerer Name");
+        assert!(validate(&"x".repeat(41), &[1], &owned, all, FREE).is_err(), "Name zu lang");
+        assert!(validate("D", &[], &owned, all, FREE).is_err(), "leeres Deck");
+        assert!(validate("D", &[1, 1], &owned, all, FREE).is_err(), "Exemplar doppelt");
+        assert_eq!(validate("D", &[1, 3], &owned, all, FREE).unwrap_err().code, "card_variant_duplicate", "Basiskarte doppelt");
+        assert_eq!(validate("D", &[99], &owned, all, FREE).unwrap_err().code, "card_not_owned", "fremde Karte");
+    }
+
+    #[test]
+    fn deck_size_is_checked_on_save() {
+        let owned = [card(1, 10), card(2, 20)];
+        let all = |_: Option<&str>| true;
+        let two = DeckRules { exact_cards: 2, ..FREE };
+        assert_eq!(validate("D", &[1], &owned, all, two).unwrap_err().code, "deck_size_exact");
+        assert!(validate("D", &[1, 2], &owned, all, two).is_ok());
+    }
+
+    fn template(name: &str, set: Option<&str>) -> CardTemplate {
+        CardTemplate { base_card_id: 1, name: name.into(), image_url: String::new(), stats: Vec::new(), set: set.map(Into::into) }
+    }
+
+    #[test]
+    fn playable_check_names_cards_from_disabled_sets_and_checks_size() {
+        let settings = crate::settings::test_snapshot(serde_json::json!({ "sets": { "allstars": false }, "decks": { "min_cards": 3 } }));
+        let deck = [template("A", Some("allstars")), template("B", Some("classic")), template("C", None)];
+        let e = check_playable(&deck, &settings).unwrap_err();
+        assert_eq!((e.code, e.params["count"].as_str(), e.params["cards"].as_str()), ("deck_has_disabled_sets", "1", "A"));
+        assert_eq!(check_playable(&deck[1..], &settings).unwrap_err().code, "deck_too_small");
+        let ok = [template("B", Some("classic")), template("C", None), template("D", None)];
+        assert!(check_playable(&ok, &settings).is_ok());
     }
 
     #[test]
@@ -131,7 +181,7 @@ mod tests {
         off.set = Some("allstars".into());
         let owned = [off, card(2, 20)];
         let no_allstars = |s: Option<&str>| s != Some("allstars");
-        assert_eq!(validate("D", &[1], &owned, no_allstars).unwrap_err().code, "card_set_disabled");
-        assert!(validate("D", &[2], &owned, no_allstars).is_ok(), "Karte ohne Set ist immer erlaubt");
+        assert_eq!(validate("D", &[1], &owned, no_allstars, FREE).unwrap_err().code, "card_set_disabled");
+        assert!(validate("D", &[2], &owned, no_allstars, FREE).is_ok(), "Karte ohne Set ist immer erlaubt");
     }
 }

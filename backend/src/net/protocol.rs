@@ -15,6 +15,7 @@ use crate::data::{DeckInfo, OwnedCard};
 use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
 use crate::leaderboard::LeaderboardEntry;
+use crate::settings::DeckRules;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -47,6 +48,8 @@ pub enum ClientMsg {
         card_ids: Vec<i64>,
     },
     DeleteDeck { deck_id: i64 },
+    /// Darf mit diesem Deck gerade gespielt werden? → `deck_check`
+    CheckDeck { deck_id: i64 },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -97,6 +100,8 @@ pub enum ServerMsg {
         decks: Vec<DeckInfo>,
         modes: Vec<ModeInfo>,
         bots_enabled: bool,
+        /// Erlaubte Deckgröße (Dev-Panel)
+        deck_rules: DeckRules,
         /// Funktionen für alle an/aus (Dev-Panel)
         features: BTreeMap<String, bool>,
         /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
@@ -109,6 +114,7 @@ pub enum ServerMsg {
     Config {
         modes: Vec<ModeInfo>,
         bots_enabled: bool,
+        deck_rules: DeckRules,
         features: BTreeMap<String, bool>,
         assets: serde_json::Value,
     },
@@ -146,6 +152,12 @@ pub enum ServerMsg {
         cards: Vec<OwnedCard>,
         /// Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
         disabled_sets: Vec<String>,
+    },
+    /// Antwort auf `check_deck`: `problem` = warum nicht gespielt werden darf
+    DeckCheck {
+        deck_id: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        problem: Option<UserError>,
     },
     Deck {
         deck: DeckDetail,

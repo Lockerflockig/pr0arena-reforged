@@ -220,6 +220,7 @@ impl Hub {
         let msg = ServerMsg::Config {
             modes: s.modes(),
             bots_enabled: s.bots_enabled,
+            deck_rules: s.deck_rules,
             features: s.features.clone(),
             assets: self.assets.manifest(),
         };
@@ -338,22 +339,33 @@ impl Hub {
         Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name }, cards))
     }
 
-    /// Lädt Spieler + Deck. Karten aus ausgeschalteten Sets werden herausgenommen.
+    /// Lädt Spieler + Deck. Ein Spielerdeck muss den aktuellen Regeln entsprechen (die Einstellungen
+    /// können sich seit dem Anmelden geändert haben). Beim KI-Deck werden Karten aus
+    /// ausgeschalteten Sets herausgenommen – die KI kann ihr Deck nicht anpassen.
     async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         let (who, mut cards) = self.load_seat_raw(seat).await?;
         self.cards.apply_templates(&mut cards);
         let settings = self.settings.get();
-        cards.retain(|c| settings.set_enabled(c.set.as_deref()));
-        if cards.is_empty() {
-            return Err(match seat {
-                Seat::Human { .. } => UserError::new("deck_only_disabled_sets", "Dein Deck enthält nur Karten aus ausgeschalteten Sets"),
-                Seat::Bot { .. } => UserError::new(
-                    "bot_deck_only_disabled_sets",
-                    "Das KI-Deck enthält nur Karten aus ausgeschalteten Sets – bitte erneut versuchen",
-                ),
-            });
+        match seat {
+            Seat::Human { .. } => crate::decks::check_playable(&cards, &settings)?,
+            Seat::Bot { .. } => {
+                cards.retain(|c| settings.set_enabled(c.set.as_deref()));
+                if cards.is_empty() {
+                    return Err(UserError::new(
+                        "bot_deck_only_disabled_sets",
+                        "Das KI-Deck enthält nur Karten aus ausgeschalteten Sets – bitte erneut versuchen",
+                    ));
+                }
+            }
         }
         Ok((who, cards))
+    }
+
+    /// Prüft vor dem Anmelden, ob mit dem Deck gespielt werden darf (Lobby-Hinweis und Warteschlange).
+    pub async fn check_deck(&self, user_id: i64, deck_id: i64) -> Result<(), UserError> {
+        let (_, mut cards) = self.load_human(user_id, deck_id).await?;
+        self.cards.apply_templates(&mut cards);
+        crate::decks::check_playable(&cards, &self.settings.get())
     }
 
     async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {

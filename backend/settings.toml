@@ -43,6 +43,13 @@ u6heroes = true
 unbreakable_bonds = true
 
 # Funktionen für alle Spieler an/aus (Standard: alle an)
+# Karten pro Deck (0 = keine Grenze). exact_cards hat Vorrang vor min/max.
+# Gilt beim Speichern im Deck-Editor und beim Anmelden zum Spiel.
+[decks]
+min_cards = 0
+max_cards = 0
+exact_cards = 0
+
 [features]
 leaderboard = true
 patchnotes = true

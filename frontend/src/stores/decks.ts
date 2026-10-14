@@ -3,10 +3,28 @@
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { DeckDetail, OwnedCard } from '../protocol'
+import type { DeckDetail, DeckRules, OwnedCard } from '../protocol'
 import { t, tp } from '../i18n'
+import { useSessionStore } from './session'
 
 export const MAX_NAME_CHARS = 40
+
+/** Deckgröße als Text, z.B. „genau 15 Karten“; `null` = keine Grenze */
+export function deckRuleText(r: DeckRules): string | null {
+  if (r.exact_cards > 0) return tp('editor.ruleExact', r.exact_cards)
+  if (r.min_cards > 0 && r.max_cards > 0) return t('editor.ruleRange', { min: r.min_cards, max: r.max_cards })
+  if (r.min_cards > 0) return tp('editor.ruleMin', r.min_cards)
+  if (r.max_cards > 0) return tp('editor.ruleMax', r.max_cards)
+  return null
+}
+
+/** Verstößt die Anzahl gegen die Deckgröße? (wie `DeckRules::check` im Server) */
+export function deckSizeProblem(r: DeckRules, n: number): string | null {
+  if (r.exact_cards > 0) return n === r.exact_cards ? null : t('editor.problemExact', { exact: r.exact_cards, n })
+  if (r.min_cards > 0 && n < r.min_cards) return t('editor.problemMin', { min: r.min_cards, n })
+  if (r.max_cards > 0 && n > r.max_cards) return t('editor.problemMax', { max: r.max_cards, n })
+  return null
+}
 
 export const useDeckStore = defineStore('decks', () => {
   const collection = ref<OwnedCard[] | null>(null)
@@ -34,6 +52,9 @@ export const useDeckStore = defineStore('decks', () => {
   /** Karten im Deck aus ausgeschalteten Sets */
   const disabledCount = computed(() => cards.value.filter(isDisabled).length)
 
+  const session = useSessionStore()
+  const sizeProblem = computed(() => deckSizeProblem(session.deckRules, cardIds.value.length))
+
   const dirty = computed(
     () =>
       name.value !== original.value.name ||
@@ -47,7 +68,7 @@ export const useDeckStore = defineStore('decks', () => {
     if (cardIds.value.length === 0) return t('editor.problemNoCards')
     const off = disabledCount.value
     if (off) return tp('editor.problemDisabled', off)
-    return null
+    return sizeProblem.value
   })
 
   function startNew() {
@@ -101,6 +122,7 @@ export const useDeckStore = defineStore('decks', () => {
     disabledSets,
     isDisabled,
     disabledCount,
+    sizeProblem,
     setCollection,
     deckId,
     name,

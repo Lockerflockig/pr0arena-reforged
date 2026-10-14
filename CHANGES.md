@@ -5,6 +5,36 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Decks: ausgeschaltete Sets sperren das Anmelden, Deckgröße einstellbar
+
+**Ergebnis:**
+- Enthält ein Deck Karten aus ausgeschalteten Sets, kann man sich damit **nicht mehr anmelden**.
+  - Bisher fielen solche Karten beim Spielstart still heraus.
+  - Die Lobby zeigt unter der Deck-Auswahl einen Hinweis mit den betroffenen Karten und dem Link „Deck bearbeiten →“, der das Deck direkt im Editor öffnet. Der Spielen-Button ist dann gesperrt.
+- **Deckgröße im Dev-Panel** (neuer Abschnitt „Decks“): mindestens, höchstens, genau. 0 heißt keine Grenze, „genau“ hat Vorrang. min > max wird abgelehnt.
+  - Gilt beim Speichern, beim Anmelden und beim Spielstart; die Einstellungen können sich ändern, während jemand wartet.
+  - Der Deck-Editor zeigt die Regel neben der Kartenzahl (z.B. „10 Karten · 5–15 Karten“) und nennt das Problem.
+- Die KI lässt Karten aus ausgeschalteten Sets weiter einfach weg, weil sie ihr Deck nicht anpassen kann.
+- Lokal im Browser geprüft (Allstars aus, 5–15 Karten): Deck mit Allstars-Karte, zu kleines Deck und gültiges Deck in Lobby und Editor.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/settings.rs` | `DeckRules` (`[decks]` min_cards/max_cards/exact_cards, 0–200) mit Prüfung, Standardwerte, `test_snapshot` für Tests. Tests. |
+| `backend/src/decks.rs` | `validate` prüft die Deckgröße. Neu `check_playable`: Karten aus ausgeschalteten Sets (mit Namen) und Deckgröße. Tests. |
+| `backend/src/hub.rs` | `check_deck` für Lobby und Anmelden. Beim Spielstart wird ein Spielerdeck geprüft statt gefiltert, die KI filtert weiter. `deck_rules` in `config`. |
+| `backend/src/net/protocol.rs`, `ws.rs` | `check_deck` → `deck_check`. `queue_join` prüft vorher. Eigene Drossel für `check_deck`. `deck_rules` in `session`. |
+| `backend/src/dev.rs` | Dev-Panel-Abschnitt „Decks“, Hinweis bei „Kartensets“ angepasst. |
+| `backend/settings.toml` | `[decks]` (alles 0 = wie bisher). |
+| `backend/tests/ws.rs` | Tests: zu großes/kleines Deck kann nicht anmelden (mit Hinweis), gültiges Deck ok. |
+| `frontend/src/protocol.ts`, `services/connection.ts` | `DeckRules`, `check_deck`/`deck_check`, `serverText` exportiert. |
+| `frontend/src/stores/session.ts` | `deckRules`, Prüfergebnis je Deck, `deckProblem`. |
+| `frontend/src/stores/decks.ts`, `stores/lobby.ts` | Regeltext und Größenprüfung im Editor. `editDeckId`, damit „Deck bearbeiten“ das Deck öffnet. |
+| `frontend/src/views/LobbyView.vue` | Deck prüfen bei Auswahl und bei Regeländerungen, Hinweis mit Link, Spielen gesperrt. |
+| `frontend/src/views/DeckEditorView.vue` | Regel neben der Kartenzahl, Problem auch bei gespeicherten Decks. Deck aus der Lobby öffnen (nach der Drossel von `get_collection`). |
+| `frontend/src/i18n/de.ts`, `en.ts` | Texte für Regeln, Probleme und neue Fehlercodes. |
+
+---
+
 ## KI: Rapidfire nur, wenn es die Runde dreht
 
 **Ergebnis:** Nach einem Scan setzte die KI Rapidfire ein, sobald „Rückstand + Bonus > 0“ war – ohne die Obergrenze 99. Bei 99 gegen 99 verschwendete sie so Energie (99 bleibt 99). Jetzt nur, wenn der Wert mit Bonus (max. 99) den besten Gegenwert wirklich übertrifft. Test für 99:99, 90:95, 80:95, 96:95.

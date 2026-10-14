@@ -55,7 +55,7 @@ function takeTokenFromUrl(): string | null {
 }
 
 /** Text einer Server-Meldung in der Sprache des Spielers (unbekannter Code → Text des Servers) */
-function serverText(e: ServerText): string {
+export function serverText(e: ServerText): string {
   if (!e.code) return e.message
   const own = tMaybe(`server.${e.code}`, e.message, e.params)
   return e.cause ? `${own}: ${serverText(e.cause)}` : own
@@ -203,6 +203,9 @@ function handle(msg: ServerMsg) {
       break
     case 'collection':
       useDeckStore().setCollection(msg.cards, msg.disabled_sets)
+      break
+    case 'deck_check':
+      session.deckChecked(msg.deck_id, msg.problem ?? null)
       break
     case 'deck':
       useDeckStore().loaded(msg.deck)

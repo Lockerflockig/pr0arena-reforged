@@ -11,9 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
+use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::data::DataSource;
+use crate::user_error::UserError;
 use crate::engine::ModeInfo;
 use crate::modes::Registry;
 
@@ -28,6 +30,8 @@ pub struct Snapshot {
     pub bots_enabled: bool,
     /// Ausgeschaltete Kartensets (`[sets] name = false`); Karten ohne Set sind immer aktiv
     pub disabled_sets: BTreeSet<String>,
+    /// Erlaubte Deckgröße (`[decks]`)
+    pub deck_rules: DeckRules,
     /// Alle bekannten Funktionen mit Zustand
     pub features: BTreeMap<String, bool>,
     /// Alle Ebenen zusammengeführt, inkl. Standardwerten – für das Dev-Panel
@@ -44,6 +48,70 @@ impl Snapshot {
     pub fn set_enabled(&self, set: Option<&str>) -> bool {
         set.is_none_or(|s| !self.disabled_sets.contains(s))
     }
+}
+
+/// Erlaubte Anzahl Karten im Deck. 0 = keine Grenze; `exact_cards` hat Vorrang vor min/max.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct DeckRules {
+    pub min_cards: u32,
+    pub max_cards: u32,
+    pub exact_cards: u32,
+}
+
+/// Obergrenze für alle drei Werte (Dev-Panel und Prüfung)
+pub const MAX_DECK_CARDS: u32 = 200;
+
+impl DeckRules {
+    pub fn check(&self, count: usize) -> Result<(), UserError> {
+        let n = count as u32;
+        if self.exact_cards > 0 {
+            if n != self.exact_cards {
+                return Err(UserError::new("deck_size_exact", format!("Ein Deck muss genau {} Karten haben (jetzt {n})", self.exact_cards))
+                    .with("exact", self.exact_cards)
+                    .with("count", n));
+            }
+            return Ok(());
+        }
+        if self.min_cards > 0 && n < self.min_cards {
+            return Err(UserError::new("deck_too_small", format!("Ein Deck braucht mindestens {} Karten (jetzt {n})", self.min_cards))
+                .with("min", self.min_cards)
+                .with("count", n));
+        }
+        if self.max_cards > 0 && n > self.max_cards {
+            return Err(UserError::new("deck_too_large", format!("Ein Deck darf höchstens {} Karten haben (jetzt {n})", self.max_cards))
+                .with("max", self.max_cards)
+                .with("count", n));
+        }
+        Ok(())
+    }
+}
+
+/// `[decks]`: min_cards, max_cards, exact_cards (0 = aus)
+fn deck_rules(v: &Value) -> Result<DeckRules, SettingsError> {
+    let invalid = |msg: String| SettingsError::Invalid(format!("decks: {msg}"));
+    match v {
+        Value::Null => return Ok(DeckRules::default()),
+        Value::Object(o) => {
+            if let Some(k) = o.keys().find(|k| !["min_cards", "max_cards", "exact_cards"].contains(&k.as_str())) {
+                return Err(invalid(format!("unbekannter Eintrag „{k}“")));
+            }
+        }
+        _ => return Err(invalid("muss eine Tabelle sein".into())),
+    }
+    let num = |key: &str| -> Result<u32, SettingsError> {
+        match &v[key] {
+            Value::Null => Ok(0),
+            other => match other.as_u64() {
+                Some(n) if n <= MAX_DECK_CARDS as u64 => Ok(n as u32),
+                _ => Err(invalid(format!("{key} muss 0–{MAX_DECK_CARDS} sein, nicht {other}"))),
+            },
+        }
+    };
+    let rules = DeckRules { min_cards: num("min_cards")?, max_cards: num("max_cards")?, exact_cards: num("exact_cards")? };
+    if rules.min_cards > 0 && rules.max_cards > 0 && rules.min_cards > rules.max_cards {
+        return Err(invalid(format!("min_cards ({}) ist größer als max_cards ({})", rules.min_cards, rules.max_cards)));
+    }
+    Ok(rules)
 }
 
 pub struct SettingsStore {
@@ -243,6 +311,7 @@ pub fn defaults() -> Value {
         "bots": { "enabled": true },
         "modes": crate::modes::defaults(),
         "sets": {},
+        "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
         "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(true))).collect::<serde_json::Map<_, _>>(),
     })
 }
@@ -250,6 +319,12 @@ pub fn defaults() -> Value {
 #[cfg(test)]
 fn build(file: &Value, api: Option<&Value>, source: &'static str) -> Result<Snapshot, SettingsError> {
     build_layers(file, api, &json!({}), source)
+}
+
+/// Snapshot aus einer `settings.toml`-artigen Tabelle (Tests anderer Module)
+#[cfg(test)]
+pub fn test_snapshot(file: Value) -> Snapshot {
+    build(&file, None, "test").expect("gültige Test-Einstellungen")
 }
 
 fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'static str) -> Result<Snapshot, SettingsError> {
@@ -289,6 +364,7 @@ fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'
         }
         _ => return Err(SettingsError::Invalid("[sets] muss eine Tabelle sein".into())),
     };
+    let deck_rules = deck_rules(&effective["decks"])?;
     let mut features: BTreeMap<String, bool> = FEATURES.iter().map(|f| (f.to_string(), true)).collect();
     match &effective["features"] {
         Value::Null => {}
@@ -307,7 +383,7 @@ fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'
 
     let mut with_defaults = defaults();
     merge(&mut with_defaults, &effective);
-    Ok(Snapshot { registry, bots_enabled, disabled_sets, features, effective: with_defaults, source })
+    Ok(Snapshot { registry, bots_enabled, disabled_sets, deck_rules, features, effective: with_defaults, source })
 }
 
 #[cfg(test)]
@@ -362,6 +438,24 @@ mod tests {
         assert_eq!(snap.registry.list().len(), 3);
         let empty = build(&json!({}), None, "standard").unwrap();
         assert!(empty.bots_enabled);
+    }
+
+    #[test]
+    fn deck_rules_parse_and_check() {
+        assert_eq!(build(&json!({}), None, "standard").unwrap().deck_rules, DeckRules::default());
+        let snap = build(&json!({ "decks": { "min_cards": 10, "max_cards": 20 } }), None, "datei").unwrap();
+        let r = snap.deck_rules;
+        assert_eq!(r.check(9).unwrap_err().code, "deck_too_small");
+        assert!(r.check(10).is_ok() && r.check(20).is_ok());
+        assert_eq!(r.check(21).unwrap_err().code, "deck_too_large");
+        let exact = DeckRules { min_cards: 10, max_cards: 20, exact_cards: 15 };
+        assert_eq!(exact.check(10).unwrap_err().code, "deck_size_exact", "genau hat Vorrang");
+        assert!(exact.check(15).is_ok());
+        assert!(DeckRules::default().check(1).is_ok());
+
+        for bad in [json!({ "min_cards": 20, "max_cards": 10 }), json!({ "exact_cards": 999 }), json!({ "min": 3 }), json!({ "max_cards": "x" })] {
+            assert!(build(&json!({ "decks": bad }), None, "datei").is_err(), "{bad}");
+        }
     }
 
     #[test]
