@@ -1,0 +1,89 @@
+# Prüft jeden Push und Pull Request: Backend, devapi, Frontend und bekannte Sicherheitslücken.
+# Formatierung (cargo fmt) wird bewusst noch nicht geprüft – der Code nutzt breitere Zeilen als
+# rustfmt-Standard; erst nach einer Entscheidung für einen Stil (rustfmt.toml) einschalten.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  backend:
+    name: Backend (clippy, Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: clippy
+        working-directory: backend
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        working-directory: backend
+        run: cargo test --locked
+
+  devapi:
+    name: devapi (clippy, Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: devapi
+      - name: clippy
+        working-directory: devapi
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        working-directory: devapi
+        run: cargo test --locked
+
+  frontend:
+    name: Frontend (ESLint, Typen, Build, npm audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: ESLint
+        run: npx eslint .
+      - name: Typprüfung + Build
+        run: npm run build
+      # Nur ausgelieferte Abhängigkeiten; Funde in Entwicklungswerkzeugen stehen in AUDIT.md
+      - name: npm audit
+        run: npm audit --omit=dev
+
+  rust-audit:
+    name: Rust-Abhängigkeiten (cargo audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Backend
+        working-directory: backend
+        run: cargo audit
+      - name: devapi
+        working-directory: devapi
+        run: cargo audit

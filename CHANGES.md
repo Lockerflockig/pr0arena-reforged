@@ -5,6 +5,31 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## CI (GitHub Actions) + Sicherheitsupdates der Rust-Abhängigkeiten
+
+**Ergebnis:**
+- Neuer Workflow `.github/workflows/ci.yml`, läuft bei jedem Push und Pull Request:
+  - Backend und devapi: `cargo clippy -D warnings`, `cargo test` (beide mit `--locked`).
+  - Frontend: ESLint, Typprüfung und Build, `npm audit --omit=dev`.
+  - `cargo audit` für Backend und devapi.
+- Alle Befehle lokal geprüft, alles grün.
+- `cargo fmt` wird noch **nicht** geprüft: 517 Abweichungen, weil der Code breitere Zeilen nutzt als rustfmt-Standard. Erst nach einer Stilentscheidung (`rustfmt.toml`) einschalten.
+- **`cargo audit` fand 17 Lücken** in Abhängigkeiten. Alle bis auf eine sind per `cargo update` innerhalb der erlaubten Versionen behoben, ohne Änderung an `Cargo.toml`:
+  - bytes, quinn-proto, rustls, rustls-webpki, time (Backend)
+  - rustls (devapi)
+  - dazu das „unsound“-rand 0.8 und das zurückgezogene spin
+- Ausnahme `rsa` (RUSTSEC-2023-0071, kein Fix verfügbar): kommt nur über jsonwebtoken herein. Wir nutzen ausschließlich HS256, deshalb begründet ignoriert in `.cargo/audit.toml`.
+- Private Repos: Actions-Minuten zählen gegen das GitHub-Kontingent.
+
+| Datei | Änderung |
+|---|---|
+| `.github/workflows/ci.yml` | **Neu:** Jobs Backend, devapi, Frontend, Rust-Audit. Cache für Cargo und npm. |
+| `backend/Cargo.lock`, `devapi/Cargo.lock` | Sicherheitsupdates (siehe oben). |
+| `backend/.cargo/audit.toml`, `devapi/.cargo/audit.toml` | **Neu:** `cargo audit` ignoriert nur RUSTSEC-2023-0071, mit Begründung. |
+| `AUDIT.md` | „Keine CI“ und „cargo audit“ erledigt. |
+
+---
+
 ## Rundentimer, KI mit Top-Decks, Ergebnisse in eigener DB, Musik auf dem Handy, Tastenkürzel
 
 Übernommen aus einer veralteten Arbeitskopie (`Desktop\pr0arena`) und an reforged angepasst: Dev-Panel statt devapi-Admin, Übersetzungen, Musik-Überblendung.

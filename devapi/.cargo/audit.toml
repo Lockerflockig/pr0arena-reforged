@@ -1,0 +1,9 @@
+# Konfiguration für `cargo audit` (lokal und in der CI).
+[advisories]
+ignore = [
+    # rsa – „Marvin Attack“ (Timing-Seitenkanal bei RSA-Entschlüsselung), es gibt keinen Fix.
+    # Kommt nur über jsonwebtoken (Feature rust_crypto) herein. Wir nutzen ausschließlich HS256
+    # (HMAC, auth/jwt.rs bzw. devapi Login) – RSA-Code wird nie ausgeführt. Neu prüfen, falls je
+    # RS*/PS*-Tokens dazukommen.
+    "RUSTSEC-2023-0071",
+]

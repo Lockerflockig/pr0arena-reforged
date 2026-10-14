@@ -102,9 +102,9 @@ Diese Punkte konnte ich mangels Zugang zum echten pr0data nicht verifizieren. Si
 | Prio | Punkt | Empfehlung |
 |---|---|---|
 | 🔶 mittel | **Basis-Images nicht fest gepinnt** (`rust:1-slim-bookworm`, `node:22-alpine`, `nginx-unprivileged:1-alpine`, `distroless`, `caddy:2-alpine`) | Für reproduzierbare Builds per Digest pinnen; regelmäßig aktualisieren |
-| 🔶 mittel | **Keine CI** (der alte GitHub-Workflow gehörte zum gelöschten Server) | Workflow: `cargo test`, `cargo clippy`, `npm run build`, `npm audit --omit=dev` |
+| ✅ | *(erledigt: `.github/workflows/ci.yml`)* **Keine CI** (der alte GitHub-Workflow gehörte zum gelöschten Server) | Workflow: `cargo test`, `cargo clippy`, `npm run build`, `npm audit --omit=dev` |
 | 🔶 niedrig | Verbleibende Funde in Entwicklungswerkzeugen (`@vue/eslint-config-typescript` → `fast-glob`/`micromatch`/`braces`) | brauchen ein Major-Update der ESLint-Konfiguration; betrifft nicht die ausgelieferte App |
-| ℹ️ | `cargo audit` ist lokal nicht installiert – Rust-Abhängigkeiten nicht auf bekannte Lücken geprüft | in CI ergänzen (`cargo install cargo-audit`) |
+| ✅ | *(erledigt: läuft in der CI)* `cargo audit` ist lokal nicht installiert – Rust-Abhängigkeiten nicht auf bekannte Lücken geprüft | in CI ergänzen (`cargo install cargo-audit`) |
 | ℹ️ | devapi läuft im Testserver als root (nur für Schreibrechte auf das SQLite-Volume) | ok für ein Testwerkzeug; nie öffentlich ohne `LOGIN_PASSWORD` betreiben |
 | ℹ️ | npm 12 führt das Installationsskript von `esbuild` nicht aus (`allowScripts`) | Build funktioniert trotzdem; im Docker-Build (npm 10) unproblematisch |
 
