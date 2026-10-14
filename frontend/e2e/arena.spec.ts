@@ -36,14 +36,9 @@ async function playToEnd(page: Page) {
 
 async function playAgainstAi(page: Page) {
   await page.getByRole('button', { name: 'KI', exact: true }).click()
-  // Der Server drosselt teure Anfragen (800 ms) – direkt nach dem Speichern eines Decks kommt
-  // sonst „Bitte kurz warten“. Wie ein Mensch: kurz warten und nochmal klicken.
-  const hand = page.locator('section.hand.mine')
-  for (let attempt = 0; attempt < 3 && !(await hand.isVisible()); attempt++) {
-    await page.getByRole('button', { name: 'Classic spielen' }).click()
-    await hand.waitFor({ timeout: 5_000 }).catch(() => {})
-  }
-  await expect(hand).toBeVisible({ timeout: 20_000 })
+  // Genau ein Klick – auch direkt nach dem Speichern eines Decks (eigene Drossel fürs Anmelden)
+  await page.getByRole('button', { name: 'Classic spielen' }).click()
+  await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
   await playToEnd(page)
   await expect(page.getByText(/^(SIEG|NIEDERLAGE)$/)).toBeVisible()
   await page.getByRole('button', { name: 'Zur Lobby' }).click()

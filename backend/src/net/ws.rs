@@ -68,12 +68,13 @@ impl RateLimit {
     }
 }
 
-/// Nachrichten, die pr0data-Aufrufe auslösen
+/// Nachrichten, die pr0data-Aufrufe auslösen (gemeinsame Drossel).
+/// `QueueJoin` und `CheckDeck` haben je eine eigene – sonst blockiert z.B. das Speichern
+/// eines Decks das direkt folgende Anmelden zum Spiel („Bitte kurz warten“).
 fn is_expensive(msg: &ClientMsg) -> bool {
     matches!(
         msg,
-        ClientMsg::QueueJoin { .. }
-            | ClientMsg::RefreshDecks
+        ClientMsg::RefreshDecks
             | ClientMsg::GetHistory
             | ClientMsg::GetLeaderboard
             | ClientMsg::GetCollection
@@ -192,6 +193,7 @@ async fn run(socket: WebSocket, app: Arc<App>) {
     // Eigene Drossel für die Deck-Prüfung der Lobby, damit sie das Anmelden nicht blockiert.
     // Gedrosselt → keine Antwort; das Anmelden prüft ohnehin noch einmal.
     let mut check_limit = RateLimit::new(cfg.expensive_cooldown);
+    let mut queue_limit = RateLimit::new(cfg.expensive_cooldown);
 
     loop {
         tokio::select! {
@@ -209,6 +211,9 @@ async fn run(socket: WebSocket, app: Arc<App>) {
                     }
                     match serde_json::from_str::<ClientMsg>(&text) {
                         Ok(ClientMsg::CheckDeck { .. }) if !check_limit.allow_expensive() => {}
+                        Ok(ClientMsg::QueueJoin { .. }) if !queue_limit.allow_expensive() => {
+                            outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
+                        }
                         Ok(msg) if is_expensive(&msg) && !limit.allow_expensive() => {
                             outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
                         }

@@ -5,6 +5,21 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Anmelden zum Spiel mit eigener Drossel
+
+**Ergebnis:**
+- Wer ein Deck speichert und sofort „spielen“ klickt, bekam „Bitte kurz warten“, weil alle teuren Anfragen sich eine 800-ms-Drossel teilten. Gefunden von den Ende-zu-Ende-Tests.
+- `queue_join` hat jetzt eine eigene Drossel, wie schon `check_deck`. Mehrfaches Anmelden direkt hintereinander bleibt gedrosselt, ebenso das übrige Anfrage-Limit pro Verbindung.
+- Der Ende-zu-Ende-Test klickt jetzt genau einmal; der Umweg „nochmal klicken“ ist entfernt.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/net/ws.rs` | `QueueJoin` raus aus der gemeinsamen Drossel, eigene `queue_limit`. |
+| `backend/tests/ws.rs` | Test: teure Anfrage → sofort anmelden klappt; zweites Anmelden sofort danach wird gedrosselt. |
+| `frontend/e2e/arena.spec.ts` | Ein Klick auf „Classic spielen“ statt Wiederholung. |
+
+---
+
 ## Frontend-Tests: Vitest (Logik) + Playwright (Ende-zu-Ende, Desktop + Handy)
 
 **Ergebnis:**

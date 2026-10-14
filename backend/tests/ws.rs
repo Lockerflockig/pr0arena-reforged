@@ -556,6 +556,20 @@ async fn expensive_requests_are_throttled() {
 }
 
 #[tokio::test]
+async fn saving_a_deck_does_not_block_joining_but_join_spam_is_throttled() {
+    let (addr, _) = start_with(config_with(Duration::from_secs(60), Duration::from_secs(5))).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    // teure Anfrage direkt vor dem Anmelden (wie Deck speichern → sofort spielen)
+    a.send(json!({ "type": "get_history" })).await;
+    a.expect("history").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    a.expect("queued").await;
+    // gleich nochmal anmelden: eigene Drossel greift
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    assert_eq!(a.expect("error").await["code"], "please_wait");
+}
+
+#[tokio::test]
 async fn deck_breaking_the_size_rule_cannot_queue_and_gets_a_hint() {
     // Fake-Decks haben 12 Karten
     let (addr, _) = start_with_overrides(config(Duration::from_secs(60)), json!({ "decks": { "exact_cards": 15 } })).await;
