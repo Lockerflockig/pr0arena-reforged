@@ -6,6 +6,7 @@ import { useSessionStore } from '../stores/session'
 import { useSettingsStore } from '../stores/settings'
 import { playSfx } from '../utils/audio'
 import { loadPatchnotes, markPatchnotesSeen, patchnotes, unseen } from '../utils/patchnotes'
+import { loadServerLayouts } from '../cardLayouts'
 import { localeTag, t } from '../i18n'
 import { modeName as modeLabel } from '../modes'
 import { playerName } from '../utils/players'
@@ -59,6 +60,8 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   // bei jedem Betreten der Lobby (z.B. nach einem Spiel): im Dev-Panel Veröffentlichtes kommt so ohne Neuladen an
   void loadPatchnotes()
+  // im Dev-Panel aufgezogene Wertfelder
+  void loadServerLayouts()
 })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 

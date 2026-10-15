@@ -13,6 +13,7 @@
   <nav>
     <button data-tab="settings" data-right="settings" hidden>Einstellungen</button>
     <button data-tab="cards" data-right="settings" hidden>Karten</button>
+    <button data-tab="layouts" data-right="settings" hidden>Kartenlayouts</button>
     <button data-tab="assets" data-right="assets" hidden>Assets</button>
     <button data-tab="tickets" data-right="tickets" hidden>Tickets <span id="ticketCount" class="count"></span></button>
     <button data-tab="integrity" data-right="integrity" hidden>Integrität <span id="integrityCount" class="count"></span></button>
@@ -132,6 +133,54 @@
     <div id="flagList"></div>
   </section>
 
+  <section id="layouts">
+    <p class="note">
+      Wertfelder für Kartenbilder, deren Werte das Spiel überdecken soll (Artworks, Promos, neue Sets). Bild laden,
+      Eigenschaft wählen und das Feld großzügig um die aufgedruckte Zahl ziehen – danach springt es zur nächsten.
+      Das <b>Muster</b> bestimmt, für welche Bilder das Layout gilt (<code>*</code> = beliebig): ein einzelnes Bild
+      (<code>*/artworks/fullart-41.PNG</code>) oder eine ganze Vorlage (<code>*/promo/*_common.png</code>).
+      Diese Layouts gehen den eingebauten vor. Die Hintergrundfarbe misst das Spiel selbst; die Rückfallfarbe gilt nur, wenn das nicht geht.
+      Die Vorschau hier nutzt eine Ersatzschrift für Orbitron – im Spiel kontrollieren.
+    </p>
+    <div class="cl-wrap">
+      <div class="group cl-list">
+        <h2>Gespeicherte Layouts <span id="clCount" class="muted"></span></h2>
+        <div class="newacc"><button id="clNew" class="primary">Neues Layout</button></div>
+        <div id="clList"></div>
+      </div>
+      <div class="group cl-editor">
+        <h2 id="clTitle">Neues Layout</h2>
+        <div class="newacc">
+          <input id="clUrl" class="cl-url" placeholder="Bild-URL (z.B. aus dem Deck-Editor: Rechtsklick → Bildadresse kopieren)" list="clImages">
+          <datalist id="clImages"></datalist>
+          <button id="clLoad">Laden</button>
+        </div>
+        <div class="newacc" id="clStats"></div>
+        <div class="cl-stage-wrap"><div id="clStage" class="cl-stage"><div class="empty">Kein Bild geladen</div></div></div>
+        <div class="newacc">
+          <button id="clSameSize" title="Alle Felder so groß wie REP">Gleiche Größe</button>
+          <button id="clAlign" title="Spalten links bündig (REP/DIP/AGG und END/TAC/ACT), Zeilen gleiche Höhe">Ausrichten</button>
+          <button id="clClear">Felder löschen</button>
+          <label><input id="clPreview" type="checkbox" checked> Vorschau (Testwerte)</label>
+        </div>
+        <div class="newacc cl-fields">
+          <label>Name <input id="clName" maxlength="80"></label>
+          <label>Muster <input id="clPattern" class="cl-pattern" maxlength="300"></label>
+          <span id="clMatch" class="muted"></span>
+        </div>
+        <div class="newacc cl-fields">
+          <label>Schrift <select id="clFont"><option value="classic">Classic (Segoe UI)</option><option value="techno">Neuere Sets (Orbitron)</option></select></label>
+          <label>Größe % <input id="clFontSize" type="number" step="0.1" min="0.5" max="20"></label>
+          <label>Stärke <select id="clWeight"><option>400</option><option>500</option><option selected>600</option><option>700</option></select></label>
+          <label>Abstand % <input id="clInset" type="number" step="0.1" min="0" max="10"></label>
+          <label>Textfarbe <input id="clColor" type="color" value="#f2f2f4"></label>
+          <label>Rückfallfarbe <input id="clBg" type="color" value="#10203a"></label>
+        </div>
+        <div class="newacc"><button id="clSave" class="primary">Speichern</button><span id="clInfo" class="muted"></span></div>
+      </div>
+    </div>
+  </section>
+
   <section id="cardbacks">
     <p class="note">
       Kartenrückseiten sehen Gegner und Zuschauer. Freischaltung: <b>Standard</b> (hat jeder), <b>Shop</b> (gegen Arena-Münzen),
@@ -173,6 +222,7 @@
         <option value="patchnotes">Patchnotes</option>
         <option value="integrity">Integrität</option>
         <option value="cardbacks">Kartenrückseiten</option>
+        <option value="card_layouts">Kartenlayouts</option>
       </select>
       <button id="logReload">Aktualisieren</button>
       <span class="spacer"></span>
@@ -209,6 +259,7 @@
       <div class="newacc">
         <label><input id="exSettings" type="checkbox" class="chk" checked> Spielmechaniken</label>
         <label><input id="exCards" type="checkbox" class="chk" checked> Kartenwerte</label>
+        <label><input id="exLayouts" type="checkbox" class="chk" checked> Kartenlayouts</label>
         <label><input id="exNotes" type="checkbox" class="chk" checked> Patchnotes</label>
         <button id="doExport" class="primary">Datei herunterladen</button>
       </div>

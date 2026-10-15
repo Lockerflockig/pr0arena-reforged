@@ -53,6 +53,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/import", post(import).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
         .route("/dev/api/changelog", get(changelog))
         .route("/dev/api/patchnotes", get(patchnotes).put(save_patchnotes))
+        .route("/dev/api/card-layouts", get(card_layouts_list))
+        .route("/dev/api/card-layouts/:id", put(card_layout_save).delete(card_layout_delete))
         .route("/dev/api/tickets", get(tickets_list))
         .route("/dev/api/integrity", get(integrity_overview))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
@@ -728,12 +730,72 @@ async fn cards_reset(State(app): State<Arc<App>>, headers: HeaderMap) -> Respons
     Json(app.hub.cards.view()).into_response()
 }
 
+// ==================== Kartenlayouts (Klick-Werkzeug) ====================
+
+async fn card_layouts_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("settings")) {
+        return r;
+    }
+    // bekannte Kartenbilder als Vorschläge (eine Edition je Karte – andere Bilder per URL)
+    let images: Vec<Value> = app.hub.cards.view()["cards"]
+        .as_array()
+        .map(|cards| cards.iter().map(|c| json!({ "name": c["name"], "image": c["image"], "set": c["set"] })).collect())
+        .unwrap_or_default();
+    let body = json!({ "layouts": app.hub.card_layouts.list(), "images": images, "stats": crate::card_layouts::STATS });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+async fn card_layout_save(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(l): Json<crate::card_layouts::CardLayoutDef>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if l.id != id {
+        return error(StatusCode::BAD_REQUEST, "ID passt nicht zur Adresse");
+    }
+    let (name, pattern) = (l.name.clone(), l.pattern.clone());
+    match app.hub.card_layouts.upsert(l, &me.username) {
+        Ok(old) => {
+            let what = if old.is_some() { "geändert" } else { "neu" };
+            app.hub.changelog.record(
+                &me.username,
+                "card_layouts",
+                vec![format!("Kartenlayout {what}: {name} ({pattern})")],
+                json!({ "id": id }),
+            );
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn card_layout_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.card_layouts.delete(&id) {
+        Ok(true) => {
+            app.hub.changelog.record(&me.username, "card_layouts", vec![format!("Kartenlayout gelöscht: {id}")], json!({ "id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::NOT_FOUND, "Layout gibt es nicht"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
+}
+
 // ==================== Export & Import ====================
 
 const EXPORT_FORMAT: &str = "pr0arena-dev-export";
 /// Bereiche (Spielmechaniken, Kartenbalancing, Patchnotes) mit dem Recht, das zum Importieren nötig ist.
 /// Exportieren darf jedes Konto. Assets laufen über die Server-Backups.
-const SECTIONS: &[(&str, &str)] = &[("settings", "settings"), ("cards", "settings"), ("patchnotes", "patchnotes")];
+const SECTIONS: &[(&str, &str)] =
+    &[("settings", "settings"), ("cards", "settings"), ("card_layouts", "settings"), ("patchnotes", "patchnotes")];
 
 #[derive(Deserialize)]
 struct ExportQuery {
@@ -756,6 +818,7 @@ async fn export(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query
         let v = match s {
             "settings" => app.hub.settings.overrides(),
             "cards" => app.hub.cards.export(),
+            "card_layouts" => serde_json::to_value(app.hub.card_layouts.list()).unwrap_or_default(),
             _ => app.hub.patchnotes.get(),
         };
         sections.insert(s.into(), v);
@@ -790,6 +853,19 @@ fn import_section(app: &App, section: &str, data: &Value, apply: bool) -> Result
             Ok((settings_lines(&before, &after).0, Vec::new()))
         }
         "cards" => app.hub.cards.import(data, apply),
+        "card_layouts" => {
+            let list: Vec<crate::card_layouts::CardLayoutDef> =
+                serde_json::from_value(data.clone()).map_err(|e| format!("Kartenlayouts: {e}"))?;
+            for l in &list {
+                crate::card_layouts::validate(l).map_err(|e| format!("Kartenlayout {}: {e}", l.id))?;
+            }
+            let before = app.hub.card_layouts.list();
+            let lines = if before == list { Vec::new() } else { vec![format!("Kartenlayouts: {} (bisher {})", list.len(), before.len())] };
+            if apply {
+                app.hub.card_layouts.replace(list)?;
+            }
+            Ok((lines, Vec::new()))
+        }
         _ => {
             crate::patchnotes::validate(data)?;
             let before = app.hub.patchnotes.get();

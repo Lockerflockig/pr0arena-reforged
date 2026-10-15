@@ -288,6 +288,7 @@ const tabLoaders = {
   tickets: () => loadTickets(),
   integrity: () => loadIntegrity(),
   cardbacks: () => loadCardBacks(),
+  layouts: () => loadLayouts(),
   accounts: () => loadAccounts(),
   transfer: () => {},
 }
@@ -587,7 +588,7 @@ window.addEventListener('beforeunload', (e) => {
 })
 
 // ==================== Änderungsprotokoll ====================
-const AREAS = { cardbacks: 'Kartenrückseiten', integrity: 'Integrität', settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
+const AREAS = { card_layouts: 'Kartenlayouts', cardbacks: 'Kartenrückseiten', integrity: 'Integrität', settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
 /** Zeilen, die in Patchnotes meist nichts verloren haben (bleiben im Protokoll sichtbar) */
 const NOT_FOR_NOTES = /^(Datei hochgeladen|Datei gelöscht|Patchnotes )/
 let logEntries = []
@@ -1216,6 +1217,292 @@ async function loadCardBackPlayer() {
 }
 document.getElementById('cbUserLoad').addEventListener('click', loadCardBackPlayer)
 
+// ==================== Kartenlayouts (Klick-Werkzeug) ====================
+const CL_STATS = ['REP', 'DIP', 'AGG', 'END', 'TAC', 'ACT']
+const CL_TEST = { REP: 11, DIP: 22, AGG: 33, END: 44, TAC: 55, ACT: 66 }
+let clData = null
+/** Layout in Bearbeitung */
+let cl = null
+let clActive = 'REP'
+let clImg = null
+
+function clBlank() {
+  return { id: '', name: '', pattern: '', aspect: 0, boxes: {}, font_size: 3.6, text_inset: 0.8, font: 'techno', font_weight: 700, color: '#f2f2f4', background: '#10203a' }
+}
+
+/** rgb(r, g, b) → #rrggbb (für das Farbfeld) */
+function clHex(c) {
+  const m = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(c || '')
+  if (!m) return c && c.startsWith('#') && c.length === 7 ? c : '#000000'
+  return '#' + m.slice(1).map((v) => Number(v).toString(16).padStart(2, '0')).join('')
+}
+
+function clPathOf(url) {
+  try {
+    return decodeURIComponent(new URL(url, location.href).pathname)
+  } catch {
+    return url
+  }
+}
+
+function clGlob(pattern) {
+  const body = pattern.split('*').map((p) => p.replace(/[.+^${}()|[\]\\?]/g, '\\$&')).join('.*')
+  return new RegExp('^' + body + '$', 'i')
+}
+
+function clSlug(s) {
+  return (s || 'layout').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'layout'
+}
+
+function clFormToLayout() {
+  cl.name = document.getElementById('clName').value.trim()
+  cl.pattern = document.getElementById('clPattern').value.trim()
+  cl.font = document.getElementById('clFont').value
+  cl.font_size = Number(document.getElementById('clFontSize').value)
+  cl.font_weight = Number(document.getElementById('clWeight').value)
+  cl.text_inset = Number(document.getElementById('clInset').value)
+  cl.color = document.getElementById('clColor').value
+  cl.background = document.getElementById('clBg').value
+}
+
+function clLayoutToForm() {
+  document.getElementById('clTitle').textContent = cl.id ? 'Layout bearbeiten: ' + cl.name : 'Neues Layout'
+  document.getElementById('clName').value = cl.name
+  document.getElementById('clPattern').value = cl.pattern
+  document.getElementById('clFont').value = cl.font
+  document.getElementById('clFontSize').value = cl.font_size
+  document.getElementById('clWeight').value = String(cl.font_weight)
+  document.getElementById('clInset').value = cl.text_inset
+  document.getElementById('clColor').value = clHex(cl.color)
+  document.getElementById('clBg').value = clHex(cl.background)
+  clMatchInfo()
+}
+
+function clMatchInfo() {
+  const url = document.getElementById('clUrl').value.trim()
+  const pattern = document.getElementById('clPattern').value.trim()
+  const info = document.getElementById('clMatch')
+  if (!url || !pattern) return (info.textContent = '')
+  const ok = clGlob(pattern).test(clPathOf(url))
+  info.textContent = ok ? '✓ passt auf das geladene Bild' : '✗ passt nicht auf das geladene Bild'
+  info.className = ok ? 'muted' : 'cl-bad'
+}
+
+function clRenderStats() {
+  document.getElementById('clStats').replaceChildren(
+    el('span', { className: 'muted', textContent: 'Feld für:' }),
+    ...CL_STATS.map((s) => {
+      const b = button(s + (cl.boxes[s] ? ' ✓' : ''), () => {
+        clActive = s
+        clRenderStats()
+      })
+      if (s === clActive) b.className = 'primary'
+      return b
+    }),
+  )
+}
+
+function clRenderBoxes() {
+  const stage = document.getElementById('clStage')
+  if (!clImg) return
+  stage.querySelectorAll('.cl-box').forEach((b) => b.remove())
+  const preview = document.getElementById('clPreview').checked
+  clFormToLayout()
+  const w = stage.clientWidth
+  for (const [stat, b] of Object.entries(cl.boxes)) {
+    const d = el('div', { className: 'cl-box' + (preview ? ' preview' : '') + (stat === clActive ? ' active' : '') })
+    Object.assign(d.style, { left: b.left + '%', top: b.top + '%', width: b.width + '%', height: b.height + '%' })
+    if (preview) {
+      Object.assign(d.style, {
+        background: cl.background,
+        color: cl.color,
+        fontFamily: cl.font === 'techno' ? "'Orbitron', 'Eurostile', 'Segoe UI', sans-serif" : "'Segoe UI', 'Selawik', Arial, sans-serif",
+        fontWeight: String(cl.font_weight),
+        fontSize: (cl.font_size / 100) * w + 'px',
+        paddingLeft: (cl.text_inset / 100) * w + 'px',
+      })
+      d.textContent = String(CL_TEST[stat])
+    } else {
+      d.append(el('span', { className: 'cl-tag', textContent: stat }))
+    }
+    stage.append(d)
+  }
+}
+
+function clNext() {
+  const i = CL_STATS.indexOf(clActive)
+  const free = CL_STATS.slice(i + 1).concat(CL_STATS.slice(0, i + 1)).find((s) => !cl.boxes[s])
+  if (free) clActive = free
+}
+
+function clLoadImage(url) {
+  const stage = document.getElementById('clStage')
+  if (!url) return notify('Bitte eine Bild-URL angeben', true)
+  const img = el('img', { src: url, alt: '', draggable: false })
+  img.addEventListener('load', () => {
+    clImg = img
+    cl.aspect = Math.round((img.naturalWidth / img.naturalHeight) * 10000) / 10000
+    if (!cl.pattern) {
+      const parts = clPathOf(url).split('/').filter(Boolean)
+      cl.pattern = '*/' + parts.slice(-2).join('/')
+      document.getElementById('clPattern').value = cl.pattern
+    }
+    if (!cl.name) {
+      cl.name = clPathOf(url).split('/').pop().replace(/\.[a-z0-9]+$/i, '')
+      document.getElementById('clName').value = cl.name
+    }
+    clMatchInfo()
+    clRenderBoxes()
+  })
+  img.addEventListener('error', () => notify('Bild nicht ladbar: ' + url, true))
+  stage.replaceChildren(img)
+  clImg = null
+}
+
+// Feld aufziehen (Maus und Touch)
+;(() => {
+  const stage = document.getElementById('clStage')
+  let start = null
+  let ghost = null
+  const pct = (e) => {
+    const r = stage.getBoundingClientRect()
+    return { x: Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)), y: Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)) }
+  }
+  stage.addEventListener('pointerdown', (e) => {
+    if (!clImg) return
+    e.preventDefault()
+    stage.setPointerCapture(e.pointerId)
+    start = pct(e)
+    ghost = el('div', { className: 'cl-box active' })
+    stage.append(ghost)
+  })
+  stage.addEventListener('pointermove', (e) => {
+    if (!start) return
+    const p = pct(e)
+    Object.assign(ghost.style, {
+      left: Math.min(start.x, p.x) + '%', top: Math.min(start.y, p.y) + '%',
+      width: Math.abs(p.x - start.x) + '%', height: Math.abs(p.y - start.y) + '%',
+    })
+  })
+  stage.addEventListener('pointerup', (e) => {
+    if (!start) return
+    const p = pct(e)
+    const box = {
+      left: Math.round(Math.min(start.x, p.x) * 100) / 100, top: Math.round(Math.min(start.y, p.y) * 100) / 100,
+      width: Math.round(Math.abs(p.x - start.x) * 100) / 100, height: Math.round(Math.abs(p.y - start.y) * 100) / 100,
+    }
+    start = null
+    ghost.remove()
+    if (box.width < 0.5 || box.height < 0.5) return
+    cl.boxes[clActive] = box
+    // Schriftgröße aus der Feldhöhe vorschlagen (beim ersten Feld): Zahl ≈ 75 % der Feldhöhe
+    if (Object.keys(cl.boxes).length === 1 && clImg) {
+      const hPx = (box.height / 100) * clImg.naturalHeight
+      cl.font_size = Math.round(((hPx * 0.85) / clImg.naturalWidth) * 1000) / 10
+      document.getElementById('clFontSize').value = cl.font_size
+    }
+    clNext()
+    clRenderStats()
+    clRenderBoxes()
+  })
+})()
+
+function clEdit(layout) {
+  cl = layout ? JSON.parse(JSON.stringify(layout)) : clBlank()
+  clActive = 'REP'
+  clImg = null
+  document.getElementById('clStage').replaceChildren(el('div', { className: 'empty', textContent: layout ? 'Bild laden, um die Felder zu sehen' : 'Kein Bild geladen' }))
+  clLayoutToForm()
+  clRenderStats()
+  document.getElementById('clInfo').textContent = layout && layout.updated_by ? 'zuletzt ' + layout.updated_by + ', ' + layout.updated_at + ' UTC' : ''
+}
+
+function clRenderList() {
+  document.getElementById('clCount').textContent = '(' + clData.layouts.length + ')'
+  const rows = clData.layouts.map((l) =>
+    el('div', { className: 'row' },
+      el('span', { className: 'label', textContent: l.name }),
+      el('code', { className: 'muted', textContent: l.pattern }),
+      button('Bearbeiten', () => clEdit(l)),
+      button('Löschen', async () => {
+        if (!(await ask('Layout „' + l.name + '“ löschen?', 'Löschen', true))) return
+        try {
+          await api('/card-layouts/' + encodeURIComponent(l.id), { method: 'DELETE' })
+          notify('Layout gelöscht')
+          loadLayouts()
+        } catch (e) {
+          notify('Nicht gelöscht: ' + e.message, true)
+        }
+      }),
+    ))
+  document.getElementById('clList').replaceChildren(...(rows.length ? rows : [el('div', { className: 'empty', textContent: 'noch keine – es gelten nur die eingebauten' })]))
+  document.getElementById('clImages').replaceChildren(...clData.images.filter((i) => i.image).map((i) => el('option', { value: i.image, label: i.name })))
+}
+
+async function loadLayouts() {
+  try {
+    clData = await api('/card-layouts', { method: 'GET' })
+    clRenderList()
+    if (!cl) clEdit(null)
+  } catch (e) {
+    notify('Kartenlayouts nicht ladbar: ' + e.message, true)
+  }
+}
+
+document.getElementById('clNew').addEventListener('click', () => clEdit(null))
+document.getElementById('clLoad').addEventListener('click', () => clLoadImage(document.getElementById('clUrl').value.trim()))
+document.getElementById('clUrl').addEventListener('keydown', (e) => e.key === 'Enter' && clLoadImage(e.target.value.trim()))
+document.getElementById('clPattern').addEventListener('input', clMatchInfo)
+for (const id of ['clPreview', 'clFont', 'clFontSize', 'clWeight', 'clInset', 'clColor', 'clBg']) {
+  document.getElementById(id).addEventListener('input', clRenderBoxes)
+}
+document.getElementById('clClear').addEventListener('click', () => {
+  cl.boxes = {}
+  clActive = 'REP'
+  clRenderStats()
+  clRenderBoxes()
+})
+document.getElementById('clSameSize').addEventListener('click', () => {
+  const ref = cl.boxes.REP || Object.values(cl.boxes)[0]
+  if (!ref) return
+  for (const b of Object.values(cl.boxes)) Object.assign(b, { width: ref.width, height: ref.height })
+  clRenderBoxes()
+})
+document.getElementById('clAlign').addEventListener('click', () => {
+  const b = cl.boxes
+  const avg = (vals) => Math.round((vals.reduce((a, v) => a + v, 0) / vals.length) * 100) / 100
+  for (const col of [['REP', 'DIP', 'AGG'], ['END', 'TAC', 'ACT']]) {
+    const have = col.filter((s) => b[s])
+    if (have.length) {
+      const left = avg(have.map((s) => b[s].left))
+      have.forEach((s) => (b[s].left = left))
+    }
+  }
+  for (const row of [['REP', 'END'], ['DIP', 'TAC'], ['AGG', 'ACT']]) {
+    const have = row.filter((s) => b[s])
+    if (have.length) {
+      const top = avg(have.map((s) => b[s].top))
+      have.forEach((s) => (b[s].top = top))
+    }
+  }
+  clRenderBoxes()
+})
+document.getElementById('clSave').addEventListener('click', async () => {
+  clFormToLayout()
+  if (!cl.aspect) return notify('Bitte zuerst das Bild laden (für das Seitenverhältnis)', true)
+  if (!cl.id) cl.id = clSlug(cl.name) + '-' + Date.now().toString(36)
+  const { updated_by: _a, updated_at: _b, ...body } = cl
+  try {
+    await api('/card-layouts/' + encodeURIComponent(cl.id), { method: 'PUT', body: JSON.stringify({ ...body, updated_by: '', updated_at: '' }) })
+    notify('Layout gespeichert – gilt im Spiel ab dem nächsten Öffnen der Lobby')
+    await loadLayouts()
+    const saved = clData.layouts.find((l) => l.id === cl.id)
+    if (saved) document.getElementById('clTitle').textContent = 'Layout bearbeiten: ' + saved.name
+  } catch (e) {
+    notify('Nicht gespeichert: ' + e.message, true)
+  }
+})
+
 // ==================== Konten (Superadmin) ====================
 let accountsData = null
 
@@ -1418,13 +1705,14 @@ document.getElementById('cardsReset').addEventListener('click', async () => {
 })
 
 // ==================== Import & Export ====================
-const SECTION_NAMES = { settings: 'Spielmechaniken', cards: 'Kartenwerte', patchnotes: 'Patchnotes' }
+const SECTION_NAMES = { settings: 'Spielmechaniken', cards: 'Kartenwerte', card_layouts: 'Kartenlayouts', patchnotes: 'Patchnotes' }
 let importData = null
 
 document.getElementById('doExport').addEventListener('click', async () => {
   const sections = [
     document.getElementById('exSettings').checked && 'settings',
     document.getElementById('exCards').checked && 'cards',
+    document.getElementById('exLayouts').checked && 'card_layouts',
     document.getElementById('exNotes').checked && 'patchnotes',
   ].filter(Boolean)
   if (!sections.length) return notify('Mindestens einen Bereich wählen', true)

@@ -150,3 +150,23 @@ table.cards input.dirty { border-color: var(--warn); }
 .cb-plus { color: #6fdc8c; }
 .cb-minus { color: var(--bad); }
 #cbPlayer h3 { margin: 10px 12px 4px; font-size: 13px; }
+
+/* Kartenlayouts (Klick-Werkzeug) */
+.cl-wrap { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .cl-wrap { grid-template-columns: 1fr; } }
+.cl-list .row { flex-wrap: wrap; }
+.cl-list code { font-size: 11px; overflow-wrap: anywhere; }
+.cl-url { flex: 1 1 320px; }
+.cl-pattern { width: 280px; }
+.cl-fields label { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+.cl-fields input[type=number] { width: 70px; }
+.cl-stage-wrap { padding: 0 12px 10px; }
+.cl-stage { position: relative; width: min(520px, 100%); user-select: none; touch-action: none; cursor: crosshair; background: var(--bg); }
+.cl-stage img { width: 100%; display: block; pointer-events: none; }
+.cl-stage .empty { padding: 40px 12px; text-align: center; }
+.cl-box { position: absolute; border: 1px solid var(--accent); background: rgba(94, 231, 255, 0.15); display: flex; align-items: center; line-height: 1; white-space: nowrap; box-sizing: border-box; pointer-events: none; }
+.cl-box.active { border-color: #ffd34e; background: rgba(255, 211, 78, 0.2); }
+.cl-box.preview { border-color: transparent; }
+.cl-box.preview.active { outline: 1px dashed #ffd34e; }
+.cl-tag { font-size: 10px; color: #fff; text-shadow: 0 0 2px #000; padding-left: 2px; }
+.cl-bad { color: var(--bad); }

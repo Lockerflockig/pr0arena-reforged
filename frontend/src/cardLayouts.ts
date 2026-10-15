@@ -4,6 +4,8 @@
 // wie ihr PNG. Vermessen 2026-10-15 (Skript: helle Schrift im Wertebereich finden, mehrere Karten
 // je Vorlage vergleichen). Artworks haben je Karte eine eigene Anordnung – noch nicht abgedeckt.
 
+import { ref } from 'vue'
+
 export interface StatBox {
   /** Position und Größe in Prozent des Bildes */
   left: number
@@ -224,6 +226,74 @@ export const CARD_LAYOUTS: CardLayout[] = [
   },
 ]
 
+// ---------- Layouts aus dem Dev-Panel (Klick-Werkzeug, `/live/card-layouts.json`) ----------
+// Sie gehen den eingebauten vor; genauere Muster (ohne `*`, länger) zuerst.
+
+/** Wie im Backend (`card_layouts.rs`) */
+interface ServerLayout {
+  id: string
+  name: string
+  pattern: string
+  aspect: number
+  boxes: Record<string, StatBox>
+  font_size: number
+  text_inset: number
+  font: 'classic' | 'techno'
+  font_weight: number
+  color: string
+  background: string
+}
+
+const CLASSIC_FONT = "'Segoe UI', 'Selawik', 'Helvetica Neue', Arial, sans-serif"
+
+/** Muster mit `*` → regulärer Ausdruck über den ganzen Pfad (Groß-/Kleinschreibung egal) */
+export function globToRegExp(pattern: string): RegExp {
+  const body = pattern
+    .split('*')
+    .map((part) => part.replace(/[.+^${}()|[\]\\?]/g, '\\$&'))
+    .join('.*')
+  return new RegExp(`^${body}$`, 'i')
+}
+
+function fromServer(l: ServerLayout): CardLayout {
+  return {
+    id: `live:${l.id}`,
+    match: globToRegExp(l.pattern),
+    aspect: l.aspect,
+    boxes: l.boxes,
+    fontSize: l.font_size,
+    textInset: l.text_inset,
+    fontFamily: l.font === 'techno' ? TECHNO_FONT : CLASSIC_FONT,
+    fontWeight: l.font_weight,
+    color: l.color,
+    background: l.background,
+  }
+}
+
+/** Genauere Muster zuerst: weniger `*`, dann länger */
+function specificity(pattern: string): [number, number] {
+  return [(pattern.match(/\*/g) ?? []).length, -pattern.length]
+}
+
+export const serverLayouts = ref<CardLayout[]>([])
+
+export async function loadServerLayouts() {
+  try {
+    const res = await fetch('/live/card-layouts.json', { cache: 'no-cache' })
+    const list: unknown = res.ok ? await res.json() : []
+    if (!Array.isArray(list)) return
+    serverLayouts.value = (list as ServerLayout[])
+      .slice()
+      .sort((a, b) => {
+        const [sa, sb] = [specificity(a.pattern), specificity(b.pattern)]
+        return sa[0] - sb[0] || sa[1] - sb[1]
+      })
+      .map(fromServer)
+  } catch {
+    /* ohne Server-Layouts gelten die eingebauten */
+  }
+}
+
 export function layoutFor(imageUrl: string): CardLayout | null {
   let path = imageUrl
   try {
@@ -231,5 +301,5 @@ export function layoutFor(imageUrl: string): CardLayout | null {
   } catch {
     /* ungültige URL – dann eben den Rohtext prüfen */
   }
-  return CARD_LAYOUTS.find((l) => l.match.test(path)) ?? null
+  return serverLayouts.value.find((l) => l.match.test(path)) ?? CARD_LAYOUTS.find((l) => l.match.test(path)) ?? null
 }

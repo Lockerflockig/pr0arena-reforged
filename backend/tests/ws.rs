@@ -1090,3 +1090,40 @@ async fn dev_panel_edits_card_backs_rules_and_grants() {
     assert_eq!(admin(http.delete(format!("{base}/catalog/event"))).send().await.unwrap().status(), 200);
     assert_eq!(http.get(&base).header("X-Admin", "1").send().await.unwrap().status(), 401);
 }
+
+#[tokio::test]
+async fn dev_panel_card_layouts_are_saved_and_served_live() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    let (addr, _data) = start_with(cfg).await;
+    let http = reqwest::Client::new();
+    let base = format!("http://{addr}/dev/api/card-layouts");
+    let admin = |r: reqwest::RequestBuilder| r.bearer_auth("admin").header("X-Admin", "1");
+    let layout = json!({
+        "id": "art-41", "name": "Artwork Cornag", "pattern": "*/artworks/fullart-41.PNG", "aspect": 0.672,
+        "boxes": { "REP": { "left": 30.0, "top": 60.0, "width": 7.0, "height": 3.0 } },
+        "font_size": 5.0, "text_inset": 0.9, "font": "classic", "font_weight": 600,
+        "color": "#b2f9f9", "background": "rgb(3, 5, 7)"
+    });
+
+    assert_eq!(http.get(&base).header("X-Admin", "1").send().await.unwrap().status(), 401);
+    assert_eq!(admin(http.put(format!("{base}/art-41"))).json(&layout).send().await.unwrap().status(), 200);
+    let mut bad = layout.clone();
+    bad["pattern"] = json!("*");
+    assert_eq!(admin(http.put(format!("{base}/art-41"))).json(&bad).send().await.unwrap().status(), 400, "Muster für alles");
+    assert_eq!(admin(http.put(format!("{base}/other"))).json(&layout).send().await.unwrap().status(), 400, "ID muss passen");
+
+    // öffentlich für das Spiel
+    let live: Value = http.get(format!("http://{addr}/live/card-layouts.json")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(live[0]["id"], "art-41");
+    assert_eq!(live[0]["updated_by"], "superadmin");
+    // im Export enthalten
+    let export: Value =
+        admin(http.get(format!("http://{addr}/dev/api/export?sections=card_layouts"))).send().await.unwrap().json().await.unwrap();
+    assert_eq!(export["sections"]["card_layouts"][0]["pattern"], "*/artworks/fullart-41.PNG");
+
+    assert_eq!(admin(http.delete(format!("{base}/art-41"))).send().await.unwrap().status(), 200);
+    assert_eq!(admin(http.delete(format!("{base}/art-41"))).send().await.unwrap().status(), 404);
+    let live: Value = http.get(format!("http://{addr}/live/card-layouts.json")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(live, json!([]));
+}

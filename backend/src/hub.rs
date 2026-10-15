@@ -17,6 +17,7 @@ use tokio::time::Instant;
 use crate::accounts::Accounts;
 use crate::assets::AssetStore;
 use crate::bots::{self, DeckStats};
+use crate::card_layouts::CardLayouts;
 use crate::cardbacks::{CardBackStore, GameRecord};
 use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
@@ -79,6 +80,8 @@ pub struct Hub {
     /// Änderungsprotokoll und veröffentlichte Patchnotes (Dev-Panel)
     pub changelog: ChangeLog,
     pub patchnotes: PatchNotes,
+    /// Wertfelder für Kartenbilder (Dev-Panel „Kartenlayouts“)
+    pub card_layouts: CardLayouts,
     /// Admin-Konten für Dev-Panel und Test-Admin
     pub accounts: Accounts,
     /// Eigene Kartenwerte (Dev-Panel)
@@ -128,6 +131,7 @@ impl Hub {
         let data_dir = cfg.data_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
         let changelog = ChangeLog::open(data_dir.as_ref().map(|d| d.join("changelog.jsonl")));
         let patchnotes = PatchNotes::open(data_dir.as_ref().map(|d| d.join("patchnotes.json")));
+        let card_layouts = CardLayouts::open(data_dir.as_ref().map(|d| d.join("card_layouts.json")));
         let accounts = Accounts::open(data_dir.as_ref().map(|d| d.join("accounts.json")));
         let cards = CardBalance::open(data_dir.clone());
         let results_path = data_dir.as_ref().map(|d| d.join("results.sqlite"));
@@ -155,6 +159,7 @@ impl Hub {
             assets,
             changelog,
             patchnotes,
+            card_layouts,
             accounts,
             cards,
             results,

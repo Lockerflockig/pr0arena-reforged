@@ -3,6 +3,7 @@ pub mod api;
 pub mod assets;
 pub mod auth;
 pub mod bots;
+pub mod card_layouts;
 pub mod cardbacks;
 pub mod cards;
 pub mod changelog;
@@ -78,6 +79,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(dev)
         .merge(live)
         .route("/live/patchnotes.json", get(live_patchnotes))
+        .route("/live/card-layouts.json", get(live_card_layouts))
         .route("/api/export/matchresults", get(export_matchresults))
         .with_state(app)
 }
@@ -121,6 +123,11 @@ async fn export_matchresults(
 /// Im Dev-Panel veröffentlichte Patchnotes (die Lobby ergänzt sie um die eingebauten)
 async fn live_patchnotes(State(app): State<Arc<App>>) -> Response {
     ([(header::CACHE_CONTROL, "no-cache")], Json(app.hub.patchnotes.get())).into_response()
+}
+
+/// Im Dev-Panel aufgezogene Wertfelder (das Frontend prüft sie vor den eingebauten)
+async fn live_card_layouts(State(app): State<Arc<App>>) -> Response {
+    ([(header::CACHE_CONTROL, "no-cache")], Json(app.hub.card_layouts.list())).into_response()
 }
 
 /// Admin-Zugriff nur mit `Authorization: Bearer <ADMIN_TOKEN>`.

@@ -323,3 +323,48 @@ test('Handy: Zurück-Taste schließt Dialoge und führt aus dem Deck-Editor zur 
   await expect(page).toHaveURL(/localhost:15173/)
 
 })
+
+test('Kartenlayouts: Wertfelder im Dev-Panel aufziehen und speichern', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-layouts', password: 'e2e-passwort-123', rights: ['settings'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-layouts')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Kartenlayouts' }).click()
+
+  // irgendein Bild im Kartenformat (2:3) – hier eine Kartenrückseite aus dem Frontend
+  const name = `E2E-Layout ${Date.now()}`
+  await page.locator('#clUrl').fill('http://localhost:15173/cardbacks/standard.webp')
+  await page.getByRole('button', { name: 'Laden' }).click()
+  const stage = page.locator('#clStage img')
+  await expect(stage).toBeVisible()
+  await page.locator('#clName').fill(name)
+  const box = (await stage.boundingBox())!
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => {
+    await page.mouse.move(box.x + box.width * x0, box.y + box.height * y0)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1, { steps: 4 })
+    await page.mouse.up()
+  }
+  await drag(0.2, 0.6, 0.3, 0.64) // REP
+  await drag(0.2, 0.66, 0.31, 0.7) // DIP (danach automatisch)
+  await page.getByRole('button', { name: 'Ausrichten' }).click()
+  await expect(page.locator('#clMatch')).toContainText('passt auf das geladene Bild')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'layout-tool.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Speichern' }).last().click()
+  await expect(page.getByText(/Layout gespeichert/)).toBeVisible()
+  await expect(page.locator('#clList')).toContainText(name)
+
+  const live = await (await request.get('http://localhost:18080/live/card-layouts.json')).json()
+  const saved = live.find((l: { name: string }) => l.name === name)
+  expect(saved.pattern).toBe('*/cardbacks/standard.webp')
+  expect(Object.keys(saved.boxes).sort()).toEqual(['DIP', 'REP'])
+  expect(saved.boxes.REP.left).toBeCloseTo(saved.boxes.DIP.left, 1)
+  expect(saved.aspect).toBeCloseTo(2 / 3, 2)
+})

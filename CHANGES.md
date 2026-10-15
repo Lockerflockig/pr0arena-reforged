@@ -5,6 +5,26 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Klick-Werkzeug für Wertfelder (Dev-Panel „Kartenlayouts“)
+
+**Ergebnis:**
+- **Neuer Reiter „Kartenlayouts“** (Recht „Einstellungen“): Bild-URL eingeben (bekannte Kartenbilder als Vorschlag), Eigenschaft wählen, Feld um die aufgedruckte Zahl ziehen – springt zur nächsten. Helfer „Gleiche Größe“ und „Ausrichten“, Vorschau mit Testwerten, Schriftgröße wird aus der Feldhöhe vorgeschlagen.
+- **Muster** mit `*` bestimmt, für welche Bilder das Layout gilt: einzelnes Bild (`*/artworks/fullart-41.PNG`) oder ganze Vorlage (`*/promo/*_common.png`); Anzeige, ob es auf das geladene Bild passt.
+- Gespeichert in `DATA_DIR/card_layouts.json`, öffentlich unter `/live/card-layouts.json`. Das Spiel lädt sie beim Öffnen der Lobby und prüft sie **vor** den eingebauten Vorlagen (genauere Muster zuerst) – neue Sets/Promos ohne Code-Update.
+- Im Protokoll (Bereich „Kartenlayouts“) und in Export/Import des Dev-Panels.
+- Vite-Entwicklungsserver leitet `/live` ans Backend weiter (Patchnotes/Layouts/Assets auch lokal).
+- Tests: Unit (Prüfung, Speichern/Neustart), WS (API, Rechte, Live-JSON, Export), Vitest (Muster, Vorrang), Ende-zu-Ende (Felder mit der Maus aufziehen, speichern, Live-JSON).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/card_layouts.rs` | **Neu:** Layouts mit Prüfung, JSON-Datei. |
+| `backend/src/{lib,hub,dev}.rs` | `/live/card-layouts.json`, `/dev/api/card-layouts…`, Export/Import. |
+| `backend/src/dev_panel/{index.html,panel.js,panel.css}` | Reiter „Kartenlayouts“. |
+| `frontend/src/cardLayouts.ts`, `views/LobbyView.vue`, `vite.config.ts` | Server-Layouts laden und vorziehen, `/live`-Proxy. |
+| Tests | `backend/tests/ws.rs`, `frontend/src/__tests__/cardLayouts.spec.ts`, `frontend/e2e/arena.spec.ts`. |
+
+---
+
 ## Wertfelder für alle normalen Editionen vermessen
 
 **Ergebnis:**
