@@ -286,6 +286,7 @@ const tabLoaders = {
   cards: () => cardsData || loadCards(),
   notes: () => loadNotes(),
   tickets: () => loadTickets(),
+  integrity: () => loadIntegrity(),
   accounts: () => loadAccounts(),
   transfer: () => {},
 }
@@ -585,7 +586,7 @@ window.addEventListener('beforeunload', (e) => {
 })
 
 // ==================== Änderungsprotokoll ====================
-const AREAS = { settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
+const AREAS = { integrity: 'Integrität', settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
 /** Zeilen, die in Patchnotes meist nichts verloren haben (bleiben im Protokoll sichtbar) */
 const NOT_FOR_NOTES = /^(Datei hochgeladen|Datei gelöscht|Patchnotes )/
 let logEntries = []
@@ -812,6 +813,12 @@ async function start() {
   const allowed = (b) => !b.dataset.right || (b.dataset.right === 'superadmin' ? meInfo.superadmin : meInfo.rights.includes(b.dataset.right))
   const tabs = [...document.querySelectorAll('nav button')]
   tabs.forEach((b) => (b.hidden = !allowed(b)))
+  // Zahl offener Verdachtsfälle gleich im Reiter zeigen
+  if (allowed(document.querySelector('nav button[data-tab=integrity]'))) {
+    api('/integrity?status=open', { method: 'GET' })
+      .then((d) => (document.getElementById('integrityCount').textContent = d.open ? String(d.open) : ''))
+      .catch(() => {})
+  }
   // Zahl offener Tickets gleich im Reiter zeigen
   if (allowed(document.querySelector('nav button[data-tab=tickets]'))) {
     api('/tickets?status=open', { method: 'GET' })
@@ -879,6 +886,129 @@ async function loadTickets() {
 document.getElementById('ticketFilter').addEventListener('change', loadTickets)
 document.getElementById('ticketCategory').addEventListener('change', () => ticketsData && renderTickets())
 document.getElementById('ticketsReload').addEventListener('click', loadTickets)
+
+// ==================== Integrität ====================
+const SUSPICION_KINDS = {
+  same_ip: 'PvP gleiche IP',
+  same_device: 'PvP gleiches Gerät',
+  spectator_link: 'Zuschauer verknüpft',
+  early_end: 'Frühe Aufgabe',
+  repeated_pair: 'Oft dasselbe Paar',
+}
+const SUSPICION_STATUS = { open: 'offen', confirmed: 'bestätigt', dismissed: 'harmlos' }
+let integrityData = null
+
+async function flagUser(userId, name, reason) {
+  if (!reason.trim()) return notify('Bitte einen Grund angeben', true)
+  try {
+    await api('/integrity/flags', { method: 'POST', body: JSON.stringify({ user_id: userId, user_name: name || null, reason }) })
+    notify((name || '#' + userId) + ' markiert')
+    loadIntegrity()
+  } catch (e) {
+    notify('Nicht markiert: ' + e.message, true)
+  }
+}
+
+function renderIntegrity() {
+  const d = integrityData
+  document.getElementById('integrityOff').hidden = d.persistent
+  document.getElementById('retention').textContent = d.retention_days
+  document.getElementById('integrityCount').textContent = d.open ? String(d.open) : ''
+  const flagged = new Set(d.flags.map((f) => f.user_id))
+
+  const rows = d.suspicions.map((s) => {
+    const kind = SUSPICION_KINDS[s.kind] || s.kind
+    const reason = el('input', { placeholder: 'Grund fürs Markieren', value: kind + ' (Fall #' + s.id + ')', maxLength: 500 })
+    const flagBtn = (id, name) =>
+      flagged.has(id)
+        ? el('span', { className: 'area', textContent: name + ' markiert' })
+        : button(name + ' markieren', () => flagUser(id, name, reason.value))
+    const review = (status, label) =>
+      button(label, async () => {
+        try {
+          await api('/integrity/suspicions/' + s.id, { method: 'PUT', body: JSON.stringify({ status }) })
+          loadIntegrity()
+        } catch (e) {
+          notify('Nicht gespeichert: ' + e.message, true)
+        }
+      })
+    return el('div', { className: 'ticket suspicion status-' + (s.status === 'open' ? 'open' : 'closed') },
+      el('div', { className: 'head' },
+        el('strong', { textContent: '#' + s.id }),
+        el('span', { className: 'area cat-player', textContent: kind }),
+        el('span', { textContent: s.name_a + ' (' + s.user_a + ') · ' + s.name_b + ' (' + s.user_b + ')' }),
+        el('span', { textContent: s.created_at + ' UTC' }),
+        el('span', { textContent: SUSPICION_STATUS[s.status] + (s.reviewed_by ? ' von ' + s.reviewed_by : '') }),
+      ),
+      el('div', { className: 'text', textContent: s.detail }),
+      s.game_id.startsWith('tag-') ? null : el('div', { className: 'ctx', textContent: 'Spiel ' + s.game_id }),
+      el('div', { className: 'edit' }, reason, flagBtn(s.user_a, s.name_a), flagBtn(s.user_b, s.name_b),
+        s.status !== 'confirmed' ? review('confirmed', 'Bestätigt') : null,
+        s.status !== 'dismissed' ? review('dismissed', 'Harmlos') : null,
+        s.status !== 'open' ? review('open', 'Wieder öffnen') : null),
+    )
+  })
+  document.getElementById('suspicionList').replaceChildren(
+    el('div', { className: 'group' }, ...(rows.length ? rows : [el('div', { className: 'empty', textContent: 'keine Verdachtsfälle' })])),
+  )
+
+  const flags = d.flags.map((f) =>
+    el('div', { className: 'row flag' },
+      el('span', { className: 'label', textContent: f.user_name + ' (' + f.user_id + ')' }),
+      el('span', { className: 'muted', textContent: f.reason + ' – ' + f.flagged_by + ', ' + f.flagged_at }),
+      button('Markierung entfernen', async () => {
+        if (!(await ask('Markierung von ' + f.user_name + ' entfernen?', 'Entfernen', true))) return
+        try {
+          await api('/integrity/flags/' + f.user_id, { method: 'DELETE' })
+          notify('Markierung entfernt')
+          loadIntegrity()
+        } catch (e) {
+          notify('Nicht entfernt: ' + e.message, true)
+        }
+      }),
+    ),
+  )
+  document.getElementById('flagList').replaceChildren(
+    el('div', { className: 'group' }, el('h2', { textContent: 'Markierte Konten (' + flags.length + ')' }),
+      ...(flags.length ? flags : [el('div', { className: 'empty', textContent: 'keine' })])),
+  )
+}
+
+async function loadIntegrity() {
+  const status = document.getElementById('suspicionFilter').value
+  try {
+    integrityData = await api('/integrity' + (status ? '?status=' + status : ''), { method: 'GET' })
+    renderIntegrity()
+  } catch (e) {
+    notify('Integritätsdaten nicht ladbar: ' + e.message, true)
+  }
+}
+document.getElementById('suspicionFilter').addEventListener('change', loadIntegrity)
+document.getElementById('integrityReload').addEventListener('click', loadIntegrity)
+document.getElementById('lookupLinks').addEventListener('click', async () => {
+  const id = Number(document.getElementById('lookupId').value)
+  if (!id) return notify('Bitte eine User-ID eingeben', true)
+  try {
+    const r = await api('/integrity/links/' + id, { method: 'GET' })
+    const lines = r.links.map((l) =>
+      el('div', { className: 'row' },
+        el('span', { className: 'label', textContent: l.user_name + ' (' + l.user_id + ')' }),
+        el('span', { className: 'muted', textContent: 'teilt ' + l.shared.map((k) => (k === 'ip' ? 'IP' : 'Gerät')).join(' + ') + ', zuletzt ' + l.last_seen }),
+      ),
+    )
+    document.getElementById('linkResult').replaceChildren(
+      el('div', { className: 'empty', textContent: (r.name || '#' + id) + ': ' + (lines.length ? lines.length + ' verknüpfte Konten' : 'keine verknüpften Konten') }),
+      ...lines,
+    )
+  } catch (e) {
+    notify('Nicht ladbar: ' + e.message, true)
+  }
+})
+document.getElementById('flagUser').addEventListener('click', () => {
+  const id = Number(document.getElementById('lookupId').value)
+  if (!id) return notify('Bitte eine User-ID eingeben', true)
+  flagUser(id, null, document.getElementById('flagReason').value)
+})
 
 // ==================== Konten (Superadmin) ====================
 let accountsData = null

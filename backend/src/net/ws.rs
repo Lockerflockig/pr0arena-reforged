@@ -85,7 +85,8 @@ fn is_expensive(msg: &ClientMsg) -> bool {
 }
 
 /// Client-IP: hinter unserem Proxy (private Adresse) aus `X-Forwarded-For` (letzter Eintrag –
-/// den setzt nginx), sonst die Gegenstelle selbst.
+/// den setzt nginx), sonst die Gegenstelle selbst. Lokal (Loopback/privat ohne Proxy-Header, z.B.
+/// Entwicklung mit Vite) gibt es keine brauchbare IP – sonst hätten alle Spieler „dieselbe IP“.
 fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> Option<String> {
     let peer = peer.map(|p| p.ip());
     let behind_proxy = peer.is_none_or(|ip| match ip {
@@ -98,7 +99,7 @@ fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> Option<
         .and_then(|v| v.rsplit(',').next())
         .map(|s| s.trim().to_string())
         .filter(|s| s.parse::<std::net::IpAddr>().is_ok());
-    if behind_proxy { forwarded.or(peer.map(|p| p.to_string())) } else { peer.map(|p| p.to_string()) }
+    if behind_proxy { forwarded } else { peer.map(|p| p.to_string()) }
 }
 
 pub async fn handler(
@@ -469,6 +470,23 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn client_ip_only_from_proxy_header_or_public_peer() {
+        use axum::http::HeaderMap;
+        let peer = |s: &str| Some(s.parse::<std::net::SocketAddr>().unwrap());
+        let xff = |v: &str| {
+            let mut h = HeaderMap::new();
+            h.insert("x-forwarded-for", v.parse().unwrap());
+            h
+        };
+        // hinter nginx (privates Netz): letzter Eintrag aus X-Forwarded-For
+        assert_eq!(super::client_ip(&xff("1.2.3.4, 203.0.113.7"), peer("172.18.0.5:5000")).as_deref(), Some("203.0.113.7"));
+        // lokal ohne Proxy-Header: keine IP (sonst teilen alle Entwickler „dieselbe“)
+        assert_eq!(super::client_ip(&HeaderMap::new(), peer("127.0.0.1:5000")), None);
+        // direkt aus dem Internet: Gegenstelle, gefälschter Header zählt nicht
+        assert_eq!(super::client_ip(&xff("9.9.9.9"), peer("203.0.113.8:5000")).as_deref(), Some("203.0.113.8"));
+    }
+
     use super::*;
 
     #[test]

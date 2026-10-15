@@ -5,6 +5,25 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dev-Panel: Reiter „Integrität“; lokale Entwicklung ohne IP-Fehlalarme
+
+**Ergebnis:**
+- **Neuer Reiter „Integrität“** (Recht „Integrität“); die Zahl offener Fälle steht im Reiter.
+  - Verdachtsfälle mit Filter (offen / bestätigt / harmlos / alle). Pro Fall: beide Konten mit einem Klick markieren (Grund vorausgefüllt, änderbar) und als „Bestätigt“, „Harmlos“ oder „Wieder öffnen“ einordnen.
+  - „Konto prüfen“: per User-ID die verknüpften Konten anzeigen (gleiche IP/Gerät) und das Konto direkt markieren.
+  - Liste der markierten Konten mit „Markierung entfernen“ (mit Rückfrage). Markieren und Entfernen stehen im Protokoll (Bereich „Integrität“).
+- **Fehler behoben:** Ohne Proxy-Header (lokal mit Vite, Loopback) zählte `127.0.0.1` als IP aller Spieler. Dadurch sah jeder Zuschauer keine Hände, und jedes PvP-Spiel galt als verdächtig. Jetzt wird lokal keine IP gespeichert; in Produktion setzt nginx den Header. Unit-Test dazu.
+- **Ende-zu-Ende-Test:** zwei Konten auf demselben Gerät spielen PvP, einer gibt sofort auf. Ein Admin nur mit Recht „Integrität“ sieht beide Fälle, markiert Testspieler2 und entfernt die Markierung wieder.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/dev_panel/{index.html,panel.js}` | Reiter „Integrität“, Bereich im Protokoll-Filter. |
+| `backend/src/net/ws.rs` | `client_ip`: lokal ohne Proxy-Header keine IP. Test. |
+| `frontend/e2e/arena.spec.ts` | Ende-zu-Ende-Test „Integrität“. |
+| `deploy/README.md` | Abschnitt Integrität. |
+
+---
+
 ## Integrität: Verdachtsfälle und markierte Konten (Backend + API)
 
 **Ergebnis:**
@@ -24,7 +43,7 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
   - `POST`/`DELETE /dev/api/integrity/flags`
   - `GET /dev/api/integrity/links/:user_id`
   - Markieren und Entfernen landen im Protokoll.
-- **Noch offen:** der Reiter „Integrität“ im Dev-Panel (Oberfläche). Die API ist fertig und getestet.
+- Der Reiter „Integrität“ im Dev-Panel kam im nächsten Schritt dazu.
 - Tests: 4 Unit-Tests, 4 WS-Tests (Zweitaccount schaut zu, gleiches Gerät + frühe Aufgabe, markiertes Konto, Dev-Panel-API).
 
 | Datei | Änderung |

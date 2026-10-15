@@ -15,6 +15,7 @@
     <button data-tab="cards" data-right="settings" hidden>Karten</button>
     <button data-tab="assets" data-right="assets" hidden>Assets</button>
     <button data-tab="tickets" data-right="tickets" hidden>Tickets <span id="ticketCount" class="count"></span></button>
+    <button data-tab="integrity" data-right="integrity" hidden>Integrität <span id="integrityCount" class="count"></span></button>
     <button data-tab="log">Protokoll</button>
     <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
     <button data-tab="transfer">Import/Export</button>
@@ -99,6 +100,37 @@
     <div id="ticketList"></div>
   </section>
 
+  <section id="integrity">
+    <p class="note">
+      Hinweise auf Mehrfach-Accounts. Verdachtsfälle entstehen automatisch (gleiche IP/Gerät im PvP, Zuschauer mit
+      Verbindung zu einem Spieler, frühe Aufgabe, auffällig viele Spiele desselben Paars) – bestraft wird nichts automatisch.
+      Markierte Konten sehen als Zuschauer keine Handkarten, und Spiele mit ihnen zählen nicht (Bestenliste, KI-Deckwahl).
+      IPs und Geräte sind nur als Hash gespeichert und werden nach <span id="retention">30</span> Tagen gelöscht.
+    </p>
+    <p id="integrityOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Daten gehen beim Neustart verloren.</p>
+    <div class="toolbar">
+      <select id="suspicionFilter">
+        <option value="open">Offene Verdachtsfälle</option>
+        <option value="confirmed">Bestätigt</option>
+        <option value="dismissed">Harmlos</option>
+        <option value="">Alle</option>
+      </select>
+      <button id="integrityReload">Aktualisieren</button>
+    </div>
+    <div id="suspicionList"></div>
+    <div class="group">
+      <h2>Konto prüfen / markieren</h2>
+      <div class="newacc">
+        <input id="lookupId" type="number" min="1" placeholder="User-ID">
+        <button id="lookupLinks">Verknüpfte Konten</button>
+        <input id="flagReason" placeholder="Grund (Pflicht zum Markieren)" maxlength="500">
+        <button id="flagUser" class="primary">Markieren</button>
+      </div>
+      <div id="linkResult"></div>
+    </div>
+    <div id="flagList"></div>
+  </section>
+
   <section id="log">
     <p id="logOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – das Protokoll geht beim Neustart verloren.</p>
     <div class="toolbar">
@@ -109,6 +141,7 @@
         <option value="cards">Karten</option>
         <option value="assets">Assets</option>
         <option value="patchnotes">Patchnotes</option>
+        <option value="integrity">Integrität</option>
       </select>
       <button id="logReload">Aktualisieren</button>
       <span class="spacer"></span>

@@ -191,3 +191,55 @@ test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request
   await page.locator('#ticketFilter').selectOption('closed')
   await expect(page.locator('.ticket', { hasText: text }).locator('textarea')).toHaveValue('geprüft, kein Zweitaccount')
 })
+
+test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Markierung entfernen', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  // Zwei Konten auf „demselben Gerät“ (gleiche Geräte-ID im Browser-Speicher)
+  const sameDevice = async () => {
+    const ctx = await browser.newContext({ locale: 'de-DE' })
+    await ctx.addInitScript(() => localStorage.setItem('pr0arena.device', 'e2e-ein-geraet'))
+    return { ctx, page: await ctx.newPage() }
+  }
+  const a = await sameDevice()
+  const b = await sameDevice()
+  try {
+    await login(a.page, 1001)
+    await a.page.getByRole('button', { name: 'Mensch', exact: true }).click()
+    await a.page.getByRole('button', { name: 'Classic spielen' }).click()
+    await login(b.page, 1002)
+    await b.page.getByRole('button', { name: 'Mensch', exact: true }).click()
+    await b.page.getByRole('button', { name: 'Classic spielen' }).click()
+    await expect(a.page.locator('section.hand.mine .card').first()).toBeVisible({ timeout: 20_000 })
+    // sofort aufgeben → zusätzlich „frühe Aufgabe“
+    await a.page.getByRole('button', { name: 'Aufgeben' }).click()
+    await a.page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
+    await expect(a.page.getByRole('button', { name: 'Zur Lobby' })).toBeVisible({ timeout: 20_000 })
+  } finally {
+    await Promise.all([a.ctx.close(), b.ctx.close()])
+  }
+
+  // Admin nur mit Recht „Integrität“
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-integritaet', password: 'e2e-passwort-123', rights: ['integrity'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-integritaet')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: /^Integrität/ }).click()
+
+  const sameDeviceCase = page.locator('.suspicion', { hasText: 'PvP gleiches Gerät' }).first()
+  await expect(sameDeviceCase).toBeVisible()
+  await expect(page.locator('.suspicion', { hasText: 'Frühe Aufgabe' }).first()).toBeVisible()
+  await sameDeviceCase.getByRole('button', { name: 'Testspieler2 markieren' }).click()
+  await expect(page.getByText('Testspieler2 markiert').first()).toBeVisible()
+  const flagRow = page.locator('.row.flag', { hasText: 'Testspieler2 (1002)' })
+  await expect(flagRow).toContainText('PvP gleiches Gerät')
+
+  await flagRow.getByRole('button', { name: 'Markierung entfernen' }).click()
+  await page.locator('dialog.ask').getByRole('button', { name: 'Entfernen' }).click()
+  await expect(page.locator('.row.flag', { hasText: 'Testspieler2 (1002)' })).toHaveCount(0)
+})
