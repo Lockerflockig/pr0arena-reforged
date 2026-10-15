@@ -345,14 +345,14 @@ Erledigtes steht in `CHANGES.md`.
 ### 4.4 Später (Features)
 - **Mehr für Münzen** (die Arena-Münzen sind das Punktesystem): weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
 - **Kartenwerte anpassbar machen (Balancing).** Test läuft (2026-10-10) für Classic Common/Common-Holo: `frontend/src/cardLayouts.ts` + `StatOverlay.vue`. Offen:
-  - Vermessen: Classic Common, Allstars/U6 Heroes/Unbreakable Bonds (alle Versionen außer Gold), U1L Common. Noch offen: Classic Rainbow/Semi-Rare, U1L Rainbow/Semi-Rare, U6 Gold.
-  - **Artworks und Promos:** meist Einzelstücke mit eigener Anordnung → Koordinaten je Karte (Eintrag mit genauem Dateinamen). Ein Klick-Werkzeug zum Markieren der Felder würde das stark beschleunigen.
+  - Vermessen (2026-10-15 komplett für alle normalen Editionen): Classic Common/Rainbow/Semi-Rare, U1L Common/Rainbow/Semi-Rare, Allstars/U6 Heroes/Unbreakable Bonds, U6 Gold – jeweils inkl. Holo/Animiert. Bilder liegen beim User unter `E:\media\cards\pr0game-TCG-Cards`.
+  - **Artworks und Promos:** meist Einzelstücke mit eigener Anordnung → **Klick-Werkzeug im Dev-Panel** (entschieden 2026-10-15): Felder auf dem Bild aufziehen, Layouts auf dem Server gespeichert – auch für neue Sets ohne Code-Update.
   - **Signed:** von der Community neu gezeichnet, teils mit anderen Stats. Kein Overlay; als Werte gilt die Originalkarte (nicht signiert).
   - Wo die Balancing-Werte herkommen: heute aus den Kartendaten (devapi `cards.json`) plus Dev-Panel „Karten“. Für pr0data: dort ändern oder weiter die eigenen Werte im Backend.
   - Nur geänderte Werte überdecken (statt alle sechs) – dafür müsste der Client die aufgedruckten Werte kennen.
-  - Deck-Editor und „Beste Karte“ zeigen noch die Bilder ohne Overlay.
   - CORS der echten Bildquelle prüfen (ohne CORS keine Farbmessung → Rückfallfarbe).
-  - Schrift: Segoe UI gibt es nur unter Windows; auf anderen Systemen weicht die Schrift ab.
+  - Schrift: Segoe UI gibt es nur unter Windows; auf anderen Systemen weicht die Schrift ab – bleibt so (entschieden 2026-10-15).
+  - Aufgefallen: U1L „Atain“ hat auf Common andere aufgedruckte Werte (Overall 80, TAC 91, ACT 87) als auf Rainbow/Semi-Rare (78, 82, 85). Mit Overlay egal (es gelten die Kartendaten), aber Kartendaten prüfen.
 - Persistente Spielstände (Neustart ohne Spielabbruch)
 - Sitzungen widerrufbar (Sperrliste)
 - Mehrfach-Accounts: Markierung später ggf. aus pr0data übernehmen (dort gibt es noch keinen Endpunkt)

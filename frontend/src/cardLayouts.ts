@@ -1,5 +1,8 @@
-// Test (Balancing): Wertfelder je Kartenvorlage, von Hand vermessen. Darüber legt StatOverlay die
+// Wertfelder je Kartenvorlage (Rahmen), aus den Kartenbildern vermessen. Darüber legt StatOverlay die
 // aktuellen Werte aus den Kartendaten, weil die Werte im Kartenbild aufgedruckt sind.
+// Alle Karten einer Vorlage haben die Ziffern pixelgenau an derselben Stelle; Holo-/Animiert-GIFs
+// wie ihr PNG. Vermessen 2026-10-15 (Skript: helle Schrift im Wertebereich finden, mehrere Karten
+// je Vorlage vergleichen). Artworks haben je Karte eine eigene Anordnung – noch nicht abgedeckt.
 
 export interface StatBox {
   /** Position und Größe in Prozent des Bildes */
@@ -45,11 +48,18 @@ const M_W = 500
 const M_H = 750
 const modernBox = (x: number, y: number) => box(M_W, M_H, x, y, 34, 20)
 
+// Classic Rainbow (+Holo), 436 × 649: Ziffern bei x 161–180 bzw. 324–343, Zeilen y 388 / 411 / 433, 14 px hoch, weiß.
+const classicRainbowBox = (x: number, y: number) => box(C_W, C_H, x, y, 30, 20)
+// Classic Semi-Rare (+Holo), 436 × 649: Ziffern bei x 158–179 bzw. 328–349, Zeilen y 374 / 399 / 425, 16 px hoch.
+const classicSemiBox = (x: number, y: number) => box(C_W, C_H, x, y, 34, 22)
+
 // U1L Common/Common-Holo (500 × 711). Ziffern bei x 103–127 bzw. 326–350, Zeilen y 437 / 471 / 504.
-// (U1L Rainbow/Semi-Rare haben ein anderes Format – noch nicht vermessen.)
 const U_W = 500
 const U_H = 711
 const u1lBox = (x: number, y: number) => box(U_W, U_H, x, y, 33, 19)
+// U1L Rainbow/Semi-Rare (+Holo/Animiert), 500 × 750: Ziffern bei x 96–120 bzw. 331–354, 14 px hoch.
+// Zeilen Rainbow y 461 / 496 / 531, Semi-Rare y 446 / 480 / 515.
+const u1lRareBox = (x: number, y: number) => box(M_W, M_H, x, y, 33, 20)
 
 /** Eckige Techno-Schrift der neueren Sets: nachgebaut mit Orbitron (frei, im Frontend gebündelt) */
 const TECHNO_FONT = "'Orbitron', 'Segoe UI', Arial, sans-serif"
@@ -57,7 +67,7 @@ const TECHNO_FONT = "'Orbitron', 'Segoe UI', Arial, sans-serif"
 export const CARD_LAYOUTS: CardLayout[] = [
   {
     id: 'classic-common',
-    match: /\/(common|common-holo)\/Folie\d+\.(png|gif)$/i,
+    match: /\/(common|common-holo)\/_?Folie\d+\.(png|gif)$/i,
     aspect: C_W / C_H,
     boxes: {
       REP: classicBox(149, 382),
@@ -95,6 +105,103 @@ export const CARD_LAYOUTS: CardLayout[] = [
     fontWeight: 700,
     color: 'rgb(242, 242, 244)',
     background: 'rgb(16, 32, 58)',
+  },
+  {
+    id: 'classic-rainbow',
+    match: /\/(rainbow|rainbow-holo)\/_?Folie\d+\.(png|gif)$/i,
+    aspect: C_W / C_H,
+    boxes: {
+      REP: classicRainbowBox(157, 385),
+      DIP: classicRainbowBox(157, 408),
+      AGG: classicRainbowBox(157, 430),
+      END: classicRainbowBox(320, 385),
+      TAC: classicRainbowBox(320, 408),
+      ACT: classicRainbowBox(320, 430),
+    },
+    // Ziffernhöhe 14 px (Common 16 px → 22 px Schrift)
+    fontSize: (19 / C_W) * 100,
+    textInset: (4 / C_W) * 100,
+    fontFamily: "'Segoe UI', 'Selawik', 'Helvetica Neue', Arial, sans-serif",
+    fontWeight: 600,
+    color: 'rgb(255, 255, 255)',
+    background: 'rgb(3, 14, 20)',
+  },
+  {
+    id: 'classic-semi',
+    match: /\/(semi-rare|semi-rare-holo)\/_?Folie\d+\.(png|gif)$/i,
+    aspect: C_W / C_H,
+    boxes: {
+      REP: classicSemiBox(154, 371),
+      DIP: classicSemiBox(154, 396),
+      AGG: classicSemiBox(154, 422),
+      END: classicSemiBox(324, 371),
+      TAC: classicSemiBox(324, 396),
+      ACT: classicSemiBox(324, 422),
+    },
+    fontSize: (22 / C_W) * 100,
+    textInset: (4 / C_W) * 100,
+    fontFamily: "'Segoe UI', 'Selawik', 'Helvetica Neue', Arial, sans-serif",
+    fontWeight: 600,
+    color: 'rgb(183, 255, 255)',
+    background: 'rgb(1, 3, 6)',
+  },
+  {
+    // U6 Heroes Gold (1024 × 1536): exakt die U6-Vorlage in doppelter Auflösung (Felder in Prozent → gleiche Werte)
+    id: 'u6-gold',
+    match: /\/u6heroes-gold\/[^/]+_gold\.(png|gif)$/i,
+    aspect: M_W / M_H,
+    boxes: {
+      REP: modernBox(95, 421),
+      DIP: modernBox(95, 459),
+      AGG: modernBox(95, 498),
+      END: modernBox(312, 421),
+      TAC: modernBox(312, 459),
+      ACT: modernBox(312, 498),
+    },
+    fontSize: (17 / M_W) * 100,
+    textInset: (3 / M_W) * 100,
+    fontFamily: TECHNO_FONT,
+    fontWeight: 700,
+    color: 'rgb(255, 255, 255)',
+    background: 'rgb(109, 72, 9)',
+  },
+  {
+    id: 'u1l-rainbow',
+    match: /\/u1l(-holo)?\/[^/]+_rainbow_rare(_holo)?\.(png|gif)$/i,
+    aspect: M_W / M_H,
+    boxes: {
+      REP: u1lRareBox(93, 458),
+      DIP: u1lRareBox(93, 493),
+      AGG: u1lRareBox(93, 528),
+      END: u1lRareBox(328, 458),
+      TAC: u1lRareBox(328, 493),
+      ACT: u1lRareBox(328, 528),
+    },
+    fontSize: (17 / M_W) * 100,
+    textInset: (3 / M_W) * 100,
+    fontFamily: TECHNO_FONT,
+    fontWeight: 700,
+    color: 'rgb(255, 255, 255)',
+    background: 'rgb(37, 15, 37)',
+  },
+  {
+    id: 'u1l-semi',
+    match: /\/u1l(-holo)?\/[^/]+_semi_rare(_holo)?\.(png|gif)$/i,
+    aspect: M_W / M_H,
+    boxes: {
+      REP: u1lRareBox(93, 443),
+      DIP: u1lRareBox(93, 477),
+      AGG: u1lRareBox(93, 512),
+      END: u1lRareBox(328, 443),
+      TAC: u1lRareBox(328, 477),
+      ACT: u1lRareBox(328, 512),
+    },
+    fontSize: (17 / M_W) * 100,
+    textInset: (3 / M_W) * 100,
+    fontFamily: TECHNO_FONT,
+    fontWeight: 700,
+    color: 'rgb(253, 253, 253)',
+    background: 'rgb(12, 29, 55)',
   },
   {
     id: 'u1l-common',

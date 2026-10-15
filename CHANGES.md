@@ -5,6 +5,23 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Wertfelder für alle normalen Editionen vermessen
+
+**Ergebnis:**
+- Aus den Kartenbildern vermessen (Skript findet die aufgedruckten Ziffern, je Vorlage mehrere Karten verglichen – pixelgenau gleich; Holo/Animiert wie das PNG): **Classic Rainbow, Classic Semi-Rare, U1L Rainbow, U1L Semi-Rare, U6 Gold**. Damit überdeckt das Overlay die aufgedruckten Werte jetzt auf allen normalen Editionen aller Sets; offen sind nur Artworks (eigene Anordnung je Karte → Klick-Werkzeug folgt).
+- Classic `_Folie19` (Sir Cumalot) nutzt jetzt auch das Classic-Layout.
+- U6 Gold ist die U6-Vorlage in doppelter Auflösung → dieselben Felder, eigene Text-/Rückfallfarbe.
+- Overlay auch bei „Beste Karte“ im Ergebnis.
+- Per Vorschau geprüft: Original und Overlay nebeneinander, Ziffern decken sich.
+
+| Datei | Änderung |
+|---|---|
+| `frontend/src/cardLayouts.ts` | 5 neue Vorlagen, `_Folie19`. |
+| `frontend/src/components/ResultOverlay.vue` | Overlay bei „Beste Karte“. |
+| `PLAN.md` | Stand Kartenwerte, Entscheidungen (Klick-Werkzeug, Schrift bleibt). |
+
+---
+
 ## Schummel-KI als Testmodus, Testfall-Liste
 
 **Ergebnis:**

@@ -14,6 +14,7 @@ import { motionAllowed, playSupernova } from '../utils/warp'
 import { t, tp, type Key } from '../i18n'
 import { playerName } from '../utils/players'
 import { vFocusTrap } from '../utils/focusTrap'
+import StatOverlay from './StatOverlay.vue'
 
 const emit = defineEmits<{ leave: [] }>()
 
@@ -211,7 +212,10 @@ function leave() {
       </ol>
 
       <div v-if="mvp" class="mvp">
-        <img :src="mvp.card.image_url" :alt="mvp.card.name" />
+        <div class="mvp-card">
+          <img :src="mvp.card.image_url" :alt="mvp.card.name" />
+          <StatOverlay :card="mvp.card" />
+        </div>
         <div class="mvp-text">
           <span class="label">{{ t('result.bestCard') }}</span>
           <strong>{{ mvp.card.name }}</strong>
@@ -390,10 +394,16 @@ function leave() {
   border: 1px solid var(--line);
   background: var(--surface);
 }
+.mvp-card {
+  position: relative;
+  width: 64px;
+  flex: none;
+}
 .mvp img {
   width: 64px;
   aspect-ratio: 2 / 3;
   object-fit: contain;
+  display: block;
 }
 .mvp-text {
   display: flex;
