@@ -189,12 +189,14 @@ struct Client {
     acted_on: u64,
     game: Option<Value>,
     closed: bool,
+    /// zuletzt erhaltenes `rewards` (kommt kurz nach `game_closed`)
+    rewards: Option<Value>,
 }
 
 impl Client {
     async fn connect(addr: SocketAddr, first: Value) -> Self {
         let (ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws")).await.unwrap();
-        let mut c = Client { ws, version: 0, acted_on: 0, game: None, closed: false };
+        let mut c = Client { ws, version: 0, acted_on: 0, game: None, closed: false, rewards: None };
         c.send(first).await;
         c
     }
@@ -239,6 +241,7 @@ impl Client {
                 self.game = Some(v.clone());
             }
             Some("game_closed") => self.closed = true,
+            Some("rewards") => self.rewards = Some(v.clone()),
             _ => {}
         }
     }
@@ -251,6 +254,11 @@ impl Client {
             }
             assert_ne!(v["type"], "error", "unerwarteter Fehler beim Warten auf {kind}: {v}");
         }
+    }
+
+    /// Nächste Nachricht, egal welche (auch Fehler)
+    async fn expect_any(&mut self) -> Value {
+        self.recv(Duration::from_secs(5)).await.expect("keine Nachricht erhalten")
     }
 
     /// Nächstes `game`, das die Bedingung erfüllt.
@@ -888,3 +896,146 @@ async fn dev_panel_integrity_flags_links_and_reviews() {
     assert_eq!(overview["open"], 0);
 }
 
+
+// ==================== Kartenrückseiten & Münzen ====================
+
+/// Beide spielen, bis das Spiel geschlossen ist
+async fn play_to_end(a: &mut Client, b: &mut Client) {
+    let mut rounds = 0;
+    while !(a.closed && b.closed) {
+        rounds += 1;
+        assert!(rounds < 2_000, "Spiel endet nicht");
+        for c in [&mut *a, &mut *b] {
+            c.act_if_possible().await;
+            while let Some(v) = c.recv(Duration::from_millis(30)).await {
+                assert_ne!(v["type"], "error", "Fehler im Spiel: {v}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn card_back_shop_select_and_opponent_sees_it() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    hub.cardbacks.add_coins(1, 400, "test").unwrap();
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(session["coins"], 400);
+
+    a.send(json!({ "type": "get_card_backs" })).await;
+    let cb = a.expect("card_backs").await;
+    let selected: Vec<&Value> = cb["backs"].as_array().unwrap().iter().filter(|b| b["selected"] == true).collect();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0]["id"], "standard");
+    assert_eq!(cb["coin_rules"]["min_rounds"], 3);
+
+    // nicht genug Münzen / nicht im Besitz
+    a.send(json!({ "type": "buy_card_back", "id": "keyhole_silver" })).await;
+    a.send(json!({ "type": "buy_card_back", "id": "keyhole_dark" })).await;
+    a.send(json!({ "type": "select_card_back", "id": "jupiter" })).await;
+    let mut codes = Vec::new();
+    while codes.len() < 3 {
+        let v = a.expect_any().await;
+        if v["type"] == "error" {
+            codes.push(v["code"].as_str().unwrap().to_string());
+        }
+    }
+    assert_eq!(codes, ["cardback_too_poor", "cardback_too_poor", "cardback_not_owned"]);
+
+    a.send(json!({ "type": "buy_card_back", "id": "circuit_orange" })).await;
+    let cb = a.expect("card_backs").await;
+    assert_eq!(cb["coins"], 100);
+    a.send(json!({ "type": "select_card_back", "id": "circuit_orange" })).await;
+    let cb = a.expect("card_backs").await;
+    let sel = cb["backs"].as_array().unwrap().iter().find(|b| b["selected"] == true).unwrap();
+    assert_eq!(sel["id"], "circuit_orange");
+
+    let (b, _) = Client::login(addr, 2, "Bert").await;
+    let (_a, mut b, _) = start_pvp(a, b).await;
+    let g = b.expect("game").await;
+    let anna = g["players"].as_array().unwrap().iter().find(|p| p["name"] == "Anna").unwrap();
+    assert_eq!(anna["card_back"], "/cardbacks/circuit_orange.webp", "Gegner sieht die gewählte Rückseite");
+}
+
+#[tokio::test]
+async fn finished_game_gives_coins_early_forfeit_does_not() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    let (a, _) = Client::login(addr, 1, "Anna").await;
+    let (b, _) = Client::login(addr, 2, "Bert").await;
+
+    // sofort aufgegeben → zählt nicht
+    let (mut a, mut b, _) = start_pvp(a, b).await;
+    a.send(json!({ "type": "forfeit" })).await;
+    a.expect("game_closed").await;
+    b.expect("game_closed").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!((hub.cardbacks.coins(1), hub.cardbacks.coins(2)), (0, 0));
+    assert!(hub.cardbacks.stats(1).is_empty());
+
+    // neue Verbindungen: Spielversionen beginnen im neuen Spiel wieder bei 1
+    drop((a, b));
+    let (a, _) = Client::login(addr, 1, "Anna").await;
+    let (b, _) = Client::login(addr, 2, "Bert").await;
+    let (mut a, mut b, _) = start_pvp(a, b).await;
+    play_to_end(&mut a, &mut b).await;
+    let mut got = Vec::new();
+    for c in [&mut a, &mut b] {
+        if c.rewards.is_none() {
+            c.expect("rewards").await;
+        }
+        let r = c.rewards.clone().unwrap();
+        assert!(r["earned"].as_u64().unwrap() >= 5, "{r}");
+        got.push(r["coins"].as_i64().unwrap());
+    }
+    assert_eq!(got, [hub.cardbacks.coins(1), hub.cardbacks.coins(2)]);
+    assert_eq!(hub.cardbacks.stats(1)["games:classic"], 1);
+    assert_eq!(hub.cardbacks.stats(2)["pvp_games"], 1);
+}
+
+#[tokio::test]
+async fn dev_panel_edits_card_backs_rules_and_grants() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    let (addr, data) = start_with(cfg).await;
+    let hub = data.hub.get().unwrap();
+    let http = reqwest::Client::new();
+    let base = format!("http://{addr}/dev/api/cardbacks");
+    let admin = |r: reqwest::RequestBuilder| r.bearer_auth("admin").header("X-Admin", "1");
+
+    let all: Value = admin(http.get(&base)).send().await.unwrap().json().await.unwrap();
+    assert_eq!(all["catalog"].as_array().unwrap().len(), 9);
+    assert!(all["images"].as_array().unwrap().iter().any(|i| i == "/cardbacks/standard.webp"));
+    assert!(all["modes"].as_array().unwrap().iter().any(|m| m == "classic"));
+
+    // Regel ändern, neue Rückseite anlegen, ungültige ablehnen
+    let r = admin(http.put(format!("{base}/rules")))
+        .json(&json!({ "per_game": 1, "per_win": 2, "min_rounds": 0, "bot_games": false, "daily_cap": 0 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(hub.cardbacks.coin_rules().per_win, 2);
+    let def = json!({ "id": "event", "name": "Event", "image": "/cardbacks/jupiter.webp", "unlock": { "kind": "manual" }, "active": true, "order": 5 });
+    assert_eq!(admin(http.put(format!("{base}/catalog/event"))).json(&def).send().await.unwrap().status(), 200);
+    let mut bad = def.clone();
+    bad["image"] = json!("https://example.com/x.png");
+    assert_eq!(admin(http.put(format!("{base}/catalog/event"))).json(&bad).send().await.unwrap().status(), 400);
+    assert_eq!(admin(http.put(format!("{base}/catalog/other"))).json(&def).send().await.unwrap().status(), 400, "ID muss passen");
+
+    // vergeben, Münzen, Spieleransicht
+    let r = admin(http.post(format!("{base}/players/7/grant"))).json(&json!({ "id": "event" })).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let r = admin(http.post(format!("{base}/players/7/coins"))).json(&json!({ "delta": 50 })).send().await.unwrap();
+    assert_eq!(r.status(), 400, "Grund fehlt");
+    let r = admin(http.post(format!("{base}/players/7/coins"))).json(&json!({ "delta": 50, "reason": "Turniersieg" })).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let p: Value = admin(http.get(format!("{base}/players/7"))).send().await.unwrap().json().await.unwrap();
+    assert_eq!((p["coins"].as_i64(), p["owned"].clone()), (Some(50), json!(["event"])), "{p}");
+    assert!(p["ledger"][0]["reason"].as_str().unwrap().contains("Turniersieg"));
+
+    // Standard nicht löschbar, ohne Recht kein Zugriff
+    assert_eq!(admin(http.delete(format!("{base}/catalog/standard"))).send().await.unwrap().status(), 400);
+    assert_eq!(admin(http.delete(format!("{base}/catalog/event"))).send().await.unwrap().status(), 200);
+    assert_eq!(http.get(&base).header("X-Admin", "1").send().await.unwrap().status(), 401);
+}

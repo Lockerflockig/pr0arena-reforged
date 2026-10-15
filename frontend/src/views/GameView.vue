@@ -270,7 +270,7 @@ const endClass = computed(() => {
         />
       </template>
       <template v-else>
-        <CardBack v-for="n in opp.hand_count" :key="n" />
+        <CardBack v-for="n in opp.hand_count" :key="n" :image="players[game.opp].card_back" />
       </template>
     </section>
 
@@ -342,7 +342,7 @@ const endClass = computed(() => {
       <!-- Zuschauer: Spieler hat seine Hand verborgen -->
       <template v-if="!me.hand">
         <span v-if="players[game.me].hides_hand" class="hidden-tag">🔒 {{ t('game.handHidden') }}</span>
-        <CardBack v-for="n in me.hand_count" :key="n" />
+        <CardBack v-for="n in me.hand_count" :key="n" :image="players[game.me].card_back" />
       </template>
       <GameCard
         v-for="c in me.hand ?? []"

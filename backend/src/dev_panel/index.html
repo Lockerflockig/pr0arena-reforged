@@ -16,6 +16,7 @@
     <button data-tab="assets" data-right="assets" hidden>Assets</button>
     <button data-tab="tickets" data-right="tickets" hidden>Tickets <span id="ticketCount" class="count"></span></button>
     <button data-tab="integrity" data-right="integrity" hidden>Integrität <span id="integrityCount" class="count"></span></button>
+    <button data-tab="cardbacks" data-right="cardbacks" hidden>Kartenrückseiten</button>
     <button data-tab="log">Protokoll</button>
     <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
     <button data-tab="transfer">Import/Export</button>
@@ -131,6 +132,35 @@
     <div id="flagList"></div>
   </section>
 
+  <section id="cardbacks">
+    <p class="note">
+      Kartenrückseiten sehen Gegner und Zuschauer. Freischaltung: <b>Standard</b> (hat jeder), <b>Shop</b> (gegen Arena-Münzen),
+      <b>Meilenstein</b> (automatisch nach einem Spiel, wenn der Zähler erreicht ist) oder <b>von Hand</b> (nur hier vergeben).
+      Münzen und Meilensteine zählen nicht für markierte Konten, nicht für PvP gegen markierte Konten und nicht für Spiele,
+      die vor der Mindest-Rundenzahl enden. Eigene Bilder im Reiter „Assets“ hochladen (Seitenverhältnis 2:3, WebP/PNG).
+    </p>
+    <div class="group">
+      <h2>Münzen</h2>
+      <div id="coinRules" class="newacc"></div>
+    </div>
+    <div class="group">
+      <h2>Katalog <span class="muted">– Änderungen gelten sofort; Besitz bleibt beim Ausblenden erhalten</span></h2>
+      <div id="cbCatalog"></div>
+      <div class="newacc">
+        <input id="cbNewId" placeholder="neue ID (a–z, 0–9, _ -)" maxlength="40">
+        <button id="cbNew">Rückseite anlegen</button>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Spieler</h2>
+      <div class="newacc">
+        <input id="cbUser" type="number" min="1" placeholder="User-ID">
+        <button id="cbUserLoad">Anzeigen</button>
+      </div>
+      <div id="cbPlayer"></div>
+    </div>
+  </section>
+
   <section id="log">
     <p id="logOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – das Protokoll geht beim Neustart verloren.</p>
     <div class="toolbar">
@@ -142,6 +172,7 @@
         <option value="assets">Assets</option>
         <option value="patchnotes">Patchnotes</option>
         <option value="integrity">Integrität</option>
+        <option value="cardbacks">Kartenrückseiten</option>
       </select>
       <button id="logReload">Aktualisieren</button>
       <span class="spacer"></span>

@@ -287,6 +287,7 @@ const tabLoaders = {
   notes: () => loadNotes(),
   tickets: () => loadTickets(),
   integrity: () => loadIntegrity(),
+  cardbacks: () => loadCardBacks(),
   accounts: () => loadAccounts(),
   transfer: () => {},
 }
@@ -586,7 +587,7 @@ window.addEventListener('beforeunload', (e) => {
 })
 
 // ==================== Änderungsprotokoll ====================
-const AREAS = { integrity: 'Integrität', settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
+const AREAS = { cardbacks: 'Kartenrückseiten', integrity: 'Integrität', settings: 'Einstellungen', cards: 'Karten', pr0data: 'pr0data', assets: 'Assets', patchnotes: 'Patchnotes', accounts: 'Konten' }
 /** Zeilen, die in Patchnotes meist nichts verloren haben (bleiben im Protokoll sichtbar) */
 const NOT_FOR_NOTES = /^(Datei hochgeladen|Datei gelöscht|Patchnotes )/
 let logEntries = []
@@ -1009,6 +1010,205 @@ document.getElementById('flagUser').addEventListener('click', () => {
   if (!id) return notify('Bitte eine User-ID eingeben', true)
   flagUser(id, null, document.getElementById('flagReason').value)
 })
+
+// ==================== Kartenrückseiten & Münzen ====================
+const CB_KINDS = { default: 'Standard', shop: 'Shop', milestone: 'Meilenstein', manual: 'von Hand' }
+const CB_METRICS = { games: 'Spiele', wins: 'Siege', win_streak: 'Siegesserie', top_rank: 'Platz 1 der Bestenliste' }
+const CB_STATS = { games: 'Spiele', wins: 'Siege', pvp_games: 'PvP-Spiele', pvp_wins: 'PvP-Siege', streak: 'aktuelle Serie', best_streak: 'beste Serie', top_rank: 'war Platz 1' }
+let cbData = null
+
+function numInput(value, min, max, width = 80) {
+  const i = el('input', { type: 'number', min, max, value: String(value) })
+  i.style.width = width + 'px'
+  return i
+}
+
+function labeled(text, input) {
+  return el('label', {}, text, input)
+}
+
+function renderCoinRules() {
+  const r = cbData.coin_rules
+  const perGame = numInput(r.per_game, 0, 10000)
+  const perWin = numInput(r.per_win, 0, 10000)
+  const minRounds = numInput(r.min_rounds, 0, 100)
+  const cap = numInput(r.daily_cap, 0, 1000000, 100)
+  const bots = el('input', { type: 'checkbox', checked: r.bot_games })
+  const save = button('Speichern', async () => {
+    const next = {
+      per_game: Number(perGame.value), per_win: Number(perWin.value), min_rounds: Number(minRounds.value),
+      daily_cap: Number(cap.value), bot_games: bots.checked,
+    }
+    try {
+      await api('/cardbacks/rules', { method: 'PUT', body: JSON.stringify(next) })
+      cbData.coin_rules = next
+      notify('Münzregeln gespeichert')
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }, 'primary')
+  document.getElementById('coinRules').replaceChildren(
+    labeled('pro Spiel', perGame), labeled('+ pro Sieg', perWin), labeled('ab Runde', minRounds),
+    labeled('Tageslimit (0 = keins)', cap), labeled('auch gegen KI', bots), save,
+  )
+}
+
+function select(options, value) {
+  const s = el('select')
+  for (const [v, label] of Object.entries(options)) s.append(el('option', { value: v, textContent: label, selected: v === value }))
+  return s
+}
+
+function catalogRow(def, isNew = false) {
+  const u = def.unlock
+  const img = el('img', { className: 'cb-thumb', src: def.image, alt: '' })
+  img.addEventListener('error', () => (img.style.visibility = 'hidden'))
+  img.addEventListener('load', () => (img.style.visibility = 'visible'))
+  const name = el('input', { value: def.name, maxLength: 40, placeholder: 'Name' })
+  const images = Object.fromEntries([...new Set([def.image, ...cbData.images])].filter(Boolean).map((i) => [i, i.replace(/^.*\//, '')]))
+  const image = select(images, def.image)
+  image.addEventListener('change', () => (img.src = image.value))
+  const kind = select(CB_KINDS, u.kind)
+  const price = numInput(u.price ?? 300, 1, 1000000)
+  const metric = select(CB_METRICS, u.metric ?? 'games')
+  const mode = el('input', { value: u.mode ?? '', placeholder: 'alle Modi', maxLength: 40 })
+  mode.setAttribute('list', 'cbModes') // `list` ist als Eigenschaft nur lesbar
+  mode.style.width = '110px'
+  const pvp = el('input', { type: 'checkbox', checked: !!u.pvp_only })
+  const count = numInput(u.count ?? 10, 1, 1000000)
+  const active = el('input', { type: 'checkbox', checked: def.active })
+  const order = numInput(def.order, -100000, 100000, 70)
+  const shopBox = el('span', { className: 'cb-extra' }, labeled('Preis', price))
+  const msBox = el('span', { className: 'cb-extra' }, metric, labeled('Anzahl', count), labeled('Modus', mode), labeled('nur PvP', pvp))
+  const sync = () => {
+    shopBox.hidden = kind.value !== 'shop'
+    msBox.hidden = kind.value !== 'milestone'
+    const top = metric.value === 'top_rank'
+    count.parentElement.hidden = top
+    mode.parentElement.hidden = top
+    pvp.parentElement.hidden = top || metric.value === 'win_streak'
+  }
+  kind.addEventListener('change', sync)
+  metric.addEventListener('change', sync)
+  sync()
+
+  const collect = () => {
+    let unlock = { kind: kind.value }
+    if (kind.value === 'shop') unlock.price = Number(price.value)
+    if (kind.value === 'milestone') {
+      unlock = { kind: 'milestone', metric: metric.value, count: metric.value === 'top_rank' ? 1 : Number(count.value), pvp_only: pvp.checked }
+      if (mode.value.trim() && metric.value !== 'top_rank') unlock.mode = mode.value.trim()
+    }
+    return { id: def.id, name: name.value.trim(), image: image.value, unlock, active: active.checked, order: Number(order.value) }
+  }
+  const save = button(isNew ? 'Anlegen' : 'Speichern', async () => {
+    try {
+      await api('/cardbacks/catalog/' + encodeURIComponent(def.id), { method: 'PUT', body: JSON.stringify(collect()) })
+      notify(def.id + ' gespeichert')
+      loadCardBacks()
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }, 'primary')
+  const del = isNew
+    ? button('Verwerfen', () => renderCatalog())
+    : button('Löschen', async () => {
+      if (!(await ask('Rückseite „' + def.name + '“ löschen? Spieler, die sie besitzen, verlieren sie (im Katalog ausblenden behält den Besitz).', 'Löschen', true))) return
+      try {
+        await api('/cardbacks/catalog/' + encodeURIComponent(def.id), { method: 'DELETE' })
+        notify(def.id + ' gelöscht')
+        loadCardBacks()
+      } catch (e) {
+        notify('Nicht gelöscht: ' + e.message, true)
+      }
+    })
+  return el('div', { className: 'row cb-row' + (def.active ? '' : ' cb-off') },
+    img, el('code', { textContent: def.id }), name, image, kind, shopBox, msBox,
+    labeled('aktiv', active), labeled('Reihenfolge', order), save, del)
+}
+
+function renderCatalog(extra = null) {
+  const rows = cbData.catalog.map((d) => catalogRow(d))
+  if (extra) rows.push(catalogRow(extra, true))
+  const modes = el('datalist', { id: 'cbModes' }, ...cbData.modes.map((m) => el('option', { value: m })))
+  document.getElementById('cbCatalog').replaceChildren(modes, ...rows)
+}
+
+async function loadCardBacks() {
+  try {
+    cbData = await api('/cardbacks', { method: 'GET' })
+    renderCoinRules()
+    renderCatalog()
+  } catch (e) {
+    notify('Kartenrückseiten nicht ladbar: ' + e.message, true)
+  }
+}
+
+document.getElementById('cbNew').addEventListener('click', () => {
+  const id = document.getElementById('cbNewId').value.trim()
+  if (!/^[a-z0-9_-]{1,40}$/.test(id)) return notify('ID: 1–40 Zeichen, nur a–z, 0–9, _ und -', true)
+  if (cbData.catalog.some((d) => d.id === id)) return notify('Die ID gibt es schon', true)
+  renderCatalog({ id, name: '', image: cbData.images[0] || '', unlock: { kind: 'manual' }, active: true, order: 1000 })
+})
+
+function statLabel(key) {
+  const [base, mode] = key.split(':')
+  return (CB_STATS[base] || base) + (mode ? ' (' + mode + ')' : '')
+}
+
+async function loadCardBackPlayer() {
+  const id = Number(document.getElementById('cbUser').value)
+  if (!id) return notify('Bitte eine User-ID eingeben', true)
+  const box = document.getElementById('cbPlayer')
+  let p
+  try {
+    p = await api('/cardbacks/players/' + id, { method: 'GET' })
+  } catch (e) {
+    return notify('Nicht ladbar: ' + e.message, true)
+  }
+  const names = Object.fromEntries((cbData?.catalog || []).map((d) => [d.id, d.name]))
+  const post = async (path, body, okText) => {
+    try {
+      await api('/cardbacks/players/' + id + path, { method: 'POST', body: JSON.stringify(body) })
+      notify(okText)
+      loadCardBackPlayer()
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }
+  const owned = p.owned.map((b) =>
+    el('div', { className: 'row' },
+      el('span', { className: 'label', textContent: (names[b] || b) + ' (' + b + ')' + (b === p.selected ? ' – gewählt' : '') }),
+      button('Wegnehmen', async () => {
+        if (await ask((names[b] || b) + ' wegnehmen?', 'Wegnehmen', true)) post('/revoke', { id: b }, 'entfernt')
+      }),
+    ),
+  )
+  const grantable = Object.fromEntries((cbData?.catalog || []).filter((d) => d.unlock.kind !== 'default' && !p.owned.includes(d.id)).map((d) => [d.id, d.name + ' (' + CB_KINDS[d.unlock.kind] + ')']))
+  const grantSel = select(grantable, Object.keys(grantable)[0])
+  const delta = numInput(100, -1000000, 1000000, 100)
+  const reason = el('input', { placeholder: 'Grund (Pflicht)', maxLength: 200 })
+  const stats = Object.entries(p.stats).filter(([k]) => !k.startsWith('streak')).map(([k, v]) =>
+    el('div', { className: 'row' }, el('span', { className: 'label', textContent: statLabel(k) }), el('span', { textContent: String(v) })))
+  const ledger = p.ledger.map((l) =>
+    el('div', { className: 'row' }, el('span', { className: 'muted', textContent: l.at }),
+      el('span', { className: l.delta < 0 ? 'cb-minus' : 'cb-plus', textContent: (l.delta > 0 ? '+' : '') + l.delta }),
+      el('span', { textContent: l.reason === 'game' ? 'Spiel' : l.reason })))
+  box.replaceChildren(
+    el('div', { className: 'empty', textContent: (p.name || '#' + id) + ' · ' + p.coins + ' Münzen' + (p.flagged ? ' · markiert (verdient nichts)' : '') }),
+    el('h3', { textContent: 'Besitz (ohne Standard)' }),
+    ...(owned.length ? owned : [el('div', { className: 'empty', textContent: 'nichts' })]),
+    el('div', { className: 'newacc' },
+      grantSel, button('Vergeben', () => grantSel.value && post('/grant', { id: grantSel.value }, 'vergeben'), 'primary'),
+      labeled('Münzen ±', delta), reason,
+      button('Buchen', () => post('/coins', { delta: Number(delta.value), reason: reason.value }, 'gebucht'))),
+    el('h3', { textContent: 'Zähler' }),
+    ...(stats.length ? stats : [el('div', { className: 'empty', textContent: 'noch keine gewerteten Spiele' })]),
+    el('h3', { textContent: 'Münzbuch (letzte 30)' }),
+    ...(ledger.length ? ledger : [el('div', { className: 'empty', textContent: 'leer' })]),
+  )
+}
+document.getElementById('cbUserLoad').addEventListener('click', loadCardBackPlayer)
 
 // ==================== Konten (Superadmin) ====================
 let accountsData = null

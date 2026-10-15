@@ -81,6 +81,7 @@ mod tests {
             deck_id: id * 10,
             deck_name: String::new(),
             hide_hand: false,
+            card_back: None,
         }
     }
 

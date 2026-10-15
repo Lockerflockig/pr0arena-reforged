@@ -31,6 +31,8 @@ pub enum Participant {
         deck_name: String,
         /// Spieler-Einstellung beim Spielstart: Zuschauer sehen seine Hand nicht
         hide_hand: bool,
+        /// Bild der gewählten Kartenrückseite (sehen Gegner und Zuschauer); `None` = Standard
+        card_back: Option<String>,
     },
     /// Bot spielt mit dem Deck eines anderen Users und tritt unter dessen Namen auf
     Bot { owner_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String },
@@ -64,7 +66,7 @@ impl Participant {
     /// Öffentliche Infos: KI heißt „KI“, der Deck-Besitzer steht dabei
     pub fn public_info(&self) -> PlayerInfo {
         match self {
-            Participant::Human { name, avatar, deck_name, hide_hand, .. } => PlayerInfo {
+            Participant::Human { name, avatar, deck_name, hide_hand, card_back, .. } => PlayerInfo {
                 name: name.clone(),
                 avatar: avatar.clone(),
                 bot: false,
@@ -74,6 +76,7 @@ impl Participant {
                 forfeits_in: None,
                 turn_timer: None,
                 hides_hand: *hide_hand,
+                card_back: card_back.clone(),
             },
             Participant::Bot { name, deck_name, .. } => PlayerInfo {
                 name: "KI".into(),
@@ -85,6 +88,7 @@ impl Participant {
                 forfeits_in: None,
                 turn_timer: None,
                 hides_hand: false,
+                card_back: None,
             },
         }
     }
@@ -515,7 +519,22 @@ impl GameActor {
         }
 
         self.check_repeated_pair();
+        self.reward(&outcome);
         self.hub.game_closed(&self.id);
+    }
+
+    /// Münzen und Meilensteine (nicht bei Abbruch); blockierend, daher in eigenem Thread
+    fn reward(&self, outcome: &Outcome) {
+        if outcome.reason == EndReason::Aborted {
+            return;
+        }
+        let humans: Vec<(i64, Option<bool>)> = Seat::BOTH
+            .into_iter()
+            .filter_map(|s| self.seats[s.index()].who.human_id().map(|id| (id, outcome.winner.map(|w| w == s))))
+            .collect();
+        let end = crate::hub::GameEnd { mode: self.mode.clone(), pvp: humans.len() == 2, humans, rounds: self.game.log().len() };
+        let hub = self.hub.clone();
+        tokio::task::spawn_blocking(move || hub.reward_game(&end));
     }
 
     /// Beide Plätze menschlich? → ((id, Name), (id, Name))

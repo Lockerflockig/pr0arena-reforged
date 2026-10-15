@@ -5,6 +5,68 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kartenrückseiten, Arena-Münzen und Meilensteine
+
+**Ergebnis:**
+- **Spieler:** Neuer Button „🪙 <Münzen>“ in der Lobby öffnet „Kartenrückseiten“:
+  - alle Rückseiten mit Besitz, gewählter Rückseite, Bedingung („25 Spiele“, „10 Siege in Adventure“, „Einmal Platz 1 der Bestenliste“) und Fortschrittsbalken;
+  - Shop-Rückseiten mit Preis kaufen (mit Rückfrage);
+  - eigene Rückseite wählen (gilt ab dem nächsten Spiel).
+  - Nach einem Spiel: Hinweis „+15 Arena-Münzen“ und „Neue Kartenrückseite: …“.
+- **Im Spiel:** Verdeckte Karten zeigen die gewählte Rückseite des jeweiligen Spielers (Gegner und Zuschauer sehen sie). KI und Fehlerfall: Standard-Rückseite; lädt das Bild nicht, bleibt die bisherige gezeichnete Rückseite.
+- **Münzen** (Regeln im Dev-Panel; Standard: 5 pro Spiel, +10 pro Sieg, ab 3 Runden, Tageslimit 300, auch gegen die KI).
+  - Keine Münzen und kein Meilenstein-Fortschritt:
+    - für markierte Konten;
+    - für PvP gegen ein markiertes Konto (auch der Gegner bekommt nichts);
+    - für Spiele, die vor der Mindest-Rundenzahl enden;
+    - für abgebrochene Spiele.
+  - Unentschieden zählen als Spiel.
+- **Meilensteine:** Spiele, Siege (je optional pro Modus und/oder nur PvP), längste Siegesserie, einmal Platz 1 der Bestenliste (Bestenliste ohne markierte Konten, wie in der Lobby). Geprüft nach jedem Spiel.
+- **Dev-Panel, neuer Reiter „Kartenrückseiten“** (neues Recht „Kartenrückseiten & Münzen“):
+  - Münzregeln bearbeiten;
+  - Katalog: Name, Bild (eingebaut oder im Reiter „Assets“ hochgeladen), Freischaltung (Standard / Shop mit Preis / Meilenstein / von Hand), aktiv, Reihenfolge; Rückseiten anlegen und löschen. Es bleibt immer eine aktive Standard-Rückseite.
+  - Spieler per User-ID: Münzen, Besitz, Zähler, Münzbuch. Rückseiten vergeben oder wegnehmen, Münzen buchen (mit Grund).
+  - Alle Änderungen stehen im Protokoll (Bereich „Kartenrückseiten“).
+- **Eingebauter Katalog** (beim ersten Start übernommen, danach nur im Dev-Panel geändert):
+
+  | Rückseite | Freischaltung |
+  |---|---|
+  | pr0game TCG (`standard`) | Standard |
+  | Sternenfächer (`classic`) | 10 Siege |
+  | Jupiter | 25 Spiele |
+  | Nebula Corsairs | 10 Siege in Adventure (Modus `chaos`) |
+  | Adventure (`pirate_adventure`) | 25 Spiele in Adventure |
+  | Leiterbahn (`circuit_orange`) | Shop, 300 Münzen |
+  | Schlüsselloch Silber / Dunkel | Shop, je 500 Münzen |
+  | Schwarzes Loch | einmal Platz 1 der Bestenliste |
+
+- Daten: `DATA_DIR/cardbacks.sqlite` (Katalog, Münzregeln, Besitz, Auswahl, Münzstand, Münzbuch, Zähler).
+- Protokoll: `get_card_backs`, `buy_card_back`, `select_card_back` → `card_backs`; nach dem Spiel `rewards`. `session.coins` und `PlayerInfo.card_back` sind neu.
+- **Tests:**
+  - 8 Unit-Tests (Kauf/Auswahl, Tageslimit, Meilenstein mit Fortschritt, Serie und Platz 1, Katalogregeln, Neustart);
+  - 3 WS-Tests (Shop + Gegner sieht Rückseite, Münzen nach Spielende / keine bei früher Aufgabe, Dev-Panel-API);
+  - Vitest für den Store;
+  - Ende-zu-Ende-Test: Münzen buchen, kaufen, wählen, Dev-Panel.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/cardbacks.rs` | **Neu:** Katalog, Münzen, Besitz, Auswahl, Zähler, Meilensteine. |
+| `backend/src/hub.rs` | `cardbacks`, `reward_game()` nach Spielende, `send_to()`, Rückseite beim Spielstart. |
+| `backend/src/game/actor.rs`, `game/result.rs` | `Participant::Human.card_back`; Belohnung beim Schließen (eigener Thread). |
+| `backend/src/net/protocol.rs`, `net/ws.rs` | Neue Nachrichten, Münzen in `session`. |
+| `backend/src/dev.rs`, `accounts.rs` | API `/dev/api/cardbacks/…`, Recht „cardbacks“. |
+| `backend/src/dev_panel/{index.html,panel.js,panel.css}` | Reiter „Kartenrückseiten“. |
+| `backend/tests/ws.rs` | Tests. |
+| `frontend/src/stores/cardbacks.ts`, `components/CardBackShop.vue` | **Neu:** Store und Dialog. |
+| `frontend/src/components/CardBack.vue` | Zeigt das Bild der Rückseite. |
+| `frontend/src/views/{LobbyView,GameView}.vue`, `App.vue`, `services/connection.ts`, `protocol.ts` | Einbindung. |
+| `frontend/src/i18n/{de,en}.ts` | Texte. |
+| `frontend/src/generated/*` | Neue Typen (ts-rs). |
+| `frontend/e2e/arena.spec.ts`, `src/stores/__tests__/cardbacks.spec.ts` | Tests. |
+| `deploy/README.md`, `frontend/public/cardbacks/README.md` | Doku. |
+
+---
+
 ## Dev-Panel: Reiter „Integrität“; lokale Entwicklung ohne IP-Fehlalarme
 
 **Ergebnis:**

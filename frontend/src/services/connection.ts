@@ -14,6 +14,7 @@ import { useDeckStore } from '../stores/decks'
 import { logger } from '../utils/logger'
 import { t, tMaybe } from '../i18n'
 import { useReportStore } from '../stores/report'
+import { useCardBackStore } from '../stores/cardbacks'
 
 const SESSION_KEY = 'pr0arena.session'
 const MAX_BACKOFF_MS = 15_000
@@ -174,6 +175,7 @@ function handle(msg: ServerMsg) {
       retry = 0
       saveSession(msg.session)
       session.onSession(msg)
+      useCardBackStore().coins = msg.coins
       // Abgleich nach (Re-)Connect: Der Server hat Warteschlange/Zuschauen beim Trennen beendet.
       lobby.queuedMode = null
       lobby.startingGame = false
@@ -223,6 +225,15 @@ function handle(msg: ServerMsg) {
     case 'prefs':
       session.prefs = msg.prefs
       break
+    case 'card_backs':
+      useCardBackStore().onCardBacks(msg)
+      break
+    case 'rewards': {
+      const { earned, unlocked } = useCardBackStore().onRewards(msg)
+      if (earned > 0) session.notify(t('cardbacks.earned', { n: earned }))
+      for (const b of unlocked) session.notify(t('cardbacks.unlocked', { name: b.name }))
+      break
+    }
     case 'deck_check':
       session.deckChecked(msg.deck_id, msg.problem ?? null)
       break
@@ -246,6 +257,7 @@ function handle(msg: ServerMsg) {
     }
     case 'error':
       useReportStore().busy = false
+      useCardBackStore().busy = false
       game.waiting = false
       lobby.startingGame = false
       useDeckStore().busy = false

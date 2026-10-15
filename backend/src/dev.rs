@@ -62,6 +62,13 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
         .route("/dev/api/integrity/links/:user_id", get(integrity_links))
+        .route("/dev/api/cardbacks", get(cardbacks_overview))
+        .route("/dev/api/cardbacks/rules", put(cardbacks_rules))
+        .route("/dev/api/cardbacks/catalog/:id", put(cardbacks_upsert).delete(cardbacks_delete))
+        .route("/dev/api/cardbacks/players/:user_id", get(cardbacks_player))
+        .route("/dev/api/cardbacks/players/:user_id/grant", post(cardbacks_grant))
+        .route("/dev/api/cardbacks/players/:user_id/revoke", post(cardbacks_revoke))
+        .route("/dev/api/cardbacks/players/:user_id/coins", post(cardbacks_coins))
         .route("/dev/api/tickets/:id", put(ticket_update))
 }
 
@@ -991,6 +998,228 @@ async fn integrity_links(State(app): State<Arc<App>>, headers: HeaderMap, Path(u
     match app.hub.integrity.links(user_id) {
         Ok(links) => Json(json!({ "user_id": user_id, "name": app.hub.integrity.name_of(user_id), "links": links })).into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht lesbar: {e}")),
+    }
+}
+
+// ==================== Kartenrückseiten & Münzen ====================
+
+fn cardback_error(e: crate::cardbacks::CardBackError) -> Response {
+    use crate::cardbacks::CardBackError as E;
+    match e {
+        E::Db(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+        E::Unknown => error(StatusCode::NOT_FOUND, e.to_string()),
+        other => error(StatusCode::BAD_REQUEST, other.to_string()),
+    }
+}
+
+async fn cardbacks_overview(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("cardbacks")) {
+        return r;
+    }
+    let cb = &app.hub.cardbacks;
+    // wählbare Bilder: eingebaute (Frontend) und im Reiter „Assets“ hochgeladene
+    let mut images: Vec<String> = crate::cardbacks::builtin_catalog().into_iter().map(|d| d.image).collect();
+    if app.hub.assets.enabled() {
+        let uploaded = app.hub.assets.files().unwrap_or_default();
+        images.extend(uploaded.into_iter().filter(|f| f.kind == crate::assets::Kind::Image).map(|f| format!("/live/files/{}", f.name)));
+    }
+    let modes: Vec<&str> = app.hub.settings.get().modes().iter().map(|m| m.id).collect();
+    let body = json!({ "catalog": cb.catalog(), "coin_rules": cb.coin_rules(), "images": images, "modes": modes });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+async fn cardbacks_rules(State(app): State<Arc<App>>, headers: HeaderMap, Json(rules): Json<crate::cardbacks::CoinRules>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if rules.per_game > 10_000 || rules.per_win > 10_000 || rules.min_rounds > 100 || rules.daily_cap > 1_000_000 {
+        return error(StatusCode::BAD_REQUEST, "Werte zu groß");
+    }
+    let old = app.hub.cardbacks.coin_rules();
+    match app.hub.cardbacks.set_coin_rules(rules) {
+        Ok(()) => {
+            let (o, n) = (serde_json::to_value(old).unwrap_or_default(), serde_json::to_value(rules).unwrap_or_default());
+            let mut changes = Vec::new();
+            leaf_changes(&o, &n, "münzen", &mut changes);
+            let lines = changes.iter().map(|(k, a, b)| format!("{k}: {a} → {b}")).collect::<Vec<_>>();
+            if !lines.is_empty() {
+                app.hub.changelog.record(&me.username, "cardbacks", lines, json!({ "coin_rules": rules }));
+            }
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+/// Freischaltregel in Worten (Protokoll)
+fn unlock_text(u: &crate::cardbacks::Unlock) -> String {
+    use crate::cardbacks::{Metric, Unlock};
+    match u {
+        Unlock::Default => "Standard".into(),
+        Unlock::Shop { price } => format!("Shop {price} Münzen"),
+        Unlock::Manual => "von Hand".into(),
+        Unlock::Milestone { metric, mode, pvp_only, count } => {
+            let what = match metric {
+                Metric::Games => format!("{count} Spiele"),
+                Metric::Wins => format!("{count} Siege"),
+                Metric::WinStreak => format!("Serie von {count} Siegen"),
+                Metric::TopRank => "Platz 1".into(),
+            };
+            let mode = mode.as_deref().map(|m| format!(" in {m}")).unwrap_or_default();
+            format!("Meilenstein: {what}{mode}{}", if *pvp_only { " (nur PvP)" } else { "" })
+        }
+    }
+}
+
+async fn cardbacks_upsert(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(def): Json<crate::cardbacks::CardBackDef>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if def.id != id {
+        return error(StatusCode::BAD_REQUEST, "ID passt nicht zur Adresse");
+    }
+    let old = app.hub.cardbacks.catalog().into_iter().find(|d| d.id == id);
+    if let Err(e) = app.hub.cardbacks.upsert(&def) {
+        return cardback_error(e);
+    }
+    let line = match &old {
+        None => format!("Rückseite neu: {} ({id}) – {}", def.name, unlock_text(&def.unlock)),
+        Some(o) => {
+            let mut parts = Vec::new();
+            if o.name != def.name {
+                parts.push(format!("Name {} → {}", o.name, def.name));
+            }
+            if o.image != def.image {
+                parts.push(format!("Bild {} → {}", o.image, def.image));
+            }
+            if o.unlock != def.unlock {
+                parts.push(format!("{} → {}", unlock_text(&o.unlock), unlock_text(&def.unlock)));
+            }
+            if o.active != def.active {
+                parts.push(if def.active { "eingeblendet".into() } else { "ausgeblendet".into() });
+            }
+            if o.order != def.order {
+                parts.push(format!("Reihenfolge {} → {}", o.order, def.order));
+            }
+            if parts.is_empty() {
+                return Json(json!({ "ok": true })).into_response();
+            }
+            format!("Rückseite {id}: {}", parts.join(", "))
+        }
+    };
+    app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "id": id }));
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn cardbacks_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.cardbacks.delete(&id) {
+        Ok(true) => {
+            app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Rückseite gelöscht: {id}")], json!({ "id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::NOT_FOUND, "Diese Rückseite gibt es nicht"),
+        Err(e) => cardback_error(e),
+    }
+}
+
+async fn cardbacks_player(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("cardbacks")) {
+        return r;
+    }
+    let cb = &app.hub.cardbacks;
+    let mut owned: Vec<String> = cb.owned(user_id).into_iter().collect();
+    owned.sort();
+    let body = json!({
+        "user_id": user_id,
+        "name": app.hub.integrity.name_of(user_id),
+        "coins": cb.coins(user_id),
+        "owned": owned,
+        "selected": cb.selected(user_id).map(|d| d.id),
+        "stats": cb.stats(user_id),
+        "ledger": cb.ledger(user_id, 30).unwrap_or_default(),
+        "flagged": app.hub.integrity.is_flagged(user_id),
+    });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+#[derive(Deserialize)]
+struct BackReq {
+    id: String,
+}
+
+async fn cardbacks_grant(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>, Json(r): Json<BackReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.cardbacks.grant(user_id, &r.id, &format!("admin:{}", me.username)) {
+        Ok(new) => {
+            if new {
+                app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Rückseite {} an {user_id} vergeben", r.id)], json!({ "user_id": user_id }));
+            }
+            Json(json!({ "ok": true, "new": new })).into_response()
+        }
+        Err(e) => cardback_error(e),
+    }
+}
+
+async fn cardbacks_revoke(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>, Json(r): Json<BackReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.cardbacks.revoke(user_id, &r.id) {
+        Ok(true) => {
+            app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Rückseite {} von {user_id} entfernt", r.id)], json!({ "user_id": user_id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::NOT_FOUND, "Diese Rückseite hat der Spieler nicht (oder sie ist Standard)"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct CoinsReq {
+    delta: i64,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn cardbacks_coins(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>, Json(r): Json<CoinsReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if r.delta == 0 || r.delta.abs() > 1_000_000 {
+        return error(StatusCode::BAD_REQUEST, "Betrag: ±1 bis ±1000000");
+    }
+    let reason = r.reason.trim();
+    if reason.is_empty() || reason.chars().count() > 200 {
+        return error(StatusCode::BAD_REQUEST, "Bitte einen Grund angeben (max. 200 Zeichen)");
+    }
+    match app.hub.cardbacks.add_coins(user_id, r.delta, &format!("admin:{}: {reason}", me.username)) {
+        Ok(coins) => {
+            app.hub.changelog.record(
+                &me.username,
+                "cardbacks",
+                vec![format!("Münzen {user_id}: {:+} ({reason}) → {coins}", r.delta)],
+                json!({ "user_id": user_id }),
+            );
+            app.hub.send_to(user_id, crate::net::protocol::ServerMsg::Rewards { earned: 0, coins, unlocked: Vec::new() });
+            Json(json!({ "ok": true, "coins": coins })).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
     }
 }
 

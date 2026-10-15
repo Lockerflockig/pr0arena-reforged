@@ -12,7 +12,7 @@ device?: string, } | { "type": "resume", session: string, device?: string, } | {
 /**
  * `None` = neues Deck
  */
-deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "delete_deck", deck_id: number, } | { "type": "check_deck", deck_id: number, } | { "type": "set_prefs", prefs: PlayerPrefs, } | { "type": "report", category: TicketCategory, text: string, 
+deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "delete_deck", deck_id: number, } | { "type": "check_deck", deck_id: number, } | { "type": "set_prefs", prefs: PlayerPrefs, } | { "type": "get_card_backs" } | { "type": "buy_card_back", id: string, } | { "type": "select_card_back", id: string, } | { "type": "report", category: TicketCategory, text: string, 
 /**
  * Bei „Spieler melden“: Name des Spielers
  */

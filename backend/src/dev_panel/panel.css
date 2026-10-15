@@ -137,3 +137,16 @@ table.cards input.stat { width: 52px; text-align: right; appearance: textfield; 
 table.cards input.stat::-webkit-inner-spin-button, table.cards input.stat::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 table.cards input.own { border-color: var(--accent); color: var(--accent); }
 table.cards input.dirty { border-color: var(--warn); }
+
+/* Kartenrückseiten */
+.cb-row { align-items: center; }
+.cb-row label { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+.cb-row input:not([type]) { width: 170px; }
+.cb-row select { max-width: 190px; }
+.cb-thumb { width: 36px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 3px; background: var(--bg); }
+.cb-extra { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cb-extra[hidden], .cb-row label[hidden] { display: none; }
+.cb-off { opacity: 0.55; }
+.cb-plus { color: #6fdc8c; }
+.cb-minus { color: var(--bad); }
+#cbPlayer h3 { margin: 10px 12px 4px; font-size: 13px; }

@@ -23,6 +23,7 @@ pub const RIGHTS: &[(&str, &str)] = &[
     ("testadmin", "Test-Admin (Spiele, Spieler, Karten, Historie)"),
     ("tickets", "Tickets (Meldungen von Spielern)"),
     ("integrity", "Integrität (Verdachtsfälle, markierte Konten)"),
+    ("cardbacks", "Kartenrückseiten & Münzen"),
 ];
 /// Notzugang mit dem Admin-Token
 pub const TOKEN_USER: &str = "superadmin";

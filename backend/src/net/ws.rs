@@ -214,6 +214,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         bots_enabled: snapshot.bots_enabled,
         deck_rules: snapshot.deck_rules,
         prefs: app.hub.prefs.get(user.id),
+        coins: app.hub.cardbacks.coins(user.id),
         features: snapshot.features.clone(),
         assets: app.hub.assets.manifest(),
         game_id: app.hub.current_game(user.id),
@@ -354,6 +355,22 @@ fn report(
     Ok(())
 }
 
+fn send_card_backs(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
+    out.send(ServerMsg::CardBacks {
+        backs: hub.cardbacks.views(user.id),
+        coins: hub.cardbacks.coins(user.id),
+        coin_rules: hub.cardbacks.coin_rules(),
+    });
+}
+
+fn cardback_error(e: crate::cardbacks::CardBackError) -> UserError {
+    if let crate::cardbacks::CardBackError::Db(err) = &e {
+        tracing::error!("Kartenrückseiten-DB: {err}");
+        return UserError::new(e.code(), "Das hat nicht geklappt – bitte später erneut versuchen");
+    }
+    UserError::new(e.code(), e.to_string())
+}
+
 async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
@@ -377,6 +394,17 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("prefs_save_failed", "Einstellungen konnten nicht gespeichert werden"))
             }
         },
+        ClientMsg::GetCardBacks => {
+            send_card_backs(hub, user, out);
+            Ok(())
+        }
+        ClientMsg::BuyCardBack { id } => hub.cardbacks.buy(user.id, &id).map_err(cardback_error).map(|_| {
+            tracing::info!("{} kauft Rückseite {id}", user.id);
+            send_card_backs(hub, user, out)
+        }),
+        ClientMsg::SelectCardBack { id } => {
+            hub.cardbacks.select(user.id, &id).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
+        }
         ClientMsg::CheckDeck { deck_id } => {
             let problem = hub.check_deck(user.id, deck_id).await.err();
             out.send(ServerMsg::DeckCheck { deck_id, problem });

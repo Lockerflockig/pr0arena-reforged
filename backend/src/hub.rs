@@ -17,6 +17,7 @@ use tokio::time::Instant;
 use crate::accounts::Accounts;
 use crate::assets::AssetStore;
 use crate::bots::{self, DeckStats};
+use crate::cardbacks::{CardBackStore, GameRecord};
 use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::patchnotes::PatchNotes;
@@ -91,6 +92,18 @@ pub struct Hub {
     pub tickets: TicketStore,
     /// Hinweise auf Mehrfach-Accounts, Verdachtsfälle, markierte Konten
     pub integrity: IntegrityStore,
+    /// Kartenrückseiten, Münzen, Meilensteine (eigene DB)
+    pub cardbacks: CardBackStore,
+}
+
+/// Ende eines Spiels aus Sicht von Münzen und Meilensteinen
+#[derive(Debug, Clone)]
+pub struct GameEnd {
+    pub mode: String,
+    /// Menschliche Spieler: (User-ID, gewonnen? `None` = Unentschieden)
+    pub humans: Vec<(i64, Option<bool>)>,
+    pub pvp: bool,
+    pub rounds: usize,
 }
 
 fn not_logged_in() -> UserError {
@@ -132,6 +145,9 @@ impl Hub {
         let integrity_path = data_dir.as_ref().map(|d| d.join("integrity.sqlite"));
         let integrity = IntegrityStore::open(integrity_path.as_deref())
             .unwrap_or_else(|e| panic!("Integritäts-DB {integrity_path:?} nicht nutzbar: {e}"));
+        let cardbacks_path = data_dir.as_ref().map(|d| d.join("cardbacks.sqlite"));
+        let cardbacks = CardBackStore::open(cardbacks_path.as_deref())
+            .unwrap_or_else(|e| panic!("Kartenrückseiten-DB {cardbacks_path:?} nicht nutzbar: {e}"));
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
@@ -146,6 +162,7 @@ impl Hub {
             prefs,
             tickets,
             integrity,
+            cardbacks,
             cfg,
         })
     }
@@ -390,7 +407,8 @@ impl Hub {
             .map(|u| u.info.clone())
             .ok_or_else(|| UserError::new("player_gone", "Spieler nicht mehr da"))?;
         let hide_hand = self.prefs.get(user_id).hide_hand_from_spectators;
-        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name, hide_hand }, cards))
+        let card_back = self.cardbacks.selected_image(user_id);
+        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name, hide_hand, card_back }, cards))
     }
 
     /// Lädt Spieler + Deck. Ein Spielerdeck muss den aktuellen Regeln entsprechen (die Einstellungen
@@ -531,6 +549,57 @@ impl Hub {
             .into_iter()
             .filter(|r| !flagged.contains(&r.winner_id) && !flagged.contains(&r.loser_id) && !r.human_id.is_some_and(|h| flagged.contains(&h)))
             .collect()
+    }
+
+    /// Nachricht an einen User, wenn er verbunden ist
+    pub fn send_to(&self, user_id: i64, msg: ServerMsg) {
+        if let Some(c) = self.lock().users.get(&user_id).and_then(|u| u.conn.as_ref()) {
+            c.send(msg);
+        }
+    }
+
+    /// Nach einem Spiel: Zähler, Münzen und Meilensteine; danach Platz 1 der Bestenliste prüfen.
+    /// Läuft blockierend (SQLite, Bestenliste) – aus dem Actor per `spawn_blocking`.
+    /// Zählt nicht: zu früh beendet, markierte Konten, PvP gegen ein markiertes Konto.
+    pub fn reward_game(&self, end: &GameEnd) {
+        let rules = self.cardbacks.coin_rules();
+        if end.rounds < rules.min_rounds as usize {
+            return;
+        }
+        let flagged: Vec<bool> = end.humans.iter().map(|(id, _)| self.integrity.is_flagged(*id)).collect();
+        if end.pvp && flagged.iter().any(|f| *f) {
+            return;
+        }
+        let mut rewards = Vec::new();
+        for ((user_id, won), flagged) in end.humans.iter().zip(flagged) {
+            if flagged {
+                continue;
+            }
+            let game = GameRecord { mode: end.mode.clone(), pvp: end.pvp, won: *won };
+            match self.cardbacks.record_game(*user_id, &game, end.pvp || rules.bot_games) {
+                Ok(r) => rewards.push((*user_id, r)),
+                Err(e) => tracing::warn!("Münzen/Meilensteine von {user_id} nicht gespeichert: {e}"),
+            }
+        }
+        // Platz 1: nur die Spieler dieses Spiels können sich verbessert haben
+        let top = self.results.all().ok().and_then(|all| crate::leaderboard::compute(&self.counting(all)).into_iter().next());
+        if let Some(top) = top.filter(|t| t.wins > 0 && rewards.iter().any(|(id, _)| *id == t.user_id)) {
+            match self.cardbacks.mark_top_rank(top.user_id) {
+                Ok(new) => {
+                    if let Some((_, r)) = rewards.iter_mut().find(|(id, _)| *id == top.user_id) {
+                        r.unlocked.extend(new);
+                    }
+                }
+                Err(e) => tracing::warn!("Platz 1 von {} nicht gespeichert: {e}", top.user_id),
+            }
+        }
+        for (user_id, r) in rewards {
+            if !r.unlocked.is_empty() {
+                tracing::info!("{user_id} schaltet frei: {}", r.unlocked.join(", "));
+            }
+            let unlocked = self.cardbacks.views(user_id).into_iter().filter(|v| r.unlocked.contains(&v.id)).collect();
+            self.send_to(user_id, ServerMsg::Rewards { earned: r.earned, coins: r.coins, unlocked });
+        }
     }
 
     /// Beim ersten Start mit leerer Ergebnis-DB: bisherige Historie von pr0data (bzw. devapi) übernehmen.

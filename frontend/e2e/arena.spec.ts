@@ -243,3 +243,45 @@ test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Mark
   await page.locator('dialog.ask').getByRole('button', { name: 'Entfernen' }).click()
   await expect(page.locator('.row.flag', { hasText: 'Testspieler2 (1002)' })).toHaveCount(0)
 })
+
+test('Kartenrückseiten: Münzen im Dev-Panel buchen, im Shop kaufen und wählen', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const base = 'http://localhost:18080/dev/api/cardbacks/players/1099'
+  // wiederholbar (Server wird ggf. wiederverwendet): vorher wegnehmen, dann Münzen buchen
+  await request.post(`${base}/revoke`, { headers: admin, data: { id: 'circuit_orange' } })
+  const booked = await request.post(`${base}/coins`, { headers: admin, data: { delta: 300, reason: 'E2E' } })
+  expect(booked.status()).toBe(200)
+
+  await login(page, 1099)
+  await page.getByRole('button', { name: /Kartenrückseiten/ }).click()
+  const shop = page.getByRole('dialog', { name: 'Kartenrückseiten' })
+  await expect(shop.getByRole('button', { name: 'pr0game TCG wählen' })).toHaveAttribute('aria-pressed', 'true')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop.png') })
+  const item = shop.locator('li', { hasText: 'Leiterbahn' })
+  await item.getByRole('button', { name: /Kaufen/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Kaufen' }).click()
+  await expect(item.getByRole('button', { name: 'Leiterbahn wählen' })).toBeEnabled()
+  await item.getByRole('button', { name: 'Leiterbahn wählen' }).click()
+  await expect(item.getByRole('button', { name: 'Leiterbahn wählen' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(item).toContainText('gewählt')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop-bought.png') })
+
+  // Dev-Panel: Reiter mit Katalog und Spieleransicht
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: admin,
+    data: { username: 'e2e-cardbacks', password: 'e2e-passwort-123', rights: ['cardbacks'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-cardbacks')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Kartenrückseiten' }).click()
+  await expect(page.locator('.cb-row')).toHaveCount(9)
+  await page.locator('#cbUser').fill('1099')
+  await page.getByRole('button', { name: 'Anzeigen' }).click()
+  await expect(page.locator('#cbPlayer')).toContainText('circuit_orange')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'devpanel.png'), fullPage: true })
+})

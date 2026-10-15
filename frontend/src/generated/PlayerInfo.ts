@@ -24,4 +24,8 @@ turn_timer?: TurnTimer,
 /**
  * Zuschauer sehen die Hand dieses Spielers nicht (Spieler-Einstellung)
  */
-hides_hand?: boolean, };
+hides_hand?: boolean, 
+/**
+ * Bild der Kartenrückseite dieses Spielers; fehlt → Standard
+ */
+card_back?: string, };

@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::api::types::GameResult;
+use crate::cardbacks::{CardBackView, CoinRules};
 use crate::user_error::UserError;
 use crate::data::{DeckInfo, OwnedCard};
 use crate::decks::DeckDetail;
@@ -66,6 +67,12 @@ pub enum ClientMsg {
     CheckDeck { deck_id: i64 },
     /// Eigene Konto-Einstellungen speichern → `prefs`
     SetPrefs { prefs: PlayerPrefs },
+    /// Kartenrückseiten mit Besitz und Fortschritt → `card_backs`
+    GetCardBacks,
+    /// Im Shop kaufen → `card_backs`
+    BuyCardBack { id: String },
+    /// Eigene Rückseite wählen (gilt ab dem nächsten Spiel) → `card_backs`
+    SelectCardBack { id: String },
     /// Problem melden (Fehler, Spieler, Sonstiges) → `report_received`
     Report {
         category: TicketCategory,
@@ -125,6 +132,10 @@ pub struct PlayerInfo {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub hides_hand: bool,
+    /// Bild der Kartenrückseite dieses Spielers; fehlt → Standard
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub card_back: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, ts_rs::TS)]
@@ -151,6 +162,8 @@ pub enum ServerMsg {
         deck_rules: DeckRules,
         /// Eigene Konto-Einstellungen
         prefs: PlayerPrefs,
+        /// Arena-Münzen
+        coins: i64,
         /// Funktionen für alle an/aus (Dev-Panel)
         features: BTreeMap<String, bool>,
         /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
@@ -207,6 +220,18 @@ pub enum ServerMsg {
     /// Meldung angekommen (Antwort auf `report`), mit Nummer
     ReportReceived {
         id: i64,
+    },
+    /// Kartenrückseiten (Antwort auf `get_card_backs`, `buy_card_back`, `select_card_back`)
+    CardBacks {
+        backs: Vec<CardBackView>,
+        coins: i64,
+        coin_rules: CoinRules,
+    },
+    /// Nach einem Spiel: verdiente Münzen, neuer Stand, neu freigeschaltete Rückseiten
+    Rewards {
+        earned: u32,
+        coins: i64,
+        unlocked: Vec<CardBackView>,
     },
     /// Konto-Einstellungen gespeichert (Antwort auf `set_prefs`)
     Prefs {

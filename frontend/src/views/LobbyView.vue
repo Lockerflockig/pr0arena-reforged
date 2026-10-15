@@ -11,11 +11,13 @@ import { modeName as modeLabel } from '../modes'
 import { playerName } from '../utils/players'
 import { vFocusTrap } from '../utils/focusTrap'
 import { useReportStore } from '../stores/report'
+import { useCardBackStore } from '../stores/cardbacks'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
 const settings = useSettingsStore()
 const report = useReportStore()
+const cardBacks = useCardBackStore()
 
 
 const vsBot = ref(false)
@@ -117,6 +119,9 @@ function formatDate(s?: string) {
         <button v-if="session.feature('leaderboard')" class="ghost" @click="openLeaderboard">{{ t('lobby.leaderboard') }}</button>
         <button v-if="session.feature('patchnotes')" class="ghost" :class="{ unseen }" @click="openPatchnotes">
           {{ t('lobby.patchnotes') }}<span v-if="unseen" class="dot" :aria-label="t('lobby.new')"></span>
+        </button>
+        <button class="ghost coins" :title="t('cardbacks.open')" :aria-label="t('cardbacks.open') + ': ' + cardBacks.coins" @click="cardBacks.open = true">
+          🪙 {{ cardBacks.coins }}
         </button>
         <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
@@ -338,6 +343,9 @@ nav {
   gap: 8px;
   padding: 0 10px;
   color: var(--muted);
+}
+.coins {
+  font-variant-numeric: tabular-nums;
 }
 .user img {
   width: 26px;
