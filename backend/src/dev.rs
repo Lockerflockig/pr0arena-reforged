@@ -1300,22 +1300,25 @@ fn schema() -> Value {
             int("decks.max_cards", "höchstens", 0, crate::settings::MAX_DECK_CARDS),
             int("decks.exact_cards", "genau", 0, crate::settings::MAX_DECK_CARDS),
         ]},
-        { "title": "Classic", "fields": [
+        { "title": "Classic", "hint": "„2. Spieler“ = wer nicht anfängt (Ausgleich für den Startvorteil)", "fields": [
             bool_("modes.classic.enabled", "aktiv"),
             int("modes.classic.max_score", "Punkte zum Sieg", 1, 50),
             int("modes.classic.hand_size", "Handkarten", 1, 10),
+            int("modes.classic.second_player_extra_cards", "2. Spieler: Handkarten mehr", 0, 5),
         ]},
         { "title": "Supertrumpf", "fields": [
             bool_("modes.supertrumpf.enabled", "aktiv"),
             int("modes.supertrumpf.max_rounds", "Rundenlimit", 1, 500),
         ]},
-        { "title": "Adventure", "hint": "gilt für neue Spiele", "fields": [
+        { "title": "Adventure", "hint": "gilt für neue Spiele. „2. Spieler“ = wer nicht anfängt (Ausgleich für den Startvorteil)", "fields": [
             bool_(&format!("{c}.enabled"), "aktiv"),
             int(&format!("{c}.max_score"), "Punkte zum Sieg", 1, 50),
             int(&format!("{c}.hand_size"), "Handkarten", 1, 10),
             int(&format!("{c}.start_energy"), "Start-Energie", 0, 20),
             int(&format!("{c}.max_energy"), "Max. Energie", 1, 20),
             int(&format!("{c}.energy_per_point_conceded"), "Energie pro kassiertem Punkt", 0, 10),
+            int(&format!("{c}.second_player_extra_cards"), "2. Spieler: Handkarten mehr", 0, 5),
+            int(&format!("{c}.second_player_energy"), "2. Spieler: Start-Energie mehr", 0, 20),
             int(&format!("{c}.scan_cost"), "Scan: Kosten", 0, 20),
             choice(&format!("{c}.scan_condition"), "Scan: erlaubt", &condition),
             int(&format!("{c}.overload_cost"), "Rapidfire: Kosten", 0, 20),

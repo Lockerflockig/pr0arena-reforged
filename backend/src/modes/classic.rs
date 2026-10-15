@@ -19,11 +19,14 @@ use crate::engine::{
 pub struct ClassicConfig {
     pub max_score: u32,
     pub hand_size: usize,
+    /// Ausgleich für den Nachteil, nicht anzufangen: so viele Handkarten mehr (das ganze Spiel)
+    pub second_player_extra_cards: usize,
 }
 
 impl Default for ClassicConfig {
     fn default() -> Self {
-        Self { max_score: 5, hand_size: 3 }
+        // 2. Spieler +1 Karte gleicht den Startvorteil aus (Simulation: Startspieler 63 % → 53 %, PLAN.md E1)
+        Self { max_score: 5, hand_size: 3, second_player_extra_cards: 1 }
     }
 }
 
@@ -54,6 +57,8 @@ impl GameMode for Classic {
         for seat in Seat::BOTH {
             t.draw(seat, self.cfg.hand_size);
         }
+        let second = t.turn.other();
+        t.draw(second, self.cfg.second_player_extra_cards);
         Ok(Box::new(ClassicGame { cfg: self.cfg.clone(), t }))
     }
 }
@@ -260,6 +265,15 @@ impl Game for ClassicGame {
 mod tests {
     use super::*;
     use crate::engine::testutil::{deck, stat_name};
+
+    #[test]
+    fn second_player_holds_one_card_more_by_default() {
+        for seed in 0..20 {
+            let g = Classic { cfg: ClassicConfig::default() }.create([deck(10, 1), deck(10, 2)], seed).unwrap();
+            let v = g.view(Viewer::Spectator);
+            assert_eq!((v.players[v.turn.index()].hand_count, v.players[v.turn.other().index()].hand_count), (3, 4), "Seed {seed}");
+        }
+    }
 
     fn new_game(seed: u64) -> ClassicGame {
         let cfg = ClassicConfig::default();

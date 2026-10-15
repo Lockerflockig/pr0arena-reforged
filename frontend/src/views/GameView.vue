@@ -338,7 +338,7 @@ const endClass = computed(() => {
     </section>
 
     <!-- Eigene Hand -->
-    <section class="hand mine">
+    <section class="hand mine" :style="{ '--hand-n': Math.max(3, me.hand?.length ?? me.hand_count) }">
       <!-- Zuschauer: Spieler hat seine Hand verborgen -->
       <template v-if="!me.hand">
         <span v-if="players[game.me].hides_hand" class="hidden-tag">🔒 {{ t('game.handHidden') }}</span>
@@ -663,8 +663,10 @@ const endClass = computed(() => {
     min-height: 0;
   }
   .hand.mine {
-    /* auf dem Handy sind die Handkarten das Wichtigste → volle Breite */
-    --card-w: var(--card-base);
+    /* auf dem Handy sind die Handkarten das Wichtigste → volle Breite, alle in einer Reihe
+       (wer nicht anfängt, hat eine Karte mehr: `--hand-n` aus der Anzahl) */
+    --card-w: min(var(--card-base), calc((100vw - 16px - (var(--hand-n, 3) - 1) * 8px) / var(--hand-n, 3)));
+    flex-wrap: nowrap;
     gap: 8px;
     padding-top: 8px;
     padding-bottom: 16px;

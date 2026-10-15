@@ -5,6 +5,27 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Balance: Startvorteil ausgeglichen, Adventure-Aufholmechanik stärker
+
+**Ergebnis:**
+- **Wer nicht anfängt, hat eine Handkarte mehr** (das ganze Spiel), in Classic und Adventure. Simulation mit je 20.000 Partien: Der Startspieler gewinnt nicht mehr 63 %, sondern 53 % (Classic) bzw. 51 % (Adventure). Das stärkere Deck gewinnt so oft wie vorher.
+- **Adventure: +2 statt +1 Energie pro kassiertem Punkt.** Wende nach 0:2 von 4,7 % auf ~19 % (ohne Extra-Karte) bzw. 14 % (mit), nach 0:1 von 28 % auf 39 %. Partien dauern ~1,4 Runden länger.
+- Getestet und verworfen: Extra-Start-Energie für den zweiten Spieler (+1 wirkt nicht wegen des Limits 3, +2 kippt auf 32 %), Start mit 0 Energie zusammen mit der Extra-Karte (45,8 %, zu viel).
+- **Dev-Panel → Einstellungen:** neue Felder „2. Spieler: Handkarten mehr“ (Classic, Adventure) und „2. Spieler: Start-Energie mehr“ (Adventure). Auch in `settings.toml`.
+- **Handy:** Die eigene Hand passt mit 4 Karten in eine Reihe (vorher brach die 4. Karte um und schob die Spielerleiste aus dem Bild). Die Kartenbreite richtet sich jetzt nach der Anzahl.
+- Neue Simulationsberichte: `energy_report`, `second_player_report` (`BALANCE_N=20000 cargo test --release --lib <name> -- --ignored --nocapture`), mit Wende nach 0:1, stärkerem Deck und Rundenzahl.
+- Tests: Extra-Karte (Classic, Adventure) und Extra-Energie je Startspieler, Energie +2 bis zum Limit.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/modes/classic.rs` | `second_player_extra_cards` (Standard 1). Test. |
+| `backend/src/modes/chaos.rs` | `second_player_extra_cards` (1), `second_player_energy` (0), `energy_per_point_conceded` 1 → 2. Tests, Simulationsberichte. |
+| `backend/src/dev.rs`, `backend/settings.toml` | Felder im Dev-Panel, Fallback-Werte. |
+| `frontend/src/views/GameView.vue` | Handy: Handkarten-Breite nach Anzahl, eine Reihe. |
+| `PLAN.md` | Entscheidung E1 mit Messwerten. |
+
+---
+
 ## Plan aufgeräumt
 
 **Ergebnis:** `PLAN.md` Abschnitt 4 zeigt nur noch Offenes (CI, Frontend-Tests, ts-rs, Images per Digest, Fokusfalle, Tastenkürzel, Rundentimer, Multi-Account-Erkennung, Verbindungslimits waren erledigt, standen aber noch drin). Neu aufgenommen: Startwerte der Münzen (E5), Handy-Test (L7), hochaufgelöste Kartenrückseiten (L8), `cargo fmt`, Punktesystem. Phasentabelle und Entscheidungen auf den aktuellen Stand gebracht. In `AUDIT.md` zwei veraltete Hinweise korrigiert.

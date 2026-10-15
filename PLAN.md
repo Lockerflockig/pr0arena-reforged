@@ -233,7 +233,8 @@ max_rounds = 60
 
 **Neue Regeln:** Grundlage ist Classic (Starthand, Angriff mit Karte + Eigenschaft, Gegner sieht die Karte und kontert, Punktziel). Dazu kommt **Energie**:
 - Jeder startet mit **1 Energie** (max. **3**).
-- **+1 Energie, wenn der Gegner einen Punkt macht** – Aufholmechanik, wer hinten liegt, hat mehr Möglichkeiten.
+- **+2 Energie, wenn der Gegner einen Punkt macht** – Aufholmechanik, wer hinten liegt, hat mehr Möglichkeiten (bis 2026-10-15: +1).
+- **Wer nicht anfängt, hat eine Handkarte mehr** (auch in Classic) – Ausgleich für den Startvorteil.
 - Energie ist für beide sichtbar.
 
 | Fähigkeit | Kosten | Wer / wann | Wirkung |
@@ -256,7 +257,24 @@ Simulation danach (Wende = Sieg nach 0:2-Rückstand; in Klammern die Zahl der Pa
 | **Energie +2 pro kassiertem Punkt** | 61,8 % | **17,9 %** (95) | Rapidfire 4,4 · Scan 3,5 · Schild 1,9 |
 | Start mit 0 Energie | 67,5 % | 13,8 % (679) | |
 
-Folgerung: Rapidfire im Angriff hilft vor allem dem, der gerade angreift – nicht gezielt dem Zurückliegenden. Aufholen klappt wieder, wenn der Zurückliegende mehr Energie bekommt. **Offen: Entscheidung über die Standardwerte.**
+Folgerung: Rapidfire im Angriff hilft vor allem dem, der gerade angreift – nicht gezielt dem Zurückliegenden. Aufholen klappt wieder, wenn der Zurückliegende mehr Energie bekommt.
+
+**Entscheidung 2026-10-15 (E1):** +2 Energie pro kassiertem Punkt und für den zweiten Spieler +1 Handkarte (Classic und Adventure). Nachgemessen mit je 20.000 Partien (`energy_report`, `second_player_report`):
+
+| Variante | Startspieler | Wende nach 0:1 | Wende nach 0:2 | stärkeres Deck | Ø Runden |
+|---|---|---|---|---|---|
+| Classic (alt) | 63,2 % | 29,5 % | 17,5 % | 56,9 % | 8,2 |
+| **Classic, 2. Spieler +1 Karte** | **52,8 %** | 34,7 % | 15,2 % | 57,4 % | 8,2 |
+| Adventure (alt, +1) | 63,0 % | 28,4 % | 4,7 % | 56,0 % | 9,4 |
+| Adventure +2 | 61,8 % | 32,9 % | 18,9 % | 56,6 % | 10,7 |
+| **Adventure +2, 2. Spieler +1 Karte** | **50,7 %** | 39,3 % | 14,2 % | 57,4 % | 10,8 |
+| Adventure +2, Start 0, 2. +1 Karte | 45,8 % | 45,0 % | 13,0 % | 57,4 % | 10,8 |
+| Adventure +2, 2. Spieler +1 Energie | 61,8 % | 32,9 % | 18,9 % | 56,6 % | 10,7 |
+| Adventure +2, 2. Spieler +2 Energie | 31,8 % | 30,1 % | 17,2 % | 56,1 % | 11,7 |
+
+- Extra-Energie für den zweiten Spieler ist zu grob: +1 wirkt nicht (nach dem ersten Punkt ist er ohnehin am Limit 3), +2 kippt den Vorteil.
+- Die Extra-Karte wirkt in beiden Modi und hängt weniger vom Bot-Verhalten ab als die Energie.
+- Alles im Dev-Panel einstellbar (Classic/Adventure: „2. Spieler: Handkarten mehr“, Adventure zusätzlich „2. Spieler: Start-Energie mehr“). Mit echten Partien nachprüfen.
 
 Die frühere 4. Fähigkeit „Expedition“ (zufälliges Ereignis) wurde wieder entfernt.
 
@@ -301,7 +319,7 @@ Erledigtes steht in `CHANGES.md`.
 ### 4.1 Entscheidungen (blockieren nichts, aber die Werte sind vorläufig)
 | # | Punkt | Stand |
 |---|---|---|
-| E1 | **Adventure-Balance** nach „Rapidfire nur Angriff, Schild nur Konter“ | Aufholquote fiel auf 3,6 %. Kandidat: „Energie +2 pro kassiertem Punkt“ (17,9 %, siehe Tabelle oben). Danach mit Menschen testen. |
+| E1 | **Adventure-Balance und Startvorteil** | entschieden 2026-10-15: +2 Energie pro kassiertem Punkt, 2. Spieler +1 Handkarte (siehe Abschnitt Adventure). Offen: mit Menschen nachprüfen. |
 | E2 | **Unklare Karten** in `devapi/cards.json` | Bambi, Kreischfluch, vretippt (Platzhalter-Stats 0/1), SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 → manuell pflegen |
 | E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten |
 | E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | so lassen oder angleichen |

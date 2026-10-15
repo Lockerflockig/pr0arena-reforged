@@ -1,6 +1,7 @@
 //! Chaos v2: Classic + Energie + drei Fähigkeiten (siehe PLAN.md, „Chaos v2“).
 //!
-//! - Energie: Start 1, max. 3, +1 wenn der Gegner einen Punkt macht (Aufholmechanik)
+//! - Energie: Start 1, max. 3, +2 wenn der Gegner einen Punkt macht (Aufholmechanik)
+//! - Wer nicht anfängt, hat eine Handkarte mehr (Ausgleich für den Startvorteil)
 //! - Scan (1, nur wer hinten liegt): Angreifer sieht vor dem Angriff die gegnerische Hand
 //! - Rapidfire (intern `overload`, 1, nur Angreifer): eigene Karte +10 in dieser Runde, für den Gegner sichtbar
 //! - Schild (2, nur Verteidiger): verliert man die Runde, bekommt der Gegner keinen Punkt
@@ -61,6 +62,10 @@ pub struct ChaosConfig {
     pub max_energy: u32,
     /// Energie, wenn der Gegner einen Punkt macht
     pub energy_per_point_conceded: u32,
+    /// Ausgleich für den Nachteil, nicht anzufangen: Start-Energie zusätzlich
+    pub second_player_energy: u32,
+    /// … bzw. so viele Handkarten mehr (das ganze Spiel)
+    pub second_player_extra_cards: usize,
     pub scan_cost: u32,
     pub scan_condition: Condition,
     pub overload_cost: u32,
@@ -79,7 +84,11 @@ impl Default for ChaosConfig {
             hand_size: 3,
             start_energy: 1,
             max_energy: 3,
-            energy_per_point_conceded: 1,
+            // +2 statt +1: Wende nach 0:2 wieder auf Classic-Niveau; 2. Spieler +1 Karte gegen den
+            // Startvorteil (Simulation 2026-10-15, PLAN.md E1)
+            energy_per_point_conceded: 2,
+            second_player_energy: 0,
+            second_player_extra_cards: 1,
             // Werte per Simulation geprüft (balance_report), siehe PLAN.md „Chaos v2“
             scan_cost: 1,
             scan_condition: Condition::Behind,
@@ -125,6 +134,8 @@ impl GameMode for Chaos {
         for seat in Seat::BOTH {
             t.draw(seat, self.cfg.hand_size);
         }
+        let second = t.turn.other();
+        t.draw(second, self.cfg.second_player_extra_cards);
         Ok(Box::new(ChaosGame::new(self.cfg.clone(), t)))
     }
 }
@@ -143,10 +154,17 @@ pub struct ChaosGame {
 
 impl ChaosGame {
     pub(crate) fn new(cfg: ChaosConfig, t: Table) -> Self {
-        let classic = ClassicConfig { max_score: cfg.max_score, hand_size: cfg.hand_size };
+        let classic = ClassicConfig {
+            max_score: cfg.max_score,
+            hand_size: cfg.hand_size,
+            second_player_extra_cards: cfg.second_player_extra_cards,
+        };
+        let mut energy = [cfg.start_energy; 2];
+        let second = t.turn.other().index();
+        energy[second] = (energy[second] + cfg.second_player_energy).min(cfg.max_energy);
         Self {
             inner: ClassicGame::new(classic, t),
-            energy: [cfg.start_energy; 2],
+            energy,
             cfg,
             mods: BattleMods::default(),
             used: [None; 2],
@@ -470,7 +488,26 @@ mod tests {
         let mut g = duel(80, 20, ChaosConfig::default());
         attack(&mut g, None).unwrap();
         defend(&mut g, None).unwrap();
-        assert_eq!(g.energy, [1, 2], "Verlierer +1");
+        assert_eq!(g.energy, [1, 3], "Verlierer +2");
+        g.inner.t.turn = Seat::One; // noch einmal derselbe Angreifer
+        attack(&mut g, None).unwrap();
+        defend(&mut g, None).unwrap();
+        assert_eq!(g.energy, [1, 3], "nicht über max_energy");
+    }
+
+    #[test]
+    fn second_player_gets_extra_cards_and_energy() {
+        let reg = crate::modes::Registry::from_config(
+            &[("chaos".to_string(), serde_json::json!({ "second_player_energy": 1, "second_player_extra_cards": 2 }))].into_iter().collect(),
+        )
+        .unwrap();
+        for seed in 0..20 {
+            let g = reg.get("chaos").unwrap().create([deck(20, 1), deck(20, 2)], seed).unwrap();
+            let v = g.view(Viewer::Spectator);
+            let (first, second) = (v.turn.index(), v.turn.other().index());
+            assert_eq!((v.players[first].hand_count, v.players[second].hand_count), (3, 5), "Seed {seed}");
+            assert_eq!((v.extra["energy"][first].as_u64(), v.extra["energy"][second].as_u64()), (Some(1), Some(2)));
+        }
     }
 
     #[test]
@@ -570,6 +607,9 @@ mod balance {
         decided: u32,
         comebacks: u32,
         trailing: u32,
+        /// Sieg nach 0:1-Rückstand / Partien mit 0:1
+        comebacks1: u32,
+        trailing1: u32,
         stronger_wins: u32,
         rounds: usize,
         uses: std::collections::BTreeMap<String, u32>,
@@ -585,7 +625,7 @@ mod balance {
 
     fn run_with(mode: &str, same_decks: bool, n: u64, cfg: serde_json::Value) -> Stats {
         let reg = Registry::from_config(&[(mode.to_string(), cfg)].into_iter().collect()).unwrap();
-        let mut st = Stats { starter_wins: 0, decided: 0, comebacks: 0, trailing: 0, stronger_wins: 0, rounds: 0, uses: Default::default() };
+        let mut st = Stats { starter_wins: 0, decided: 0, comebacks: 0, trailing: 0, comebacks1: 0, trailing1: 0, stronger_wins: 0, rounds: 0, uses: Default::default() };
         for seed in 0..n {
             let d1 = deck(20, (seed % 7 + 1) as u32);
             let d2 = if same_decks { d1.clone() } else { deck(20, (seed % 5 + 11) as u32) };
@@ -593,6 +633,7 @@ mod balance {
             let mut g = reg.get(mode).unwrap().create([d1, d2], seed).unwrap();
             let starter = g.view(Viewer::Spectator).turn;
             let mut behind: Option<Seat> = None;
+            let mut behind1: Option<Seat> = None;
             while g.outcome().is_none() {
                 for seat in Seat::BOTH {
                     if let Some(a) = bots::choose(&g.view(Viewer::Player(seat))) {
@@ -605,6 +646,9 @@ mod balance {
                     }
                 }
                 let s = g.scores();
+                if behind1.is_none() && s[0] + s[1] == 1 {
+                    behind1 = Some(if s[0] < s[1] { Seat::One } else { Seat::Two });
+                }
                 if behind.is_none() && s[0] + s[1] == 2 && s[0] != s[1] {
                     behind = Some(if s[0] < s[1] { Seat::One } else { Seat::Two });
                 }
@@ -617,6 +661,10 @@ mod balance {
                 if let Some(b) = behind {
                     st.trailing += 1;
                     st.comebacks += (b == w) as u32;
+                }
+                if let Some(b) = behind1 {
+                    st.trailing1 += 1;
+                    st.comebacks1 += (b == w) as u32;
                 }
             }
         }
@@ -673,6 +721,88 @@ mod balance {
         }
         let (n, b, l) = energy_at_0_2;
         println!("Energie bei 0:2 – hinten Ø {:.2}, vorne Ø {:.2} ({n} Fälle)", b as f64 / n as f64, l as f64 / n as f64);
+    }
+
+    /// Energie-Varianten mit großer Stichprobe (Entscheidung E1 in PLAN.md):
+    /// `BALANCE_N=40000 cargo test --release --lib energy_report -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn energy_report() {
+        let n: u64 = std::env::var("BALANCE_N").ok().and_then(|v| v.parse().ok()).unwrap_or(20_000);
+        let classic = run("classic", true, n);
+        let classic_diff = run("classic", false, n);
+        let line = |label: &str, same: &Stats, diff: &Stats| {
+            println!(
+                "{label:31} Startspieler {:5.1}% | nach 0:1 {:5.1}% | nach 0:2 {:5.1}% ({:5}) | stärkeres Deck {:5.1}% | Ø Runden {:4.1} | {:?}",
+                pct(same.starter_wins, same.decided),
+                pct(same.comebacks1, same.trailing1),
+                pct(same.comebacks, same.trailing),
+                same.trailing,
+                pct(diff.stronger_wins, diff.decided),
+                same.rounds as f64 / n as f64,
+                same.uses.iter().map(|(k, v)| format!("{k} {:.1}", *v as f64 / n as f64)).collect::<Vec<_>>()
+            )
+        };
+        println!("{n} Partien je Variante");
+        line("Classic", &classic, &classic_diff);
+        for (label, cfg) in [
+            ("Adventure Standard (+1)", serde_json::json!({})),
+            ("+2/Punkt", serde_json::json!({ "energy_per_point_conceded": 2 })),
+            ("+2/Punkt, max 4", serde_json::json!({ "energy_per_point_conceded": 2, "max_energy": 4 })),
+            ("+2/Punkt, Start 0", serde_json::json!({ "energy_per_point_conceded": 2, "start_energy": 0 })),
+            ("+2/Punkt, Schild 3", serde_json::json!({ "energy_per_point_conceded": 2, "shield_cost": 3 })),
+            ("+2/Punkt, Schild nicht führend", serde_json::json!({ "energy_per_point_conceded": 2, "shield_condition": "not_leading" })),
+            ("+3/Punkt", serde_json::json!({ "energy_per_point_conceded": 3 })),
+        ] {
+            let same = run_with("chaos", true, n, cfg.clone());
+            let diff = run_with("chaos", false, n, cfg);
+            line(label, &same, &diff);
+        }
+    }
+
+    /// Ausgleich für den zweiten Spieler (Startvorteil):
+    /// `BALANCE_N=20000 cargo test --release --lib second_player_report -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn second_player_report() {
+        let n: u64 = std::env::var("BALANCE_N").ok().and_then(|v| v.parse().ok()).unwrap_or(20_000);
+        let line = |label: &str, same: &Stats, diff: &Stats| {
+            println!(
+                "{label:36} Startspieler {:5.1}% | nach 0:1 {:5.1}% | nach 0:2 {:5.1}% ({:5}) | stärkeres Deck {:5.1}% | Ø Runden {:4.1}",
+                pct(same.starter_wins, same.decided),
+                pct(same.comebacks1, same.trailing1),
+                pct(same.comebacks, same.trailing),
+                same.trailing,
+                pct(diff.stronger_wins, diff.decided),
+                same.rounds as f64 / n as f64,
+            )
+        };
+        println!("{n} Partien je Variante");
+        for (label, cfg) in [
+            ("Classic", serde_json::json!({})),
+            ("Classic, 2. Spieler +1 Karte", serde_json::json!({ "second_player_extra_cards": 1 })),
+        ] {
+            line(label, &run_with("classic", true, n, cfg.clone()), &run_with("classic", false, n, cfg));
+        }
+        let e2 = |extra: serde_json::Value| {
+            let mut base = serde_json::json!({ "energy_per_point_conceded": 2 });
+            base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            base
+        };
+        for (label, cfg) in [
+            ("A +2/Punkt", e2(serde_json::json!({}))),
+            ("A +2, Start 0", e2(serde_json::json!({ "start_energy": 0 }))),
+            ("A +2, 2. Spieler +1 Energie", e2(serde_json::json!({ "second_player_energy": 1 }))),
+            ("A +2, 2. Spieler +2 Energie", e2(serde_json::json!({ "second_player_energy": 2 }))),
+            ("A +2, Start 0, 2. +1 Energie", e2(serde_json::json!({ "start_energy": 0, "second_player_energy": 1 }))),
+            ("A +2, Start 0, 2. +2 Energie", e2(serde_json::json!({ "start_energy": 0, "second_player_energy": 2 }))),
+            ("A +2, 2. Spieler +1 Karte", e2(serde_json::json!({ "second_player_extra_cards": 1 }))),
+            ("A +2, Start 0, 2. +1 Karte", e2(serde_json::json!({ "start_energy": 0, "second_player_extra_cards": 1 }))),
+        ] {
+            let same = run_with("chaos", true, n, cfg.clone());
+            let diff = run_with("chaos", false, n, cfg);
+            line(label, &same, &diff);
+        }
     }
 
     #[test]
