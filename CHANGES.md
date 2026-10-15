@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## CI repariert: Clippy 1.99
+
+**Ergebnis:** Die CI nutzt das neueste stabile Rust (1.99); dessen Clippy meldet `double_must_use` in Code, den das Makro `async_trait` erzeugt (`backend/src/data.rs`). `async-trait` 0.1.89 → 0.1.92 behebt das. Lokal mit 1.99 geprüft: fmt, clippy, alle Tests grün.
+
+| Datei | Änderung |
+|---|---|
+| `backend/Cargo.lock` | `async-trait` 0.1.92 (zieht `syn` 3 nach). |
+
+---
+
 ## Kartenrückseite pro Deck, Shop mit Reitern, neue Namen · Meldungen für Spieler · Zurück-Taste
 
 **Ergebnis:**
