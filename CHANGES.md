@@ -11,7 +11,7 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 - `rustfmt.toml` in der Repo-Wurzel (gilt für `backend/` und `devapi/`): `max_width = 140`, `use_small_heuristics = "Max"`. Von den getesteten Stilen ändert der am wenigsten (Standard 100 hätte ~6.200 Zeilen im Backend umgebrochen, dieser ~870) und passt zum bisherigen Code.
 - Backend und devapi einmal komplett formatiert (nur Formatierung, kein Verhalten geändert).
 - CI: neuer Schritt „Formatierung“ (`cargo fmt --check`) in den Jobs Backend und devapi.
-- `PLAN.md`: Antworten zu E2 (Bambi und vretippt absichtlich 0, Kreischfluch 1), E3 (Signed sind Unikate je Spieler), Punktesystem = Arena-Münzen; L5/L7/L8 testet der User später.
+- `PLAN.md`: Antworten zu E2 (Bambi absichtlich 0, Kreischfluch 1; vretippt: zweite Fassung mit anderen Werten, klärt die pr0data-API), E3 (Signed sind Unikate je Spieler, Promos gehören zu einer Karte/einem Set, kommen aus der pr0data-API), Punktesystem = Arena-Münzen; L5/L7/L8 testet der User später.
 
 | Datei | Änderung |
 |---|---|
