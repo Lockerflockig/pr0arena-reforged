@@ -13,5 +13,4 @@ wird (Standard, Shop, Meilenstein, von Hand), steht im Dev-Panel – nicht hier.
 | `keyhole_dark.webp` | Schlüsselloch, dunkel |
 | `jupiter.webp` | Jupiter mit Umlaufbahnen |
 | `black_hole.webp` | Schwarzes Loch |
-| `pirate_adventure.webp` | Pirat „Adventure“ (Schreibfehler „ADVANTURE“ – korrigierte Fassung folgt) |
-| `rune_keyhole.webp` | Runenkreis mit Schwert und Schlüsselloch |
+| `pirate_adventure.webp` | Pirat „Adventure“ |
