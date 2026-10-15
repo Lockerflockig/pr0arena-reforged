@@ -9,6 +9,7 @@ pub mod cards;
 pub mod changelog;
 pub mod config;
 pub mod data;
+pub mod deck_store;
 pub mod decks;
 pub mod dev;
 pub mod engine;

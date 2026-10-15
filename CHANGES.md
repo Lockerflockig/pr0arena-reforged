@@ -5,6 +5,31 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Decks auf dem eigenen Server statt bei pr0data
+
+**Ergebnis:**
+- **Decks liegen jetzt in `DATA_DIR/decks.sqlite`** (Besitzer, Name, Exemplar-IDs in Reihenfolge, Zeitstempel). Deck-Editor, Lobby, Spielstart, Kartenrückseite je Deck und KI benutzen nur noch diese DB.
+- **Einmalige Übernahme:** Beim ersten Login eines Spielers werden seine alten Decks von pr0data übernommen (`getuserdecks` + `getdeckcards`), **mit derselben Deck-ID** – gewählte Kartenrückseiten je Deck bleiben erhalten. Klappt das nicht, wird es beim nächsten Login erneut versucht; danach nie wieder (gelöschte Decks kommen nicht zurück).
+- **Spielen aus der Sammlung:** Die Karten eines Decks werden beim Spielstart aus der aktuellen Sammlung (`getusercards`, mit Werten) aufgelöst. Fehlt ein Exemplar (abgegeben, getauscht), meldet die Lobby „{n} Karte(n) aus deinem Deck sind nicht mehr in deiner Sammlung“ und das Deck kann nicht anmelden, bis es angepasst ist.
+- **KI-Deck:** erfolgreiche Decks aus der Historie (eigene DB) → sonst ein zufälliges Deck eines anderen Spielers → sonst ein „Zufallsdeck“ der Arena aus bekannten Karten (wenn noch niemand sonst ein Deck hat). `getrandomdeck` wird nicht mehr gebraucht.
+- **pr0data nur noch:** JWT und Sammlung; optional Einstellungen, einmalig alte Historie und alte Decks. Genaue Liste: `PLAN.md` Abschnitt 4.1a.
+- devapi bleibt unverändert (liefert weiter die Startdecks zum Übernehmen); `saveuserdeck`/`deletedeck`/`getrandomdeck` ruft die Arena nicht mehr auf.
+- Tests: Unit (Deck-DB: Besitz, Übernahme mit ID-Kollision, Zufallsdeck, Neustart; Auflösen aus der Sammlung), WS (Übernahme genau einmal, fehlende Karten, KI mit fremdem Deck bzw. Zufallsdeck; Fake-pr0data ohne Deck-Endpunkte).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/deck_store.rs` | **Neu:** Deck-DB mit Übernahme. |
+| `backend/src/decks.rs` | Laden/Speichern/Löschen über die Deck-DB, `resolve` (Deck aus der Sammlung). |
+| `backend/src/hub.rs` | `user_decks` (mit Übernahme), Spielstart und KI-Deck aus der eigenen DB, Zufallsdeck-Rückfall. |
+| `backend/src/data.rs` | `DataSource` nur noch Sammlung, Einstellungen, Übernahmen (`legacy_*`); `OwnedCard::to_template`. |
+| `backend/src/cards.rs` | `random_templates` (Rückfall-Deck der KI). |
+| `backend/src/net/ws.rs` | Decks aus der eigenen DB. |
+| `backend/tests/ws.rs` | Fake-pr0data ohne Deck-Endpunkte, neue Tests. |
+| `frontend/src/i18n/{de,en}.ts` | Text für `deck_cards_missing`. |
+| `PLAN.md`, `deploy/README.md` | Was pr0data liefern muss; Sicherung von `decks.sqlite`. |
+
+---
+
 ## Klick-Werkzeug für Wertfelder (Dev-Panel „Kartenlayouts“)
 
 **Ergebnis:**

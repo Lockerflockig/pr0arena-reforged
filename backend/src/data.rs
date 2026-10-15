@@ -1,11 +1,15 @@
-//! Zugriff auf Nutzer-, Deck- und Ergebnisdaten. In Produktion pr0data,
-//! in Tests ein Fake – der Rest des Servers kennt nur dieses Trait.
+//! Zugriff auf pr0data. In Produktion pr0data, in Tests ein Fake – der Rest des Servers kennt nur dieses Trait.
+//!
+//! Von pr0data braucht die Arena im Betrieb nur noch die **Sammlung** eines Spielers (`user_cards`),
+//! Login kommt per JWT. Decks, Ergebnisse, Kartenrückseiten usw. liegen in eigenen Datenbanken.
+//! Optional: Spieleinstellungen (`settings`). Nur für die einmalige Übernahme alter Daten:
+//! `match_history`, `legacy_user_decks`, `legacy_deck_card_ids`.
 
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::types::{ApiCard, ApiCombatValue, GameResult, RandomDeckInfo, SaveDeckRequest, SaveDeckResponse, UserCard, UserDeckInfo};
+use crate::api::types::{ApiCard, ApiCombatValue, GameResult, UserCard, UserDeckInfo};
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
@@ -31,6 +35,19 @@ pub struct OwnedCard {
     pub stats: Vec<Stat>,
 }
 
+impl OwnedCard {
+    /// Karte fürs Spiel (Werte wie in der Sammlung; eigene Werte aus dem Dev-Panel kommen danach)
+    pub fn to_template(&self) -> CardTemplate {
+        CardTemplate {
+            base_card_id: self.base_card_id as u32,
+            name: self.name.clone(),
+            image_url: self.image_url.clone(),
+            stats: self.stats.clone(),
+            set: self.set.clone(),
+        }
+    }
+}
+
 /// Deck für einen Bot-Gegner, inkl. Besitzer (wird als Gegnername angezeigt).
 #[derive(Debug, Clone)]
 pub struct BotDeck {
@@ -44,22 +61,16 @@ pub struct BotDeck {
 
 #[async_trait]
 pub trait DataSource: Send + Sync {
-    /// Rohdaten von `/api/getsettings` (siehe `settings.rs`)
+    /// Sammlung eines Spielers: alle Kartenexemplare mit Werten (`/api/getusercards`) – im Betrieb nötig
+    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError>;
+    /// Rohdaten von `/api/getsettings` (siehe `settings.rs`) – optional, sonst gelten Datei und Dev-Panel
     async fn settings(&self) -> Result<Value, ApiError>;
-    async fn user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError>;
-    async fn deck_cards(&self, deck_id: i64) -> Result<Vec<CardTemplate>, ApiError>;
-    /// Zufälliges Deck eines anderen Users
-    async fn random_deck(&self, exclude_user: i64) -> Result<BotDeck, ApiError>;
     /// Bisherige Historie bei pr0data – nur für die einmalige Übernahme in die eigene Ergebnis-DB
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError>;
-
-    // Deck-Editor
-    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError>;
-    /// IDs der Kartenexemplare in einem Deck
-    async fn deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError>;
-    /// Legt ein Deck an (`deck_id = None`) oder ersetzt es; gibt die Deck-ID zurück
-    async fn save_deck(&self, user_id: i64, deck_id: Option<i64>, name: &str, card_ids: &[i64]) -> Result<i64, ApiError>;
-    async fn delete_deck(&self, deck_id: i64) -> Result<(), ApiError>;
+    /// Alte Decks bei pr0data (`/api/getuserdecks`) – nur für die einmalige Übernahme je Spieler
+    async fn legacy_user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError>;
+    /// Exemplar-IDs eines alten Decks (`/api/getdeckcards`) – nur für die einmalige Übernahme
+    async fn legacy_deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError>;
 }
 
 pub struct Pr0Data {
@@ -78,27 +89,9 @@ impl DataSource for Pr0Data {
         self.client.get("getsettings").await
     }
 
-    async fn user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
+    async fn legacy_user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
         let decks: Vec<UserDeckInfo> = self.client.get(&format!("getuserdecks?user_id={user_id}")).await?;
         Ok(decks.into_iter().map(|d| DeckInfo { id: d.id, name: d.name }).collect())
-    }
-
-    async fn deck_cards(&self, deck_id: i64) -> Result<Vec<CardTemplate>, ApiError> {
-        let cards: Vec<ApiCard> = self.client.get(&format!("getdeckcards?deck_id={deck_id}")).await?;
-        Ok(cards.into_iter().map(to_template).collect())
-    }
-
-    async fn random_deck(&self, exclude_user: i64) -> Result<BotDeck, ApiError> {
-        let info: RandomDeckInfo = self.client.get(&format!("getrandomdeck?user_id={exclude_user}")).await?;
-        let cards = self.deck_cards(info.id).await?;
-        Ok(BotDeck {
-            deck_id: info.id,
-            deck_name: info.name,
-            owner_id: info.user.id,
-            owner_name: info.user.username,
-            owner_avatar: info.user.avatar,
-            cards,
-        })
     }
 
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
@@ -121,19 +114,9 @@ impl DataSource for Pr0Data {
             .collect())
     }
 
-    async fn deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
+    async fn legacy_deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
         let cards: Vec<ApiCard> = self.client.get(&format!("getdeckcards?deck_id={deck_id}")).await?;
         Ok(cards.into_iter().map(|c| c.id).collect())
-    }
-
-    async fn save_deck(&self, user_id: i64, deck_id: Option<i64>, name: &str, card_ids: &[i64]) -> Result<i64, ApiError> {
-        let req = SaveDeckRequest { user_id, name: name.to_string(), cards: card_ids.to_vec(), deck_id };
-        let resp: Option<SaveDeckResponse> = self.client.post("saveuserdeck", &req).await?;
-        resp.map(|r| r.deck_id).ok_or(ApiError::NoData)
-    }
-
-    async fn delete_deck(&self, deck_id: i64) -> Result<(), ApiError> {
-        self.client.post::<_, Value>("deletedeck", &serde_json::json!({ "deck_id": deck_id })).await.map(|_| ())
     }
 }
 

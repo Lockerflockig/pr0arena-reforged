@@ -23,6 +23,7 @@ use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::config::Config;
 use crate::data::{BotDeck, DataSource};
+use crate::deck_store::{DeckStore, LegacyDeck, StoredDeck};
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
 use crate::game::{ActorConfig, GameActor, GameCmd, Outbox, Participant};
 use crate::integrity::{IntegrityStore, SuspicionKind};
@@ -97,6 +98,8 @@ pub struct Hub {
     pub integrity: IntegrityStore,
     /// Kartenrückseiten, Münzen, Meilensteine (eigene DB)
     pub cardbacks: CardBackStore,
+    /// Decks der Spieler (eigene DB; pr0data liefert nur die Sammlung)
+    pub decks: DeckStore,
 }
 
 /// Ende eines Spiels aus Sicht von Münzen und Meilensteinen
@@ -148,6 +151,8 @@ impl Hub {
         let integrity_path = data_dir.as_ref().map(|d| d.join("integrity.sqlite"));
         let integrity = IntegrityStore::open(integrity_path.as_deref())
             .unwrap_or_else(|e| panic!("Integritäts-DB {integrity_path:?} nicht nutzbar: {e}"));
+        let decks_path = data_dir.as_ref().map(|d| d.join("decks.sqlite"));
+        let decks = DeckStore::open(decks_path.as_deref()).unwrap_or_else(|e| panic!("Deck-DB {decks_path:?} nicht nutzbar: {e}"));
         let cardbacks_path = data_dir.as_ref().map(|d| d.join("cardbacks.sqlite"));
         let cardbacks = CardBackStore::open(cardbacks_path.as_deref())
             .unwrap_or_else(|e| panic!("Kartenrückseiten-DB {cardbacks_path:?} nicht nutzbar: {e}"));
@@ -167,6 +172,7 @@ impl Hub {
             tickets,
             integrity,
             cardbacks,
+            decks,
             cfg,
         })
     }
@@ -378,18 +384,58 @@ impl Hub {
         }
     }
 
-    async fn load_human(&self, user_id: i64, deck_id: i64) -> Result<(Participant, Vec<CardTemplate>), UserError> {
-        let decks = self.data.user_decks(user_id).await.map_err(|e| {
-            tracing::warn!("Decks von {user_id} nicht ladbar: {e}");
+    // ==================== Decks ====================
+
+    /// Decks eines Spielers. Beim ersten Mal werden seine alten Decks von pr0data übernommen
+    /// (klappt das nicht, beim nächsten Mal erneut – bis dahin gibt es nur die neuen Decks).
+    pub async fn user_decks(&self, user: &UserInfo) -> Result<Vec<crate::data::DeckInfo>, UserError> {
+        if !self.decks.imported(user.id) {
+            self.import_legacy_decks(user).await;
+        }
+        self.decks.list(user.id).map_err(|e| {
+            tracing::error!("Deck-DB: Decks von {} nicht lesbar: {e}", user.id);
             UserError::new("decks_load_failed", "Deine Decks konnten nicht geladen werden")
-        })?;
-        let Some(deck_name) = decks.into_iter().find(|d| d.id == deck_id).map(|d| d.name) else {
-            return Err(UserError::new("not_your_deck", "Dieses Deck gehört dir nicht"));
+        })
+    }
+
+    async fn import_legacy_decks(&self, user: &UserInfo) {
+        let list = match self.data.legacy_user_decks(user.id).await {
+            Ok(l) => l,
+            Err(e) => {
+                tracing::warn!("Alte Decks von {} nicht ladbar (Übernahme später erneut): {e}", user.id);
+                return;
+            }
         };
-        let cards = self.data.deck_cards(deck_id).await.map_err(|e| {
-            tracing::warn!("Deck {deck_id} nicht ladbar: {e}");
-            UserError::new("deck_load_failed", "Dein Deck konnte nicht geladen werden")
+        let mut decks = Vec::new();
+        for d in list {
+            match self.data.legacy_deck_card_ids(d.id).await {
+                Ok(card_ids) => decks.push(LegacyDeck { id: d.id, name: d.name, card_ids }),
+                Err(e) => {
+                    tracing::warn!("Altes Deck {} von {} nicht ladbar (Übernahme später erneut): {e}", d.id, user.id);
+                    return;
+                }
+            }
+        }
+        match self.decks.import(user.id, (&user.name, &user.avatar), &decks) {
+            Ok(n) if n > 0 => tracing::info!("{} alte Decks von {} ({}) übernommen", n, user.name, user.id),
+            Ok(_) => {}
+            Err(e) => tracing::error!("Alte Decks von {} nicht gespeichert: {e}", user.id),
+        }
+    }
+
+    /// Karten eines gespeicherten Decks aus der aktuellen Sammlung des Besitzers
+    async fn deck_cards(&self, deck: &StoredDeck) -> Result<Vec<CardTemplate>, UserError> {
+        let owned = self.data.user_cards(deck.user_id).await.map_err(|e| {
+            tracing::warn!("Sammlung von {} nicht ladbar: {e}", deck.user_id);
+            UserError::new("collection_load_failed", "Die Sammlung konnte nicht geladen werden")
         })?;
+        crate::decks::resolve(&deck.card_ids, &owned)
+    }
+
+    async fn load_human(&self, user_id: i64, deck_id: i64) -> Result<(Participant, Vec<CardTemplate>), UserError> {
+        let deck = self.decks.get(deck_id).ok().flatten().filter(|d| d.user_id == user_id).ok_or_else(crate::decks::not_your_deck)?;
+        let cards = self.deck_cards(&deck).await?;
+        let deck_name = deck.name;
         let info = self
             .lock()
             .users
@@ -436,10 +482,10 @@ impl Hub {
             Seat::Bot { opponent_of } => {
                 let d = match self.top_deck(opponent_of).await {
                     Some(d) => d,
-                    None => self.data.random_deck(opponent_of).await.map_err(|e| {
-                        tracing::warn!("Bot-Deck nicht ladbar: {e}");
-                        UserError::new("bot_deck_missing", "Für die KI wurde kein Deck gefunden")
-                    })?,
+                    None => match self.random_bot_deck(opponent_of).await {
+                        Some(d) => d,
+                        None => self.catalog_bot_deck()?,
+                    },
                 };
                 Ok((
                     Participant::Bot {
@@ -474,35 +520,68 @@ impl Hub {
         Some(ranking)
     }
 
+    /// Gespeichertes Deck als KI-Deck; `None`, wenn es nicht (mehr) spielbar ist
+    async fn bot_deck_from(&self, deck: StoredDeck) -> Option<BotDeck> {
+        match self.deck_cards(&deck).await {
+            Ok(cards) if !cards.is_empty() => Some(BotDeck {
+                deck_id: deck.id,
+                deck_name: deck.name,
+                owner_id: deck.user_id,
+                owner_name: deck.owner_name,
+                owner_avatar: deck.owner_avatar,
+                cards,
+            }),
+            Ok(_) => None,
+            Err(e) => {
+                tracing::info!("KI: Deck {} von {} nicht spielbar ({})", deck.id, deck.user_id, e.message);
+                None
+            }
+        }
+    }
+
     /// Zufälliges Deck aus den erfolgreichsten (nicht vom Gegner selbst).
     /// `None` → Aufrufer nimmt ein beliebiges Zufallsdeck (z.B. noch keine Historie).
     async fn top_deck(&self, opponent: i64) -> Option<BotDeck> {
         let ranking = self.deck_ranking().await?;
         let pick = bots::top_decks_against(&ranking, opponent).choose(&mut rand::thread_rng()).map(|d| (*d).clone())?;
-        match self.data.deck_cards(pick.deck_id).await {
-            // Gelöschtes/leeres Deck → Fallback
-            Ok(cards) if !cards.is_empty() => {
-                tracing::info!("KI spielt Top-Deck {} von {} ({}:{})", pick.deck_id, pick.owner_name, pick.wins, pick.losses);
-                // Deckname steht nicht in der Historie → aus den Decks des Besitzers
-                let deck_name = match self.data.user_decks(pick.owner_id).await {
-                    Ok(decks) => decks.into_iter().find(|d| d.id == pick.deck_id).map(|d| d.name),
-                    Err(_) => None,
-                }?;
-                Some(BotDeck {
-                    deck_id: pick.deck_id,
-                    deck_name,
-                    owner_id: pick.owner_id,
-                    owner_name: pick.owner_name,
-                    owner_avatar: pick.owner_avatar,
-                    cards,
-                })
-            }
-            Ok(_) => None,
-            Err(e) => {
-                tracing::warn!("Top-Deck {} nicht ladbar: {e}", pick.deck_id);
-                None
+        // gelöschtes oder inzwischen fremdes Deck → Rückfall
+        let deck = self.decks.get(pick.deck_id).ok().flatten().filter(|d| d.user_id == pick.owner_id)?;
+        let mut d = self.bot_deck_from(deck).await?;
+        tracing::info!("KI spielt Top-Deck {} von {} ({}:{})", pick.deck_id, pick.owner_name, pick.wins, pick.losses);
+        // Name/Avatar aus der Historie sind aktueller als beim letzten Speichern
+        d.owner_name = pick.owner_name;
+        d.owner_avatar = pick.owner_avatar;
+        Some(d)
+    }
+
+    /// Zufälliges Deck eines anderen Spielers (es gibt noch keine Rangliste)
+    async fn random_bot_deck(&self, opponent: i64) -> Option<BotDeck> {
+        for _ in 0..3 {
+            let deck = self.decks.random_other(opponent).ok().flatten()?;
+            if let Some(d) = self.bot_deck_from(deck).await {
+                return Some(d);
             }
         }
+        None
+    }
+
+    /// Letzter Rückfall (noch kein anderer Spieler hat ein Deck): zufällige bekannte Karten
+    fn catalog_bot_deck(&self) -> Result<BotDeck, UserError> {
+        let rules = self.settings.get().deck_rules;
+        let n = if rules.exact_cards > 0 { rules.exact_cards } else { rules.min_cards.max(15) } as usize;
+        let cards = self.cards.random_templates(n);
+        if cards.is_empty() {
+            return Err(UserError::new("bot_deck_missing", "Für die KI wurde kein Deck gefunden"));
+        }
+        tracing::info!("KI spielt ein Zufallsdeck aus {} bekannten Karten", cards.len());
+        Ok(BotDeck {
+            deck_id: 0,
+            deck_name: "Zufallsdeck".into(),
+            owner_id: 0,
+            owner_name: "Arena".into(),
+            owner_avatar: String::new(),
+            cards,
+        })
     }
 
     /// `timer` stammt wie `mode` aus den Einstellungen beim Matchmaking – laufende Spiele behalten ihre Regeln.

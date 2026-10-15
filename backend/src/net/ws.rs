@@ -191,13 +191,8 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         tracing::warn!("Verbindungsdaten von {} nicht gespeichert: {e}", user.id);
     }
 
-    let decks = match app.hub.data.user_decks(user.id).await {
-        Ok(d) => d,
-        Err(e) => {
-            tracing::warn!("Decks von {} nicht ladbar: {e}", user.id);
-            Vec::new()
-        }
-    };
+    // eigene Deck-DB; beim ersten Login werden die alten Decks von pr0data übernommen
+    let decks = app.hub.user_decks(&user).await.unwrap_or_default();
     let snapshot = app.hub.settings.get();
 
     // Session + Lobby kommen in den Kanal, BEVOR der Hub die Verbindung kennt –
@@ -295,7 +290,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
 
 /// Aktuelle Deckliste schicken (nach Speichern/Löschen).
 async fn send_decks(app: &App, user: &UserInfo, out: &Outbox) {
-    if let Ok(decks) = app.hub.data.user_decks(user.id).await {
+    if let Ok(decks) = app.hub.user_decks(user).await {
         out.send(ServerMsg::Decks { decks });
     }
 }
@@ -407,17 +402,13 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             tracing::info!("{} kauft Rückseite {id}", user.id);
             send_card_backs(hub, user, out)
         }),
-        ClientMsg::SetDeckCardBack { deck_id, id } => match hub.data.user_decks(user.id).await {
-            Ok(decks) if decks.iter().any(|d| d.id == deck_id) => hub
+        ClientMsg::SetDeckCardBack { deck_id, id } => match hub.decks.get_owned(user.id, deck_id) {
+            Ok(_) => hub
                 .cardbacks
                 .set_deck_back(user.id, deck_id, id.as_deref())
                 .map_err(cardback_error)
                 .map(|_| send_card_backs(hub, user, out)),
-            Ok(_) => Err(UserError::new("not_your_deck", "Dieses Deck gehört dir nicht")),
-            Err(e) => {
-                tracing::warn!("Decks von {} nicht ladbar: {e}", user.id);
-                Err(UserError::new("decks_load_failed", "Decks konnten nicht geladen werden"))
-            }
+            Err(_) => Err(decks::not_your_deck()),
         },
         ClientMsg::CheckDeck { deck_id } => {
             let problem = hub.check_deck(user.id, deck_id).await.err();
@@ -435,16 +426,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             hub.spectate_leave(user.id);
             Ok(())
         }
-        ClientMsg::RefreshDecks => match hub.data.user_decks(user.id).await {
-            Ok(decks) => {
-                out.send(ServerMsg::Decks { decks });
-                Ok(())
-            }
-            Err(e) => {
-                tracing::warn!("Decks von {} nicht ladbar: {e}", user.id);
-                Err(UserError::new("decks_load_failed", "Decks konnten nicht geladen werden"))
-            }
-        },
+        ClientMsg::RefreshDecks => hub.user_decks(user).await.map(|decks| {
+            out.send(ServerMsg::Decks { decks });
+        }),
         ClientMsg::GetHistory => match hub.results.history(user.id, HISTORY_LIMIT) {
             Ok(own) => {
                 // die DB filtert schon; doppelt hält besser (KI-Spiele mit eigenem Deck sind nicht deine)
@@ -482,12 +466,12 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("collection_load_failed", "Deine Karten konnten nicht geladen werden"))
             }
         },
-        ClientMsg::GetDeck { deck_id } => decks::load(hub.data.as_ref(), user.id, deck_id).await.map(|deck| {
+        ClientMsg::GetDeck { deck_id } => decks::load(hub, user.id, deck_id).await.map(|deck| {
             out.send(ServerMsg::Deck { deck });
         }),
         ClientMsg::SaveDeck { deck_id, name, card_ids } => {
             let settings = hub.settings.get();
-            match decks::save(hub.data.as_ref(), &settings, user.id, deck_id, &name, &card_ids).await {
+            match decks::save(hub, &settings, user, deck_id, &name, &card_ids).await {
                 Ok(deck_id) => {
                     out.send(ServerMsg::DeckSaved { deck_id });
                     send_decks(app, user, out).await;
@@ -496,7 +480,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(e) => Err(e),
             }
         }
-        ClientMsg::DeleteDeck { deck_id } => match decks::delete(hub.data.as_ref(), user.id, deck_id).await {
+        ClientMsg::DeleteDeck { deck_id } => match decks::delete(hub, user.id, deck_id).await {
             Ok(()) => {
                 out.send(ServerMsg::DeckDeleted { deck_id });
                 send_decks(app, user, out).await;

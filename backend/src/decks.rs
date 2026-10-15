@@ -1,12 +1,15 @@
 //! Deck-Editor: Decks laden, speichern, löschen – immer mit Besitzprüfung.
-//! (Der alte Server ließ das Löschen und Anzeigen fremder Decks zu.)
+//! Decks liegen in der eigenen Deck-DB (`deck_store.rs`); pr0data liefert nur die Sammlung.
 
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
-use crate::data::{DataSource, OwnedCard};
+use crate::data::OwnedCard;
+use crate::deck_store::DeckStoreError;
 use crate::engine::CardTemplate;
+use crate::hub::Hub;
+use crate::net::protocol::UserInfo;
 use crate::settings::{DeckRules, Snapshot};
 use crate::user_error::UserError;
 
@@ -89,41 +92,65 @@ fn api_err(code: &'static str, action: &'static str) -> impl Fn(crate::api::ApiE
     }
 }
 
-/// Name des Decks, falls es dem User gehört.
-async fn owned_deck_name(data: &dyn DataSource, user_id: i64, deck_id: i64) -> Result<String, UserError> {
-    let decks = data.user_decks(user_id).await.map_err(api_err("decks_load_failed", "Decks laden"))?;
-    decks
-        .into_iter()
-        .find(|d| d.id == deck_id)
-        .map(|d| d.name)
-        .ok_or_else(|| UserError::new("not_your_deck", "Dieses Deck gehört dir nicht"))
+fn store_err(code: &'static str, action: &'static str) -> impl Fn(DeckStoreError) -> UserError {
+    move |e| match e {
+        DeckStoreError::NotFound => not_your_deck(),
+        DeckStoreError::Db(e) => {
+            tracing::error!("Deck-DB ({action}): {e}");
+            UserError::new(code, format!("{action} fehlgeschlagen – bitte später erneut versuchen"))
+        }
+    }
 }
 
-pub async fn load(data: &dyn DataSource, user_id: i64, deck_id: i64) -> Result<DeckDetail, UserError> {
-    let name = owned_deck_name(data, user_id, deck_id).await?;
-    let card_ids = data.deck_card_ids(deck_id).await.map_err(api_err("deck_load_failed", "Deck laden"))?;
-    Ok(DeckDetail { deck_id, name, card_ids })
+pub fn not_your_deck() -> UserError {
+    UserError::new("not_your_deck", "Dieses Deck gehört dir nicht")
+}
+
+pub async fn load(hub: &Hub, user_id: i64, deck_id: i64) -> Result<DeckDetail, UserError> {
+    let deck = hub.decks.get_owned(user_id, deck_id).map_err(store_err("deck_load_failed", "Deck laden"))?;
+    Ok(DeckDetail { deck_id, name: deck.name, card_ids: deck.card_ids })
 }
 
 pub async fn save(
-    data: &dyn DataSource,
+    hub: &Hub,
     settings: &Snapshot,
-    user_id: i64,
+    user: &UserInfo,
     deck_id: Option<i64>,
     name: &str,
     card_ids: &[i64],
 ) -> Result<i64, UserError> {
     if let Some(id) = deck_id {
-        owned_deck_name(data, user_id, id).await?;
+        hub.decks.get_owned(user.id, id).map_err(store_err("deck_load_failed", "Deck laden"))?;
     }
-    let owned = data.user_cards(user_id).await.map_err(api_err("collection_load_failed", "Sammlung laden"))?;
+    let owned = hub.data.user_cards(user.id).await.map_err(api_err("collection_load_failed", "Sammlung laden"))?;
     let name = validate(name, card_ids, &owned, |s| settings.set_enabled(s), settings.deck_rules)?;
-    data.save_deck(user_id, deck_id, &name, card_ids).await.map_err(api_err("deck_save_failed", "Speichern"))
+    hub.decks.save(user.id, (&user.name, &user.avatar), deck_id, &name, card_ids).map_err(store_err("deck_save_failed", "Speichern"))
 }
 
-pub async fn delete(data: &dyn DataSource, user_id: i64, deck_id: i64) -> Result<(), UserError> {
-    owned_deck_name(data, user_id, deck_id).await?;
-    data.delete_deck(deck_id).await.map_err(api_err("deck_delete_failed", "Löschen"))
+pub async fn delete(hub: &Hub, user_id: i64, deck_id: i64) -> Result<(), UserError> {
+    match hub.decks.delete(user_id, deck_id) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(not_your_deck()),
+        Err(e) => {
+            tracing::error!("Deck-DB (Löschen): {e}");
+            Err(UserError::new("deck_delete_failed", "Löschen fehlgeschlagen – bitte später erneut versuchen"))
+        }
+    }
+}
+
+/// Karten eines Decks aus der aktuellen Sammlung des Besitzers. Fehlt ein Exemplar (abgegeben,
+/// getauscht), ist das Deck nicht spielbar, bis es im Deck-Editor angepasst wurde.
+pub fn resolve(card_ids: &[i64], owned: &[OwnedCard]) -> Result<Vec<CardTemplate>, UserError> {
+    let by_id: HashMap<i64, &OwnedCard> = owned.iter().map(|c| (c.id, c)).collect();
+    let missing = card_ids.iter().filter(|id| !by_id.contains_key(id)).count();
+    if missing > 0 {
+        return Err(UserError::new(
+            "deck_cards_missing",
+            format!("{missing} Karte(n) aus deinem Deck sind nicht mehr in deiner Sammlung – im Deck-Editor austauschen"),
+        )
+        .with("count", missing));
+    }
+    Ok(card_ids.iter().map(|id| by_id[id].to_template()).collect())
 }
 
 #[cfg(test)]
@@ -179,6 +206,18 @@ mod tests {
         assert_eq!(check_playable(&deck[1..], &settings).unwrap_err().code, "deck_too_small");
         let ok = [template("B", Some("classic")), template("C", None), template("D", None)];
         assert!(check_playable(&ok, &settings).is_ok());
+    }
+
+    #[test]
+    fn deck_is_resolved_from_the_current_collection() {
+        let mut a = card(1, 10);
+        a.stats = vec![crate::engine::Stat { name: "REP".into(), value: 80 }];
+        let owned = [a, card(2, 20)];
+        let t = resolve(&[2, 1], &owned).unwrap();
+        assert_eq!(t.iter().map(|c| c.base_card_id).collect::<Vec<_>>(), vec![20, 10], "Reihenfolge des Decks");
+        assert_eq!(t[1].stats[0].value, 80);
+        let e = resolve(&[1, 3, 4], &owned).unwrap_err();
+        assert_eq!((e.code, e.params["count"].as_str()), ("deck_cards_missing", "2"));
     }
 
     #[test]

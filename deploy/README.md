@@ -88,7 +88,7 @@ Authorization: Bearer <pr0arena_export_api_key>
 ```
 - Ohne `EXPORT_API_KEY_FILE` ist der Export aus (404).
 - Beim ersten Start mit leerer Datenbank übernimmt das Backend die bisherige Historie von pr0data (`getmatchresults`).
-- Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Münzen und Kartenrückseiten).
+- Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Münzen und Kartenrückseiten, `decks.sqlite` mit den Decks der Spieler).
 
 ### Integrität (Mehrfach-Accounts)
 Das Backend merkt sich je Konto IP und Geräte-ID – nur als HMAC (Schlüssel aus dem JWT-Secret), gelöscht nach 30 Tagen (`DATA_DIR/integrity.sqlite`). Daraus entstehen Verdachtsfälle, die im Dev-Panel unter „Integrität“ (Recht „Integrität“) geprüft werden. Markierte Konten sehen als Zuschauer keine Hände, und Spiele mit ihnen zählen nicht für Bestenliste und KI-Deckwahl. Die IP kommt aus dem `X-Forwarded-For` von nginx; ohne Proxy davor wird lokal keine IP gespeichert.

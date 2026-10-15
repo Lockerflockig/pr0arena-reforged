@@ -141,6 +141,27 @@ impl CardBalance {
         }
     }
 
+    /// Bis zu `n` zufällige bekannte Karten (Werte von pr0data) – letzter Rückfall fürs KI-Deck,
+    /// wenn noch kein anderer Spieler ein Deck hat
+    pub fn random_templates(&self, n: usize) -> Vec<CardTemplate> {
+        use rand::seq::SliceRandom;
+        let catalog = self.catalog.read().expect("cards lock");
+        let mut all: Vec<CardTemplate> = catalog
+            .iter()
+            .filter(|(_, c)| !c.base.is_empty())
+            .map(|(id, c)| CardTemplate {
+                base_card_id: *id as u32,
+                name: c.name.clone(),
+                image_url: c.image_url.clone(),
+                stats: c.base.iter().map(|(name, value)| Stat { name: name.clone(), value: *value }).collect(),
+                set: c.set.clone(),
+            })
+            .collect();
+        all.shuffle(&mut rand::thread_rng());
+        all.truncate(n);
+        all
+    }
+
     /// Kartenliste fürs Dev-Panel mit Werten von pr0data und eigenen Werten
     pub fn view(&self) -> Value {
         let catalog = self.catalog.read().expect("cards lock");

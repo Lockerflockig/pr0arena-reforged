@@ -347,6 +347,7 @@ const en: Messages = {
     player_gone: 'Player is gone',
     deck_only_disabled_sets: 'Your deck only contains cards from disabled sets',
     deck_has_disabled_sets: 'Your deck contains {count} card(s) from disabled sets ({cards}) – swap them in the deck editor',
+    deck_cards_missing: '{count} card(s) of your deck are no longer in your collection – swap them in the deck editor',
     deck_size_exact: 'A deck must have exactly {exact} cards (now {count})',
     deck_too_small: 'A deck needs at least {min} cards (now {count})',
     deck_too_large: 'A deck may have at most {max} cards (now {count})',

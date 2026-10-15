@@ -347,6 +347,7 @@ export default {
     player_gone: 'Spieler nicht mehr da',
     deck_only_disabled_sets: 'Dein Deck enthält nur Karten aus ausgeschalteten Sets',
     deck_has_disabled_sets: 'Dein Deck enthält {count} Karte(n) aus ausgeschalteten Sets ({cards}) – im Deck-Editor austauschen',
+    deck_cards_missing: '{count} Karte(n) aus deinem Deck sind nicht mehr in deiner Sammlung – im Deck-Editor austauschen',
     deck_size_exact: 'Ein Deck muss genau {exact} Karten haben (jetzt {count})',
     deck_too_small: 'Ein Deck braucht mindestens {min} Karten (jetzt {count})',
     deck_too_large: 'Ein Deck darf höchstens {max} Karten haben (jetzt {count})',

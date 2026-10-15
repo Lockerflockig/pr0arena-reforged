@@ -15,8 +15,8 @@ use pr0_arena::api::ApiError;
 use pr0_arena::api::types::GameResult;
 use pr0_arena::auth::JwtValidator;
 use pr0_arena::config::{Config, Secret};
-use pr0_arena::data::{BotDeck, DataSource, DeckInfo, OwnedCard};
-use pr0_arena::engine::{CardTemplate, Stat};
+use pr0_arena::data::{DataSource, DeckInfo, OwnedCard};
+use pr0_arena::engine::Stat;
 use pr0_arena::hub::Hub;
 use pr0_arena::session::SessionSigner;
 use pr0_arena::settings::SettingsStore;
@@ -26,9 +26,7 @@ const ISSUER: &str = "http://test";
 const JWT_SECRET: &str = "test-jwt-secret";
 
 // ==================== Fake-pr0data ====================
-
-/// Gespeichertes Deck im Fake: (user_id, deck_id, name, card_ids)
-type SavedDeck = (i64, i64, String, Vec<i64>);
+// pr0data liefert nur noch Sammlungen (und einmalig alte Decks und Ergebnisse zur Übernahme).
 
 #[derive(Default)]
 struct FakeData {
@@ -36,91 +34,60 @@ struct FakeData {
     results: Mutex<Vec<GameResult>>,
     /// Zugriff auf den Server (Ergebnis-DB) für die Tests
     hub: std::sync::OnceLock<Arc<Hub>>,
-    saved: Mutex<Vec<SavedDeck>>,
-    deleted: Mutex<Vec<i64>>,
+    /// Exemplare, die Spieler inzwischen abgegeben haben (fehlen in der Sammlung)
+    gone: Mutex<Vec<i64>>,
 }
 
-/// Sammlung von User u: Exemplare u*100+0..5, Basiskarten 0..4 (Exemplar 4 = zweite Variante von Basis 0)
+/// Sammlung von User u:
+/// - Exemplare u*100+0..5 für den Deck-Editor (Basiskarten 0..4, Exemplar 4 = zweite Variante von Basis 0)
+/// - Exemplare u*100+10..22 mit Werten: das alte Deck u*10 bei pr0data (12 Karten)
 fn collection(user_id: i64) -> Vec<OwnedCard> {
-    (0..5)
-        .map(|i| OwnedCard {
+    let editor = (0..5).map(|i| OwnedCard {
+        id: user_id * 100 + i,
+        base_card_id: i % 4,
+        name: format!("Karte {}", i % 4),
+        variant: None,
+        image_url: String::new(),
+        set: None,
+        stats: Vec::new(),
+    });
+    let playable = (10..22).map(|i| {
+        let base = user_id * 1000 + i;
+        OwnedCard {
             id: user_id * 100 + i,
-            base_card_id: i % 4,
-            name: format!("Karte {}", i % 4),
+            base_card_id: base,
+            name: format!("Karte {base}"),
             variant: None,
-            image_url: String::new(),
-            set: None,
-            stats: Vec::new(),
-        })
-        .collect()
-}
-
-fn cards(salt: u32) -> Vec<CardTemplate> {
-    (0..12)
-        .map(|i| CardTemplate {
-            base_card_id: salt * 100 + i,
-            name: format!("Karte {i}"),
             image_url: String::new(),
             set: None,
             stats: ["Reputation", "Diplomatie"]
                 .iter()
                 .enumerate()
-                .map(|(k, n)| Stat { name: n.to_string(), value: (i * 31 + salt * 7 + k as u32 * 13) % 100 })
+                .map(|(k, n)| Stat { name: n.to_string(), value: ((i * 31 + user_id * 7 + k as i64 * 13) % 100) as u32 })
                 .collect(),
-        })
-        .collect()
+        }
+    });
+    editor.chain(playable).collect()
 }
 
 #[async_trait]
 impl DataSource for FakeData {
+    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
+        let gone = self.gone.lock().unwrap().clone();
+        Ok(collection(user_id).into_iter().filter(|c| !gone.contains(&c.id)).collect())
+    }
     async fn settings(&self) -> Result<Value, ApiError> {
         Err(ApiError::NoData)
-    }
-    async fn user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
-        let mut decks = vec![DeckInfo { id: user_id * 10, name: format!("Deck von {user_id}") }];
-        let deleted = self.deleted.lock().unwrap().clone();
-        decks.retain(|d| !deleted.contains(&d.id));
-        for (u, id, name, _) in self.saved.lock().unwrap().iter() {
-            if *u == user_id && !deleted.contains(id) {
-                decks.retain(|d| d.id != *id);
-                decks.push(DeckInfo { id: *id, name: name.clone() });
-            }
-        }
-        Ok(decks)
-    }
-    async fn deck_cards(&self, deck_id: i64) -> Result<Vec<CardTemplate>, ApiError> {
-        Ok(cards(deck_id as u32))
-    }
-    async fn random_deck(&self, _exclude_user: i64) -> Result<BotDeck, ApiError> {
-        Ok(BotDeck {
-            deck_id: 990,
-            deck_name: "Botdeck".into(),
-            owner_id: 99,
-            owner_name: "Botbesitzer".into(),
-            owner_avatar: String::new(),
-            cards: cards(99),
-        })
     }
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
         Ok(self.results.lock().unwrap().clone())
     }
-    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
-        Ok(collection(user_id))
+    async fn legacy_user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
+        Ok(vec![DeckInfo { id: user_id * 10, name: format!("Deck von {user_id}") }])
     }
-    async fn deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
-        let saved = self.saved.lock().unwrap();
-        Ok(saved.iter().find(|d| d.1 == deck_id).map(|d| d.3.clone()).unwrap_or_else(|| vec![deck_id * 10]))
-    }
-    async fn save_deck(&self, user_id: i64, deck_id: Option<i64>, name: &str, card_ids: &[i64]) -> Result<i64, ApiError> {
-        let mut saved = self.saved.lock().unwrap();
-        let id = deck_id.unwrap_or(500 + saved.len() as i64);
-        saved.retain(|d| d.1 != id);
-        saved.push((user_id, id, name.to_string(), card_ids.to_vec()));
-        Ok(id)
-    }
-    async fn delete_deck(&self, deck_id: i64) -> Result<(), ApiError> {
-        self.deleted.lock().unwrap().push(deck_id);
-        Ok(())
+    async fn legacy_deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
+        let user = deck_id / 10;
+        Ok((10..22).map(|i| user * 100 + i).collect())
     }
 }
 
@@ -385,7 +352,8 @@ async fn resume_after_disconnect_restores_game_and_forfeit_ends_it() {
     a2.expect("game_closed").await;
 
     let r = wait_for_result(&data).await;
-    assert_eq!((r.winner_id, r.loser_id, r.pvp_flag, r.human_id), (99, 1, 0, Some(1)));
+    // kein anderes Deck vorhanden → KI spielt ein Zufallsdeck der „Arena“ (ID 0)
+    assert_eq!((r.winner_id, r.loser_id, r.pvp_flag, r.human_id), (0, 1, 0, Some(1)));
 }
 
 #[tokio::test]
@@ -506,8 +474,10 @@ async fn deck_editor_create_edit_delete_with_ownership_checks() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
 
+    // Deck 20 gehört Bert (wird bei seinem ersten Login übernommen)
+    let (_b, _) = Client::login(addr, 2, "Bert").await;
     a.send(json!({ "type": "get_collection" })).await;
-    assert_eq!(a.expect("collection").await["cards"].as_array().unwrap().len(), 5);
+    assert_eq!(a.expect("collection").await["cards"].as_array().unwrap().len(), 17);
 
     // Neues Deck
     a.send(json!({ "type": "save_deck", "deck_id": null, "name": " Neu ", "card_ids": [100, 101, 102] })).await;
@@ -536,7 +506,8 @@ async fn deck_editor_create_edit_delete_with_ownership_checks() {
         a.send(msg).await;
         assert_eq!(a.expect("error").await["message"], "Dieses Deck gehört dir nicht");
     }
-    assert!(data.deleted.lock().unwrap().is_empty(), "fremdes Deck darf nicht gelöscht werden");
+    let hub = data.hub.get().unwrap();
+    assert_eq!(hub.decks.get(20).unwrap().map(|d| d.user_id), Some(2), "fremdes Deck darf nicht gelöscht werden");
 
     // Eigenes löschen
     a.send(json!({ "type": "delete_deck", "deck_id": id })).await;
@@ -562,7 +533,10 @@ async fn session_survives_server_restart() {
 
 #[tokio::test]
 async fn bot_is_shown_as_ki_with_deck_owner() {
-    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    // ein anderer Spieler hat ein Deck (sonst spielt die KI ein Zufallsdeck aus bekannten Karten)
+    let legacy = pr0_arena::deck_store::LegacyDeck { id: 990, name: "Botdeck".into(), card_ids: (10..22).map(|i| 9900 + i).collect() };
+    data.hub.get().unwrap().decks.import(99, ("Botbesitzer", ""), &[legacy]).unwrap();
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
     let g = a.expect("game").await;
@@ -1126,4 +1100,55 @@ async fn dev_panel_card_layouts_are_saved_and_served_live() {
     assert_eq!(admin(http.delete(format!("{base}/art-41"))).send().await.unwrap().status(), 404);
     let live: Value = http.get(format!("http://{addr}/live/card-layouts.json")).send().await.unwrap().json().await.unwrap();
     assert_eq!(live, json!([]));
+}
+
+// ==================== Decks auf dem eigenen Server ====================
+
+#[tokio::test]
+async fn old_decks_are_imported_once_and_live_on_our_server() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(session["decks"], json!([{ "id": 10, "name": "Deck von 1" }]), "alte Deck-ID bleibt");
+    assert!(hub.decks.imported(1));
+
+    // gelöschtes Deck kommt beim nächsten Login nicht wieder (Übernahme nur einmal)
+    a.send(json!({ "type": "delete_deck", "deck_id": 10 })).await;
+    a.expect("deck_deleted").await;
+    drop(a);
+    let (_a, session) = Client::login(addr, 1, "Anna").await;
+    assert_eq!(session["decks"], json!([]));
+}
+
+#[tokio::test]
+async fn deck_with_cards_no_longer_owned_cannot_play() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    data.gone.lock().unwrap().extend([110, 111]);
+    a.send(json!({ "type": "check_deck", "deck_id": 10 })).await;
+    let check = a.expect("deck_check").await;
+    assert_eq!(check["problem"]["code"], "deck_cards_missing", "{check}");
+    assert_eq!(check["problem"]["params"]["count"], "2");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10 })).await;
+    a.expect("deck_check").await;
+    assert_eq!(a.expect("error").await["code"], "deck_cards_missing");
+}
+
+#[tokio::test]
+async fn ai_plays_a_deck_of_another_player_or_a_random_one() {
+    // ohne andere Decks: Zufallsdeck aus bekannten Karten
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let g = a.expect("game").await;
+    assert_eq!(g["players"][1]["deck_name"], "Zufallsdeck");
+
+    // Bert hat ein Deck → die KI spielt es (unter seinem Namen)
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (_b, _) = Client::login(addr, 2, "Bert").await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let g = a.expect("game").await;
+    assert_eq!((g["players"][1]["deck_owner"].as_str(), g["players"][1]["deck_name"].as_str()), (Some("Bert"), Some("Deck von 2")));
 }
