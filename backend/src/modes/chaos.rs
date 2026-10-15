@@ -389,6 +389,10 @@ impl Game for ChaosGame {
     fn log(&self) -> &[RoundRecord] {
         self.inner.log()
     }
+
+    fn peek_deck(&self, seat: Seat, n: usize) -> Vec<crate::engine::Card> {
+        self.inner.t.side(seat).deck.iter().take(n).cloned().collect()
+    }
 }
 
 #[cfg(test)]

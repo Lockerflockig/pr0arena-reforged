@@ -3,6 +3,8 @@
 
 [bots]
 enabled = true
+# Testmodus: KI sieht Hand und nächste Deckkarten des Gegners (auch im Dev-Panel schaltbar)
+cheat = false
 
 # Rundentimer: Zeit pro Zug. Verpasst → die KI spielt, danach gilt missed_seconds,
 # bis der Spieler wieder selbst handelt. Änderbar im Dev-Panel (nicht von pr0data).

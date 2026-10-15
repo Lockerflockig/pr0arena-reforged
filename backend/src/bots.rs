@@ -1,13 +1,16 @@
 //! Einfacher Bot. Er bekommt dieselbe gefilterte View wie ein menschlicher Spieler
 //! und kann daher nicht schummeln. Funktioniert in jedem Modus, der die
 //! Standard-Aktionen verwendet; Chaos-Fähigkeiten nutzt er, wenn sie angeboten werden.
+//!
+//! Ausnahme zum Testen: Mit `bots.cheat` (Dev-Panel) bekommt die KI `cheat_view` – zusätzlich
+//! die Gegnerhand und die nächsten Karten beider Decks. Spieler mit verpasstem Zug schummeln nie.
 
 use std::collections::HashMap;
 
 use serde_json::Value;
 
 use crate::api::types::GameResult;
-use crate::engine::{Action, AllowedAction, Card, GameView};
+use crate::engine::{Action, AllowedAction, Card, Game, GameView, Seat, Viewer};
 
 /// Unter diesem Bestwert wird eine Karte beim Mulligan getauscht.
 const MULLIGAN_THRESHOLD: u32 = 45;
@@ -22,6 +25,23 @@ const SHIELD: &str = "shield";
 
 fn num(v: &Value) -> u32 {
     v.as_u64().unwrap_or(0) as u32
+}
+
+/// Wie viele kommende Deckkarten die schummelnde KI sieht
+const CHEAT_PEEK: usize = 3;
+
+/// Sicht der schummelnden Test-KI: eigene Sicht plus Gegnerhand und die nächsten Karten beider Decks
+pub fn cheat_view(game: &dyn Game, seat: Seat) -> GameView {
+    let mut view = game.view(Viewer::Player(seat));
+    let opp = seat.other();
+    view.players[opp.index()].hand = game.view(Viewer::Spectator).players[opp.index()].hand.clone();
+    if !view.extra.is_object() {
+        view.extra = Value::Object(Default::default());
+    }
+    view.extra["cheat"] = Value::Bool(true);
+    view.extra["opp_next"] = serde_json::to_value(game.peek_deck(opp, CHEAT_PEEK)).unwrap_or_default();
+    view.extra["my_next"] = serde_json::to_value(game.peek_deck(seat, CHEAT_PEEK)).unwrap_or_default();
+    view
 }
 
 pub fn choose(view: &GameView) -> Option<Action> {
@@ -58,14 +78,25 @@ pub fn choose(view: &GameView) -> Option<Action> {
             match opp_hand {
                 // Gegnerhand bekannt: Karte + Eigenschaft mit dem größten Vorsprung
                 Some(oh) => {
-                    let (card, stat, value, best_opp) = cards
+                    let options: Vec<(&Card, String, u32, u32)> = cards
                         .iter()
                         .flat_map(|c| c.stats.iter().map(move |s| (*c, s)))
                         .map(|(c, s)| {
                             let best_opp = oh.iter().map(|o| o.stat(&s.name).unwrap_or(0)).max().unwrap_or(0);
                             (c, s.name.clone(), s.value, best_opp)
                         })
-                        .max_by_key(|(_, _, v, o)| *v as i64 - *o as i64)?;
+                        .collect();
+                    // Schummel-KI: sicherer Sieg mit der schwächsten Karte, die reicht (starke Karten aufheben)
+                    let cheat_pick = (view.extra["cheat"] == true)
+                        .then(|| {
+                            options
+                                .iter()
+                                .filter(|(_, _, v, o)| v > o)
+                                .min_by_key(|(c, _, v, o)| (best_stat(c).1, -(*v as i64 - *o as i64)))
+                        })
+                        .flatten();
+                    let (card, stat, value, best_opp) =
+                        cheat_pick.or_else(|| options.iter().max_by_key(|(_, _, v, o)| *v as i64 - *o as i64)).cloned()?;
                     // Rapidfire nur, wenn es aus einem Unentschieden/einer Niederlage einen Sieg macht –
                     // mit Obergrenze 99 (99 gegen 99 bleibt auch mit Bonus unentschieden)
                     let boosted = (value + bonus).min(99);
@@ -105,7 +136,11 @@ pub fn choose(view: &GameView) -> Option<Action> {
 
         AllowedAction::ChooseStat { stats } => {
             let card = hand.first()?;
-            let stat = stats.iter().max_by_key(|s| card.stat(s).unwrap_or(0))?;
+            // Karte des Gegners bekannt (nur Schummel-KI): größter Vorsprung statt höchster Wert
+            let stat = match opp_hand.and_then(|h| h.first()) {
+                Some(o) => stats.iter().max_by_key(|s| card.stat(s).unwrap_or(0) as i64 - o.stat(s).unwrap_or(0) as i64)?,
+                None => stats.iter().max_by_key(|s| card.stat(s).unwrap_or(0))?,
+            };
             Some(Action::ChooseStat { stat: stat.clone() })
         }
 
@@ -222,6 +257,99 @@ mod tests {
                     assert!(acted, "{}: kein Bot konnte handeln", info.id);
                 }
             }
+        }
+    }
+
+    /// Bot-Spiel bis zum Ende; `cheater` sieht Gegnerhand und Deck (`cheat_view`). Gibt den Sieger zurück.
+    fn play(game: &mut Box<dyn crate::engine::Game>, cheater: Option<Seat>) -> Option<Seat> {
+        let mut steps = 0;
+        while game.outcome().is_none() {
+            steps += 1;
+            assert!(steps < 1_000, "Bot-Spiel endet nicht");
+            let mut acted = false;
+            for seat in Seat::BOTH {
+                let view = if cheater == Some(seat) { cheat_view(game.as_ref(), seat) } else { game.view(Viewer::Player(seat)) };
+                if let Some(action) = choose(&view) {
+                    game.apply(seat, action.clone()).unwrap_or_else(|e| panic!("Bot-Aktion {action:?} ungültig: {e}"));
+                    acted = true;
+                    break;
+                }
+            }
+            assert!(acted, "kein Bot konnte handeln");
+        }
+        game.outcome().unwrap().winner
+    }
+
+    /// Die Schummel-KI macht nur gültige Züge und bringt jedes Spiel zu Ende.
+    #[test]
+    fn cheating_bot_plays_valid_games() {
+        let reg = Registry::from_config(&Default::default()).unwrap();
+        for info in reg.list() {
+            for seed in 0..30 {
+                let mut game = reg.get(info.id).unwrap().create([deck(15, 3), deck(15, 4)], seed).unwrap();
+                play(&mut game, Some(if seed % 2 == 0 { Seat::One } else { Seat::Two }));
+            }
+        }
+    }
+
+    /// Echte Kartenwerte aus `devapi/cards.json` (Karten mit Werten > 0), für realistischere Berichte
+    fn real_cards() -> Vec<crate::engine::CardTemplate> {
+        let all: Vec<Value> = serde_json::from_str(include_str!("../../devapi/cards.json")).unwrap();
+        all.iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let stats: Vec<crate::engine::Stat> = c["stats"]
+                    .as_object()?
+                    .iter()
+                    .map(|(k, v)| crate::engine::Stat { name: k.clone(), value: v.as_u64().unwrap_or(0) as u32 })
+                    .collect();
+                stats.iter().any(|s| s.value > 0).then(|| crate::engine::CardTemplate {
+                    base_card_id: i as u32 + 1,
+                    name: c["name"].as_str().unwrap_or("?").to_string(),
+                    image_url: String::new(),
+                    stats,
+                    set: None,
+                })
+            })
+            .collect()
+    }
+
+    /// Wie stark ist die Schummel-KI? Je Modus gleiche Decks, Schummler abwechselnd auf beiden Plätzen:
+    /// `BALANCE_N=10000 cargo test --release --lib cheat_report -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn cheat_report() {
+        let n: u64 = std::env::var("BALANCE_N").ok().and_then(|v| v.parse().ok()).unwrap_or(10_000);
+        let reg = Registry::from_config(&Default::default()).unwrap();
+        let pool = real_cards();
+        println!("{n} Partien je Modus (gleiche Decks aus echten Karten; Schummler abwechselnd Startspieler/Nachzügler)");
+        for info in reg.list() {
+            let (mut fair_wins, mut fair_decided) = (0u32, 0u32);
+            let (mut cheat_wins, mut cheat_losses, mut draws) = (0u32, 0u32, 0u32);
+            for seed in 0..n {
+                // 20 zufällige echte Karten pro Partie (reproduzierbar über den Seed)
+                let d: Vec<_> = (0..20u64).map(|k| pool[((seed * 7919 + k * 104_729) % pool.len() as u64) as usize].clone()).collect();
+                // Vergleich: fair gegen fair (Platz Eins)
+                let mut g = reg.get(info.id).unwrap().create([d.clone(), d.clone()], seed).unwrap();
+                if let Some(w) = play(&mut g, None) {
+                    fair_decided += 1;
+                    fair_wins += (w == Seat::One) as u32;
+                }
+                let cheater = if seed % 2 == 0 { Seat::One } else { Seat::Two };
+                let mut g = reg.get(info.id).unwrap().create([d.clone(), d], seed).unwrap();
+                match play(&mut g, Some(cheater)) {
+                    Some(w) if w == cheater => cheat_wins += 1,
+                    Some(_) => cheat_losses += 1,
+                    None => draws += 1,
+                }
+            }
+            let pct = |a: u32, b: u32| 100.0 * a as f64 / b.max(1) as f64;
+            println!(
+                "{:12} fair: Platz Eins {:5.1}% | Schummel-KI gewinnt {:5.1}% der entschiedenen Spiele ({cheat_wins}:{cheat_losses}, {draws} unentschieden)",
+                info.id,
+                pct(fair_wins, fair_decided),
+                pct(cheat_wins, cheat_wins + cheat_losses),
+            );
         }
     }
 

@@ -1304,7 +1304,10 @@ fn schema() -> Value {
     let choice = |path: &str, label: &str, options: &Value| json!({ "path": path, "label": label, "type": "enum", "options": options });
     let c = "modes.chaos";
     json!([
-        { "title": "Allgemein", "fields": [bool_("bots.enabled", "KI-Gegner")] },
+        { "title": "Allgemein", "fields": [
+            bool_("bots.enabled", "KI-Gegner"),
+            bool_("bots.cheat", "KI schummelt (Testmodus: sieht Hand und nächste Deckkarten des Gegners)"),
+        ]},
         { "title": "Funktionen", "hint": "für alle Spieler; wirkt sofort", "fields": [
             bool_("features.leaderboard", "Bestenliste in der Lobby"),
             bool_("features.patchnotes", "Patchnotes in der Lobby"),

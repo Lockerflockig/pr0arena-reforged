@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use super::action::Action;
-use super::card::CardTemplate;
+use super::card::{Card, CardTemplate};
 use super::error::{RuleError, SetupError};
 use super::event::Event;
 use super::outcome::Outcome;
@@ -28,6 +28,12 @@ pub trait Game: Send {
     fn scores(&self) -> [u32; 2];
 
     fn log(&self) -> &[RoundRecord];
+
+    /// Die nächsten `n` Karten im Deck von `seat`. Nur für die schummelnde Test-KI
+    /// (`bots.cheat`), geht nie an einen Client.
+    fn peek_deck(&self, _seat: Seat, _n: usize) -> Vec<Card> {
+        Vec::new()
+    }
 }
 
 /// Beschreibung eines Modus für die Lobby.

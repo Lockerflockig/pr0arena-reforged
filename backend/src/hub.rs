@@ -651,6 +651,8 @@ impl Hub {
             disconnect_grace: self.cfg.disconnect_grace,
             idle_timeout: self.cfg.idle_timeout,
             bot_delay: self.cfg.bot_delay,
+            // Testmodus aus dem Dev-Panel (wirkt nur auf KI-Plätze)
+            bot_cheats: self.settings.get().bot_cheats,
             turn_timeout: if timer.enabled { timer.full } else { Duration::ZERO },
             turn_timeout_missed: timer.missed,
         };

@@ -5,6 +5,24 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Schummel-KI als Testmodus, Testfall-Liste
+
+**Ergebnis:**
+- **Dev-Panel → Einstellungen → Allgemein → „KI schummelt“** (Standard: aus, gilt für neue Spiele): Die KI sieht die Hand des Gegners und die nächsten 3 Karten beider Decks. Sie greift dann mit der schwächsten Karte an, die sicher gewinnt (starke Karten hebt sie auf), und wählt in Supertrumpf die Eigenschaft mit dem größten Vorsprung. Nur echte KI-Plätze schummeln – der Autoplay bei verpasstem Zug nie.
+- **Simulation** (je 10.000 Partien, gleiche Decks aus echten Karten, Schummler abwechselnd auf beiden Plätzen): Die Schummel-KI gewinnt gegen die normale KI in Classic 78,6 %, in Supertrumpf 94,2 %, in Adventure 98,5 % der entschiedenen Spiele (fair: ~50 %). Die Deckkarten nutzt sie bisher kaum; der Vorteil kommt fast ganz aus der bekannten Gegnerhand.
+- **`TESTFAELLE.md`:** Checkliste für manuelle Tests (Verbindung, Lobby, Spiel, Zuschauen, Deck-Editor, Kartenrückseiten, Meldungen, Dev-Panel, Handy, KI).
+- `PLAN.md`: E4 (Zoomfaktor) passt so.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/bots.rs` | `cheat_view`, Schummel-Strategie, Test (gültige Züge) und Bericht `cheat_report` mit echten Karten. |
+| `backend/src/engine/game.rs`, `modes/*.rs` | `Game::peek_deck` (nur für die Test-KI). |
+| `backend/src/settings.rs`, `dev.rs`, `settings.toml` | Einstellung `bots.cheat`. |
+| `backend/src/game/actor.rs`, `hub.rs` | KI-Plätze bekommen bei `bots.cheat` die Schummel-Sicht. |
+| `TESTFAELLE.md` | **Neu.** |
+
+---
+
 ## CI repariert: Clippy 1.99
 
 **Ergebnis:** Die CI nutzt das neueste stabile Rust (1.99); dessen Clippy meldet `double_must_use` in Code, den das Makro `async_trait` erzeugt (`backend/src/data.rs`). `async-trait` 0.1.89 → 0.1.92 behebt das. Lokal mit 1.99 geprüft: fmt, clippy, alle Tests grün.

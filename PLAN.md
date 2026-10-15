@@ -322,7 +322,7 @@ Erledigtes steht in `CHANGES.md`.
 | E1 | **Adventure-Balance und Startvorteil** | entschieden 2026-10-15: +2 Energie pro kassiertem Punkt, 2. Spieler +1 Handkarte (siehe Abschnitt Adventure). Offen: mit Menschen nachprüfen. |
 | E2 | **Unklare Karten** in `devapi/cards.json` | Geklärt 2026-10-15: Bambi (Allstars) hat absichtlich überall 0, Kreischfluch (Allstars) überall 1. vretippt (U1L): es gibt auch eine Fassung mit REP 84, END 83, DIP 78, TAC 82, AGG 69, ACT 86 – welche gilt, klärt die pr0data-API. Offen: SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 |
 | E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten. **Signed** sind Unikate: jede signierte Karte gehört genau einem Spieler (ein Spieler kann mehrere haben) → eher Besitz-Information aus pr0data als eigener Kartenordner. **Promos** gehören jeweils zu einer bestimmten Karte bzw. einem Set (setübergreifend) – Zuordnung soll sortiert aus der pr0data-API kommen. Beides wartet auf die API. |
-| E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | so lassen oder angleichen |
+| E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | geklärt 2026-10-15: passt so |
 | E5 | **Münzen und Meilensteine:** Startwerte (5 pro Spiel, +10 pro Sieg, Tageslimit 300, Preise 300/500) | im Dev-Panel änderbar; nach den ersten Wochen nachjustieren |
 
 ### 4.2 Vor dem Testserver / Livegang

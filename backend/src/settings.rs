@@ -28,6 +28,8 @@ pub const FEATURES: &[&str] = &["leaderboard", "patchnotes", "stat_overlay", "sc
 pub struct Snapshot {
     pub registry: Registry,
     pub bots_enabled: bool,
+    /// Testmodus: KI sieht Gegnerhand und kommende Deckkarten (`bots.cheat`)
+    pub bot_cheats: bool,
     /// Ausgeschaltete Kartensets (`[sets] name = false`); Karten ohne Set sind immer aktiv
     pub disabled_sets: BTreeSet<String>,
     /// Erlaubte Deckgröße (`[decks]`)
@@ -330,7 +332,7 @@ fn merge(base: &mut Value, over: &Value) {
 /// Standardwerte aller Einstellungen im Format von `settings.toml`
 pub fn defaults() -> Value {
     json!({
-        "bots": { "enabled": true },
+        "bots": { "enabled": true, "cheat": false },
         "modes": crate::modes::defaults(),
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
@@ -367,6 +369,11 @@ fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'
         Value::Null => true,
         Value::Bool(b) => *b,
         other => return Err(SettingsError::Invalid(format!("bots.enabled muss true/false sein, nicht {other}"))),
+    };
+    let bot_cheats = match &effective["bots"]["cheat"] {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        other => return Err(SettingsError::Invalid(format!("bots.cheat muss true/false sein, nicht {other}"))),
     };
     let disabled_sets = match &effective["sets"] {
         Value::Null => BTreeSet::new(),
@@ -406,7 +413,7 @@ fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'
 
     let mut with_defaults = defaults();
     merge(&mut with_defaults, &effective);
-    Ok(Snapshot { registry, bots_enabled, disabled_sets, deck_rules, turn_timer, features, effective: with_defaults, source })
+    Ok(Snapshot { registry, bots_enabled, bot_cheats, disabled_sets, deck_rules, turn_timer, features, effective: with_defaults, source })
 }
 
 /// `[turn_timer]`: enabled, seconds, missed_seconds – fehlende Werte = Standard.

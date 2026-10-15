@@ -258,6 +258,10 @@ impl Game for ClassicGame {
     fn log(&self) -> &[RoundRecord] {
         &self.t.log
     }
+
+    fn peek_deck(&self, seat: Seat, n: usize) -> Vec<crate::engine::Card> {
+        self.t.side(seat).deck.iter().take(n).cloned().collect()
+    }
 }
 
 #[cfg(test)]

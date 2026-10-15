@@ -163,6 +163,8 @@ pub enum GameCmd {
 #[derive(Debug, Clone)]
 pub struct ActorConfig {
     pub disconnect_grace: Duration,
+    /// Testmodus: KI-Plätze sehen Gegnerhand und kommende Deckkarten (`bots.cheat`)
+    pub bot_cheats: bool,
     pub idle_timeout: Duration,
     pub bot_delay: Duration,
     /// 0 = kein Rundentimer
@@ -392,7 +394,13 @@ impl GameActor {
     /// KI wählt die Aktion für `seat` – für Bots und für Spieler, die den Rundentimer verpasst haben.
     /// Ein verpasster Zug zählt nicht als Aktivität: Sind beide weg, greift weiter die Inaktivität.
     fn play_for(&mut self, seat: Seat) {
-        let Some(action) = bots::choose(&self.game.view(Viewer::Player(seat))) else { return };
+        // Nur echte KI-Plätze schummeln (Testmodus), nie der Autoplay für verpasste Züge
+        let view = if self.cfg.bot_cheats && self.seats[seat.index()].who.is_bot() {
+            bots::cheat_view(self.game.as_ref(), seat)
+        } else {
+            self.game.view(Viewer::Player(seat))
+        };
+        let Some(action) = bots::choose(&view) else { return };
         match self.game.apply(seat, action) {
             Ok(events) => {
                 if self.seats[seat.index()].who.is_bot() {
