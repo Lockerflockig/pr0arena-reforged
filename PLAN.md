@@ -193,7 +193,7 @@ Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und 
 | 6 ✅ | Frontend: Stores, GameBoard, EventPlayer, Lobby | Spieler- und Zuschauer-Ansicht vereint | Browser: Lobby → Spiel → Ende, Zuschauer parallel |
 | 7 ✅ | Deck-Editor, Historie, Admin anbinden; Altcode entfernen | Feature-Parität ohne Chaos | Durchklicken |
 | 8 ✅ | Eigene Arena-API: Einstellungen, Ergebnisse in eigener DB, `/admin`, Export für pr0data | pr0data nur noch für Spielerdaten | WS- und Export-Tests |
-| danach ✅ | Rundentimer, Adventure (Chaos-Rework), Tickets, Integrität, Kartenrückseiten + Münzen | – | Tests je Funktion, siehe `CHANGES.md` |
+| danach ✅ | Rundentimer, Adventure (Chaos-Rework), Tickets, Integrität, Kartenrückseiten + Dunkle Materie | – | Tests je Funktion, siehe `CHANGES.md` |
 
 Backend und Frontend werden zusammen umgestellt, weil sich das Protokoll grundlegend ändert.
 
@@ -307,7 +307,7 @@ Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte z
 - Zuschauer: Spieler-Einstellung „Karten vor Zuschauern verbergen“ (`DATA_DIR/players.sqlite`).
 - Integrität: Verdachtsfälle zu Mehrfach-Accounts, markierte Konten (`DATA_DIR/integrity.sqlite`, Dev-Panel „Integrität“).
 - Tickets: „Problem melden“ für Spieler (`DATA_DIR/tickets.sqlite`, Dev-Panel „Tickets“).
-- Kartenrückseiten mit Arena-Münzen, Shop und Meilensteinen (`DATA_DIR/cardbacks.sqlite`, Dev-Panel „Kartenrückseiten“).
+- Kartenrückseiten mit Dunkler Materie (Währung, vormals „Münzen“), Shop und Meilensteinen (`DATA_DIR/cardbacks.sqlite`, Dev-Panel „Kartenrückseiten“).
 
 ---
 
@@ -323,10 +323,10 @@ Erledigtes steht in `CHANGES.md`.
 | E2 | **Unklare Karten** in `devapi/cards.json` | Geklärt 2026-10-15: Bambi (Allstars) hat absichtlich überall 0, Kreischfluch (Allstars) überall 1. vretippt (U1L): es gibt auch eine Fassung mit REP 84, END 83, DIP 78, TAC 82, AGG 69, ACT 86 – welche gilt, klärt die pr0data-API. Offen: SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 |
 | E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten. **Signed** sind Unikate: jede signierte Karte gehört genau einem Spieler (ein Spieler kann mehrere haben) → eher Besitz-Information aus pr0data als eigener Kartenordner. **Promos** gehören jeweils zu einer bestimmten Karte bzw. einem Set (setübergreifend) – Zuordnung soll sortiert aus der pr0data-API kommen. Beides wartet auf die API. |
 | E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | geklärt 2026-10-15: passt so |
-| E5 | **Münzen und Meilensteine:** Startwerte (5 pro Spiel, +10 pro Sieg, Tageslimit 300, Preise 300/500) | im Dev-Panel änderbar; nach den ersten Wochen nachjustieren |
+| E5 | **Dunkle Materie und Meilensteine:** Startwerte (5 pro Spiel, +10 pro Sieg, Tageslimit 300, Preise 300/500) | im Dev-Panel änderbar; nach den ersten Wochen nachjustieren |
 
 ### 4.1a Was pr0data liefern muss (Stand 2026-10-15)
-Decks, Ergebnisse, Kartenrückseiten, Münzen, Meldungen, Integrität und Kartenwerte liegen auf dem Arena-Server.
+Decks, Ergebnisse, Kartenrückseiten, Dunkle Materie, Meldungen, Integrität und Kartenwerte liegen auf dem Arena-Server.
 Von pr0data braucht die Arena **im Betrieb nur noch**:
 
 | Was | Wie | Wofür |
@@ -359,7 +359,7 @@ Offen mit pr0data: Signed-Karten in der Sammlung kennzeichnen; Karten/Sets/Bilde
 | niedrig | CSP `img-src`/`connect-src` einschränken, sobald der Bild-Host feststeht | AUDIT |
 
 ### 4.4 Später (Features)
-- **Mehr für Münzen** (die Arena-Münzen sind das Punktesystem): weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
+- **Mehr für Dunkle Materie** (die Währung ist das Punktesystem): weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
 - **Kartenwerte anpassbar machen (Balancing).** Test läuft (2026-10-10) für Classic Common/Common-Holo: `frontend/src/cardLayouts.ts` + `StatOverlay.vue`. Offen:
   - Vermessen (2026-10-15 komplett für alle normalen Editionen): Classic Common/Rainbow/Semi-Rare, U1L Common/Rainbow/Semi-Rare, Allstars/U6 Heroes/Unbreakable Bonds, U6 Gold – jeweils inkl. Holo/Animiert. Bilder liegen beim User unter `E:\media\cards\pr0game-TCG-Cards`.
   - **Artworks und Promos:** Klick-Werkzeug im Dev-Panel („Kartenlayouts“) ist da (2026-10-15). Offen: die Artworks damit aufziehen (Bild-URL je Artwork, z.B. vom devapi `/images/card/artworks/…`).

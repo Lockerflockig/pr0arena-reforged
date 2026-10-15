@@ -443,7 +443,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::GetLeaderboard => match hub.results.all() {
             Ok(all) => {
                 // Spiele mit markierten Konten zählen nicht
-                let mut entries = crate::leaderboard::compute(&hub.counting(all));
+                let mut entries = hub.leaderboard(&all);
                 entries.truncate(LEADERBOARD_LIMIT);
                 out.send(ServerMsg::Leaderboard { entries });
                 Ok(())

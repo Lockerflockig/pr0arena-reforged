@@ -1117,7 +1117,7 @@ async fn cardbacks_rules(State(app): State<Arc<App>>, headers: HeaderMap, Json(r
         Ok(()) => {
             let (o, n) = (serde_json::to_value(old).unwrap_or_default(), serde_json::to_value(rules).unwrap_or_default());
             let mut changes = Vec::new();
-            leaf_changes(&o, &n, "münzen", &mut changes);
+            leaf_changes(&o, &n, "dunkle_materie", &mut changes);
             let lines = changes.iter().map(|(k, a, b)| format!("{k}: {a} → {b}")).collect::<Vec<_>>();
             if !lines.is_empty() {
                 app.hub.changelog.record(&me.username, "cardbacks", lines, json!({ "coin_rules": rules }));
@@ -1133,7 +1133,7 @@ fn unlock_text(u: &crate::cardbacks::Unlock) -> String {
     use crate::cardbacks::{Metric, Unlock};
     match u {
         Unlock::Default => "Standard".into(),
-        Unlock::Shop { price } => format!("Shop {price} Münzen"),
+        Unlock::Shop { price } => format!("Shop {price} Dunkle Materie"),
         Unlock::Manual => "von Hand".into(),
         Unlock::Milestone { metric, mode, pvp_only, count } => {
             let what = match metric {
@@ -1303,7 +1303,7 @@ async fn cardbacks_coins(State(app): State<Arc<App>>, headers: HeaderMap, Path(u
             app.hub.changelog.record(
                 &me.username,
                 "cardbacks",
-                vec![format!("Münzen {user_id}: {:+} ({reason}) → {coins}", r.delta)],
+                vec![format!("Dunkle Materie {user_id}: {:+} ({reason}) → {coins}", r.delta)],
                 json!({ "user_id": user_id }),
             );
             app.hub.send_to(user_id, crate::net::protocol::ServerMsg::Rewards { earned: 0, coins, unlocked: Vec::new() });

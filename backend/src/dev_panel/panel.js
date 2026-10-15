@@ -1033,7 +1033,7 @@ function renderCoinRules() {
     try {
       await api('/cardbacks/rules', { method: 'PUT', body: JSON.stringify(next) })
       cbData.coin_rules = next
-      notify('Münzregeln gespeichert')
+      notify('Regeln für Dunkle Materie gespeichert')
     } catch (e) {
       notify('Nicht gespeichert: ' + e.message, true)
     }
@@ -1186,7 +1186,7 @@ async function loadCardBackPlayer() {
       el('span', { className: l.delta < 0 ? 'cb-minus' : 'cb-plus', textContent: (l.delta > 0 ? '+' : '') + l.delta }),
       el('span', { textContent: l.reason === 'game' ? 'Spiel' : l.reason })))
   box.replaceChildren(
-    el('div', { className: 'empty', textContent: (p.name || '#' + id) + ' · ' + p.coins + ' Münzen' + (p.flagged ? ' · markiert (verdient nichts)' : '') }),
+    el('div', { className: 'empty', textContent: (p.name || '#' + id) + ' · ' + p.coins + ' Dunkle Materie' + (p.flagged ? ' · markiert (verdient nichts)' : '') }),
     el('h3', { textContent: 'Rückseite je Deck' }),
     ...(Object.keys(p.deck_backs).length
       ? Object.entries(p.deck_backs).map(([deckId, b]) =>
@@ -1196,11 +1196,11 @@ async function loadCardBackPlayer() {
     ...(owned.length ? owned : [el('div', { className: 'empty', textContent: 'nichts' })]),
     el('div', { className: 'newacc' },
       grantSel, button('Vergeben', () => grantSel.value && post('/grant', { id: grantSel.value }, 'vergeben'), 'primary'),
-      labeled('Münzen ±', delta), reason,
+      labeled('Dunkle Materie ±', delta), reason,
       button('Buchen', () => post('/coins', { delta: Number(delta.value), reason: reason.value }, 'gebucht'))),
     el('h3', { textContent: 'Zähler' }),
     ...(stats.length ? stats : [el('div', { className: 'empty', textContent: 'noch keine gewerteten Spiele' })]),
-    el('h3', { textContent: 'Münzbuch (letzte 30)' }),
+    el('h3', { textContent: 'Buchungen Dunkle Materie (letzte 30)' }),
     ...(ledger.length ? ledger : [el('div', { className: 'empty', textContent: 'leer' })]),
   )
 }

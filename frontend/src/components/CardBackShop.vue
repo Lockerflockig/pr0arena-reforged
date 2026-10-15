@@ -80,7 +80,7 @@ const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 
     <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('cardbacks.title')">
       <div class="box-head">
         <h2>{{ t('cardbacks.title') }}</h2>
-        <span class="coins" :title="t('cardbacks.coins')">🪙 {{ store.coins }}</span>
+        <span class="coins" :title="t('cardbacks.coins')">🌑 {{ store.coins }}</span>
         <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
       </div>
       <div class="tabs" role="tablist">
@@ -115,7 +115,7 @@ const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 
             :disabled="store.busy || store.coins < price(b)"
             @click="buy(b)"
           >
-            {{ t('cardbacks.buy') }} · 🪙 {{ price(b) }}
+            {{ t('cardbacks.buy') }} · 🌑 {{ price(b) }}
           </button>
         </li>
       </ul>

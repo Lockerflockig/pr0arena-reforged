@@ -815,7 +815,7 @@ async fn pvp_on_same_device_and_early_forfeit_are_marked() {
 }
 
 #[tokio::test]
-async fn flagged_accounts_see_no_hands_and_their_games_do_not_count() {
+async fn flagged_accounts_see_no_hands_and_are_not_ranked() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let hub = data.hub.get().unwrap();
     let result = |w: i64, l: i64| GameResult {
@@ -836,18 +836,20 @@ async fn flagged_accounts_see_no_hands_and_their_games_do_not_count() {
         human_id: None,
         data: None,
     };
-    // Main (1) farmt gegen Alt (5), außerdem ein normales Spiel 2 gegen 3
+    // 1 schlägt das markierte Konto 5 dreimal, außerdem ein normales Spiel 2 gegen 3
     for _ in 0..3 {
         hub.results.insert(&result(1, 5)).unwrap();
     }
     hub.results.insert(&result(2, 3)).unwrap();
-    hub.integrity.flag(5, "Alt", "Zweitaccount von 1", "admin").unwrap();
+    hub.integrity.flag(5, "Alt", "Zweitaccount", "admin").unwrap();
 
     let mut c = login_on_device(addr, 9, "Leser", "x").await;
     c.send(json!({ "type": "get_leaderboard" })).await;
     let lb = c.expect("leaderboard").await;
     let ids: Vec<i64> = lb["entries"].as_array().unwrap().iter().map(|e| e["user_id"].as_i64().unwrap()).collect();
-    assert!(!ids.contains(&5) && !ids.contains(&1), "Farm-Spiele zählen nicht: {lb}");
+    assert!(!ids.contains(&5), "markierte Konten stehen nicht in der Bestenliste: {lb}");
+    assert_eq!(lb["entries"][0]["user_id"], 1, "Siege gegen ein markiertes Konto zählen für den Unmarkierten: {lb}");
+    assert_eq!(lb["entries"][0]["wins"], 3);
     assert!(ids.contains(&2) && ids.contains(&3));
 
     // markiertes Konto als Zuschauer: keine Hände
@@ -1133,4 +1135,23 @@ async fn ai_plays_a_deck_of_another_player_or_a_random_one() {
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
     let g = a.expect("game").await;
     assert_eq!((g["players"][1]["deck_owner"].as_str(), g["players"][1]["deck_name"].as_str()), (Some("Bert"), Some("Deck von 2")));
+}
+
+#[tokio::test]
+async fn game_against_a_flagged_account_rewards_only_the_unflagged_player() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    hub.integrity.flag(2, "Bert", "Test", "admin").unwrap();
+    let (a, _) = Client::login(addr, 1, "Anna").await;
+    let (b, _) = Client::login(addr, 2, "Bert").await;
+    let (mut a, mut b, _) = start_pvp(a, b).await;
+    play_to_end(&mut a, &mut b).await;
+    if a.rewards.is_none() {
+        a.expect("rewards").await;
+    }
+    assert!(a.rewards.as_ref().unwrap()["earned"].as_u64().unwrap() >= 5, "Anna bekommt Dunkle Materie");
+    assert_eq!(hub.cardbacks.stats(1)["pvp_games"], 1);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(hub.cardbacks.coins(2), 0, "das markierte Konto bekommt nichts");
+    assert!(hub.cardbacks.stats(2).is_empty());
 }

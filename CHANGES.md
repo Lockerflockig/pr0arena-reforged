@@ -30,6 +30,23 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Markierte Konten: Gegner bekommen alles normal · Münzen heißen jetzt „Dunkle Materie“
+
+**Ergebnis:**
+- **Spiele gegen markierte Konten zählen für den Unmarkierten:** Dunkle Materie, Meilensteine, Siege in der Bestenliste und Platz 1. Das markierte Konto selbst bekommt nichts und steht nicht in der Bestenliste; seine Decks spielt die KI nicht. Bei Mehrfach-Accounts markiert der Admin beide Konten. (Vorher zählte ein Spiel mit einem markierten Konto für niemanden.)
+- **Währung umbenannt:** „Arena-Münzen“ → **„Dunkle Materie“** (englisch „dark matter“), Symbol 🌑 – in Lobby, Shop, Hinweisen, Fehlermeldungen und im Dev-Panel (inkl. Recht „Kartenrückseiten & Dunkle Materie“). Im Code und in der Datenbank heißt sie weiter `coins`, gespeicherte Stände bleiben.
+- Tests: WS-Test „Spiel gegen markiertes Konto belohnt nur den Unmarkierten“, Bestenlisten-Test angepasst, SQL-Platz-1-Test angepasst.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/hub.rs`, `results.rs`, `net/ws.rs` | `leaderboard()` statt `counting()`, Belohnung auch im PvP gegen Markierte, Platz 1 ohne Markierte. |
+| `backend/src/integrity.rs`, `dev_panel/*`, `dev.rs`, `accounts.rs`, `cardbacks.rs` | Texte. |
+| `frontend/src/i18n/{de,en}.ts`, `components/CardBackShop.vue`, `views/LobbyView.vue` | Dunkle Materie, 🌑. |
+| `backend/tests/ws.rs`, `frontend/e2e/arena.spec.ts` | Tests. |
+| `PLAN.md`, `deploy/README.md` | Texte. |
+
+---
+
 ## Fehler behoben: Dev-Panel speicherte Einstellungen nicht mehr
 
 **Ergebnis:** Beim Entfernen des Buttons „pr0data neu laden“ waren versehentlich auch die Klick-Handler für „Speichern“ und „Verwerfen“ im Reiter „Einstellungen“ mit entfernt worden – die Buttons taten nichts. Wiederhergestellt. Neuer Ende-zu-Ende-Test: Wert im Dev-Panel ändern, speichern, gespeicherten Wert prüfen.

@@ -141,7 +141,7 @@ function formatDate(s?: string) {
           {{ t('lobby.patchnotes') }}<span v-if="unseen" class="dot" :aria-label="t('lobby.new')"></span>
         </button>
         <button class="ghost coins" :title="t('cardbacks.open')" :aria-label="t('cardbacks.open') + ': ' + cardBacks.coins" @click="cardBacks.open = true">
-          🪙 {{ cardBacks.coins }}
+          🌑 {{ cardBacks.coins }}
         </button>
         <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>

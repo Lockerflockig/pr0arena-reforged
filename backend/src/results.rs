@@ -116,15 +116,11 @@ impl ResultStore {
     }
 
     /// Spitze der Bestenliste ohne die JSON-Daten zu lesen (wie `leaderboard::compute`: Siege, dann
-    /// Siege gegen Menschen). Spiele mit Konten aus `excluded` zählen nicht. Gibt bis zu zwei
-    /// (User, Siege, Siege gegen Menschen) zurück, damit der Aufrufer Gleichstände erkennt.
+    /// Siege gegen Menschen). Konten aus `excluded` (markiert) stehen nicht in der Liste; Siege gegen
+    /// sie zählen. Gibt bis zu zwei (User, Siege, Siege gegen Menschen) zurück (Gleichstand erkennen).
     pub fn top_winners(&self, excluded: &[i64]) -> rusqlite::Result<Vec<(i64, u32, u32)>> {
         let list = excluded.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
-        let filter = if list.is_empty() {
-            String::new()
-        } else {
-            format!("AND winner_id NOT IN ({list}) AND loser_id NOT IN ({list}) AND (human_id IS NULL OR human_id NOT IN ({list}))")
-        };
+        let filter = if list.is_empty() { String::new() } else { format!("AND winner_id NOT IN ({list})") };
         let db = self.lock();
         let mut stmt = db.prepare(&format!(
             "SELECT winner_id, count(*) AS w, sum(pvp_flag != 0) AS wh FROM match_results
@@ -207,7 +203,8 @@ mod tests {
         assert_eq!(top[1], (3, 1, 0), "KI-Sieg zählt für den Menschen, nicht für den Deck-Besitzer");
         let board = crate::leaderboard::compute(&s.all().unwrap());
         assert_eq!(board[0].user_id, top[0].0);
-        assert_eq!(s.top_winners(&[2]).unwrap()[0].0, 3, "Spiele mit markierten Konten zählen nicht");
+        assert_eq!(s.top_winners(&[2]).unwrap()[0], (1, 2, 2), "Siege gegen markierte Konten zählen");
+        assert_eq!(s.top_winners(&[1]).unwrap()[0].0, 3, "markierte Konten stehen nicht oben");
     }
 
     #[test]

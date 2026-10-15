@@ -245,12 +245,12 @@ test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Mark
   await expect(page.locator('.row.flag', { hasText: 'Testspieler2 (1002)' })).toHaveCount(0)
 })
 
-test('Kartenrückseiten: Münzen buchen, im Shop kaufen, im Deck-Editor fürs Deck wählen', async ({ page, request }, info) => {
+test('Kartenrückseiten: Dunkle Materie buchen, im Shop kaufen, im Deck-Editor fürs Deck wählen', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
   const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
   const base = 'http://localhost:18080/dev/api/cardbacks/players/1002'
-  // wiederholbar (Server wird ggf. wiederverwendet): vorher wegnehmen, dann Münzen buchen
+  // wiederholbar (Server wird ggf. wiederverwendet): vorher wegnehmen, dann Dunkle Materie buchen
   await request.post(`${base}/revoke`, { headers: admin, data: { id: 'circuit_orange' } })
   const booked = await request.post(`${base}/coins`, { headers: admin, data: { delta: 300, reason: 'E2E' } })
   expect(booked.status()).toBe(200)

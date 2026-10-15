@@ -513,8 +513,11 @@ impl Hub {
                 return None;
             }
         };
-        let results = self.counting(results);
-        let ranking = Arc::new(bots::rank_decks(&results));
+        // Decks markierter Konten spielt die KI nicht
+        let flagged = self.flagged_ids();
+        let mut ranking = bots::rank_decks(&results);
+        ranking.retain(|d| !flagged.contains(&d.owner_id));
+        let ranking = Arc::new(ranking);
         *self.deck_ranking.lock().expect("Mutex vergiftet") = Some((Instant::now(), ranking.clone()));
         Some(ranking)
     }
@@ -602,37 +605,30 @@ impl Hub {
         }
     }
 
-    /// Ergebnisse, die zählen: ohne Spiele mit markierten Konten (Bestenliste, KI-Deckwahl).
-    /// So bringt auch der Sieg gegen den eigenen, markierten Zweitaccount nichts.
-    pub fn counting(&self, results: Vec<crate::api::types::GameResult>) -> Vec<crate::api::types::GameResult> {
-        let flagged: std::collections::HashSet<i64> = match self.integrity.flags() {
+    /// Markierte Konten (leer, wenn nicht lesbar)
+    fn flagged_ids(&self) -> std::collections::HashSet<i64> {
+        match self.integrity.flags() {
             Ok(f) => f.into_iter().map(|f| f.user_id).collect(),
             Err(e) => {
                 tracing::warn!("Markierte Konten nicht lesbar: {e}");
-                return results;
+                Default::default()
             }
-        };
-        if flagged.is_empty() {
-            return results;
         }
-        results
-            .into_iter()
-            .filter(|r| {
-                !flagged.contains(&r.winner_id) && !flagged.contains(&r.loser_id) && !r.human_id.is_some_and(|h| flagged.contains(&h))
-            })
-            .collect()
+    }
+
+    /// Bestenliste ohne markierte Konten. Spiele gegen markierte Konten zählen für den unmarkierten
+    /// Spieler normal (bei Mehrfach-Accounts werden beide markiert).
+    pub fn leaderboard(&self, results: &[crate::api::types::GameResult]) -> Vec<crate::leaderboard::LeaderboardEntry> {
+        let flagged = self.flagged_ids();
+        let mut list = crate::leaderboard::compute(results);
+        list.retain(|e| !flagged.contains(&e.user_id));
+        list
     }
 
     /// Platz 1 der Bestenliste (ohne markierte Konten). Per SQL über die Ergebnis-Spalten; nur bei
     /// Gleichstand an der Spitze (dann entscheidet der Name) wird die ganze Bestenliste berechnet.
     fn top_player(&self) -> Option<i64> {
-        let flagged: Vec<i64> = match self.integrity.flags() {
-            Ok(f) => f.into_iter().map(|f| f.user_id).collect(),
-            Err(e) => {
-                tracing::warn!("Markierte Konten nicht lesbar: {e}");
-                return None;
-            }
-        };
+        let flagged: Vec<i64> = self.flagged_ids().into_iter().collect();
         let top = self.results.top_winners(&flagged).map_err(|e| tracing::warn!("Bestenliste nicht lesbar: {e}")).ok()?;
         match top.as_slice() {
             [] => None,
@@ -640,7 +636,7 @@ impl Hub {
             [(id, w, wh), (_, w2, wh2)] if (w, wh) != (w2, wh2) => (*w > 0).then_some(*id),
             _ => {
                 let all = self.results.all().ok()?;
-                crate::leaderboard::compute(&self.counting(all)).into_iter().next().filter(|t| t.wins > 0).map(|t| t.user_id)
+                self.leaderboard(&all).into_iter().next().filter(|t| t.wins > 0).map(|t| t.user_id)
             }
         }
     }
@@ -686,16 +682,14 @@ impl Hub {
 
     /// Nach einem Spiel: Zähler, Münzen und Meilensteine; danach Platz 1 der Bestenliste prüfen.
     /// Läuft blockierend (SQLite, Bestenliste) – aus dem Actor per `spawn_blocking`.
-    /// Zählt nicht: zu früh beendet, markierte Konten, PvP gegen ein markiertes Konto.
+    /// Zählt nicht: zu früh beendet, markierte Konten. Wer gegen ein markiertes Konto spielt, bekommt
+    /// alles normal (bei Mehrfach-Accounts werden beide markiert).
     pub fn reward_game(&self, end: &GameEnd) {
         let rules = self.cardbacks.coin_rules();
         if end.rounds < rules.min_rounds as usize {
             return;
         }
         let flagged: Vec<bool> = end.humans.iter().map(|(id, _)| self.integrity.is_flagged(*id)).collect();
-        if end.pvp && flagged.iter().any(|f| *f) {
-            return;
-        }
         let mut rewards = Vec::new();
         for ((user_id, won), flagged) in end.humans.iter().zip(flagged) {
             if flagged {
@@ -704,7 +698,7 @@ impl Hub {
             let game = GameRecord { mode: end.mode.clone(), pvp: end.pvp, won: *won };
             match self.cardbacks.record_game(*user_id, &game, end.pvp || rules.bot_games) {
                 Ok(r) => rewards.push((*user_id, r)),
-                Err(e) => tracing::warn!("Münzen/Meilensteine von {user_id} nicht gespeichert: {e}"),
+                Err(e) => tracing::warn!("Dunkle Materie/Meilensteine von {user_id} nicht gespeichert: {e}"),
             }
         }
         // Platz 1: nur die Spieler dieses Spiels können sich verbessert haben

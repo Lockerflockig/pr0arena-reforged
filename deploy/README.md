@@ -87,13 +87,13 @@ Authorization: Bearer <pr0arena_export_api_key>
 → { ok, data: { results: [...], next_after_id, more } }
 ```
 - Ohne `EXPORT_API_KEY_FILE` ist der Export aus (404).
-- Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Münzen und Kartenrückseiten, `decks.sqlite` mit den Decks der Spieler).
+- Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Dunkler Materie und Kartenrückseiten, `decks.sqlite` mit den Decks der Spieler).
 
 ### Integrität (Mehrfach-Accounts)
-Das Backend merkt sich je Konto IP und Geräte-ID – nur als HMAC (Schlüssel aus dem JWT-Secret), gelöscht nach 30 Tagen (`DATA_DIR/integrity.sqlite`). Daraus entstehen Verdachtsfälle, die im Dev-Panel unter „Integrität“ (Recht „Integrität“) geprüft werden. Markierte Konten sehen als Zuschauer keine Hände, und Spiele mit ihnen zählen nicht für Bestenliste und KI-Deckwahl. Die IP kommt aus dem `X-Forwarded-For` von nginx; ohne Proxy davor wird lokal keine IP gespeichert.
+Das Backend merkt sich je Konto IP und Geräte-ID – nur als HMAC (Schlüssel aus dem JWT-Secret), gelöscht nach 30 Tagen (`DATA_DIR/integrity.sqlite`). Daraus entstehen Verdachtsfälle, die im Dev-Panel unter „Integrität“ (Recht „Integrität“) geprüft werden. Markierte Konten sehen als Zuschauer keine Hände, stehen nicht in der Bestenliste und bekommen keine Dunkle Materie und keine Meilensteine; ihre Decks spielt die KI nicht. Wer gegen ein markiertes Konto spielt, bekommt alles normal (bei Mehrfach-Accounts beide Konten markieren). Die IP kommt aus dem `X-Forwarded-For` von nginx; ohne Proxy davor wird lokal keine IP gespeichert.
 
-### Kartenrückseiten und Arena-Münzen
-Spieler verdienen Münzen pro Spiel und Sieg und schalten Kartenrückseiten frei (Shop, Meilensteine, von Hand). Katalog, Freischaltregeln und Münzregeln stehen im Dev-Panel unter „Kartenrückseiten“ (Recht „Kartenrückseiten & Münzen“), dort auch Vergeben/Wegnehmen und Münzbuchungen je Spieler. Daten: `DATA_DIR/cardbacks.sqlite`. Eingebaute Bilder liegen in `frontend/public/cardbacks/`, eigene lädt man im Reiter „Assets“ hoch.
+### Kartenrückseiten und Dunkle Materie
+Spieler verdienen Dunkle Materie (die Währung) pro Spiel und Sieg und schalten Kartenrückseiten frei (Shop, Meilensteine, von Hand). Katalog, Freischaltregeln und die Regeln für Dunkle Materie stehen im Dev-Panel unter „Kartenrückseiten“ (Recht „Kartenrückseiten & Dunkle Materie“), dort auch Vergeben/Wegnehmen und Buchungen je Spieler. Daten: `DATA_DIR/cardbacks.sqlite`. Eingebaute Bilder liegen in `frontend/public/cardbacks/`, eigene lädt man im Reiter „Assets“ hoch.
 
 ### Tickets (Meldungen von Spielern)
 Spieler melden Probleme über „⚑ Problem melden“ in Lobby und Spiel (Fehler, Spieler melden, Sonstiges). Die Meldungen landen im Dev-Panel unter „Tickets“; dafür gibt es das Recht „Tickets“ (Konten-Reiter). Höchstens 5 Meldungen pro Spieler und Stunde.

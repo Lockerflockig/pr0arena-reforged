@@ -1,4 +1,4 @@
-//! Kartenrückseiten, Arena-Münzen und Meilensteine (SQLite in `DATA_DIR/cardbacks.sqlite`,
+//! Kartenrückseiten, Dunkle Materie (im Code `coins`) und Meilensteine (SQLite in `DATA_DIR/cardbacks.sqlite`,
 //! ohne `DATA_DIR` im Speicher).
 //!
 //! Katalog und Freischaltregeln stehen in der DB und werden im Dev-Panel („Kartenrückseiten“)
@@ -153,7 +153,7 @@ pub enum CardBackError {
     NotForSale,
     #[error("Diese Rückseite hast du schon")]
     AlreadyOwned,
-    #[error("Nicht genug Münzen")]
+    #[error("Nicht genug Dunkle Materie")]
     TooPoor,
     #[error("{0}")]
     Invalid(String),
@@ -854,7 +854,7 @@ mod tests {
         let r = s.record_game(1, &game("classic", true, Some(true)), true).unwrap();
         assert_eq!((r.earned, r.coins), (5, 40), "Tageslimit");
         let r = s.record_game(1, &game("classic", true, Some(true)), false).unwrap();
-        assert_eq!(r.earned, 0, "ohne Münzen (z.B. KI-Spiel, wenn aus)");
+        assert_eq!(r.earned, 0, "ohne Dunkle Materie (z.B. KI-Spiel, wenn aus)");
         assert_eq!(s.stats(1)["games"], 5);
     }
 

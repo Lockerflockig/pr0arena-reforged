@@ -1,7 +1,8 @@
 //! Fairness: Hinweise auf Mehrfach-Accounts sammeln, Verdachtsfälle markieren, Konten markieren.
 //! Nichts wird automatisch bestraft – Admins prüfen im Dev-Panel („Integrität“) und markieren
-//! Konten von Hand. Markierte Konten sehen als Zuschauer keine Handkarten, und ihre Siege zählen
-//! nicht (Bestenliste; später das Punktesystem über `is_flagged`).
+//! Konten von Hand. Markierte Konten sehen als Zuschauer keine Handkarten, stehen nicht in der
+//! Bestenliste und bekommen keine Dunkle Materie und keine Meilensteine. Wer gegen ein markiertes
+//! Konto spielt, bekommt alles normal – bei Mehrfach-Accounts werden beide Konten markiert.
 //!
 //! Datenschutz: IP-Adressen und Geräte-IDs werden nur als HMAC gespeichert (Gleichheit vergleichbar,
 //! Adresse nicht zurückrechenbar ohne den Schlüssel, der nicht in der DB liegt) und nach
