@@ -15,7 +15,7 @@ use pr0_arena::api::ApiError;
 use pr0_arena::api::types::GameResult;
 use pr0_arena::auth::JwtValidator;
 use pr0_arena::config::{Config, Secret};
-use pr0_arena::data::{DataSource, DeckInfo, OwnedCard};
+use pr0_arena::data::{DataSource, OwnedCard};
 use pr0_arena::engine::Stat;
 use pr0_arena::hub::Hub;
 use pr0_arena::session::SessionSigner;
@@ -31,7 +31,6 @@ const JWT_SECRET: &str = "test-jwt-secret";
 #[derive(Default)]
 struct FakeData {
     /// Bisherige Historie „bei pr0data“ (nur für die einmalige Übernahme)
-    results: Mutex<Vec<GameResult>>,
     /// Zugriff auf den Server (Ergebnis-DB) für die Tests
     hub: std::sync::OnceLock<Arc<Hub>>,
     /// Exemplare, die Spieler inzwischen abgegeben haben (fehlen in der Sammlung)
@@ -76,19 +75,6 @@ impl DataSource for FakeData {
         let gone = self.gone.lock().unwrap().clone();
         Ok(collection(user_id).into_iter().filter(|c| !gone.contains(&c.id)).collect())
     }
-    async fn settings(&self) -> Result<Value, ApiError> {
-        Err(ApiError::NoData)
-    }
-    async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
-        Ok(self.results.lock().unwrap().clone())
-    }
-    async fn legacy_user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
-        Ok(vec![DeckInfo { id: user_id * 10, name: format!("Deck von {user_id}") }])
-    }
-    async fn legacy_deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
-        let user = deck_id / 10;
-        Ok((10..22).map(|i| user * 100 + i).collect())
-    }
 }
 
 // ==================== Server + Client ====================
@@ -108,7 +94,6 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         session_ttl: Duration::from_secs(3600),
         disconnect_grace,
         idle_timeout: Duration::from_secs(600),
-        settings_refresh: Duration::from_secs(300),
         bot_delay: Duration::from_millis(5),
         expensive_cooldown,
         dev_panel: false,
@@ -132,6 +117,15 @@ async fn start_with_overrides(cfg: Config, overrides: Value) -> (SocketAddr, Arc
     let settings = Arc::new(SettingsStore::new(None).unwrap());
     settings.set_overrides(overrides).unwrap();
     let hub = Hub::new(data.clone(), settings, cfg);
+    // Anna (1) und Bert (2) haben je ein Deck: ID = User × 10, Karten 10–21 ihrer Sammlung
+    for (user, name) in [(1i64, "Anna"), (2, "Bert")] {
+        let deck = pr0_arena::deck_store::LegacyDeck {
+            id: user * 10,
+            name: format!("Deck von {user}"),
+            card_ids: (10..22).map(|i| user * 100 + i).collect(),
+        };
+        hub.decks.import(user, (name, ""), &[deck]).unwrap();
+    }
     let _ = data.hub.set(hub.clone());
     let app = Arc::new(App {
         hub,
@@ -352,8 +346,8 @@ async fn resume_after_disconnect_restores_game_and_forfeit_ends_it() {
     a2.expect("game_closed").await;
 
     let r = wait_for_result(&data).await;
-    // kein anderes Deck vorhanden → KI spielt ein Zufallsdeck der „Arena“ (ID 0)
-    assert_eq!((r.winner_id, r.loser_id, r.pvp_flag, r.human_id), (0, 1, 0, Some(1)));
+    // KI spielt Berts Deck (das einzige andere) und tritt unter seiner ID an
+    assert_eq!((r.winner_id, r.loser_id, r.pvp_flag, r.human_id), (2, 1, 0, Some(1)));
 }
 
 #[tokio::test]
@@ -537,6 +531,8 @@ async fn bot_is_shown_as_ki_with_deck_owner() {
     // ein anderer Spieler hat ein Deck (sonst spielt die KI ein Zufallsdeck aus bekannten Karten)
     let legacy = pr0_arena::deck_store::LegacyDeck { id: 990, name: "Botdeck".into(), card_ids: (10..22).map(|i| 9900 + i).collect() };
     data.hub.get().unwrap().decks.import(99, ("Botbesitzer", ""), &[legacy]).unwrap();
+    // Berts Deck entfernen, damit nur das Deck von „Botbesitzer“ in Frage kommt
+    assert!(data.hub.get().unwrap().decks.delete(2, 20).unwrap());
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
     let g = a.expect("game").await;
@@ -643,7 +639,6 @@ async fn results_are_stored_locally_and_exported_with_key() {
     a.send(json!({ "type": "forfeit" })).await;
     a.expect("game_closed").await;
     assert_eq!(wait_for_result(&data).await.human_id, Some(1));
-    assert!(data.results.lock().unwrap().is_empty(), "nichts an pr0data gemeldet");
 
     let http = |path: &str, key: Option<&str>| {
         let url = format!("http://{addr}{path}");
@@ -1090,7 +1085,9 @@ async fn dev_panel_card_layouts_are_saved_and_served_live() {
     // öffentlich für das Spiel
     let live: Value = http.get(format!("http://{addr}/live/card-layouts.json")).send().await.unwrap().json().await.unwrap();
     assert_eq!(live[0]["id"], "art-41");
-    assert_eq!(live[0]["updated_by"], "superadmin");
+    assert!(live[0].get("updated_by").is_none(), "keine Admin-Namen öffentlich: {live}");
+    let dev: Value = admin(http.get(&base)).send().await.unwrap().json().await.unwrap();
+    assert_eq!(dev["layouts"][0]["updated_by"], "superadmin", "im Dev-Panel schon");
     // im Export enthalten
     let export: Value =
         admin(http.get(format!("http://{addr}/dev/api/export?sections=card_layouts"))).send().await.unwrap().json().await.unwrap();
@@ -1103,22 +1100,6 @@ async fn dev_panel_card_layouts_are_saved_and_served_live() {
 }
 
 // ==================== Decks auf dem eigenen Server ====================
-
-#[tokio::test]
-async fn old_decks_are_imported_once_and_live_on_our_server() {
-    let (addr, data) = start(Duration::from_secs(60)).await;
-    let hub = data.hub.get().unwrap();
-    let (mut a, session) = Client::login(addr, 1, "Anna").await;
-    assert_eq!(session["decks"], json!([{ "id": 10, "name": "Deck von 1" }]), "alte Deck-ID bleibt");
-    assert!(hub.decks.imported(1));
-
-    // gelöschtes Deck kommt beim nächsten Login nicht wieder (Übernahme nur einmal)
-    a.send(json!({ "type": "delete_deck", "deck_id": 10 })).await;
-    a.expect("deck_deleted").await;
-    drop(a);
-    let (_a, session) = Client::login(addr, 1, "Anna").await;
-    assert_eq!(session["decks"], json!([]));
-}
 
 #[tokio::test]
 async fn deck_with_cards_no_longer_owned_cannot_play() {
@@ -1138,7 +1119,8 @@ async fn deck_with_cards_no_longer_owned_cannot_play() {
 #[tokio::test]
 async fn ai_plays_a_deck_of_another_player_or_a_random_one() {
     // ohne andere Decks: Zufallsdeck aus bekannten Karten
-    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    assert!(data.hub.get().unwrap().decks.delete(2, 20).unwrap());
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
     let g = a.expect("game").await;

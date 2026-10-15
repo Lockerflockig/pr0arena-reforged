@@ -258,22 +258,6 @@ async function save() {
   }
 }
 
-async function reloadPr0data() {
-  try {
-    data = await api('/settings/reload', { method: 'POST' })
-    render()
-    notify('pr0data neu geladen')
-  } catch (e) {
-    notify(e.message, true)
-  }
-}
-
-document.getElementById('save').addEventListener('click', save)
-document.getElementById('discard').addEventListener('click', () => {
-  pending.clear()
-  render()
-})
-document.getElementById('reload').addEventListener('click', reloadPr0data)
 window.addEventListener('beforeunload', (e) => {
   if (pending.size) e.preventDefault()
 })

@@ -692,6 +692,14 @@ impl CardBackStore {
         Self::evaluate_in(&self.lock(), user_id)
     }
 
+    /// Alle Spieler mit Zählern (für das Neuprüfen nach Katalogänderungen)
+    pub fn players(&self) -> rusqlite::Result<Vec<i64>> {
+        let db = self.lock();
+        let mut stmt = db.prepare("SELECT DISTINCT user_id FROM stats")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect()
+    }
+
     /// Alle aktiven Rückseiten aus Sicht des Users
     pub fn views(&self, user_id: i64) -> Vec<CardBackView> {
         let db = self.lock();
@@ -811,6 +819,20 @@ mod tests {
         assert_eq!(name("jupiter"), "Mein Jupiter", "im Dev-Panel geänderte Namen bleiben");
         drop(s);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn lowered_milestone_unlocks_on_reevaluation() {
+        let s = CardBackStore::open(None).unwrap();
+        for _ in 0..12 {
+            s.record_game(1, &game("classic", false, None), false).unwrap();
+        }
+        assert_eq!(s.players().unwrap(), vec![1]);
+        let mut jupiter = s.catalog().into_iter().find(|d| d.id == "jupiter").unwrap();
+        jupiter.unlock = Unlock::Milestone { metric: Metric::Games, mode: None, pvp_only: false, count: 10 };
+        s.upsert(&jupiter).unwrap();
+        assert_eq!(s.evaluate(1).unwrap(), vec!["jupiter".to_string()]);
+        assert!(s.evaluate(1).unwrap().is_empty());
     }
 
     #[test]

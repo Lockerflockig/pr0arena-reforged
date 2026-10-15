@@ -115,23 +115,29 @@ impl ResultStore {
         )
     }
 
+    /// Spitze der Bestenliste ohne die JSON-Daten zu lesen (wie `leaderboard::compute`: Siege, dann
+    /// Siege gegen Menschen). Spiele mit Konten aus `excluded` zählen nicht. Gibt bis zu zwei
+    /// (User, Siege, Siege gegen Menschen) zurück, damit der Aufrufer Gleichstände erkennt.
+    pub fn top_winners(&self, excluded: &[i64]) -> rusqlite::Result<Vec<(i64, u32, u32)>> {
+        let list = excluded.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
+        let filter = if list.is_empty() {
+            String::new()
+        } else {
+            format!("AND winner_id NOT IN ({list}) AND loser_id NOT IN ({list}) AND (human_id IS NULL OR human_id NOT IN ({list}))")
+        };
+        let db = self.lock();
+        let mut stmt = db.prepare(&format!(
+            "SELECT winner_id, count(*) AS w, sum(pvp_flag != 0) AS wh FROM match_results
+              WHERE (pvp_flag != 0 OR human_id = winner_id) {filter}
+              GROUP BY winner_id ORDER BY w DESC, wh DESC LIMIT 2"
+        ))?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
     /// Für den Export an pr0data: Ergebnisse mit `id > after_id`, aufsteigend
     pub fn after(&self, after_id: i64, limit: usize) -> rusqlite::Result<Vec<GameResult>> {
         self.rows("SELECT id, fought_at, payload FROM match_results WHERE id > ?1 ORDER BY id LIMIT ?2", params![after_id, limit as i64])
-    }
-
-    /// Einmalige Übernahme der bisherigen Historie (z.B. aus pr0data/devapi), nur in eine leere DB.
-    /// Gibt die Anzahl übernommener Ergebnisse zurück.
-    pub fn import_if_empty(&self, results: &[GameResult]) -> rusqlite::Result<usize> {
-        if !self.is_empty()? {
-            return Ok(0);
-        }
-        let mut sorted: Vec<&GameResult> = results.iter().collect();
-        sorted.sort_by_key(|r| r.id.unwrap_or(i64::MAX));
-        for r in &sorted {
-            self.insert(r)?;
-        }
-        Ok(sorted.len())
     }
 }
 
@@ -189,17 +195,19 @@ mod tests {
     }
 
     #[test]
-    fn import_only_into_empty_store_and_keeps_order_and_time() {
+    fn top_winners_match_the_leaderboard() {
         let s = ResultStore::open(None).unwrap();
-        let mut old = vec![result(1, 2, 1, None), result(3, 4, 1, None)];
-        old[0].id = Some(7);
-        old[1].id = Some(3);
-        old[1].fought_at = Some("2026-01-02 03:04:05".into());
-        assert_eq!(s.import_if_empty(&old).unwrap(), 2);
-        let all = s.all().unwrap();
-        assert_eq!(all[0].winner_id, 3, "nach alter ID sortiert");
-        assert_eq!(all[0].fought_at.as_deref(), Some("2026-01-02 03:04:05"));
-        assert_eq!(s.import_if_empty(&old).unwrap(), 0, "nur einmal");
+        // 1 schlägt 2 zweimal (PvP), 3 gewinnt einmal gegen die KI (Deck von 9), die KI mit Deck von 9 schlägt 1
+        s.insert(&result(1, 2, 1, None)).unwrap();
+        s.insert(&result(1, 2, 1, None)).unwrap();
+        s.insert(&result(3, 9, 0, Some(3))).unwrap();
+        s.insert(&result(9, 1, 0, Some(1))).unwrap();
+        let top = s.top_winners(&[]).unwrap();
+        assert_eq!(top[0], (1, 2, 2));
+        assert_eq!(top[1], (3, 1, 0), "KI-Sieg zählt für den Menschen, nicht für den Deck-Besitzer");
+        let board = crate::leaderboard::compute(&s.all().unwrap());
+        assert_eq!(board[0].user_id, top[0].0);
+        assert_eq!(s.top_winners(&[2]).unwrap()[0].0, 3, "Spiele mit markierten Konten zählen nicht");
     }
 
     #[test]

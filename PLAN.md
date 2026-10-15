@@ -122,7 +122,7 @@ Das JWT von tcg.pr0data.com bleibt (HS256, enthält den User-API-Token). Wir beg
 | Art | Inhalt | Ablage |
 |---|---|---|
 | Server-Config | Port, Log-Level, Timeouts, API-URL | ENV (`backend/.env.example`) |
-| Spieleinstellungen | max_score, Handgröße, Modi an/aus, Modus-Parameter, KI an/aus | **pr0data `/api/getsettings` (Vorrang)** → Fallback `settings.toml` → Standardwerte; wird regelmäßig neu geladen |
+| Spieleinstellungen | max_score, Handgröße, Modi an/aus, Modus-Parameter, KI an/aus | Dev-Panel → `settings.toml` → Standardwerte (seit 2026-10-15 nicht mehr von pr0data) |
 | Secrets | `PR0DATA_API_KEY`, `JWT_SECRET`, `ADMIN_TOKEN` | **verschlüsselt, nicht im Repo**, siehe unten |
 
 - Jeder Zweck hat sein eigenes Secret, kein Wert wird mehrfach genutzt.
@@ -280,7 +280,7 @@ Die frühere 4. Fähigkeit „Expedition“ (zufälliges Ereignis) wurde wieder 
 
 - Pro Aktion höchstens eine Fähigkeit (Angriff: Rapidfire, Konter: Schild); Scan zusätzlich möglich.
 - Alles geschieht auf dem Server, nichts ist zufällig, nichts entscheidet der Client.
-- Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` einstellbar. Von pr0data werden `enabled_modes.chaos`, `max_score`, `initial_hand_size` und `chaos.chaos_counter_bonus` (als Rapidfire-Bonus) übernommen.
+- Alle Zahlen sind in `settings.toml` unter `[modes.chaos]` und im Dev-Panel einstellbar (nicht mehr von pr0data).
 - `scan_only_if_behind` (Standard: an) macht Scan zum reinen Aufholwerkzeug – in echten Partien wäre er sonst vermutlich zu stark. `shield_only_if_not_leading` (Standard: aus) wäre das Gegenstück für den Schild.
 
 **Abgestimmt per Simulation** (`cargo test --release --lib balance_report -- --ignored --nocapture`).
@@ -334,18 +334,17 @@ Von pr0data braucht die Arena **im Betrieb nur noch**:
 | Login | JWT (`user_id`, `username`, `avatar`) beim Aufruf mit `?userToken=` | Anmeldung, Name, Profilbild |
 | Sammlung | `GET /api/getusercards?user_id=` – Exemplare mit `id`, `base_card_id`, `name`, `internal_name` (Edition), `card_set`, `thumbnail_url`, `combat_values` | Deck-Editor, Spielen (Decks sind Listen von Exemplar-IDs → IDs müssen stabil bleiben) |
 
-Optional bzw. einmalig:
-- `GET /api/getsettings` – Spieleinstellungen; ohne gelten `settings.toml` und Dev-Panel.
-- `GET /api/getmatchresults` – nur einmal, wenn die Ergebnis-DB leer ist (alte Historie übernehmen).
-- `GET /api/getuserdecks` + `GET /api/getdeckcards` – nur einmal je Spieler beim ersten Login (alte Decks übernehmen, Deck-IDs bleiben). Fehlen sie, gibt es eben keine alten Decks.
+Sonst nichts (entschieden 2026-10-15): keine Einstellungen, keine alte Historie, keine alten Decks von pr0data.
+Die Sammlung wird mit dem gemeinsamen Schlüssel (`X-ARENA-KEY`) und der User-ID abgefragt.
 
-Nicht mehr benutzt: `getrandomdeck`, `saveuserdeck`, `deletedeck`, `savematchresult` (pr0data holt Ergebnisse über `/api/export/matchresults`).
+Nicht mehr benutzt: `getsettings`, `getmatchresults`, `getuserdecks`, `getdeckcards`, `getrandomdeck`, `saveuserdeck`, `deletedeck`, `savematchresult`.
+Umgekehrt kann pr0data die Ergebnisse bei uns abholen (`/api/export/matchresults`).
 Offen mit pr0data: Signed-Karten in der Sammlung kennzeichnen; Karten/Sets/Bilder kommen künftig aus einem GitHub-Repo.
 
 ### 4.2 Vor dem Testserver / Livegang
 | # | Punkt | Woher |
 |---|---|---|
-| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (siehe 4.1a: JWT `iss`/`aud`, `getusercards` mit Werten, einmalige Übernahme von Historie und Decks) – z.B. zweites Backend mit echten Keys. **Wartet auf einen pr0data-Key.** | AUDIT U1–U8 |
+| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (siehe 4.1a: JWT `iss`/`aud`, `getusercards` mit Werten) – z.B. zweites Backend mit echten Keys. **Wartet auf einen pr0data-Key.** | AUDIT U1–U8 |
 | ~~L2~~ | ~~Deckname der KI aus `getrandomdeck`~~ – entfällt: Decks liegen auf dem Arena-Server (2026-10-15) | |
 | L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr. Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | L1 |
 | L5 | *(testet der User später)* Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt. Sets/Werte über `backend/settings.toml` (eingehängt, `restart backend`) | neu |

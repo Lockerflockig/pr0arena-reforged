@@ -3,6 +3,7 @@ import type { Messages } from '.'
 
 const en: Messages = {
   common: {
+    retry: 'Try again',
     on: 'On',
     off: 'Off',
     close: 'Close',

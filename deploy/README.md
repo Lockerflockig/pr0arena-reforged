@@ -87,7 +87,6 @@ Authorization: Bearer <pr0arena_export_api_key>
 → { ok, data: { results: [...], next_after_id, more } }
 ```
 - Ohne `EXPORT_API_KEY_FILE` ist der Export aus (404).
-- Beim ersten Start mit leerer Datenbank übernimmt das Backend die bisherige Historie von pr0data (`getmatchresults`).
 - Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Münzen und Kartenrückseiten, `decks.sqlite` mit den Decks der Spieler).
 
 ### Integrität (Mehrfach-Accounts)
@@ -100,4 +99,4 @@ Spieler verdienen Münzen pro Spiel und Sieg und schalten Kartenrückseiten frei
 Spieler melden Probleme über „⚑ Problem melden“ in Lobby und Spiel (Fehler, Spieler melden, Sonstiges). Die Meldungen landen im Dev-Panel unter „Tickets“; dafür gibt es das Recht „Tickets“ (Konten-Reiter). Höchstens 5 Meldungen pro Spieler und Stunde.
 
 ### Spieleinstellungen
-Sie kommen von pr0data (`/api/getsettings`) und werden alle 5 Minuten neu geladen. `backend/settings.toml` ist der Fallback für fehlende Felder und für den Fall, dass pr0data nicht erreichbar ist. Im Stack wird die Datei als Docker-Config eingebunden.
+Sie kommen aus `backend/settings.toml` (im Stack als Docker-Config eingebunden) und dem Dev-Panel, das Feld für Feld überschreibt (`OVERRIDES_FILE`). Von pr0data kommt nur noch die Kartensammlung der Spieler.

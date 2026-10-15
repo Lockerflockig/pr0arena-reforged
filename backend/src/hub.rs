@@ -23,7 +23,7 @@ use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
 use crate::config::Config;
 use crate::data::{BotDeck, DataSource};
-use crate::deck_store::{DeckStore, LegacyDeck, StoredDeck};
+use crate::deck_store::{DeckStore, StoredDeck};
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
 use crate::game::{ActorConfig, GameActor, GameCmd, Outbox, Participant};
 use crate::integrity::{IntegrityStore, SuspicionKind};
@@ -67,6 +67,12 @@ struct State {
     next_conn: u64,
 }
 
+/// Sammlung eines Spielers (geteilt, unveränderlich)
+type Collection = Arc<Vec<crate::data::OwnedCard>>;
+
+/// So lange gilt eine geladene Sammlung (Deck prüfen → Spiel starten)
+const COLLECTION_TTL: Duration = Duration::from_secs(30);
+
 /// Wie lange die Deck-Rangliste für die KI gilt, bevor die Historie neu geladen wird
 const DECK_RANKING_TTL: Duration = Duration::from_secs(10 * 60);
 
@@ -74,6 +80,8 @@ pub struct Hub {
     state: Mutex<State>,
     /// Erfolgreichste Decks (aus der Match-Historie), zwischengespeichert
     deck_ranking: Mutex<Option<(Instant, Arc<Vec<DeckStats>>)>>,
+    /// Sammlungen kurz zwischengespeichert: Deck prüfen und Spiel starten laden sonst zweimal von pr0data
+    collections: Mutex<HashMap<i64, (Instant, Collection)>>,
     pub data: Arc<dyn DataSource>,
     pub settings: Arc<SettingsStore>,
     /// Live-Assets (Dev-Panel)
@@ -159,6 +167,7 @@ impl Hub {
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
+            collections: Mutex::new(HashMap::new()),
             data,
             settings,
             assets,
@@ -386,54 +395,44 @@ impl Hub {
 
     // ==================== Decks ====================
 
-    /// Decks eines Spielers. Beim ersten Mal werden seine alten Decks von pr0data übernommen
-    /// (klappt das nicht, beim nächsten Mal erneut – bis dahin gibt es nur die neuen Decks).
-    pub async fn user_decks(&self, user: &UserInfo) -> Result<Vec<crate::data::DeckInfo>, UserError> {
-        if !self.decks.imported(user.id) {
-            self.import_legacy_decks(user).await;
-        }
+    /// Decks eines Spielers (eigene Deck-DB)
+    pub fn user_decks(&self, user: &UserInfo) -> Result<Vec<crate::data::DeckInfo>, UserError> {
         self.decks.list(user.id).map_err(|e| {
             tracing::error!("Deck-DB: Decks von {} nicht lesbar: {e}", user.id);
             UserError::new("decks_load_failed", "Deine Decks konnten nicht geladen werden")
         })
     }
 
-    async fn import_legacy_decks(&self, user: &UserInfo) {
-        let list = match self.data.legacy_user_decks(user.id).await {
-            Ok(l) => l,
-            Err(e) => {
-                tracing::warn!("Alte Decks von {} nicht ladbar (Übernahme später erneut): {e}", user.id);
-                return;
-            }
-        };
-        let mut decks = Vec::new();
-        for d in list {
-            match self.data.legacy_deck_card_ids(d.id).await {
-                Ok(card_ids) => decks.push(LegacyDeck { id: d.id, name: d.name, card_ids }),
-                Err(e) => {
-                    tracing::warn!("Altes Deck {} von {} nicht ladbar (Übernahme später erneut): {e}", d.id, user.id);
-                    return;
-                }
-            }
-        }
-        match self.decks.import(user.id, (&user.name, &user.avatar), &decks) {
-            Ok(n) if n > 0 => tracing::info!("{} alte Decks von {} ({}) übernommen", n, user.name, user.id),
-            Ok(_) => {}
-            Err(e) => tracing::error!("Alte Decks von {} nicht gespeichert: {e}", user.id),
-        }
-    }
-
     /// Karten eines gespeicherten Decks aus der aktuellen Sammlung des Besitzers
     async fn deck_cards(&self, deck: &StoredDeck) -> Result<Vec<CardTemplate>, UserError> {
-        let owned = self.data.user_cards(deck.user_id).await.map_err(|e| {
-            tracing::warn!("Sammlung von {} nicht ladbar: {e}", deck.user_id);
-            UserError::new("collection_load_failed", "Die Sammlung konnte nicht geladen werden")
-        })?;
+        let owned = self.collection(deck.user_id).await?;
         crate::decks::resolve(&deck.card_ids, &owned)
     }
 
+    /// Sammlung eines Spielers; bis `COLLECTION_TTL` aus dem Zwischenspeicher
+    async fn collection(&self, user_id: i64) -> Result<Collection, UserError> {
+        if let Some((at, cards)) = self.collections.lock().expect("Mutex vergiftet").get(&user_id)
+            && at.elapsed() < COLLECTION_TTL
+        {
+            return Ok(cards.clone());
+        }
+        let cards = Arc::new(self.data.user_cards(user_id).await.map_err(|e| {
+            tracing::warn!("Sammlung von {user_id} nicht ladbar: {e}");
+            UserError::new("collection_load_failed", "Die Sammlung konnte nicht geladen werden")
+        })?);
+        self.remember_collection(user_id, cards.clone());
+        Ok(cards)
+    }
+
+    /// Frisch geladene Sammlung merken (z.B. aus dem Deck-Editor); alte Einträge fallen dabei raus
+    pub fn remember_collection(&self, user_id: i64, cards: Collection) {
+        let mut map = self.collections.lock().expect("Mutex vergiftet");
+        map.retain(|_, (at, _)| at.elapsed() < COLLECTION_TTL);
+        map.insert(user_id, (Instant::now(), cards));
+    }
+
     async fn load_human(&self, user_id: i64, deck_id: i64) -> Result<(Participant, Vec<CardTemplate>), UserError> {
-        let deck = self.decks.get(deck_id).ok().flatten().filter(|d| d.user_id == user_id).ok_or_else(crate::decks::not_your_deck)?;
+        let deck = self.decks.get_owned(user_id, deck_id).map_err(crate::decks::store_err("deck_load_failed", "Deck laden"))?;
         let cards = self.deck_cards(&deck).await?;
         let deck_name = deck.name;
         let info = self
@@ -545,7 +544,13 @@ impl Hub {
         let ranking = self.deck_ranking().await?;
         let pick = bots::top_decks_against(&ranking, opponent).choose(&mut rand::thread_rng()).map(|d| (*d).clone())?;
         // gelöschtes oder inzwischen fremdes Deck → Rückfall
-        let deck = self.decks.get(pick.deck_id).ok().flatten().filter(|d| d.user_id == pick.owner_id)?;
+        let deck = self
+            .decks
+            .get(pick.deck_id)
+            .map_err(|e| tracing::error!("Deck-DB: Top-Deck {} nicht lesbar: {e}", pick.deck_id))
+            .ok()
+            .flatten()
+            .filter(|d| d.user_id == pick.owner_id)?;
         let mut d = self.bot_deck_from(deck).await?;
         tracing::info!("KI spielt Top-Deck {} von {} ({}:{})", pick.deck_id, pick.owner_name, pick.wins, pick.losses);
         // Name/Avatar aus der Historie sind aktueller als beim letzten Speichern
@@ -557,7 +562,8 @@ impl Hub {
     /// Zufälliges Deck eines anderen Spielers (es gibt noch keine Rangliste)
     async fn random_bot_deck(&self, opponent: i64) -> Option<BotDeck> {
         for _ in 0..3 {
-            let deck = self.decks.random_other(opponent).ok().flatten()?;
+            let deck =
+                self.decks.random_other(opponent).map_err(|e| tracing::error!("Deck-DB: Zufallsdeck nicht lesbar: {e}")).ok().flatten()?;
             if let Some(d) = self.bot_deck_from(deck).await {
                 return Some(d);
             }
@@ -617,6 +623,60 @@ impl Hub {
             .collect()
     }
 
+    /// Platz 1 der Bestenliste (ohne markierte Konten). Per SQL über die Ergebnis-Spalten; nur bei
+    /// Gleichstand an der Spitze (dann entscheidet der Name) wird die ganze Bestenliste berechnet.
+    fn top_player(&self) -> Option<i64> {
+        let flagged: Vec<i64> = match self.integrity.flags() {
+            Ok(f) => f.into_iter().map(|f| f.user_id).collect(),
+            Err(e) => {
+                tracing::warn!("Markierte Konten nicht lesbar: {e}");
+                return None;
+            }
+        };
+        let top = self.results.top_winners(&flagged).map_err(|e| tracing::warn!("Bestenliste nicht lesbar: {e}")).ok()?;
+        match top.as_slice() {
+            [] => None,
+            [(id, w, _)] => (*w > 0).then_some(*id),
+            [(id, w, wh), (_, w2, wh2)] if (w, wh) != (w2, wh2) => (*w > 0).then_some(*id),
+            _ => {
+                let all = self.results.all().ok()?;
+                crate::leaderboard::compute(&self.counting(all)).into_iter().next().filter(|t| t.wins > 0).map(|t| t.user_id)
+            }
+        }
+    }
+
+    /// Ist der Spieler in einem Spiel (oder wird eines gerade gestartet)?
+    pub fn in_game(&self, user_id: i64) -> bool {
+        self.lock().users.get(&user_id).is_some_and(|u| u.game.is_some())
+    }
+
+    /// Nach einer Katalogänderung (Dev-Panel): Meilensteine aller Spieler neu prüfen, die gerade nicht
+    /// spielen – wer spielt, bekommt sie wie immer nach seinem Spiel. Gibt die Zahl der Freischaltungen zurück.
+    pub fn reevaluate_milestones(&self) -> usize {
+        let players = match self.cardbacks.players() {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::error!("Kartenrückseiten: Spieler nicht lesbar: {e}");
+                return 0;
+            }
+        };
+        let mut total = 0;
+        for user_id in players.into_iter().filter(|id| !self.in_game(*id)) {
+            match self.cardbacks.evaluate(user_id) {
+                Ok(new) if !new.is_empty() => {
+                    total += new.len();
+                    tracing::info!("{user_id} schaltet nach Katalogänderung frei: {}", new.join(", "));
+                    let unlocked = self.cardbacks.views(user_id).into_iter().filter(|v| new.contains(&v.id)).collect();
+                    let coins = self.cardbacks.coins(user_id);
+                    self.send_to(user_id, ServerMsg::Rewards { earned: 0, coins, unlocked });
+                }
+                Ok(_) => {}
+                Err(e) => tracing::error!("Meilensteine von {user_id} nicht geprüft: {e}"),
+            }
+        }
+        total
+    }
+
     /// Nachricht an einen User, wenn er verbunden ist
     pub fn send_to(&self, user_id: i64, msg: ServerMsg) {
         if let Some(c) = self.lock().users.get(&user_id).and_then(|u| u.conn.as_ref()) {
@@ -648,15 +708,14 @@ impl Hub {
             }
         }
         // Platz 1: nur die Spieler dieses Spiels können sich verbessert haben
-        let top = self.results.all().ok().and_then(|all| crate::leaderboard::compute(&self.counting(all)).into_iter().next());
-        if let Some(top) = top.filter(|t| t.wins > 0 && rewards.iter().any(|(id, _)| *id == t.user_id)) {
-            match self.cardbacks.mark_top_rank(top.user_id) {
+        if let Some(top) = self.top_player().filter(|id| rewards.iter().any(|(r, _)| r == id)) {
+            match self.cardbacks.mark_top_rank(top) {
                 Ok(new) => {
-                    if let Some((_, r)) = rewards.iter_mut().find(|(id, _)| *id == top.user_id) {
+                    if let Some((_, r)) = rewards.iter_mut().find(|(id, _)| *id == top) {
                         r.unlocked.extend(new);
                     }
                 }
-                Err(e) => tracing::warn!("Platz 1 von {} nicht gespeichert: {e}", top.user_id),
+                Err(e) => tracing::warn!("Platz 1 von {top} nicht gespeichert: {e}"),
             }
         }
         for (user_id, r) in rewards {
@@ -665,23 +724,6 @@ impl Hub {
             }
             let unlocked = self.cardbacks.views(user_id).into_iter().filter(|v| r.unlocked.contains(&v.id)).collect();
             self.send_to(user_id, ServerMsg::Rewards { earned: r.earned, coins: r.coins, unlocked });
-        }
-    }
-
-    /// Beim ersten Start mit leerer Ergebnis-DB: bisherige Historie von pr0data (bzw. devapi) übernehmen.
-    pub async fn import_results_once(&self) {
-        match self.results.is_empty() {
-            Ok(true) => {}
-            Ok(false) => return,
-            Err(e) => return tracing::warn!("Ergebnis-DB nicht lesbar: {e}"),
-        }
-        match self.data.match_history().await {
-            Ok(old) => match self.results.import_if_empty(&old) {
-                Ok(0) => {}
-                Ok(n) => tracing::info!("{n} bisherige Ergebnisse aus pr0data übernommen"),
-                Err(e) => tracing::warn!("Übernahme der bisherigen Ergebnisse fehlgeschlagen: {e}"),
-            },
-            Err(e) => tracing::info!("Bisherige Historie von pr0data nicht ladbar ({e}) – starte leer"),
         }
     }
 

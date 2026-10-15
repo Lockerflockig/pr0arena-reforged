@@ -3,8 +3,7 @@
 //! Liste von Exemplar-IDs. Beim Spielen werden die Karten aus der aktuellen Sammlung aufgelöst – fehlt
 //! ein Exemplar (abgegeben, getauscht), ist das Deck nicht spielbar, bis es angepasst wurde.
 //!
-//! Übernahme: Beim ersten Login eines Spielers werden seine bisherigen Decks einmalig von pr0data
-//! übernommen – mit derselben Deck-ID (Kartenrückseiten je Deck hängen daran).
+//! Decks kommen nicht von pr0data. `import` legt Decks mit fester ID an (Tests, spätere Datenübernahme).
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -48,7 +47,7 @@ pub struct StoredDeck {
     pub card_ids: Vec<i64>,
 }
 
-/// Altes Deck von pr0data für die Übernahme
+/// Deck mit fester ID für `import`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegacyDeck {
     pub id: i64,

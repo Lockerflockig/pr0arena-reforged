@@ -128,7 +128,7 @@ async fn live_patchnotes(State(app): State<Arc<App>>) -> Response {
 
 /// Im Dev-Panel aufgezogene Wertfelder (das Frontend prüft sie vor den eingebauten)
 async fn live_card_layouts(State(app): State<Arc<App>>) -> Response {
-    ([(header::CACHE_CONTROL, "no-cache")], Json(app.hub.card_layouts.list())).into_response()
+    ([(header::CACHE_CONTROL, "no-cache")], Json(app.hub.card_layouts.public())).into_response()
 }
 
 /// Admin-Zugriff nur mit `Authorization: Bearer <ADMIN_TOKEN>`.

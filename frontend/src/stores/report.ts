@@ -13,6 +13,8 @@ export const useReportStore = defineStore('report', () => {
   const suggestedPlayer = ref('')
   /** Eigene Meldungen mit Status und Antwort; `null` = noch nicht geladen */
   const mine = ref<PlayerTicket[] | null>(null)
+  /** Laden der eigenen Meldungen fehlgeschlagen → Hinweis mit „Erneut versuchen“ */
+  const mineFailed = ref(false)
   /** Geöffneter Reiter */
   const tab = ref<'new' | 'mine'>('new')
 
@@ -23,5 +25,5 @@ export const useReportStore = defineStore('report', () => {
     open.value = true
   }
 
-  return { open, busy, suggestedPlayer, mine, tab, show }
+  return { open, busy, suggestedPlayer, mine, mineFailed, tab, show }
 })

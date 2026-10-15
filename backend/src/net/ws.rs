@@ -191,8 +191,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         tracing::warn!("Verbindungsdaten von {} nicht gespeichert: {e}", user.id);
     }
 
-    // eigene Deck-DB; beim ersten Login werden die alten Decks von pr0data übernommen
-    let decks = app.hub.user_decks(&user).await.unwrap_or_default();
+    let decks = app.hub.user_decks(&user).unwrap_or_default();
     let snapshot = app.hub.settings.get();
 
     // Session + Lobby kommen in den Kanal, BEVOR der Hub die Verbindung kennt –
@@ -290,7 +289,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
 
 /// Aktuelle Deckliste schicken (nach Speichern/Löschen).
 async fn send_decks(app: &App, user: &UserInfo, out: &Outbox) {
-    if let Ok(decks) = app.hub.user_decks(user).await {
+    if let Ok(decks) = app.hub.user_decks(user) {
         out.send(ServerMsg::Decks { decks });
     }
 }
@@ -408,7 +407,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 .set_deck_back(user.id, deck_id, id.as_deref())
                 .map_err(cardback_error)
                 .map(|_| send_card_backs(hub, user, out)),
-            Err(_) => Err(decks::not_your_deck()),
+            Err(e) => Err(decks::store_err("deck_load_failed", "Deck laden")(e)),
         },
         ClientMsg::CheckDeck { deck_id } => {
             let problem = hub.check_deck(user.id, deck_id).await.err();
@@ -426,7 +425,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             hub.spectate_leave(user.id);
             Ok(())
         }
-        ClientMsg::RefreshDecks => hub.user_decks(user).await.map(|decks| {
+        ClientMsg::RefreshDecks => hub.user_decks(user).map(|decks| {
             out.send(ServerMsg::Decks { decks });
         }),
         ClientMsg::GetHistory => match hub.results.history(user.id, HISTORY_LIMIT) {
@@ -456,6 +455,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         },
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
             Ok(mut cards) => {
+                // immer frisch laden (neue Karten sofort sichtbar) und fürs Spielen merken
+                hub.remember_collection(user.id, std::sync::Arc::new(cards.clone()));
                 hub.cards.apply_owned(&mut cards);
                 let disabled_sets = hub.settings.get().disabled_sets.iter().cloned().collect();
                 out.send(ServerMsg::Collection { cards, disabled_sets });

@@ -102,6 +102,53 @@ start('backend', 'cargo', cargo('backend'), {
 await waitFor(`http://localhost:${PORTS.devapi}/health`, 'devapi')
 await waitFor(`http://localhost:${PORTS.backend}/health`, 'Backend')
 
+// Decks liegen auf dem Arena-Server (nicht bei pr0data/devapi): Testspieler 1 und 2 bekommen ein
+// Starterdeck über das echte Protokoll – Login bei devapi, Sammlung laden, Deck speichern.
+async function seedDeck(userId, name) {
+  const res = await fetch(`http://localhost:${PORTS.devapi}/login/${userId}`, { redirect: 'manual' })
+  const token = new URL(res.headers.get('location')).searchParams.get('userToken')
+  // Das Backend nimmt nur WebSockets vom Frontend an (Origin-Prüfung)
+  const ws = new WebSocket(`ws://localhost:${PORTS.backend}/ws`, { headers: { Origin: `http://localhost:${PORTS.frontend}` } })
+  const next = (type) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`[e2e] keine Antwort „${type}“ für ${userId}`)), 10_000)
+      const on = (ev) => {
+        const msg = JSON.parse(ev.data)
+        if (msg.type === type || msg.type === 'error') {
+          clearTimeout(timer)
+          ws.removeEventListener('message', on)
+          if (msg.type === 'error') reject(new Error(`[e2e] ${userId}: ${msg.message}`))
+          else resolve(msg)
+        }
+      }
+      ws.addEventListener('message', on)
+    })
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true })
+    ws.addEventListener('error', () => reject(new Error(`[e2e] WebSocket für ${userId} nicht geöffnet`)), { once: true })
+  })
+  ws.send(JSON.stringify({ type: 'authenticate', token }))
+  const session = await next('session')
+  if (session.decks.length === 0) {
+    ws.send(JSON.stringify({ type: 'get_collection' }))
+    const { cards } = await next('collection')
+    const seen = new Set()
+    const ids = cards.filter((c) => !seen.has(c.base_card_id) && seen.add(c.base_card_id)).slice(0, 15).map((c) => c.id)
+    // teure Anfragen drosselt der Server (EXPENSIVE_COOLDOWN_MS, Standard 800 ms)
+    await new Promise((r) => setTimeout(r, 1000))
+    ws.send(JSON.stringify({ type: 'save_deck', deck_id: null, name, card_ids: ids }))
+    await next('deck_saved')
+  }
+  ws.close()
+}
+try {
+  await seedDeck(1001, 'Starterdeck Testspieler1')
+  await seedDeck(1002, 'Starterdeck Testspieler2')
+} catch (e) {
+  console.error(e.message)
+  stop(1)
+}
+
 start('frontend', process.execPath, [join(frontend, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(PORTS.frontend), '--strictPort'], {
   cwd: frontend,
   env: { VITE_BACKEND_URL: `ws://localhost:${PORTS.backend}` },

@@ -45,6 +45,10 @@ watch(
     if (open && tab === 'mine' && missing) send({ type: 'get_my_reports' })
   },
 )
+function retryMine() {
+  report.mineFailed = false
+  send({ type: 'get_my_reports' })
+}
 const STATUS: Record<TicketStatus, Key> = { open: 'report.statusOpen', in_progress: 'report.statusInProgress', closed: 'report.statusClosed' }
 const CATEGORY: Record<TicketCategory, Key> = { bug: 'report.catBug', player: 'report.catPlayer', other: 'report.catOther' }
 function when(s: string) {
@@ -101,7 +105,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       </div>
 
       <template v-if="report.tab === 'mine'">
-        <p v-if="report.mine === null" class="muted">{{ t('common.loading') }}</p>
+        <p v-if="report.mine === null && report.mineFailed" class="muted">
+          {{ t('server.reports_load_failed') }}
+          <button class="ghost" @click="retryMine">{{ t('common.retry') }}</button>
+        </p>
+        <p v-else-if="report.mine === null" class="muted">{{ t('common.loading') }}</p>
         <p v-else-if="report.mine.length === 0" class="muted">{{ t('report.none') }}</p>
         <ul v-else class="mine">
           <li v-for="r in report.mine" :key="r.id">

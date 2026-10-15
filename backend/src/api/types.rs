@@ -18,44 +18,6 @@ pub struct ApiCombatValue {
     pub value: serde_json::Value,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct ApiCard {
-    pub id: i64,
-    pub card_name: String,
-    pub base_card_id: i64,
-    pub image_url: String,
-    #[serde(default)]
-    pub combat_values: Vec<ApiCombatValue>,
-    /// Kartenset (z.B. `classic`, `u6heroes`); fehlt es, gilt die Karte als immer aktiv
-    #[serde(default)]
-    pub card_set: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct UserDeckInfo {
-    pub id: i64,
-    pub name: String,
-    #[serde(default)]
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct RandomDeckUser {
-    pub id: i64,
-    pub username: String,
-    #[serde(default)]
-    pub avatar: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct RandomDeckInfo {
-    pub id: i64,
-    /// Deckname (fehlt er in der Antwort, bleibt er leer)
-    #[serde(default)]
-    pub name: String,
-    pub user: RandomDeckUser,
-}
-
 /// Rundenprotokoll im bisherigen pr0data-Format.
 #[derive(Debug, Clone, Deserialize, Serialize, ts_rs::TS)]
 pub struct RoundLog {
@@ -129,20 +91,4 @@ pub struct UserCard {
     /// Aktuelle Werte (falls pr0data sie mitliefert) – für die Anzeige im Deck-Editor
     #[serde(default)]
     pub combat_values: Vec<ApiCombatValue>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct SaveDeckRequest {
-    pub user_id: i64,
-    pub name: String,
-    pub cards: Vec<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub deck_id: Option<i64>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct SaveDeckResponse {
-    #[serde(default)]
-    pub status: String,
-    pub deck_id: i64,
 }

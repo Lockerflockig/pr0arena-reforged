@@ -30,6 +30,31 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Review-Funde behoben; von pr0data nur noch die Sammlung
+
+**Ergebnis:**
+- **pr0data liefert nur noch die Kartensammlung** (`getusercards`, gemeinsamer Schlüssel + User-ID); Name, ID und Profilbild kommen im Login-Token. Entfernt: Spieleinstellungen von pr0data (samt regelmäßigem Neuladen und Button „pr0data neu laden“ im Dev-Panel), einmalige Übernahme der alten Historie und der alten Decks. Einstellungen = `settings.toml` + Dev-Panel.
+- **Öffentliche Kartenlayouts** (`/live/card-layouts.json`) ohne Admin-Namen und Zeitstempel; im Dev-Panel weiter sichtbar.
+- **Datenbankfehler** bei Decks: Spieler bekommen nur einen Fehlercode („Deck laden fehlgeschlagen“), der echte Fehler steht im Server-Log (für Admins). Vorher hieß es fälschlich „Dieses Deck gehört dir nicht“.
+- **Meilensteine sofort:** Ändert ein Admin den Katalog (z.B. 25 → 10 Spiele), werden alle Spieler, die gerade **nicht** spielen, sofort neu geprüft und benachrichtigt; wer spielt, bekommt es nach dem Spiel.
+- **Platz 1 nach jedem Spiel** per SQL über die Ergebnis-Spalten statt alle Ergebnisse zu lesen (nur bei Gleichstand an der Spitze die volle Bestenliste).
+- **Meldungen:** Hinweis an den Spieler nur, wenn sich Status oder Antwort ändern – nicht bei der internen Notiz.
+- **Sammlung kurz zwischengespeichert** (30 s): Deck prüfen und Spiel starten laden sie nicht mehr doppelt von pr0data; Deck-Editor und Speichern laden immer frisch.
+- **Kartenlayouts:** höchstens 4 `*` je Muster (jedes Spiel prüft die Muster bei jeder Karte).
+- **„lädt…“ hängt nicht mehr:** „Meine Meldungen“ zeigt bei Fehlern „Erneut versuchen“; nach einer Neuverbindung fragen offene Dialoge (Meldungen, Kartenrückseiten) ihre Daten neu an.
+- Tests angepasst/neu: Platz 1 per SQL, Meilenstein-Neuprüfung, Ticket-Hinweis nur bei Änderung, Layout-Muster, öffentliches Layout-JSON.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/data.rs`, `api/types.rs`, `settings.rs`, `main.rs`, `config.rs`, `results.rs`, `deck_store.rs` | pr0data-Teile außer der Sammlung entfernt. |
+| `backend/src/hub.rs` | Sammlungs-Cache, `top_player()` per SQL, `reevaluate_milestones()`, Fehlerbehandlung Deck-DB. |
+| `backend/src/{dev,lib,card_layouts,tickets,cardbacks,decks}.rs`, `net/ws.rs` | siehe oben. |
+| `backend/src/dev_panel/{index.html,panel.js}` | „pr0data neu laden“ entfernt, Hinweis `*`. |
+| `frontend/src/{services/connection.ts,stores/report.ts,components/ReportDialog.vue,i18n/*}` | Neu anfragen, „Erneut versuchen“. |
+| `PLAN.md`, `deploy/README.md`, `backend/settings.toml` | pr0data nur noch Sammlung. |
+
+---
+
 ## Klick-Werkzeug für Wertfelder (Dev-Panel „Kartenlayouts“)
 
 **Ergebnis:**

@@ -183,6 +183,13 @@ function handle(msg: ServerMsg) {
       // Alten Spiel-/Zuschauerstand verwerfen, wenn der Server dieses Spiel nicht mehr kennt
       // (Ergebnis-Anzeige eines beendeten Spiels bleibt stehen).
       if (game.current && game.current.game_id !== msg.game_id && !game.view?.outcome) game.clear()
+      // offene Dialoge, deren Daten vor der Trennung nicht mehr ankamen, neu anfragen
+      {
+        const report = useReportStore()
+        if (report.open && report.tab === 'mine' && report.mine === null) send({ type: 'get_my_reports' })
+        const backs = useCardBackStore()
+        if (backs.open && backs.backs === null) send({ type: 'get_card_backs' })
+      }
       break
     case 'config':
       session.onConfig(msg)
@@ -258,9 +265,11 @@ function handle(msg: ServerMsg) {
     }
     case 'my_reports':
       useReportStore().mine = msg.reports
+      useReportStore().mineFailed = false
       break
     case 'error':
       useReportStore().busy = false
+      if (msg.code === 'reports_load_failed') useReportStore().mineFailed = true
       useCardBackStore().busy = false
       game.waiting = false
       lobby.startingGame = false

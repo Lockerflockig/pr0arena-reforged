@@ -41,7 +41,6 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/accounts", get(accounts).post(create_account))
         .route("/dev/api/accounts/:name", put(update_account).delete(delete_account))
         .route("/dev/api/settings", get(settings).put(save_settings))
-        .route("/dev/api/settings/reload", post(reload_settings))
         .route("/dev/api/assets", get(assets))
         .route("/dev/api/assets/upload", post(upload_asset).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + 1024)))
         .route("/dev/api/assets/files/:name", delete(delete_asset))
@@ -273,22 +272,6 @@ async fn save_settings(State(app): State<Arc<App>>, headers: HeaderMap, Json(ove
     };
     let (lines, details) = settings_lines(&before, &after);
     app.hub.changelog.record(&me.username, "settings", lines, details);
-    app.hub.push_config();
-    settings_payload(&app)
-}
-
-/// pr0data sofort neu abfragen statt auf das nächste Intervall zu warten
-async fn reload_settings(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    let me = match guard(&app, &headers, Need::Right("settings")) {
-        Ok(p) => p,
-        Err(r) => return r,
-    };
-    let before = app.hub.settings.get().effective.clone();
-    if !app.hub.settings.refresh(app.hub.data.as_ref()).await {
-        return error(StatusCode::BAD_GATEWAY, "pr0data nicht erreichbar oder Werte ungültig – siehe Server-Log");
-    }
-    let (lines, details) = settings_lines(&before, &app.hub.settings.get().effective);
-    app.hub.changelog.record(&me.username, "pr0data", lines, details);
     app.hub.push_config();
     settings_payload(&app)
 }
@@ -967,11 +950,13 @@ async fn ticket_update(State(app): State<Arc<App>>, headers: HeaderMap, Path(id)
         Err(r) => return r,
     };
     match app.hub.tickets.update(id, u.status, &u.note, &u.reply, &me.username) {
-        Ok(Some(user_id)) => {
-            // Spieler online? Kurzer Hinweis, Details unter „Meine Meldungen“
-            let notice =
-                crate::user_error::UserError::new("report_updated", format!("Deine Meldung #{id} wurde bearbeitet")).with("id", id);
-            app.hub.send_to(user_id, crate::net::protocol::ServerMsg::Notice { notice });
+        Ok(Some((user_id, changed))) => {
+            // Spieler online und Status/Antwort neu? Kurzer Hinweis, Details unter „Meine Meldungen“
+            if changed {
+                let notice =
+                    crate::user_error::UserError::new("report_updated", format!("Deine Meldung #{id} wurde bearbeitet")).with("id", id);
+                app.hub.send_to(user_id, crate::net::protocol::ServerMsg::Notice { notice });
+            }
             Json(json!({ "ok": true })).into_response()
         }
         Ok(None) => error(StatusCode::NOT_FOUND, "Ticket gibt es nicht"),
@@ -1206,7 +1191,10 @@ async fn cardbacks_upsert(
         }
     };
     app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "id": id }));
-    Json(json!({ "ok": true })).into_response()
+    // geänderte Meilensteine gelten sofort für alle, die gerade nicht spielen
+    let hub = app.hub.clone();
+    let unlocked = tokio::task::spawn_blocking(move || hub.reevaluate_milestones()).await.unwrap_or(0);
+    Json(json!({ "ok": true, "unlocked": unlocked })).into_response()
 }
 
 async fn cardbacks_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>) -> Response {

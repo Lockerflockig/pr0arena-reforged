@@ -31,14 +31,13 @@
   <section id="settings">
     <p class="note">
       Reihenfolge: <span class="src src-default">Standard</span> &lt; <span class="src src-file">settings.toml</span>
-      &lt; <span class="src src-pr0data">pr0data</span> &lt; <span class="src src-panel">Dev-Panel</span>.
+      &lt; <span class="src src-panel">Dev-Panel</span>.
       Spielregeln gelten für neue Spiele, Modi und Funktionen sofort für alle in der Lobby.
     </p>
     <p id="notPersistent" class="warn" hidden>OVERRIDES_FILE ist nicht gesetzt – Änderungen gehen beim Neustart des Servers verloren.</p>
     <div class="toolbar">
       <button id="save" class="primary" disabled>Speichern</button>
       <button id="discard" disabled>Verwerfen</button>
-      <button id="reload" title="Werte von pr0data sofort neu abfragen">pr0data neu laden</button>
       <span id="pending" class="muted"></span>
     </div>
     <div id="groups"></div>
@@ -137,7 +136,7 @@
     <p class="note">
       Wertfelder für Kartenbilder, deren Werte das Spiel überdecken soll (Artworks, Promos, neue Sets). Bild laden,
       Eigenschaft wählen und das Feld großzügig um die aufgedruckte Zahl ziehen – danach springt es zur nächsten.
-      Das <b>Muster</b> bestimmt, für welche Bilder das Layout gilt (<code>*</code> = beliebig): ein einzelnes Bild
+      Das <b>Muster</b> bestimmt, für welche Bilder das Layout gilt (<code>*</code> = beliebig, höchstens 4): ein einzelnes Bild
       (<code>*/artworks/fullart-41.PNG</code>) oder eine ganze Vorlage (<code>*/promo/*_common.png</code>).
       Diese Layouts gehen den eingebauten vor. Die Hintergrundfarbe misst das Spiel selbst; die Rückfallfarbe gilt nur, wenn das nicht geht.
       Die Vorschau hier nutzt eine Ersatzschrift für Orbitron – im Spiel kontrollieren.

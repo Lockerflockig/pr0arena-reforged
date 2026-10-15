@@ -1,15 +1,14 @@
 //! Zugriff auf pr0data. In Produktion pr0data, in Tests ein Fake – der Rest des Servers kennt nur dieses Trait.
 //!
-//! Von pr0data braucht die Arena im Betrieb nur noch die **Sammlung** eines Spielers (`user_cards`),
-//! Login kommt per JWT. Decks, Ergebnisse, Kartenrückseiten usw. liegen in eigenen Datenbanken.
-//! Optional: Spieleinstellungen (`settings`). Nur für die einmalige Übernahme alter Daten:
-//! `match_history`, `legacy_user_decks`, `legacy_deck_card_ids`.
+//! Von pr0data braucht die Arena nur die **Sammlung** eines Spielers (`/api/getusercards`, mit
+//! gemeinsamem Schlüssel `X-ARENA-KEY` + User-ID). Name, ID und Profilbild kommen im Login-Token.
+//! Decks, Ergebnisse, Einstellungen, Kartenrückseiten usw. liegen in eigenen Datenbanken.
 
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::types::{ApiCard, ApiCombatValue, GameResult, UserCard, UserDeckInfo};
+use crate::api::types::{ApiCombatValue, UserCard};
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
@@ -61,16 +60,8 @@ pub struct BotDeck {
 
 #[async_trait]
 pub trait DataSource: Send + Sync {
-    /// Sammlung eines Spielers: alle Kartenexemplare mit Werten (`/api/getusercards`) – im Betrieb nötig
+    /// Sammlung eines Spielers: alle Kartenexemplare mit Werten (`/api/getusercards`)
     async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError>;
-    /// Rohdaten von `/api/getsettings` (siehe `settings.rs`) – optional, sonst gelten Datei und Dev-Panel
-    async fn settings(&self) -> Result<Value, ApiError>;
-    /// Bisherige Historie bei pr0data – nur für die einmalige Übernahme in die eigene Ergebnis-DB
-    async fn match_history(&self) -> Result<Vec<GameResult>, ApiError>;
-    /// Alte Decks bei pr0data (`/api/getuserdecks`) – nur für die einmalige Übernahme je Spieler
-    async fn legacy_user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError>;
-    /// Exemplar-IDs eines alten Decks (`/api/getdeckcards`) – nur für die einmalige Übernahme
-    async fn legacy_deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError>;
 }
 
 pub struct Pr0Data {
@@ -85,19 +76,6 @@ impl Pr0Data {
 
 #[async_trait]
 impl DataSource for Pr0Data {
-    async fn settings(&self) -> Result<Value, ApiError> {
-        self.client.get("getsettings").await
-    }
-
-    async fn legacy_user_decks(&self, user_id: i64) -> Result<Vec<DeckInfo>, ApiError> {
-        let decks: Vec<UserDeckInfo> = self.client.get(&format!("getuserdecks?user_id={user_id}")).await?;
-        Ok(decks.into_iter().map(|d| DeckInfo { id: d.id, name: d.name }).collect())
-    }
-
-    async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
-        self.client.get("getmatchresults").await
-    }
-
     async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
         let cards: Vec<UserCard> = self.client.get(&format!("getusercards?user_id={user_id}")).await?;
         Ok(cards
@@ -112,11 +90,6 @@ impl DataSource for Pr0Data {
                 stats: parse_stats(c.id, c.combat_values),
             })
             .collect())
-    }
-
-    async fn legacy_deck_card_ids(&self, deck_id: i64) -> Result<Vec<i64>, ApiError> {
-        let cards: Vec<ApiCard> = self.client.get(&format!("getdeckcards?deck_id={deck_id}")).await?;
-        Ok(cards.into_iter().map(|c| c.id).collect())
     }
 }
 
@@ -141,25 +114,14 @@ fn parse_stats(card_id: i64, values: Vec<ApiCombatValue>) -> Vec<Stat> {
         .collect()
 }
 
-/// pr0data-Karte → Engine-Karte.
-pub fn to_template(card: ApiCard) -> CardTemplate {
-    let stats = parse_stats(card.id, card.combat_values);
-    CardTemplate { base_card_id: card.base_card_id as u32, name: card.card_name, image_url: card.image_url, stats, set: card.card_set }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn converts_string_and_number_values() {
-        let card: ApiCard = serde_json::from_str(
-            r#"{"id":1,"card_name":"X","base_card_id":7,"image_url":"u",
-                "combat_values":[{"unit":"A","value":"42"},{"unit":"B","value":13},{"unit":"C","value":"kaputt"}]}"#,
-        )
-        .unwrap();
-        let t = to_template(card);
-        assert_eq!(t.base_card_id, 7);
-        assert_eq!(t.stats, vec![Stat { name: "A".into(), value: 42 }, Stat { name: "B".into(), value: 13 }]);
+        let values: Vec<ApiCombatValue> =
+            serde_json::from_str(r#"[{"unit":"A","value":"42"},{"unit":"B","value":13},{"unit":"C","value":"kaputt"}]"#).unwrap();
+        assert_eq!(parse_stats(1, values), vec![Stat { name: "A".into(), value: 42 }, Stat { name: "B".into(), value: 13 }]);
     }
 }

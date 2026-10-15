@@ -92,7 +92,8 @@ fn api_err(code: &'static str, action: &'static str) -> impl Fn(crate::api::ApiE
     }
 }
 
-fn store_err(code: &'static str, action: &'static str) -> impl Fn(DeckStoreError) -> UserError {
+/// Fehler der Deck-DB für Spieler: nur Code + allgemeiner Text; den echten Fehler sieht der Admin im Server-Log
+pub fn store_err(code: &'static str, action: &'static str) -> impl Fn(DeckStoreError) -> UserError {
     move |e| match e {
         DeckStoreError::NotFound => not_your_deck(),
         DeckStoreError::Db(e) => {
@@ -123,6 +124,8 @@ pub async fn save(
         hub.decks.get_owned(user.id, id).map_err(store_err("deck_load_failed", "Deck laden"))?;
     }
     let owned = hub.data.user_cards(user.id).await.map_err(api_err("collection_load_failed", "Sammlung laden"))?;
+    // frische Sammlung auch fürs Spielen merken (sonst fehlen gerade erhaltene Karten bis zu 30 s)
+    hub.remember_collection(user.id, std::sync::Arc::new(owned.clone()));
     let name = validate(name, card_ids, &owned, |s| settings.set_enabled(s), settings.deck_rules)?;
     hub.decks.save(user.id, (&user.name, &user.avatar), deck_id, &name, card_ids).map_err(store_err("deck_save_failed", "Speichern"))
 }

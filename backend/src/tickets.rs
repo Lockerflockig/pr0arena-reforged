@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_TEXT_CHARS: usize = 2000;
@@ -267,12 +267,17 @@ impl TicketStore {
         self.lock().query_row("SELECT count(*) FROM tickets WHERE status != 'closed'", [], |r| r.get(0))
     }
 
-    /// Status, interne Notiz und Antwort an den Spieler setzen. Gibt den Spieler der Meldung zurück
-    /// (`None` = Meldung gibt es nicht).
-    pub fn update(&self, id: i64, status: TicketStatus, note: &str, reply: &str, by: &str) -> rusqlite::Result<Option<i64>> {
+    /// Status, interne Notiz und Antwort an den Spieler setzen. Gibt den Spieler der Meldung zurück und
+    /// ob sich für ihn etwas geändert hat (Status oder Antwort – die interne Notiz sieht er nicht).
+    /// `None` = Meldung gibt es nicht.
+    pub fn update(&self, id: i64, status: TicketStatus, note: &str, reply: &str, by: &str) -> rusqlite::Result<Option<(i64, bool)>> {
         let note: String = note.chars().take(MAX_TEXT_CHARS).collect();
         let reply: String = reply.trim().chars().take(MAX_TEXT_CHARS).collect();
         let db = self.lock();
+        let before: Option<(i64, String, String)> = db
+            .query_row("SELECT user_id, status, reply FROM tickets WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        let Some((user_id, old_status, old_reply)) = before else { return Ok(None) };
         let n = db.execute(
             "UPDATE tickets SET status = ?2, note = ?3, reply = ?4, updated_by = ?5,
                     updated_at = strftime('%Y-%m-%d %H:%M:%S', 'now') WHERE id = ?1",
@@ -281,7 +286,7 @@ impl TicketStore {
         if n != 1 {
             return Ok(None);
         }
-        db.query_row("SELECT user_id FROM tickets WHERE id = ?1", [id], |r| r.get(0)).map(Some)
+        Ok(Some((user_id, old_status != status.as_str() || old_reply != reply)))
     }
 }
 
@@ -314,7 +319,13 @@ mod tests {
         assert_eq!(all[1].user_agent.len(), 300, "Browser-Kennung gekürzt");
         assert_eq!(all[1].status, "open");
 
-        assert_eq!(s.update(a, TicketStatus::Closed, "behoben in 1.2", " Danke, ist behoben. ", "admin").unwrap(), Some(1));
+        assert_eq!(s.update(a, TicketStatus::Closed, "behoben in 1.2", " Danke, ist behoben. ", "admin").unwrap(), Some((1, true)));
+        assert_eq!(
+            s.update(a, TicketStatus::Closed, "nur die Notiz", "Danke, ist behoben.", "admin").unwrap(),
+            Some((1, false)),
+            "nur interne Notiz geändert → für den Spieler nichts Neues"
+        );
+        s.update(a, TicketStatus::Closed, "behoben in 1.2", "Danke, ist behoben.", "admin").unwrap();
         assert_eq!(s.update(999, TicketStatus::Closed, "", "", "admin").unwrap(), None, "unbekannte Meldung");
         let closed = s.list(Some(TicketStatus::Closed), 100).unwrap();
         assert_eq!(closed.len(), 1);

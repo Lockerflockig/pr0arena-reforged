@@ -54,17 +54,6 @@ async fn main() {
     let settings = Arc::new(settings);
 
     let data: Arc<dyn DataSource> = Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
-    // Beim Start kann pr0data (bzw. devapi) noch nicht bereit sein → ein paar Versuche
-    for attempt in 1..=5 {
-        if settings.refresh(data.as_ref()).await {
-            break;
-        }
-        if attempt == 5 {
-            tracing::warn!("Starte mit Einstellungen aus {settings_file} – nächster Versuch beim regelmäßigen Neuladen");
-        } else {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-        }
-    }
 
     let hub = Hub::new(data.clone(), settings.clone(), cfg.clone());
     // IP-/Geräte-Hashes über Neustarts vergleichbar halten (Schlüssel liegt nicht in der DB)
@@ -80,24 +69,6 @@ async fn main() {
                     Ok(_) => {}
                     Err(e) => tracing::warn!("Alte Verbindungsspuren nicht gelöscht: {e}"),
                 }
-            }
-        });
-    }
-    // bisherige Historie einmalig übernehmen (im Hintergrund, blockiert den Start nicht)
-    {
-        let hub = hub.clone();
-        tokio::spawn(async move { hub.import_results_once().await });
-    }
-
-    // Einstellungen regelmäßig von pr0data neu laden
-    {
-        let (settings, data, every) = (settings.clone(), data.clone(), cfg.settings_refresh);
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(every);
-            tick.tick().await;
-            loop {
-                tick.tick().await;
-                settings.refresh(data.as_ref()).await;
             }
         });
     }

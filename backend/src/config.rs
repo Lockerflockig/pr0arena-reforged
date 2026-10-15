@@ -54,8 +54,6 @@ pub struct Config {
     pub disconnect_grace: Duration,
     /// Spiel ohne jede Aktion wird nach dieser Zeit beendet
     pub idle_timeout: Duration,
-    /// Wie oft die Spieleinstellungen von pr0data neu geladen werden
-    pub settings_refresh: Duration,
     /// Verzögerung, bevor ein Bot handelt (wirkt natürlicher)
     pub bot_delay: Duration,
     /// Mindestabstand zwischen teuren Anfragen eines Clients (lösen pr0data-Aufrufe aus)
@@ -109,7 +107,6 @@ impl Config {
             session_ttl: secs("SESSION_TTL_SECS", 12 * 3600)?,
             disconnect_grace: secs("DISCONNECT_GRACE_SECS", 90)?,
             idle_timeout: secs("IDLE_TIMEOUT_SECS", 15 * 60)?,
-            settings_refresh: secs("SETTINGS_REFRESH_SECS", 5 * 60)?,
             bot_delay: Duration::from_millis(parse("BOT_DELAY_MS", 900)?),
             expensive_cooldown: Duration::from_millis(parse("EXPENSIVE_COOLDOWN_MS", 800)?),
             dev_panel: parse::<u8>("DEV_PANEL", 0)? == 1,

@@ -1,10 +1,9 @@
-//! Spieleinstellungen, dynamisch geladen. Priorität (höchste zuletzt):
+//! Spieleinstellungen. Priorität (höchste zuletzt):
 //! 1. Standardwerte im Code (in den Modi, `FEATURES`)
 //! 2. lokale Datei `settings.toml` (optional, `SETTINGS_FILE`)
-//! 3. pr0data `/api/getsettings` – überschreibt Feld für Feld
-//! 4. Dev-Panel (`/dev`), gespeichert in `OVERRIDES_FILE` – überschreibt Feld für Feld
+//! 3. Dev-Panel (`/dev`), gespeichert in `OVERRIDES_FILE` – überschreibt Feld für Feld
 //!
-//! pr0data wird regelmäßig neu geladen. Schlägt das Laden fehl, bleibt der letzte gültige Stand.
+//! pr0data liefert keine Einstellungen mehr (von dort kommt nur noch die Kartensammlung).
 //! Laufende Spiele behalten ihre Regeln; nur neue Spiele bekommen neue Einstellungen.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +14,6 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::data::DataSource;
 use crate::engine::ModeInfo;
 use crate::modes::Registry;
 use crate::user_error::UserError;
@@ -138,8 +136,6 @@ impl Default for TurnTimerSettings {
 
 pub struct SettingsStore {
     file: Value,
-    /// Letzte gültige Antwort von pr0data
-    api: RwLock<Option<Value>>,
     overrides: RwLock<Value>,
     overrides_path: Option<PathBuf>,
     current: RwLock<Arc<Snapshot>>,
@@ -154,7 +150,7 @@ pub enum SettingsError {
 }
 
 impl SettingsStore {
-    /// Lädt die lokale Datei (falls vorhanden). pr0data wird erst mit `refresh` abgefragt.
+    /// Lädt die lokale Datei (falls vorhanden).
     pub fn new(file_path: Option<&str>) -> Result<Self, SettingsError> {
         let file = match file_path {
             None => json!({}),
@@ -165,20 +161,14 @@ impl SettingsStore {
                     serde_json::to_value(table).map_err(|e| SettingsError::File { path: path.into(), msg: e.to_string() })?
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    tracing::info!("Keine Settings-Datei unter {path} – nur Standardwerte + pr0data");
+                    tracing::info!("Keine Settings-Datei unter {path} – nur Standardwerte und Dev-Panel");
                     json!({})
                 }
                 Err(e) => return Err(SettingsError::File { path: path.into(), msg: e.to_string() }),
             },
         };
-        let snapshot = build_layers(&file, None, &json!({}), "datei")?;
-        Ok(Self {
-            file,
-            api: RwLock::new(None),
-            overrides: RwLock::new(json!({})),
-            overrides_path: None,
-            current: RwLock::new(Arc::new(snapshot)),
-        })
+        let snapshot = build_layers(&file, &json!({}), "datei")?;
+        Ok(Self { file, overrides: RwLock::new(json!({})), overrides_path: None, current: RwLock::new(Arc::new(snapshot)) })
     }
 
     /// Änderungen aus dem Dev-Panel in dieser Datei speichern und beim Start laden.
@@ -186,7 +176,7 @@ impl SettingsStore {
     pub fn with_overrides_file(mut self, path: &str) -> Self {
         match std::fs::read_to_string(path) {
             Ok(text) => match serde_json::from_str::<Value>(&text) {
-                Ok(v) if v.is_object() => match build_layers(&self.file, None, &v, "datei") {
+                Ok(v) if v.is_object() => match build_layers(&self.file, &v, "datei") {
                     Ok(snapshot) => {
                         tracing::info!("Dev-Panel-Einstellungen aus {path} geladen");
                         self.overrides = RwLock::new(v);
@@ -207,45 +197,13 @@ impl SettingsStore {
         self.current.read().expect("settings lock").clone()
     }
 
-    /// Holt die Einstellungen von pr0data und ersetzt den aktuellen Stand.
-    /// Bei Fehlern bleibt der bisherige Stand aktiv. Gibt zurück, ob neu geladen wurde.
-    pub async fn refresh(&self, data: &dyn DataSource) -> bool {
-        let api = match data.settings().await {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!("Einstellungen von pr0data nicht ladbar ({e}) – behalte aktuellen Stand");
-                return false;
-            }
-        };
-        let overrides = self.overrides();
-        match build_layers(&self.file, Some(&api), &overrides, "pr0data") {
-            Ok(snapshot) => {
-                tracing::info!(
-                    "Einstellungen geladen ({}): Modi {:?}, Bots {}, Rundentimer {:?}",
-                    snapshot.source,
-                    snapshot.registry.list().iter().map(|m| m.id).collect::<Vec<_>>(),
-                    snapshot.bots_enabled,
-                    snapshot.turn_timer
-                );
-                *self.api.write().expect("settings lock") = Some(api);
-                *self.current.write().expect("settings lock") = Arc::new(snapshot);
-                true
-            }
-            Err(e) => {
-                tracing::error!("Einstellungen von pr0data ungültig ({e}) – behalte aktuellen Stand");
-                false
-            }
-        }
-    }
-
     pub fn overrides(&self) -> Value {
         self.overrides.read().expect("settings lock").clone()
     }
 
     /// Die einzelnen Ebenen (ohne Standardwerte) – für das Dev-Panel
     pub fn layers(&self) -> Value {
-        let api = self.api.read().expect("settings lock").as_ref().map(from_pr0data);
-        json!({ "file": self.file, "pr0data": api, "overrides": self.overrides() })
+        json!({ "file": self.file, "overrides": self.overrides() })
     }
 
     pub fn persistent(&self) -> bool {
@@ -257,8 +215,7 @@ impl SettingsStore {
         if !overrides.is_object() {
             return Err(SettingsError::Invalid("Einstellungen müssen ein Objekt sein".into()));
         }
-        let api = self.api.read().expect("settings lock").clone();
-        build_layers(&self.file, api.as_ref(), overrides, "vorschau").map(|s| s.effective)
+        build_layers(&self.file, overrides, "vorschau").map(|s| s.effective)
     }
 
     /// Neue Dev-Panel-Einstellungen: prüfen, speichern, sofort übernehmen.
@@ -266,9 +223,7 @@ impl SettingsStore {
         if !overrides.is_object() {
             return Err(SettingsError::Invalid("Einstellungen müssen ein Objekt sein".into()));
         }
-        let api = self.api.read().expect("settings lock").clone();
-        let source = if api.is_some() { "pr0data" } else { "datei" };
-        let snapshot = Arc::new(build_layers(&self.file, api.as_ref(), &overrides, source)?);
+        let snapshot = Arc::new(build_layers(&self.file, &overrides, "datei")?);
         if let Some(path) = &self.overrides_path {
             let text = serde_json::to_string_pretty(&overrides).expect("JSON serialisierbar");
             let tmp = path.with_extension("tmp");
@@ -281,40 +236,6 @@ impl SettingsStore {
         tracing::warn!("Dev-Panel: Einstellungen geändert");
         Ok(snapshot)
     }
-}
-
-/// Übersetzt die pr0data-Antwort in dasselbe Format wie `settings.toml`.
-/// Fehlende Felder bleiben weg und werden damit nicht überschrieben.
-fn from_pr0data(api: &Value) -> Value {
-    let cs = &api["combat_settings"];
-    let em = &cs["enabled_modes"];
-    let mut out = json!({ "bots": {}, "modes": { "classic": {}, "supertrumpf": {}, "chaos": {} } });
-    if !em["ai"].is_null() {
-        out["bots"]["enabled"] = em["ai"].clone();
-    }
-    // Kartensets: { "classic": true, "allstars": false, ... } (noch nicht bei pr0data, aber vorbereitet)
-    if cs["enabled_sets"].is_object() {
-        out["sets"] = cs["enabled_sets"].clone();
-    }
-    // Rundentimer bewusst NICHT von pr0data: dessen altes `turn_time_limit` (devapi: 30) würde sonst
-    // still die eigenen Werte (settings.toml, Dev-Panel) ersetzen.
-
-    let mut set_mode = |mode: &str, key: &str, value: &Value| {
-        if !value.is_null() {
-            out["modes"][mode][key] = value.clone();
-        }
-    };
-    set_mode("classic", "enabled", &em["classic"]);
-    set_mode("classic", "max_score", &cs["max_score"]);
-    set_mode("classic", "hand_size", &cs["initial_hand_size"]);
-    // Chaos nutzt die gemeinsamen Classic-Werte; vom alten Chaos-Block passt nur der Bonus
-    set_mode("chaos", "enabled", &em["chaos"]);
-    set_mode("chaos", "max_score", &cs["max_score"]);
-    set_mode("chaos", "hand_size", &cs["initial_hand_size"]);
-    set_mode("chaos", "overload_bonus", &cs["chaos"]["chaos_counter_bonus"]);
-    set_mode("supertrumpf", "enabled", &em["supertrumpf"]);
-    set_mode("supertrumpf", "max_rounds", &cs["supertrumpf"]["max_rounds"]);
-    out
 }
 
 /// Rekursives Zusammenführen: Werte aus `over` gewinnen.
@@ -342,21 +263,18 @@ pub fn defaults() -> Value {
 }
 
 #[cfg(test)]
-fn build(file: &Value, api: Option<&Value>, source: &'static str) -> Result<Snapshot, SettingsError> {
-    build_layers(file, api, &json!({}), source)
+fn build(file: &Value, source: &'static str) -> Result<Snapshot, SettingsError> {
+    build_layers(file, &json!({}), source)
 }
 
 /// Snapshot aus einer `settings.toml`-artigen Tabelle (Tests anderer Module)
 #[cfg(test)]
 pub fn test_snapshot(file: Value) -> Snapshot {
-    build(&file, None, "test").expect("gültige Test-Einstellungen")
+    build(&file, "test").expect("gültige Test-Einstellungen")
 }
 
-fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'static str) -> Result<Snapshot, SettingsError> {
+fn build_layers(file: &Value, overrides: &Value, source: &'static str) -> Result<Snapshot, SettingsError> {
     let mut effective = file.clone();
-    if let Some(api) = api {
-        merge(&mut effective, &from_pr0data(api));
-    }
     merge(&mut effective, overrides);
 
     let modes: BTreeMap<String, Value> = match &effective["modes"] {
@@ -467,45 +385,18 @@ mod tests {
     }
 
     #[test]
-    fn api_overrides_file_field_by_field() {
-        let api = json!({ "combat_settings": {
-            "max_score": 3, "initial_hand_size": 4, "turn_time_limit": 30,
-            "enabled_modes": { "classic": true, "ai": true, "chaos": true }
-        }});
-        let mut eff = file();
-        merge(&mut eff, &from_pr0data(&api));
-        assert_eq!(eff["modes"]["classic"]["max_score"], 3, "API hat Vorrang");
-        assert_eq!(eff["modes"]["classic"]["hand_size"], 4);
-        assert_eq!(eff["modes"]["supertrumpf"]["max_rounds"], 30, "fehlt in API → Datei");
-        assert_eq!(eff["bots"]["enabled"], true);
-
-        let snap = build(&file(), Some(&api), "pr0data").unwrap();
-        assert!(snap.registry.get("classic").is_some());
-        assert!(snap.registry.get("supertrumpf").is_some(), "fehlt in API → bleibt aktiv");
-        assert!(snap.registry.get("chaos").is_some(), "chaos per API aktiviert");
-    }
-
-    #[test]
-    fn api_can_disable_modes() {
-        let api = json!({ "combat_settings": { "enabled_modes": { "supertrumpf": false, "ai": false } } });
-        let snap = build(&file(), Some(&api), "pr0data").unwrap();
-        assert!(snap.registry.get("supertrumpf").is_none());
-        assert!(!snap.bots_enabled);
-    }
-
-    #[test]
-    fn without_api_file_and_defaults_apply() {
-        let snap = build(&file(), None, "datei").unwrap();
+    fn file_and_defaults_apply() {
+        let snap = build(&file(), "datei").unwrap();
         assert!(!snap.bots_enabled);
         assert_eq!(snap.registry.list().len(), 3);
-        let empty = build(&json!({}), None, "standard").unwrap();
+        let empty = build(&json!({}), "standard").unwrap();
         assert!(empty.bots_enabled);
     }
 
     #[test]
     fn deck_rules_parse_and_check() {
-        assert_eq!(build(&json!({}), None, "standard").unwrap().deck_rules, DeckRules::default());
-        let snap = build(&json!({ "decks": { "min_cards": 10, "max_cards": 20 } }), None, "datei").unwrap();
+        assert_eq!(build(&json!({}), "standard").unwrap().deck_rules, DeckRules::default());
+        let snap = build(&json!({ "decks": { "min_cards": 10, "max_cards": 20 } }), "datei").unwrap();
         let r = snap.deck_rules;
         assert_eq!(r.check(9).unwrap_err().code, "deck_too_small");
         assert!(r.check(10).is_ok() && r.check(20).is_ok());
@@ -518,39 +409,38 @@ mod tests {
         for bad in
             [json!({ "min_cards": 20, "max_cards": 10 }), json!({ "exact_cards": 999 }), json!({ "min": 3 }), json!({ "max_cards": "x" })]
         {
-            assert!(build(&json!({ "decks": bad }), None, "datei").is_err(), "{bad}");
+            assert!(build(&json!({ "decks": bad }), "datei").is_err(), "{bad}");
         }
     }
 
     #[test]
-    fn sets_from_file_and_api() {
+    fn sets_from_file_and_dev_panel() {
         let t: toml::Table = "[sets]\nclassic = true\nallstars = false\nu1l = false".parse().unwrap();
         let file = serde_json::to_value(t).unwrap();
-        let snap = build(&file, None, "datei").unwrap();
+        let snap = build(&file, "datei").unwrap();
         assert_eq!(snap.disabled_sets.iter().collect::<Vec<_>>(), ["allstars", "u1l"]);
         assert!(snap.set_enabled(Some("classic")));
         assert!(!snap.set_enabled(Some("allstars")));
         assert!(snap.set_enabled(Some("unbekannt")), "nicht genannt → aktiv");
         assert!(snap.set_enabled(None), "Karte ohne Set → aktiv");
 
-        let api = json!({ "combat_settings": { "enabled_sets": { "u1l": true } } });
-        let snap = build(&file, Some(&api), "pr0data").unwrap();
-        assert_eq!(snap.disabled_sets.iter().collect::<Vec<_>>(), ["allstars"], "API schaltet u1l wieder ein");
+        let snap = build_layers(&file, &json!({ "sets": { "u1l": true } }), "datei").unwrap();
+        assert_eq!(snap.disabled_sets.iter().collect::<Vec<_>>(), ["allstars"], "Dev-Panel schaltet u1l wieder ein");
 
         let bad: toml::Table = "[sets]\nclassic = \"ja\"".parse().unwrap();
-        assert!(build(&serde_json::to_value(bad).unwrap(), None, "datei").is_err());
+        assert!(build(&serde_json::to_value(bad).unwrap(), "datei").is_err());
     }
 
     #[test]
     fn overrides_win_and_features_are_checked() {
-        let api = json!({ "combat_settings": { "max_score": 3 } });
         let o = json!({ "modes": { "classic": { "max_score": 9 } }, "features": { "leaderboard": false } });
-        let snap = build_layers(&file(), Some(&api), &o, "pr0data").unwrap();
-        assert_eq!(snap.effective["modes"]["classic"]["max_score"], 9, "Dev-Panel vor pr0data");
+        let snap = build_layers(&file(), &o, "datei").unwrap();
+        assert_eq!(snap.effective["modes"]["classic"]["max_score"], 9, "Dev-Panel vor Datei");
+        assert_eq!(snap.effective["modes"]["supertrumpf"]["max_rounds"], 30, "sonst Datei");
         assert!(!snap.features["leaderboard"]);
         assert!(snap.features["patchnotes"], "nicht genannt → an");
         assert_eq!(snap.effective["modes"]["chaos"]["overload_bonus"], 10, "Standardwert sichtbar");
-        assert!(build_layers(&file(), None, &json!({ "features": { "gibtsnicht": true } }), "datei").is_err());
+        assert!(build_layers(&file(), &json!({ "features": { "gibtsnicht": true } }), "datei").is_err());
     }
 
     #[test]
@@ -567,28 +457,19 @@ mod tests {
     }
 
     #[test]
-    fn turn_timer_from_file_and_api() {
-        assert_eq!(build(&json!({}), None, "standard").unwrap().turn_timer, TurnTimerSettings::default());
+    fn turn_timer_from_file_and_dev_panel() {
+        assert_eq!(build(&json!({}), "standard").unwrap().turn_timer, TurnTimerSettings::default());
 
         let file = json!({ "turn_timer": { "enabled": true, "seconds": 45, "missed_seconds": 5 } });
-        let t = build(&file, None, "datei").unwrap().turn_timer;
+        let t = build(&file, "datei").unwrap().turn_timer;
         assert_eq!((t.enabled, t.full.as_secs(), t.missed.as_secs()), (true, 45, 5));
 
-        let api = json!({ "combat_settings": { "turn_timer_enabled": false, "turn_time_limit": 30 } });
-        let t = build(&file, Some(&api), "pr0data").unwrap().turn_timer;
-        assert_eq!((t.enabled, t.full.as_secs(), t.missed.as_secs()), (true, 45, 5), "pr0data ändert den Timer nicht");
         let o = json!({ "turn_timer": { "enabled": false } });
-        let t = build_layers(&file, Some(&api), &o, "pr0data").unwrap().turn_timer;
+        let t = build_layers(&file, &o, "datei").unwrap().turn_timer;
         assert!(!t.enabled, "Dev-Panel schaltet ihn aus");
 
         for bad in [json!({ "seconds": 0 }), json!({ "missed_seconds": "x" }), json!({ "enabled": 1 }), json!({ "secs": 5 })] {
-            assert!(build(&json!({ "turn_timer": bad }), None, "datei").is_err(), "{bad}");
+            assert!(build(&json!({ "turn_timer": bad }), "datei").is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn invalid_api_values_are_rejected() {
-        let api = json!({ "combat_settings": { "max_score": 0 } });
-        assert!(build(&file(), Some(&api), "pr0data").is_err());
     }
 }

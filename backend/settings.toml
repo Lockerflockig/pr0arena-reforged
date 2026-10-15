@@ -1,5 +1,5 @@
-# Fallback-Spieleinstellungen. Priorität (höchste zuletzt): Standardwerte im Code < diese Datei
-# < pr0data (/api/getsettings) < Dev-Panel (/dev, gespeichert in OVERRIDES_FILE).
+# Spieleinstellungen. Priorität (höchste zuletzt): Standardwerte im Code < diese Datei
+# < Dev-Panel (/dev, gespeichert in OVERRIDES_FILE). Von pr0data kommen keine Einstellungen.
 
 [bots]
 enabled = true
@@ -7,7 +7,7 @@ enabled = true
 cheat = false
 
 # Rundentimer: Zeit pro Zug. Verpasst → die KI spielt, danach gilt missed_seconds,
-# bis der Spieler wieder selbst handelt. Änderbar im Dev-Panel (nicht von pr0data).
+# bis der Spieler wieder selbst handelt. Änderbar im Dev-Panel.
 [turn_timer]
 enabled = true
 seconds = 60
@@ -48,7 +48,6 @@ shield_condition = "always"
 
 # Kartensets: false = Karten dieses Sets können nicht ins Deck und fallen beim Spielstart aus dem Deck.
 # Nicht genannte Sets und Karten ohne Set-Angabe sind aktiv.
-# pr0data kann das mit combat_settings.enabled_sets = { "allstars": false, ... } überschreiben.
 [sets]
 classic = true
 allstars = true

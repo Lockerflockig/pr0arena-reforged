@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 /// Eigenschaften, für die es Felder geben kann
 pub const STATS: [&str; 6] = ["REP", "DIP", "AGG", "END", "TAC", "ACT"];
 const MAX_LAYOUTS: usize = 2000;
+/// Höchstens so viele `*` je Muster – jedes Spiel prüft die Muster bei jeder Karte; viele Platzhalter
+/// machen den Vergleich unnötig teuer
+pub const MAX_WILDCARDS: usize = 4;
 
 /// Feld in Prozent des Bildes
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -52,9 +55,9 @@ pub struct CardLayoutDef {
     pub color: String,
     /// Rückfall, wenn die Hintergrundfarbe nicht messbar ist
     pub background: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub updated_by: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub updated_at: String,
 }
 
@@ -81,6 +84,9 @@ pub fn validate(l: &CardLayoutDef) -> Result<(), String> {
     }
     if p.chars().all(|c| c == '*' || c == '/') {
         return Err("Muster passt auf jedes Bild – bitte genauer".into());
+    }
+    if p.matches('*').count() > MAX_WILDCARDS {
+        return Err(format!("Muster: höchstens {MAX_WILDCARDS} *"));
     }
     if !(0.3..=2.0).contains(&l.aspect) {
         return Err("Seitenverhältnis 0,3–2".into());
@@ -141,6 +147,18 @@ impl CardLayouts {
 
     pub fn list(&self) -> Vec<CardLayoutDef> {
         self.list.read().expect("layouts lock").clone()
+    }
+
+    /// Für `/live/card-layouts.json`: ohne Admin-Namen und Zeitstempel (öffentlich lesbar)
+    pub fn public(&self) -> Vec<CardLayoutDef> {
+        self.list()
+            .into_iter()
+            .map(|mut l| {
+                l.updated_by.clear();
+                l.updated_at.clear();
+                l
+            })
+            .collect()
     }
 
     fn save(&self, list: Vec<CardLayoutDef>) -> Result<(), String> {
@@ -246,6 +264,10 @@ mod tests {
         assert!(bad(|l| l.id = "mit leerzeichen".into()));
         assert!(bad(|l| l.pattern = "*".into()), "passt auf alles");
         assert!(bad(|l| l.pattern = "*/x?.png".into()));
+        assert!(bad(|l| l.pattern = "*a*a*a*a*b.png".into()), "zu viele *");
+        let mut ok = sample("a");
+        ok.pattern = "*/promo/*_*.png".into();
+        assert!(validate(&ok).is_ok());
         assert!(bad(|l| l.color = "red; background: url(x)".into()), "nur einfache Farben");
         assert!(bad(|l| l.boxes.clear()));
         assert!(bad(|l| {

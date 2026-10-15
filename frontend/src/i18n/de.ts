@@ -2,6 +2,7 @@
 
 export default {
   common: {
+    retry: 'Erneut versuchen',
     on: 'An',
     off: 'Aus',
     close: 'Schließen',
