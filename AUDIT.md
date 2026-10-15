@@ -83,9 +83,9 @@ Diese Punkte konnte ich mangels Zugang zum echten pr0data nicht verifizieren. Si
 | 🔶 mittel | **Sitzungs-Token in `localStorage`** (12 h gültig). Ein eingeschleustes Skript (XSS) könnte es lesen. Die strenge CSP (nur eigene Skripte, keine Inline-Styles, kein `v-html`) macht das sehr unwahrscheinlich | Alternative: HttpOnly-Cookie über nginx – lohnt eher, wenn Sicherheit wichtiger als Einfachheit wird |
 | ℹ️ | CSP `img-src https: http:` (Kartenbilder von pr0data, Host unbekannt) und `connect-src ws: wss:` sind weit gefasst | einschränken, sobald der Bild-Host feststeht; `connect-src 'self'` genügt bei gleicher Origin (ältere Safari prüfen) |
 | ℹ️ | Fehlende Sound-Dateien erzeugen beim Start einige 404-Anfragen (`HEAD /audio/sfx/*.mp3`) | harmlos; verschwindet, sobald deine Sounds liegen |
-| ℹ️ | Neuere CSS-Funktionen (`:has`, `@property`, `mask-composite`) | in aktuellen Browsern ok; in alten Browsern fehlen nur Effekte (Holo-Rand, Badge-Rahmen) |
+| ℹ️ | Neuere CSS-Funktion `:has` (Spielkarte) | in aktuellen Browsern ok; in alten Browsern fehlt nur ein Effekt. *(`@property`/`mask-composite` sind mit dem Holo-Rand entfallen)* |
 | ℹ️ | Saison-Themes sind im neuen Design entfallen (liegen in `.old/v2`) | bei Bedarf als Variante zurückholen |
-| ℹ️ | Tastenkürzel 1–9/Enter/Esc sind nirgends erklärt | kleiner Hinweis im Spiel oder in den Einstellungen |
+| ✅ | *(erledigt: Übersicht in den Einstellungen)* Tastenkürzel 1–9/Enter/Esc sind nirgends erklärt | kleiner Hinweis im Spiel oder in den Einstellungen |
 
 ### Backend
 | Prio | Punkt | Empfehlung |

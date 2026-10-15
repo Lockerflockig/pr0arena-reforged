@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Plan aufgeräumt
+
+**Ergebnis:** `PLAN.md` Abschnitt 4 zeigt nur noch Offenes (CI, Frontend-Tests, ts-rs, Images per Digest, Fokusfalle, Tastenkürzel, Rundentimer, Multi-Account-Erkennung, Verbindungslimits waren erledigt, standen aber noch drin). Neu aufgenommen: Startwerte der Münzen (E5), Handy-Test (L7), hochaufgelöste Kartenrückseiten (L8), `cargo fmt`, Punktesystem. Phasentabelle und Entscheidungen auf den aktuellen Stand gebracht. In `AUDIT.md` zwei veraltete Hinweise korrigiert.
+
+| Datei | Änderung |
+|---|---|
+| `PLAN.md` | Stand 2026-10-15, Abschnitt 4 neu. |
+| `AUDIT.md` | CSS-Hinweis und Tastenkürzel aktualisiert. |
+
+---
+
 ## Kartenrückseiten, Arena-Münzen und Meilensteine
 
 **Ergebnis:**

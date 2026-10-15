@@ -1,6 +1,6 @@
 # pr0arena – Umbauplan
 
-Stand: 2026-10-10 · Status: **Phasen 0–7 umgesetzt; offene Punkte in Abschnitt 4**
+Stand: 2026-10-15 · Status: **Phasen 0–8 umgesetzt, dazu Integrität und Kartenrückseiten; offene Punkte in Abschnitt 4**
 
 ## 0. Ausgangslage
 
@@ -192,7 +192,8 @@ Ein eigener kleiner Dienst, der die pr0data-API nachbaut: gleiche Endpunkte und 
 | 5 ✅ | Config/Secrets + Docker | Dev per Compose, Prod per Swarm-Stack mit Secrets | Start ohne Secret → Abbruch; keine Keys in Repo, Image oder Logs |
 | 6 ✅ | Frontend: Stores, GameBoard, EventPlayer, Lobby | Spieler- und Zuschauer-Ansicht vereint | Browser: Lobby → Spiel → Ende, Zuschauer parallel |
 | 7 ✅ | Deck-Editor, Historie, Admin anbinden; Altcode entfernen | Feature-Parität ohne Chaos | Durchklicken |
-| später | Rundentimer, Chaos-Rework | – | – |
+| 8 ✅ | Eigene Arena-API: Einstellungen, Ergebnisse in eigener DB, `/admin`, Export für pr0data | pr0data nur noch für Spielerdaten | WS- und Export-Tests |
+| danach ✅ | Rundentimer, Adventure (Chaos-Rework), Tickets, Integrität, Kartenrückseiten + Münzen | – | Tests je Funktion, siehe `CHANGES.md` |
 
 Backend und Frontend werden zusammen umgestellt, weil sich das Protokoll grundlegend ändert.
 
@@ -201,11 +202,11 @@ Backend und Frontend werden zusammen umgestellt, weil sich das Protokoll grundle
 ## 3. Entscheidungen
 | # | Frage | Entscheidung |
 |---|---|---|
-| A | Was sehen Zuschauer? | **Alles** (Hände, ausgespielte Karten sofort). Später: Multi-Account-Erkennung und/oder Spieler-Einstellung zum Verbergen |
+| A | Was sehen Zuschauer? | **Alles** (Hände, ausgespielte Karten sofort) – außer: Spieler hat „Karten vor Zuschauern verbergen“ an, oder der Zuschauer ist markiert bzw. mit einem Spieler verknüpft (Integrität) |
 | B | Secrets | **Docker Swarm Secrets** |
 | C | 2. Modus | **Supertrumpf** |
-| – | Chaos | vorerst raus, später Rework |
-| – | Rundentimer | später |
+| – | Chaos | als **Adventure** neu umgesetzt (interne Kennung `chaos`) |
+| – | Rundentimer | umgesetzt, Zeiten in den Spieleinstellungen |
 | – | JWT-Format | vorgegeben, nicht änderbar |
 
 ### Supertrumpf-Regeln (Modus `supertrumpf`)
@@ -283,15 +284,19 @@ Erkenntnisse aus den Varianten:
 
 Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte zeigen Tendenzen; echte Partien sollten nachjustiert werden.
 
-### Später
-- Rundentimer
-- Multi-Account-Erkennung (offen). Die Spieler-Einstellung „Karten vor Zuschauern verbergen“ ist umgesetzt (eigene SQLite `DATA_DIR/players.sqlite`).
+### Seitdem umgesetzt
+- Rundentimer (mit Autoplay bei verpasstem Zug).
+- Zuschauer: Spieler-Einstellung „Karten vor Zuschauern verbergen“ (`DATA_DIR/players.sqlite`).
+- Integrität: Verdachtsfälle zu Mehrfach-Accounts, markierte Konten (`DATA_DIR/integrity.sqlite`, Dev-Panel „Integrität“).
+- Tickets: „Problem melden“ für Spieler (`DATA_DIR/tickets.sqlite`, Dev-Panel „Tickets“).
+- Kartenrückseiten mit Arena-Münzen, Shop und Meilensteinen (`DATA_DIR/cardbacks.sqlite`, Dev-Panel „Kartenrückseiten“).
 
 ---
 
-## 4. Offene Punkte und nächste Schritte (Stand 2026-10-10)
+## 4. Offene Punkte und nächste Schritte (Stand 2026-10-15)
 
 Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Änderungen. Reihenfolge = Vorschlag.
+Erledigtes steht in `CHANGES.md`.
 
 ### 4.1 Entscheidungen (blockieren nichts, aber die Werte sind vorläufig)
 | # | Punkt | Stand |
@@ -300,42 +305,38 @@ Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Ände
 | E2 | **Unklare Karten** in `devapi/cards.json` | Bambi, Kreischfluch, vretippt (Platzhalter-Stats 0/1), SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 → manuell pflegen |
 | E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten |
 | E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | so lassen oder angleichen |
+| E5 | **Münzen und Meilensteine:** Startwerte (5 pro Spiel, +10 pro Sieg, Tageslimit 300, Preise 300/500) | im Dev-Panel änderbar; nach den ersten Wochen nachjustieren |
 
 ### 4.2 Vor dem Testserver / Livegang
 | # | Punkt | Woher |
 |---|---|---|
-| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (Antwortformate, JWT `iss`/`aud`, Modusnamen in der Historie, KI-Ergebnisse, `getrandomdeck`, Deck-Regeln) – z.B. zweites Backend mit echten Keys | AUDIT U1–U8 |
-| L2 | Deckname der KI: pr0data liefert in `getrandomdeck` evtl. kein `name` → Tooltip zeigt dann nur den Besitzer | neu |
-| L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr (Rahmen entfernt, Name enthält keine Variante). Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | neu |
-| ~~L4~~ | ~~Mobile-Variante des Spielbretts~~ – erledigt 2026-10-10 (Hochformat; Querformat und echte Geräte noch beim Gruppentest prüfen) | angekündigt, AUDIT |
+| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (Antwortformate, JWT `iss`/`aud`, `getrandomdeck`, Deck-Regeln, Import der alten Historie) – z.B. zweites Backend mit echten Keys. **Wartet auf einen pr0data-Key.** | AUDIT U1–U8 |
+| L2 | Deckname der KI: pr0data liefert in `getrandomdeck` evtl. kein `name` → Tooltip zeigt dann nur den Besitzer | L1 |
+| L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr. Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | L1 |
 | L5 | Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt. Sets/Werte über `backend/settings.toml` (eingehängt, `restart backend`) | neu |
-| L6 | Verbindungen pro IP im Reverse-Proxy begrenzen | AUDIT |
+| L7 | Mobile Ansicht auf echten Handys prüfen (Querformat, Fähigkeiten-Leiste, Kartenrückseiten-Dialog) | AUDIT |
+| L8 | Kartenrückseiten: Bilder aus dem Bogen sind klein (ca. 218 × 311) → hochaufgelöste Vorlagen einsetzen, sobald vorhanden | neu |
 
 ### 4.3 Qualität und Betrieb
 | Prio | Punkt | Woher |
 |---|---|---|
-| hoch | **CI**: `cargo test`, `cargo clippy`, `cargo audit`, `npm run build`, `npm audit --omit=dev` | AUDIT |
-| hoch | **Frontend-Tests** (Vitest für Stores, Playwright für Lobby → Spiel → Ende) | AUDIT |
-| hoch | **Protokoll-Typen generieren** (`ts-rs`) statt `protocol.ts` von Hand – zuletzt wieder von Hand ergänzt (`deck_name`) | AUDIT |
-| mittel | Basis-Images per Digest pinnen | AUDIT |
-| mittel | Dialoge: Fokusfalle und Fokus-Rückgabe | AUDIT |
-| niedrig | Tastenkürzel (1–9, Enter, Esc) im Spiel erklären | AUDIT |
-| niedrig | Fehlgeschlagene Ergebnismeldungen nachmelden statt nur loggen | AUDIT |
+| niedrig | Fehlgeschlagene Ergebnismeldungen nachholen statt nur loggen (Ergebnis-DB nicht schreibbar) | AUDIT |
+| niedrig | Sitzungs-Token in `localStorage` → HttpOnly-Cookie über nginx, falls Sicherheit wichtiger wird | AUDIT |
+| niedrig | CSP `img-src`/`connect-src` einschränken, sobald der Bild-Host feststeht | AUDIT |
+| niedrig | `cargo fmt --check` ist nicht sauber (ältere Dateien) und läuft nicht in der CI | neu |
 
 ### 4.4 Später (Features)
+- **Punktesystem** (Saison-/Ranglistenpunkte). Vorbereitet: Spiele mit markierten Konten zählen nicht (`hub.counting()`, `integrity.is_flagged()`).
+- **Mehr für Münzen:** weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
 - **Kartenwerte anpassbar machen (Balancing).** Test läuft (2026-10-10) für Classic Common/Common-Holo: `frontend/src/cardLayouts.ts` + `StatOverlay.vue`. Offen:
   - Vermessen: Classic Common, Allstars/U6 Heroes/Unbreakable Bonds (alle Versionen außer Gold), U1L Common. Noch offen: Classic Rainbow/Semi-Rare, U1L Rainbow/Semi-Rare, U6 Gold.
   - **Artworks und Promos:** meist Einzelstücke mit eigener Anordnung → Koordinaten je Karte (Eintrag mit genauem Dateinamen). Ein Klick-Werkzeug zum Markieren der Felder würde das stark beschleunigen.
   - **Signed:** von der Community neu gezeichnet, teils mit anderen Stats. Kein Overlay; als Werte gilt die Originalkarte (nicht signiert).
-  - Wo die Balancing-Werte herkommen: heute aus den Kartendaten (devapi `cards.json`). Für pr0data: dort ändern oder eigene Override-Datei im Backend.
+  - Wo die Balancing-Werte herkommen: heute aus den Kartendaten (devapi `cards.json`) plus Dev-Panel „Karten“. Für pr0data: dort ändern oder weiter die eigenen Werte im Backend.
   - Nur geänderte Werte überdecken (statt alle sechs) – dafür müsste der Client die aufgedruckten Werte kennen.
   - Deck-Editor und „Beste Karte“ zeigen noch die Bilder ohne Overlay.
   - CORS der echten Bildquelle prüfen (ohne CORS keine Farbmessung → Rückfallfarbe).
   - Schrift: Segoe UI gibt es nur unter Windows; auf anderen Systemen weicht die Schrift ab.
-- Rundentimer
-- Multi-Account-Erkennung (die Einstellung „Karten vor Zuschauern verbergen“ ist umgesetzt)
 - Persistente Spielstände (Neustart ohne Spielabbruch)
 - Sitzungen widerrufbar (Sperrliste)
-
-### 4.5 Aufräumen
-- `AUDIT.md`: Hinweis zu `@property`/`mask-composite` (Holo-Rand) ist veraltet, der Effekt ist entfernt.
+- Mehrfach-Accounts: Markierung später ggf. aus pr0data übernehmen (dort gibt es noch keinen Endpunkt)
