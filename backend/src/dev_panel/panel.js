@@ -258,6 +258,11 @@ async function save() {
   }
 }
 
+document.getElementById('save').addEventListener('click', save)
+document.getElementById('discard').addEventListener('click', () => {
+  pending.clear()
+  render()
+})
 window.addEventListener('beforeunload', (e) => {
   if (pending.size) e.preventDefault()
 })

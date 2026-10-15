@@ -30,6 +30,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Fehler behoben: Dev-Panel speicherte Einstellungen nicht mehr
+
+**Ergebnis:** Beim Entfernen des Buttons „pr0data neu laden“ waren versehentlich auch die Klick-Handler für „Speichern“ und „Verwerfen“ im Reiter „Einstellungen“ mit entfernt worden – die Buttons taten nichts. Wiederhergestellt. Neuer Ende-zu-Ende-Test: Wert im Dev-Panel ändern, speichern, gespeicherten Wert prüfen.
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/dev_panel/panel.js` | Handler für Speichern/Verwerfen wieder da. |
+| `frontend/e2e/arena.spec.ts` | Test „Dev-Panel: Einstellung ändern und speichern“. |
+
+---
+
 ## Review-Funde behoben; von pr0data nur noch die Sammlung
 
 **Ergebnis:**

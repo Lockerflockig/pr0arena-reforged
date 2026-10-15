@@ -368,3 +368,32 @@ test('Kartenlayouts: Wertfelder im Dev-Panel aufziehen und speichern', async ({ 
   expect(saved.boxes.REP.left).toBeCloseTo(saved.boxes.DIP.left, 1)
   expect(saved.aspect).toBeCloseTo(2 / 3, 2)
 })
+
+test('Dev-Panel: Einstellung ändern und speichern', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: admin,
+    data: { username: 'e2e-settings', password: 'e2e-passwort-123', rights: ['settings'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  const before = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-settings')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click()
+
+  const field = page.locator('.field', { hasText: 'Sekunden pro Zug' }).locator('input')
+  await field.fill('45')
+  await field.press('Tab')
+  await expect(page.getByText('1 ungespeicherte Änderung(en)')).toBeVisible()
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click()
+  await expect(page.getByText('1 ungespeicherte Änderung(en)')).toBeHidden()
+  const after = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
+  expect(after.turn_timer.seconds).toBe(45)
+  // Ausgangszustand für die anderen Tests wiederherstellen
+  const reset = await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
+  expect(reset.status()).toBe(200)
+})
