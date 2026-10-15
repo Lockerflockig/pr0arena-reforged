@@ -7,16 +7,16 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::accounts::{AccountError, AccountUpdate, Principal, RIGHTS, TOKEN_USER};
 use crate::assets::{AssetError, MAX_FILE_BYTES, MUSIC_SLOTS, SFX_SLOTS};
-use crate::{constant_time_eq, App};
+use crate::{App, constant_time_eq};
 
 const PAGE: &str = include_str!("dev_panel/index.html");
 const SCRIPT: &str = include_str!("dev_panel/panel.js");
@@ -43,10 +43,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/settings", get(settings).put(save_settings))
         .route("/dev/api/settings/reload", post(reload_settings))
         .route("/dev/api/assets", get(assets))
-        .route(
-            "/dev/api/assets/upload",
-            post(upload_asset).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + 1024)),
-        )
+        .route("/dev/api/assets/upload", post(upload_asset).layer(DefaultBodyLimit::max(MAX_FILE_BYTES + 1024)))
         .route("/dev/api/assets/files/:name", delete(delete_asset))
         .route("/dev/api/assets/manifest", put(save_manifest))
         .route("/dev/api/cards", get(cards_list))
@@ -95,19 +92,19 @@ fn settings_lines(old: &Value, new: &Value) -> (Vec<String>, Value) {
     leaf_changes(old, new, "", &mut changes);
     let schema = schema();
     let field = |path: &str| {
-        schema.as_array().into_iter().flatten().find_map(|g| {
-            g["fields"].as_array()?.iter().find(|f| f["path"] == path).map(|f| (g["title"].as_str().unwrap_or(""), f))
-        })
+        schema
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|g| g["fields"].as_array()?.iter().find(|f| f["path"] == path).map(|f| (g["title"].as_str().unwrap_or(""), f)))
     };
     let show = |f: Option<&Value>, v: &Value| -> String {
         match (f.map(|f| f["type"].as_str().unwrap_or("")), v) {
             (_, Value::Null) => "Standard".into(),
             (_, Value::Bool(b)) => if *b { "an" } else { "aus" }.into(),
-            (Some("enum"), Value::String(s)) => f
-                .and_then(|f| f["options"].as_array()?.iter().find(|o| o[0] == s.as_str()))
-                .and_then(|o| o[1].as_str())
-                .unwrap_or(s)
-                .into(),
+            (Some("enum"), Value::String(s)) => {
+                f.and_then(|f| f["options"].as_array()?.iter().find(|o| o[0] == s.as_str())).and_then(|o| o[1].as_str()).unwrap_or(s).into()
+            }
             (_, Value::String(s)) => s.clone(),
             (_, other) => other.to_string(),
         }
@@ -568,7 +565,12 @@ async fn create_account(State(app): State<Arc<App>>, headers: HeaderMap, Json(re
     }
 }
 
-async fn update_account(State(app): State<Arc<App>>, headers: HeaderMap, Path(name): Path<String>, Json(upd): Json<AccountUpdate>) -> Response {
+async fn update_account(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Json(upd): Json<AccountUpdate>,
+) -> Response {
     let me = match guard(&app, &headers, Need::Super) {
         Ok(p) => p,
         Err(r) => return r,
@@ -792,8 +794,11 @@ fn import_section(app: &App, section: &str, data: &Value, apply: bool) -> Result
             crate::patchnotes::validate(data)?;
             let before = app.hub.patchnotes.get();
             let count = |v: &Value| v.as_array().map_or(0, Vec::len);
-            let lines =
-                if &before == data { Vec::new() } else { vec![format!("Patchnotes: {} Einträge (bisher {})", count(data), count(&before))] };
+            let lines = if &before == data {
+                Vec::new()
+            } else {
+                vec![format!("Patchnotes: {} Einträge (bisher {})", count(data), count(&before))]
+            };
             if apply {
                 app.hub.patchnotes.set(data.clone())?;
             }
@@ -862,7 +867,8 @@ async fn tickets_list(State(app): State<Arc<App>>, headers: HeaderMap, Query(q):
     }
     match (app.hub.tickets.list(q.status, 500), app.hub.tickets.open_count()) {
         (Ok(tickets), Ok(open)) => {
-            let body = json!({ "tickets": tickets, "open": open, "persistent": app.hub.cfg.data_dir.as_deref().is_some_and(|d| !d.is_empty()) });
+            let body =
+                json!({ "tickets": tickets, "open": open, "persistent": app.hub.cfg.data_dir.as_deref().is_some_and(|d| !d.is_empty()) });
             ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
         }
         (Err(e), _) | (_, Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("Tickets nicht lesbar: {e}")),
@@ -876,12 +882,7 @@ struct ReportUpdate {
     note: String,
 }
 
-async fn ticket_update(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    Path(id): Path<i64>,
-    Json(u): Json<ReportUpdate>,
-) -> Response {
+async fn ticket_update(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(u): Json<ReportUpdate>) -> Response {
     let me = match guard(&app, &headers, Need::Right("tickets")) {
         Ok(p) => p,
         Err(r) => return r,
@@ -983,7 +984,12 @@ async fn integrity_unflag(State(app): State<Arc<App>>, headers: HeaderMap, Path(
     };
     match app.hub.integrity.unflag(user_id) {
         Ok(true) => {
-            app.hub.changelog.record(&me.username, "integrity", vec![format!("Markierung entfernt: {user_id}")], json!({ "user_id": user_id }));
+            app.hub.changelog.record(
+                &me.username,
+                "integrity",
+                vec![format!("Markierung entfernt: {user_id}")],
+                json!({ "user_id": user_id }),
+            );
             Json(json!({ "ok": true })).into_response()
         }
         Ok(false) => error(StatusCode::NOT_FOUND, "Konto ist nicht markiert"),
@@ -1166,7 +1172,12 @@ async fn cardbacks_grant(State(app): State<Arc<App>>, headers: HeaderMap, Path(u
     match app.hub.cardbacks.grant(user_id, &r.id, &format!("admin:{}", me.username)) {
         Ok(new) => {
             if new {
-                app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Rückseite {} an {user_id} vergeben", r.id)], json!({ "user_id": user_id }));
+                app.hub.changelog.record(
+                    &me.username,
+                    "cardbacks",
+                    vec![format!("Rückseite {} an {user_id} vergeben", r.id)],
+                    json!({ "user_id": user_id }),
+                );
             }
             Json(json!({ "ok": true, "new": new })).into_response()
         }
@@ -1181,7 +1192,12 @@ async fn cardbacks_revoke(State(app): State<Arc<App>>, headers: HeaderMap, Path(
     };
     match app.hub.cardbacks.revoke(user_id, &r.id) {
         Ok(true) => {
-            app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Rückseite {} von {user_id} entfernt", r.id)], json!({ "user_id": user_id }));
+            app.hub.changelog.record(
+                &me.username,
+                "cardbacks",
+                vec![format!("Rückseite {} von {user_id} entfernt", r.id)],
+                json!({ "user_id": user_id }),
+            );
             Json(json!({ "ok": true })).into_response()
         }
         Ok(false) => error(StatusCode::NOT_FOUND, "Diese Rückseite hat der Spieler nicht (oder sie ist Standard)"),
@@ -1253,7 +1269,11 @@ async fn save_patchnotes(State(app): State<Arc<App>>, headers: HeaderMap, Json(l
         return error(StatusCode::BAD_REQUEST, e);
     }
     let titles = |v: &Value| -> Vec<String> {
-        v.as_array().into_iter().flatten().map(|n| format!("{} ({})", n["title"].as_str().unwrap_or(""), n["date"].as_str().unwrap_or(""))).collect()
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| format!("{} ({})", n["title"].as_str().unwrap_or(""), n["date"].as_str().unwrap_or("")))
+            .collect()
     };
     let (old, new) = (titles(&before), titles(&list));
     let mut lines: Vec<String> = new.iter().filter(|t| !old.contains(t)).map(|t| format!("Patchnotes veröffentlicht: {t}")).collect();

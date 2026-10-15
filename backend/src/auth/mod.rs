@@ -1,3 +1,3 @@
 mod jwt;
 
-pub use jwt::{JwtValidator, JwtClaims, JwtUser, JwtError};
+pub use jwt::{JwtClaims, JwtError, JwtUser, JwtValidator};

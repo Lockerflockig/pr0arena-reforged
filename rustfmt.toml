@@ -1,0 +1,4 @@
+# Stil wie im bestehenden Code: breite Zeilen, kurze Ausdrücke bleiben einzeilig.
+# Gilt für backend/ und devapi/; die CI prüft das mit `cargo fmt --check`.
+max_width = 140
+use_small_heuristics = "Max"

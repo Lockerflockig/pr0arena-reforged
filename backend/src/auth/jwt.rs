@@ -1,4 +1,4 @@
-use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use serde::Deserialize;
 
 /// User data embedded in JWT
@@ -57,11 +57,7 @@ pub struct JwtValidator {
 impl JwtValidator {
     /// Create a new JWT validator with the given secret
     pub fn new(secret: &str, issuer: String, audience: String) -> Self {
-        Self {
-            secret: secret.as_bytes().to_vec(),
-            issuer,
-            audience
-        }
+        Self { secret: secret.as_bytes().to_vec(), issuer, audience }
     }
 
     /// Validate a JWT token and extract claims
@@ -72,20 +68,12 @@ impl JwtValidator {
         validation.set_issuer(std::slice::from_ref(&self.issuer));
         validation.set_audience(std::slice::from_ref(&self.audience));
 
-        let token_data = decode::<JwtClaims>(
-            token,
-            &DecodingKey::from_secret(&self.secret),
-            &validation,
-        )
-        .map_err(|e| {
-            match e.kind() {
-                jsonwebtoken::errors::ErrorKind::ExpiredSignature => JwtError::Expired,
-                jsonwebtoken::errors::ErrorKind::InvalidIssuer
-                | jsonwebtoken::errors::ErrorKind::InvalidAudience => {
-                    JwtError::ValidationFailed(e.to_string())
-                }
-                _ => JwtError::InvalidToken(e.to_string()),
+        let token_data = decode::<JwtClaims>(token, &DecodingKey::from_secret(&self.secret), &validation).map_err(|e| match e.kind() {
+            jsonwebtoken::errors::ErrorKind::ExpiredSignature => JwtError::Expired,
+            jsonwebtoken::errors::ErrorKind::InvalidIssuer | jsonwebtoken::errors::ErrorKind::InvalidAudience => {
+                JwtError::ValidationFailed(e.to_string())
             }
+            _ => JwtError::InvalidToken(e.to_string()),
         })?;
 
         Ok(token_data.claims)

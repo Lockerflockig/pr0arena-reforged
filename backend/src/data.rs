@@ -161,13 +161,7 @@ fn parse_stats(card_id: i64, values: Vec<ApiCombatValue>) -> Vec<Stat> {
 /// pr0data-Karte → Engine-Karte.
 pub fn to_template(card: ApiCard) -> CardTemplate {
     let stats = parse_stats(card.id, card.combat_values);
-    CardTemplate {
-        base_card_id: card.base_card_id as u32,
-        name: card.card_name,
-        image_url: card.image_url,
-        stats,
-        set: card.card_set,
-    }
+    CardTemplate { base_card_id: card.base_card_id as u32, name: card.card_name, image_url: card.image_url, stats, set: card.card_set }
 }
 
 #[cfg(test)]

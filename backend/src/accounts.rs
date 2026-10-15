@@ -9,11 +9,11 @@ use std::path::PathBuf;
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Rechte je Bereich (Kennung, Beschriftung)
 pub const RIGHTS: &[(&str, &str)] = &[
@@ -114,10 +114,7 @@ fn hash_password(password: &str) -> Result<String, AccountError> {
     let mut salt = [0u8; 16];
     rand::thread_rng().fill_bytes(&mut salt);
     let salt = SaltString::encode_b64(&salt).map_err(|e| AccountError::Invalid(e.to_string()))?;
-    Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
-        .map(|h| h.to_string())
-        .map_err(|e| AccountError::Invalid(e.to_string()))
+    Argon2::default().hash_password(password.as_bytes(), &salt).map(|h| h.to_string()).map_err(|e| AccountError::Invalid(e.to_string()))
 }
 
 fn check_rights(rights: &BTreeSet<String>) -> Result<(), AccountError> {
@@ -188,7 +185,8 @@ impl Accounts {
         let ok = if username == TOKEN_USER {
             crate::constant_time_eq(password.as_bytes(), admin_token.as_bytes())
         } else {
-            let hash = self.list.read().expect("accounts lock").iter().find(|a| a.username == username && !a.disabled).map(|a| a.hash.clone());
+            let hash =
+                self.list.read().expect("accounts lock").iter().find(|a| a.username == username && !a.disabled).map(|a| a.hash.clone());
             match hash {
                 Some(h) => PasswordHash::new(&h).is_ok_and(|ph| Argon2::default().verify_password(password.as_bytes(), &ph).is_ok()),
                 None => {
@@ -225,8 +223,7 @@ impl Accounts {
 
     pub fn create(&self, username: &str, password: &str, rights: BTreeSet<String>, superadmin: bool) -> Result<(), AccountError> {
         let name = username.trim();
-        let valid = (2..=30).contains(&name.len())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+        let valid = (2..=30).contains(&name.len()) && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
         if !valid {
             return Err(AccountError::Invalid("Name: 2–30 Zeichen, Buchstaben, Ziffern, _ - .".into()));
         }

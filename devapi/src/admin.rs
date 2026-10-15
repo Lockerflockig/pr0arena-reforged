@@ -7,16 +7,16 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use rand::RngCore;
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::{db_err, fail, image_url, require_login_password, AppState, CardDef, Shared, CARDS};
+use crate::{AppState, CARDS, CardDef, Shared, db_err, fail, image_url, require_login_password};
 
 const PAGE: &str = include_str!("../admin.html");
 const LOGIN_PAGE: &str = include_str!("../admin_login.html");
@@ -228,10 +228,8 @@ pub fn ensure_login_keys(db: &Connection) -> rusqlite::Result<()> {
         db.execute_batch("ALTER TABLE users ADD COLUMN login_key TEXT;")?;
     }
     db.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS users_login_key ON users(login_key);")?;
-    let missing: Vec<i64> = db
-        .prepare("SELECT id FROM users WHERE login_key IS NULL")?
-        .query_map([], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
+    let missing: Vec<i64> =
+        db.prepare("SELECT id FROM users WHERE login_key IS NULL")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     for id in missing {
         db.execute("UPDATE users SET login_key = ?1 WHERE id = ?2", params![random_key(), id])?;
     }
@@ -261,10 +259,7 @@ async fn backend(s: &AppState, method: reqwest::Method, path: &str, body: Option
     if let Some(body) = body {
         req = req.json(&body);
     }
-    let res = req
-        .send()
-        .await
-        .map_err(|e| fail(StatusCode::BAD_GATEWAY, format!("Backend nicht erreichbar: {e}")))?;
+    let res = req.send().await.map_err(|e| fail(StatusCode::BAD_GATEWAY, format!("Backend nicht erreichbar: {e}")))?;
     let status = res.status();
     if !status.is_success() {
         return Err(fail(StatusCode::BAD_GATEWAY, format!("Backend antwortet {status}")));
@@ -505,10 +500,7 @@ async fn update_card(State(s): State<Shared>, headers: HeaderMap, Path(id): Path
         let tx = db.transaction()?;
         let mut n = 0;
         for (unit, value) in &req.stats {
-            n += tx.execute(
-                "UPDATE base_card_stats SET value = ?1 WHERE base_card_id = ?2 AND unit = ?3",
-                params![value, id, unit],
-            )?;
+            n += tx.execute("UPDATE base_card_stats SET value = ?1 WHERE base_card_id = ?2 AND unit = ?3", params![value, id, unit])?;
         }
         tx.commit()?;
         Ok(n)
@@ -532,10 +524,8 @@ async fn history(State(s): State<Shared>, headers: HeaderMap) -> Response {
     let db = s.db.lock().unwrap();
     let result = (|| -> rusqlite::Result<Value> {
         let count: i64 = db.query_row("SELECT count(*) FROM match_results", [], |r| r.get(0))?;
-        let names: BTreeMap<i64, String> = db
-            .prepare("SELECT id, name FROM base_cards")?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<_, _>>()?;
+        let names: BTreeMap<i64, String> =
+            db.prepare("SELECT id, name FROM base_cards")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
         let card = |v: &Value| v.as_i64().and_then(|id| names.get(&id)).cloned().unwrap_or_else(|| format!("#{v}"));
         let rows: Vec<(i64, String, String)> = db
             .prepare("SELECT id, fought_at, payload FROM match_results ORDER BY id DESC LIMIT ?1")?

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 use crate::api::types::GameResult;
 
@@ -117,10 +117,7 @@ impl ResultStore {
 
     /// Für den Export an pr0data: Ergebnisse mit `id > after_id`, aufsteigend
     pub fn after(&self, after_id: i64, limit: usize) -> rusqlite::Result<Vec<GameResult>> {
-        self.rows(
-            "SELECT id, fought_at, payload FROM match_results WHERE id > ?1 ORDER BY id LIMIT ?2",
-            params![after_id, limit as i64],
-        )
+        self.rows("SELECT id, fought_at, payload FROM match_results WHERE id > ?1 ORDER BY id LIMIT ?2", params![after_id, limit as i64])
     }
 
     /// Einmalige Übernahme der bisherigen Historie (z.B. aus pr0data/devapi), nur in eine leere DB.

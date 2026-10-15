@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::data::OwnedCard;
 use crate::engine::{CardTemplate, Stat};
@@ -79,7 +79,8 @@ impl CardBalance {
         let Some(dir) = &self.dir else { return };
         let path = dir.join(file);
         let tmp = path.with_extension("tmp");
-        let result = std::fs::write(&tmp, serde_json::to_string(value).expect("JSON serialisierbar")).and_then(|_| std::fs::rename(&tmp, &path));
+        let result =
+            std::fs::write(&tmp, serde_json::to_string(value).expect("JSON serialisierbar")).and_then(|_| std::fs::rename(&tmp, &path));
         if let Err(e) = result {
             tracing::error!("{} nicht schreibbar ({e})", path.display());
         }
@@ -115,7 +116,8 @@ impl CardBalance {
         let mut changed = false;
         for c in cards.iter_mut() {
             let id = i64::from(c.base_card_id);
-            changed |= self.learn(id, CardInfo { name: c.name.clone(), image_url: c.image_url.clone(), set: c.set.clone(), base: base_of(&c.stats) });
+            changed |= self
+                .learn(id, CardInfo { name: c.name.clone(), image_url: c.image_url.clone(), set: c.set.clone(), base: base_of(&c.stats) });
             self.apply(id, &mut c.stats);
         }
         if changed {
@@ -130,7 +132,8 @@ impl CardBalance {
             // mehrere Varianten je Basiskarte: das zuerst gesehene Bild bleibt
             let known_image = self.catalog.read().expect("cards lock").get(&c.base_card_id).map(|i| i.image_url.clone());
             let image_url = known_image.unwrap_or_else(|| c.image_url.clone());
-            changed |= self.learn(c.base_card_id, CardInfo { name: c.name.clone(), image_url, set: c.set.clone(), base: base_of(&c.stats) });
+            changed |=
+                self.learn(c.base_card_id, CardInfo { name: c.name.clone(), image_url, set: c.set.clone(), base: base_of(&c.stats) });
             self.apply(c.base_card_id, &mut c.stats);
         }
         if changed {

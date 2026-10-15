@@ -142,8 +142,8 @@ impl Secrets {
 fn read_secret(name: &str) -> Result<Secret, ConfigError> {
     let file_var = format!("{name}_FILE");
     let path = var(&file_var).ok_or_else(|| ConfigError::MissingSecret(name.into()))?;
-    let value = std::fs::read_to_string(&path)
-        .map_err(|err| ConfigError::UnreadableSecret { name: name.into(), path: path.clone(), err })?;
+    let value =
+        std::fs::read_to_string(&path).map_err(|err| ConfigError::UnreadableSecret { name: name.into(), path: path.clone(), err })?;
     let value = value.trim();
     if value.is_empty() {
         return Err(ConfigError::EmptySecret(file_var));

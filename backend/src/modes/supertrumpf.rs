@@ -11,10 +11,10 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::engine::table::{compare, Table};
+use crate::engine::table::{Table, compare};
 use crate::engine::{
-    Action, AllowedAction, Card, CardTemplate, EndReason, Event, Game, GameMode, GameView,
-    ModeInfo, Outcome, Phase, RoundRecord, RuleError, Seat, SetupError, Viewer,
+    Action, AllowedAction, Card, CardTemplate, EndReason, Event, Game, GameMode, GameView, ModeInfo, Outcome, Phase, RoundRecord,
+    RuleError, Seat, SetupError, Viewer,
 };
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -30,8 +30,7 @@ impl Default for SupertrumpfConfig {
 }
 
 pub fn build(cfg: &serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError> {
-    let cfg: SupertrumpfConfig = serde_json::from_value(cfg.clone())
-        .map_err(|e| SetupError::InvalidConfig(format!("supertrumpf: {e}")))?;
+    let cfg: SupertrumpfConfig = serde_json::from_value(cfg.clone()).map_err(|e| SetupError::InvalidConfig(format!("supertrumpf: {e}")))?;
     if cfg.max_rounds == 0 {
         return Err(SetupError::InvalidConfig("supertrumpf: max_rounds muss > 0 sein".into()));
     }
@@ -128,9 +127,7 @@ impl SupertrumpfGame {
             [true, true] => Some(Outcome::draw(EndReason::OutOfCards)),
             [true, false] => Some(Outcome::win(Seat::Two, EndReason::OutOfCards)),
             [false, true] => Some(Outcome::win(Seat::One, EndReason::OutOfCards)),
-            [false, false] if self.t.round > self.cfg.max_rounds => {
-                Some(Outcome::by_score(self.t.scores(), EndReason::RoundLimit))
-            }
+            [false, false] if self.t.round > self.cfg.max_rounds => Some(Outcome::by_score(self.t.scores(), EndReason::RoundLimit)),
             [false, false] => None,
         };
 
@@ -146,9 +143,7 @@ impl SupertrumpfGame {
             return Vec::new();
         }
         match self.top(seat) {
-            Some(card) => vec![AllowedAction::ChooseStat {
-                stats: card.stats.iter().map(|s| s.name.clone()).collect(),
-            }],
+            Some(card) => vec![AllowedAction::ChooseStat { stats: card.stats.iter().map(|s| s.name.clone()).collect() }],
             None => Vec::new(),
         }
     }
@@ -263,10 +258,7 @@ mod tests {
         let other = g.t.turn.other();
         assert_eq!(g.apply(other, Action::ChooseStat { stat: stat_name(0) }), Err(RuleError::NotYourTurn));
         let turn = g.t.turn;
-        assert_eq!(
-            g.apply(turn, Action::ChooseStat { stat: "x".into() }),
-            Err(RuleError::UnknownStat("x".into()))
-        );
+        assert_eq!(g.apply(turn, Action::ChooseStat { stat: "x".into() }), Err(RuleError::UnknownStat("x".into())));
         assert_eq!(g.apply(turn, Action::Defend { card_id: crate::engine::CardId(0), ability: None }), Err(RuleError::ActionNotAllowed));
     }
 

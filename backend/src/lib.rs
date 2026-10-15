@@ -28,7 +28,7 @@ pub mod user_error;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -169,12 +169,7 @@ enum AdminEnd {
     Win1,
 }
 
-async fn admin_end(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    Path(game_id): Path<String>,
-    Json(result): Json<AdminEnd>,
-) -> Response {
+async fn admin_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(game_id): Path<String>, Json(result): Json<AdminEnd>) -> Response {
     use crate::engine::{EndReason, Outcome, Seat};
     if !is_admin(&app, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
@@ -185,9 +180,5 @@ async fn admin_end(
         AdminEnd::Win0 => Outcome::win(Seat::One, EndReason::Admin),
         AdminEnd::Win1 => Outcome::win(Seat::Two, EndReason::Admin),
     };
-    if app.hub.end_game(&game_id, outcome) {
-        StatusCode::NO_CONTENT.into_response()
-    } else {
-        StatusCode::NOT_FOUND.into_response()
-    }
+    if app.hub.end_game(&game_id, outcome) { StatusCode::NO_CONTENT.into_response() } else { StatusCode::NOT_FOUND.into_response() }
 }

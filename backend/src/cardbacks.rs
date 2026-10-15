@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 /// Was zählt bei einem Meilenstein
@@ -246,18 +246,17 @@ fn stat_key(metric: Metric, mode: Option<&str>, pvp_only: bool) -> String {
 /// Prüft eine Katalog-Angabe aus dem Dev-Panel
 pub fn validate(def: &CardBackDef) -> Result<(), CardBackError> {
     let bad = |m: &str| Err(CardBackError::Invalid(m.into()));
-    if def.id.is_empty() || def.id.len() > 40 || !def.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-') {
+    if def.id.is_empty()
+        || def.id.len() > 40
+        || !def.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    {
         return bad("ID: 1–40 Zeichen, nur a–z, 0–9, _ und -");
     }
     if def.name.trim().is_empty() || def.name.chars().count() > 40 {
         return bad("Name: 1–40 Zeichen");
     }
     let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) && !s.contains("..");
-    let image_ok = def
-        .image
-        .strip_prefix("/cardbacks/")
-        .or_else(|| def.image.strip_prefix("/live/files/"))
-        .is_some_and(safe);
+    let image_ok = def.image.strip_prefix("/cardbacks/").or_else(|| def.image.strip_prefix("/live/files/")).is_some_and(safe);
     if !image_ok {
         return bad("Bild: /cardbacks/<datei> oder /live/files/<datei>");
     }
@@ -317,9 +316,7 @@ impl CardBackStore {
                 Vec::new()
             })
             .into_iter()
-            .filter_map(|(id, p)| {
-                serde_json::from_str(&p).map_err(|e| tracing::warn!("Rückseite {id} nicht lesbar: {e}")).ok()
-            })
+            .filter_map(|(id, p)| serde_json::from_str(&p).map_err(|e| tracing::warn!("Rückseite {id} nicht lesbar: {e}")).ok())
             .collect();
         out.sort_by(|a, b| a.order.cmp(&b.order).then(a.id.cmp(&b.id)));
         out
@@ -376,11 +373,7 @@ impl CardBackStore {
     }
 
     fn coins_in(db: &Connection, user_id: i64) -> i64 {
-        db.query_row("SELECT coins FROM wallet WHERE user_id = ?1", [user_id], |r| r.get(0))
-            .optional()
-            .ok()
-            .flatten()
-            .unwrap_or(0)
+        db.query_row("SELECT coins FROM wallet WHERE user_id = ?1", [user_id], |r| r.get(0)).optional().ok().flatten().unwrap_or(0)
     }
 
     /// Münzen gutschreiben/abziehen (nie unter 0); gibt den neuen Stand zurück
@@ -405,7 +398,8 @@ impl CardBackStore {
     pub fn ledger(&self, user_id: i64, limit: usize) -> rusqlite::Result<Vec<LedgerEntry>> {
         let db = self.lock();
         let mut stmt = db.prepare("SELECT at, delta, reason FROM ledger WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2")?;
-        let rows = stmt.query_map(params![user_id, limit as i64], |r| Ok(LedgerEntry { at: r.get(0)?, delta: r.get(1)?, reason: r.get(2)? }))?;
+        let rows =
+            stmt.query_map(params![user_id, limit as i64], |r| Ok(LedgerEntry { at: r.get(0)?, delta: r.get(1)?, reason: r.get(2)? }))?;
         rows.collect()
     }
 
@@ -540,7 +534,10 @@ impl CardBackStore {
             }
             let have = stats.get(&stat_key(*metric, mode.as_deref(), *pvp_only)).copied().unwrap_or(0);
             if have >= *count as i64 {
-                db.execute("INSERT OR IGNORE INTO owned (user_id, back_id, source) VALUES (?1, ?2, 'milestone')", params![user_id, def.id])?;
+                db.execute(
+                    "INSERT OR IGNORE INTO owned (user_id, back_id, source) VALUES (?1, ?2, 'milestone')",
+                    params![user_id, def.id],
+                )?;
                 unlocked.push(def.id.clone());
             }
         }

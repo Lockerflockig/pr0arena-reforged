@@ -35,7 +35,9 @@ pub enum Action {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AllowedAction {
-    Mulligan { card_ids: Vec<CardId> },
+    Mulligan {
+        card_ids: Vec<CardId>,
+    },
     Attack {
         card_ids: Vec<CardId>,
         /// Fähigkeiten, die mit dem Angriff gerade einsetzbar sind
@@ -49,6 +51,10 @@ pub enum AllowedAction {
         #[ts(optional, as = "Option<Vec<String>>")]
         abilities: Vec<String>,
     },
-    ChooseStat { stats: Vec<String> },
-    Special { name: String },
+    ChooseStat {
+        stats: Vec<String>,
+    },
+    Special {
+        name: String,
+    },
 }

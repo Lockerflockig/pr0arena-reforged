@@ -15,11 +15,7 @@ use crate::engine::{GameMode, ModeInfo, SetupError};
 type Builder = fn(&serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError>;
 
 /// Alle bekannten Modi, in Anzeigereihenfolge.
-const MODES: &[(&str, Builder)] = &[
-    ("classic", classic::build),
-    ("supertrumpf", supertrumpf::build),
-    ("chaos", chaos::build),
-];
+const MODES: &[(&str, Builder)] = &[("classic", classic::build), ("supertrumpf", supertrumpf::build), ("chaos", chaos::build)];
 
 /// Die aktivierten Modi mit ihrer Konfiguration.
 pub struct Registry {
@@ -78,8 +74,8 @@ mod tests {
     use super::*;
     use crate::engine::testutil::{deck, random_action};
     use crate::engine::{Seat, Viewer};
-    use rand::rngs::StdRng;
     use rand::SeedableRng;
+    use rand::rngs::StdRng;
 
     fn all_modes() -> Registry {
         Registry::from_config(&BTreeMap::new()).unwrap()
@@ -147,10 +143,7 @@ mod tests {
                         }
                     }
 
-                    let actors: Vec<_> = Seat::BOTH
-                        .into_iter()
-                        .filter(|s| !game.view(Viewer::Player(*s)).allowed.is_empty())
-                        .collect();
+                    let actors: Vec<_> = Seat::BOTH.into_iter().filter(|s| !game.view(Viewer::Player(*s)).allowed.is_empty()).collect();
                     assert!(!actors.is_empty(), "{}: Spiel {seed} hängt – niemand darf handeln", info.id);
 
                     let seat = actors[rand::Rng::gen_range(&mut rng, 0..actors.len())];

@@ -8,10 +8,10 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::engine::table::{compare, Table};
+use crate::engine::table::{Table, compare};
 use crate::engine::{
-    Action, AllowedAction, CardTemplate, EndReason, Event, Game, GameMode, GameView, ModeInfo,
-    Outcome, Phase, RoundRecord, RuleError, Seat, SetupError, Viewer,
+    Action, AllowedAction, CardTemplate, EndReason, Event, Game, GameMode, GameView, ModeInfo, Outcome, Phase, RoundRecord, RuleError,
+    Seat, SetupError, Viewer,
 };
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -31,8 +31,7 @@ impl Default for ClassicConfig {
 }
 
 pub fn build(cfg: &serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError> {
-    let cfg: ClassicConfig = serde_json::from_value(cfg.clone())
-        .map_err(|e| SetupError::InvalidConfig(format!("classic: {e}")))?;
+    let cfg: ClassicConfig = serde_json::from_value(cfg.clone()).map_err(|e| SetupError::InvalidConfig(format!("classic: {e}")))?;
     if cfg.max_score == 0 || cfg.hand_size == 0 {
         return Err(SetupError::InvalidConfig("classic: max_score und hand_size müssen > 0 sein".into()));
     }
@@ -311,10 +310,7 @@ mod tests {
         assert_eq!(ev, vec![Event::Mulliganed { seat: Seat::One, count: 2 }]);
         assert_eq!(g.t.side(Seat::One).hand.len(), 3);
         assert_eq!(g.t.card_count(), 20);
-        assert_eq!(
-            g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }),
-            Err(RuleError::ActionNotAllowed)
-        );
+        assert_eq!(g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }), Err(RuleError::ActionNotAllowed));
     }
 
     #[test]
@@ -332,10 +328,7 @@ mod tests {
         let mut g = new_game(4);
         let s = g.t.turn;
         let id = g.t.side(s).hand[0].id;
-        assert_eq!(
-            g.apply(s, Action::Attack { card_id: id, stat: stat_name(0), ability: None }),
-            Err(RuleError::ActionNotAllowed)
-        );
+        assert_eq!(g.apply(s, Action::Attack { card_id: id, stat: stat_name(0), ability: None }), Err(RuleError::ActionNotAllowed));
     }
 
     #[test]

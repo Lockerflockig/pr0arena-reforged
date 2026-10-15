@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::{SinkExt, StreamExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-use pr0_arena::api::types::GameResult;
 use pr0_arena::api::ApiError;
+use pr0_arena::api::types::GameResult;
 use pr0_arena::auth::JwtValidator;
 use pr0_arena::config::{Config, Secret};
 use pr0_arena::data::{BotDeck, DataSource, DeckInfo, OwnedCard};
@@ -20,7 +20,7 @@ use pr0_arena::engine::{CardTemplate, Stat};
 use pr0_arena::hub::Hub;
 use pr0_arena::session::SessionSigner;
 use pr0_arena::settings::SettingsStore;
-use pr0_arena::{router, App};
+use pr0_arena::{App, router};
 
 const ISSUER: &str = "http://test";
 const JWT_SECRET: &str = "test-jwt-secret";
@@ -92,7 +92,14 @@ impl DataSource for FakeData {
         Ok(cards(deck_id as u32))
     }
     async fn random_deck(&self, _exclude_user: i64) -> Result<BotDeck, ApiError> {
-        Ok(BotDeck { deck_id: 990, deck_name: "Botdeck".into(), owner_id: 99, owner_name: "Botbesitzer".into(), owner_avatar: String::new(), cards: cards(99) })
+        Ok(BotDeck {
+            deck_id: 990,
+            deck_name: "Botdeck".into(),
+            owner_id: 99,
+            owner_name: "Botbesitzer".into(),
+            owner_avatar: String::new(),
+            cards: cards(99),
+        })
     }
     async fn match_history(&self) -> Result<Vec<GameResult>, ApiError> {
         Ok(self.results.lock().unwrap().clone())
@@ -178,8 +185,7 @@ fn jwt(user_id: i64, name: &str) -> String {
         "user": { "user_id": user_id, "username": name, "avatar": "", "token": "user-api-token" },
         "roles": ["user"], "iss": ISSUER, "aud": ISSUER, "iat": now, "nbf": now, "exp": now + 3600
     });
-    jsonwebtoken::encode(&Default::default(), &claims, &jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes()))
-        .unwrap()
+    jsonwebtoken::encode(&Default::default(), &claims, &jsonwebtoken::EncodingKey::from_secret(JWT_SECRET.as_bytes())).unwrap()
 }
 
 struct Client {
@@ -466,9 +472,22 @@ async fn second_login_replaces_first_connection() {
 async fn history_shows_only_own_games_not_bot_games_with_own_deck() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let result = |winner, loser, pvp, human| GameResult {
-        id: None, winner_id: winner, winner_username: None, winner_avatar: None, loser_id: loser,
-        loser_username: None, loser_avatar: None, winner_points: 5, loser_points: 1, fought_at: None,
-        winner_deck_id: 0, loser_deck_id: 0, gamemode: "classic".into(), pvp_flag: pvp, human_id: human, data: None,
+        id: None,
+        winner_id: winner,
+        winner_username: None,
+        winner_avatar: None,
+        loser_id: loser,
+        loser_username: None,
+        loser_avatar: None,
+        winner_points: 5,
+        loser_points: 1,
+        fought_at: None,
+        winner_deck_id: 0,
+        loser_deck_id: 0,
+        gamemode: "classic".into(),
+        pvp_flag: pvp,
+        human_id: human,
+        data: None,
     };
     {
         let r = &data.hub.get().unwrap().results;
@@ -627,9 +646,7 @@ async fn missed_turn_is_autoplayed_with_short_timer_until_player_acts_again() {
     // Wieder selbst handeln → beim nächsten Zug wieder volle Zeit
     let action = choose(&short["view"]).expect("Anna muss handeln");
     a.send(json!({ "type": "action", "action": action })).await;
-    let back = a
-        .expect_game(|g| g["players"][0]["turn_timer"]["missed"] == false && !g["players"][0]["turn_timer"].is_null())
-        .await;
+    let back = a.expect_game(|g| g["players"][0]["turn_timer"]["missed"] == false && !g["players"][0]["turn_timer"].is_null()).await;
     assert_eq!(back["players"][0]["turn_timer"]["total_ms"], 2000);
 }
 
@@ -715,8 +732,10 @@ async fn player_can_hide_own_hand_from_spectators() {
 async fn players_can_report_problems_with_limits() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
-    let report = |text: &str| json!({ "type": "report", "category": "player", "text": text, "reported_player": " Bert ",
-                                       "context": { "screen": "lobby", "user_agent": "Test" } });
+    let report = |text: &str| {
+        json!({ "type": "report", "category": "player", "text": text, "reported_player": " Bert ",
+                                       "context": { "screen": "lobby", "user_agent": "Test" } })
+    };
 
     a.send(report("kurz")).await;
     assert_eq!(a.expect("error").await["code"], "report_too_short");
@@ -750,7 +769,8 @@ async fn dev_panel_lists_and_updates_tickets_with_right() {
     // ohne Anmeldung kein Zugriff
     assert_eq!(http.get(&url).header("X-Admin", "1").send().await.unwrap().status(), 401);
     // Admin-Token = Superadmin
-    let list: Value = http.get(format!("{url}?status=open")).bearer_auth("admin").header("X-Admin", "1").send().await.unwrap().json().await.unwrap();
+    let list: Value =
+        http.get(format!("{url}?status=open")).bearer_auth("admin").header("X-Admin", "1").send().await.unwrap().json().await.unwrap();
     assert_eq!((list["open"].as_u64(), list["tickets"][0]["id"].as_i64()), (Some(1), Some(id)), "{list}");
 
     let res = http
@@ -764,7 +784,8 @@ async fn dev_panel_lists_and_updates_tickets_with_right() {
     assert_eq!(res.status(), 200);
     let t = &data.hub.get().unwrap().tickets.list(None, 10).unwrap()[0];
     assert_eq!((t.status.as_str(), t.note.as_str(), t.updated_by.as_deref()), ("closed", "behoben", Some("superadmin")));
-    let missing = http.put(format!("{url}/999")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "status": "open" })).send().await.unwrap();
+    let missing =
+        http.put(format!("{url}/999")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "status": "open" })).send().await.unwrap();
     assert_eq!(missing.status(), 404);
 }
 
@@ -795,7 +816,11 @@ async fn alt_account_spectating_own_game_sees_no_hands_and_is_marked() {
 
     alt.send(json!({ "type": "spectate", "game_id": game_id })).await;
     let v = alt.expect("game").await;
-    assert!(v["view"]["players"][0]["hand"].is_null() && v["view"]["players"][1]["hand"].is_null(), "keine Hände: {}", v["view"]["players"]);
+    assert!(
+        v["view"]["players"][0]["hand"].is_null() && v["view"]["players"][1]["hand"].is_null(),
+        "keine Hände: {}",
+        v["view"]["players"]
+    );
     other.send(json!({ "type": "spectate", "game_id": game_id })).await;
     let v = other.expect("game").await;
     assert!(v["view"]["players"][0]["hand"].is_array(), "unverdächtige Zuschauer sehen weiter alles");
@@ -825,9 +850,22 @@ async fn flagged_accounts_see_no_hands_and_their_games_do_not_count() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let hub = data.hub.get().unwrap();
     let result = |w: i64, l: i64| GameResult {
-        id: None, winner_id: w, winner_username: Some(format!("u{w}")), winner_avatar: None, loser_id: l,
-        loser_username: Some(format!("u{l}")), loser_avatar: None, winner_points: 5, loser_points: 0, fought_at: None,
-        winner_deck_id: w * 10, loser_deck_id: l * 10, gamemode: "classic".into(), pvp_flag: 1, human_id: None, data: None,
+        id: None,
+        winner_id: w,
+        winner_username: Some(format!("u{w}")),
+        winner_avatar: None,
+        loser_id: l,
+        loser_username: Some(format!("u{l}")),
+        loser_avatar: None,
+        winner_points: 5,
+        loser_points: 0,
+        fought_at: None,
+        winner_deck_id: w * 10,
+        loser_deck_id: l * 10,
+        gamemode: "classic".into(),
+        pvp_flag: 1,
+        human_id: None,
+        data: None,
     };
     // Main (1) farmt gegen Alt (5), außerdem ein normales Spiel 2 gegen 3
     for _ in 0..3 {
@@ -860,7 +898,12 @@ async fn dev_panel_integrity_flags_links_and_reviews() {
     let (addr, data) = start_with(cfg).await;
     let _main = login_on_device(addr, 1, "Main", "geteilt").await;
     let _alt = login_on_device(addr, 2, "Alt", "geteilt").await;
-    data.hub.get().unwrap().integrity.suspect(pr0_arena::integrity::SuspicionKind::SameDevice, "g1", (1, "Main"), (2, "Alt"), "Test").unwrap();
+    data.hub
+        .get()
+        .unwrap()
+        .integrity
+        .suspect(pr0_arena::integrity::SuspicionKind::SameDevice, "g1", (1, "Main"), (2, "Alt"), "Test")
+        .unwrap();
 
     let http = reqwest::Client::new();
     let base = format!("http://{addr}/dev/api/integrity");
@@ -871,7 +914,8 @@ async fn dev_panel_integrity_flags_links_and_reviews() {
     assert_eq!(links["links"][0]["shared"], json!(["device"]));
 
     // ohne Grund keine Markierung
-    let r = http.post(format!("{base}/flags")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "user_id": 2 })).send().await.unwrap();
+    let r =
+        http.post(format!("{base}/flags")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "user_id": 2 })).send().await.unwrap();
     assert_eq!(r.status(), 400);
     let r = http
         .post(format!("{base}/flags"))
@@ -887,7 +931,14 @@ async fn dev_panel_integrity_flags_links_and_reviews() {
     assert_eq!(overview["open"], 1);
 
     let id = overview["suspicions"][0]["id"].as_i64().unwrap();
-    let r = http.put(format!("{base}/suspicions/{id}")).bearer_auth("admin").header("X-Admin", "1").json(&json!({ "status": "confirmed" })).send().await.unwrap();
+    let r = http
+        .put(format!("{base}/suspicions/{id}"))
+        .bearer_auth("admin")
+        .header("X-Admin", "1")
+        .json(&json!({ "status": "confirmed" }))
+        .send()
+        .await
+        .unwrap();
     assert_eq!(r.status(), 200);
     let r = http.delete(format!("{base}/flags/2")).bearer_auth("admin").header("X-Admin", "1").send().await.unwrap();
     assert_eq!(r.status(), 200);
@@ -895,7 +946,6 @@ async fn dev_panel_integrity_flags_links_and_reviews() {
     assert!(overview["flags"].as_array().unwrap().is_empty());
     assert_eq!(overview["open"], 0);
 }
-
 
 // ==================== Kartenrückseiten & Münzen ====================
 
@@ -1028,7 +1078,8 @@ async fn dev_panel_edits_card_backs_rules_and_grants() {
     assert_eq!(r.status(), 200);
     let r = admin(http.post(format!("{base}/players/7/coins"))).json(&json!({ "delta": 50 })).send().await.unwrap();
     assert_eq!(r.status(), 400, "Grund fehlt");
-    let r = admin(http.post(format!("{base}/players/7/coins"))).json(&json!({ "delta": 50, "reason": "Turniersieg" })).send().await.unwrap();
+    let r =
+        admin(http.post(format!("{base}/players/7/coins"))).json(&json!({ "delta": 50, "reason": "Turniersieg" })).send().await.unwrap();
     assert_eq!(r.status(), 200);
     let p: Value = admin(http.get(format!("{base}/players/7"))).send().await.unwrap().json().await.unwrap();
     assert_eq!((p["coins"].as_i64(), p["owned"].clone()), (Some(50), json!(["event"])), "{p}");

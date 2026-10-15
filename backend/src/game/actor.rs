@@ -131,15 +131,31 @@ impl Outbox {
 
 #[derive(Debug)]
 pub enum GameCmd {
-    Action { user_id: i64, action: Action },
+    Action {
+        user_id: i64,
+        action: Action,
+    },
     /// Spieler hat (wieder) eine Verbindung
-    Attach { user_id: i64, outbox: Outbox },
+    Attach {
+        user_id: i64,
+        outbox: Outbox,
+    },
     /// Verbindung weg – nur wirksam, wenn `conn_id` die aktuelle ist
-    Detach { user_id: i64, conn_id: u64 },
-    Forfeit { user_id: i64 },
+    Detach {
+        user_id: i64,
+        conn_id: u64,
+    },
+    Forfeit {
+        user_id: i64,
+    },
     /// `blind`: Zuschauer sieht keine Hände (markiertes Konto oder mit einem Spieler verknüpft)
-    Spectate { outbox: Outbox, blind: bool },
-    Unspectate { conn_id: u64 },
+    Spectate {
+        outbox: Outbox,
+        blind: bool,
+    },
+    Unspectate {
+        conn_id: u64,
+    },
     /// Spiel von außen beenden (Admin, Herunterfahren)
     End(Outcome),
 }
@@ -363,10 +379,7 @@ impl GameActor {
         }
 
         if self.last_activity + self.cfg.idle_timeout <= now {
-            let stalling: Vec<Seat> = Seat::BOTH
-                .into_iter()
-                .filter(|s| !self.game.view(Viewer::Player(*s)).allowed.is_empty())
-                .collect();
+            let stalling: Vec<Seat> = Seat::BOTH.into_iter().filter(|s| !self.game.view(Viewer::Player(*s)).allowed.is_empty()).collect();
             let outcome = match stalling.as_slice() {
                 [one] => Outcome::win(one.other(), EndReason::Inactivity),
                 _ => Outcome::draw(EndReason::Aborted),
@@ -402,9 +415,7 @@ impl GameActor {
         let enabled = !self.cfg.turn_timeout.is_zero() && self.game.outcome().is_none();
         let (full, short) = (self.cfg.turn_timeout, self.cfg.turn_timeout_missed);
         for seat in Seat::BOTH {
-            let must_act = enabled
-                && !self.seats[seat.index()].who.is_bot()
-                && !self.game.view(Viewer::Player(seat)).allowed.is_empty();
+            let must_act = enabled && !self.seats[seat.index()].who.is_bot() && !self.game.view(Viewer::Player(seat)).allowed.is_empty();
             let s = &mut self.seats[seat.index()];
             if !must_act {
                 s.turn_due = None;
@@ -426,9 +437,7 @@ impl GameActor {
         let now = Instant::now();
         let info = |s: &SeatState| PlayerInfo {
             connected: s.who.is_bot() || s.conn.is_some(),
-            forfeits_in: s
-                .disconnected_at
-                .map(|t| (t + self.cfg.disconnect_grace).saturating_duration_since(now).as_secs()),
+            forfeits_in: s.disconnected_at.map(|t| (t + self.cfg.disconnect_grace).saturating_duration_since(now).as_secs()),
             turn_timer: s.turn_due.map(|t| TurnTimer {
                 remaining_ms: t.saturating_duration_since(now).as_millis() as u64,
                 total_ms: s.turn_total.as_millis() as u64,
@@ -490,9 +499,7 @@ impl GameActor {
         }
 
         let bot_must_act = self.game.outcome().is_none()
-            && Seat::BOTH
-                .into_iter()
-                .any(|s| self.seats[s.index()].who.is_bot() && !self.game.view(Viewer::Player(s)).allowed.is_empty());
+            && Seat::BOTH.into_iter().any(|s| self.seats[s.index()].who.is_bot() && !self.game.view(Viewer::Player(s)).allowed.is_empty());
         self.bot_due = bot_must_act.then(|| Instant::now() + self.cfg.bot_delay);
     }
 
@@ -545,7 +552,7 @@ impl GameActor {
 
     /// PvP sehr früh durch Aufgabe/Trennung beendet → Verdachtsfall (Punkte schieben?)
     fn check_suspicious_end(&self, outcome: &Outcome) {
-        use crate::integrity::{SuspicionKind, EARLY_END_ROUNDS};
+        use crate::integrity::{EARLY_END_ROUNDS, SuspicionKind};
         let Some((a, b)) = self.humans() else { return };
         let early = matches!(outcome.reason, EndReason::Forfeit | EndReason::Disconnect) && self.game.log().len() < EARLY_END_ROUNDS;
         let Some(winner) = outcome.winner.filter(|_| early) else { return };
@@ -559,7 +566,7 @@ impl GameActor {
 
     /// Dieselben zwei Konten spielen auffällig oft gegeneinander → ein Verdachtsfall pro Tag
     fn check_repeated_pair(&self) {
-        use crate::integrity::{SuspicionKind, REPEATED_PAIR_GAMES};
+        use crate::integrity::{REPEATED_PAIR_GAMES, SuspicionKind};
         let Some((a, b)) = self.humans() else { return };
         let Ok(n) = self.hub.results.pvp_count_between(a.0, b.0, 24) else { return };
         if n < REPEATED_PAIR_GAMES {

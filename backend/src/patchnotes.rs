@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::RwLock;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct PatchNotes {
     path: Option<PathBuf>,
@@ -20,8 +20,8 @@ pub fn validate(v: &Value) -> Result<(), String> {
     for (i, n) in list.iter().enumerate() {
         let n_ = i + 1;
         let date = n["date"].as_str().unwrap_or("");
-        let ok_date = date.len() == 10
-            && date.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
+        let ok_date =
+            date.len() == 10 && date.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
         if !ok_date {
             return Err(format!("Eintrag {n_}: Datum als JJJJ-MM-TT"));
         }

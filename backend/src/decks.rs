@@ -45,9 +45,7 @@ pub fn validate(
     let mut ids = HashSet::new();
     let mut bases = HashSet::new();
     for id in card_ids {
-        let card = base_of
-            .get(id)
-            .ok_or_else(|| UserError::new("card_not_owned", "Eine Karte gehört nicht zu deiner Sammlung"))?;
+        let card = base_of.get(id).ok_or_else(|| UserError::new("card_not_owned", "Eine Karte gehört nicht zu deiner Sammlung"))?;
         if !ids.insert(*id) {
             return Err(UserError::new("card_duplicate", format!("„{}“ ist doppelt im Deck", card.name)).with("card", &card.name));
         }
@@ -133,7 +131,15 @@ mod tests {
     use super::*;
 
     fn card(id: i64, base: i64) -> OwnedCard {
-        OwnedCard { id, base_card_id: base, name: format!("K{base}"), variant: None, image_url: String::new(), set: None, stats: Vec::new() }
+        OwnedCard {
+            id,
+            base_card_id: base,
+            name: format!("K{base}"),
+            variant: None,
+            image_url: String::new(),
+            set: None,
+            stats: Vec::new(),
+        }
     }
 
     const FREE: DeckRules = DeckRules { min_cards: 0, max_cards: 0, exact_cards: 0 };

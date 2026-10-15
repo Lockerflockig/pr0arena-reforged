@@ -1,7 +1,7 @@
 //! Hilfsfunktionen für Tests.
 
-use rand::seq::{IteratorRandom, SliceRandom};
 use rand::Rng;
+use rand::seq::{IteratorRandom, SliceRandom};
 
 use super::{Action, AllowedAction, CardTemplate, GameView, Stat};
 

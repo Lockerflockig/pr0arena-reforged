@@ -11,14 +11,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::types::GameResult;
 use crate::cardbacks::{CardBackView, CoinRules};
-use crate::user_error::UserError;
 use crate::data::{DeckInfo, OwnedCard};
 use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
 use crate::leaderboard::LeaderboardEntry;
 use crate::prefs::PlayerPrefs;
-use crate::tickets::{TicketCategory, TicketContext};
 use crate::settings::DeckRules;
+use crate::tickets::{TicketCategory, TicketContext};
+use crate::user_error::UserError;
 
 #[derive(Debug, Clone, Deserialize, ts_rs::TS)]
 #[ts(export)]
@@ -46,33 +46,49 @@ pub enum ClientMsg {
         vs_bot: bool,
     },
     QueueLeave,
-    Action { action: Action },
+    Action {
+        action: Action,
+    },
     Forfeit,
-    Spectate { game_id: String },
+    Spectate {
+        game_id: String,
+    },
     SpectateLeave,
     RefreshDecks,
     GetHistory,
     GetLeaderboard,
     // Deck-Editor
     GetCollection,
-    GetDeck { deck_id: i64 },
+    GetDeck {
+        deck_id: i64,
+    },
     SaveDeck {
         /// `None` = neues Deck
         deck_id: Option<i64>,
         name: String,
         card_ids: Vec<i64>,
     },
-    DeleteDeck { deck_id: i64 },
+    DeleteDeck {
+        deck_id: i64,
+    },
     /// Darf mit diesem Deck gerade gespielt werden? → `deck_check`
-    CheckDeck { deck_id: i64 },
+    CheckDeck {
+        deck_id: i64,
+    },
     /// Eigene Konto-Einstellungen speichern → `prefs`
-    SetPrefs { prefs: PlayerPrefs },
+    SetPrefs {
+        prefs: PlayerPrefs,
+    },
     /// Kartenrückseiten mit Besitz und Fortschritt → `card_backs`
     GetCardBacks,
     /// Im Shop kaufen → `card_backs`
-    BuyCardBack { id: String },
+    BuyCardBack {
+        id: String,
+    },
     /// Eigene Rückseite wählen (gilt ab dem nächsten Spiel) → `card_backs`
-    SelectCardBack { id: String },
+    SelectCardBack {
+        id: String,
+    },
     /// Problem melden (Fehler, Spieler, Sonstiges) → `report_received`
     Report {
         category: TicketCategory,

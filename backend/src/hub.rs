@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use rand::seq::SliceRandom;
 use rand::RngCore;
+use rand::seq::SliceRandom;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
@@ -20,18 +20,18 @@ use crate::bots::{self, DeckStats};
 use crate::cardbacks::{CardBackStore, GameRecord};
 use crate::cards::CardBalance;
 use crate::changelog::ChangeLog;
-use crate::patchnotes::PatchNotes;
-use crate::prefs::PrefsStore;
-use crate::integrity::{IntegrityStore, SuspicionKind};
-use crate::tickets::TicketStore;
-use crate::results::ResultStore;
 use crate::config::Config;
-use crate::user_error::UserError;
 use crate::data::{BotDeck, DataSource};
 use crate::engine::{Action, CardTemplate, EndReason, GameMode, Outcome};
 use crate::game::{ActorConfig, GameActor, GameCmd, Outbox, Participant};
+use crate::integrity::{IntegrityStore, SuspicionKind};
 use crate::net::protocol::{GameSummary, PlayerInfo, QueueEntry, ServerMsg, UserInfo};
+use crate::patchnotes::PatchNotes;
+use crate::prefs::PrefsStore;
+use crate::results::ResultStore;
 use crate::settings::{SettingsStore, TurnTimerSettings};
+use crate::tickets::TicketStore;
+use crate::user_error::UserError;
 
 struct UserEntry {
     info: UserInfo,
@@ -134,14 +134,13 @@ impl Hub {
         if results_path.is_none() {
             tracing::warn!("DATA_DIR nicht gesetzt – Spielergebnisse nur im Speicher, weg nach Neustart");
         }
-        let results = ResultStore::open(results_path.as_deref())
-            .unwrap_or_else(|e| panic!("Ergebnis-DB {results_path:?} nicht nutzbar: {e}"));
+        let results =
+            ResultStore::open(results_path.as_deref()).unwrap_or_else(|e| panic!("Ergebnis-DB {results_path:?} nicht nutzbar: {e}"));
         let prefs_path = data_dir.as_ref().map(|d| d.join("players.sqlite"));
-        let prefs = PrefsStore::open(prefs_path.as_deref())
-            .unwrap_or_else(|e| panic!("Spieler-DB {prefs_path:?} nicht nutzbar: {e}"));
+        let prefs = PrefsStore::open(prefs_path.as_deref()).unwrap_or_else(|e| panic!("Spieler-DB {prefs_path:?} nicht nutzbar: {e}"));
         let tickets_path = data_dir.as_ref().map(|d| d.join("tickets.sqlite"));
-        let tickets = TicketStore::open(tickets_path.as_deref())
-            .unwrap_or_else(|e| panic!("Ticket-DB {tickets_path:?} nicht nutzbar: {e}"));
+        let tickets =
+            TicketStore::open(tickets_path.as_deref()).unwrap_or_else(|e| panic!("Ticket-DB {tickets_path:?} nicht nutzbar: {e}"));
         let integrity_path = data_dir.as_ref().map(|d| d.join("integrity.sqlite"));
         let integrity = IntegrityStore::open(integrity_path.as_deref())
             .unwrap_or_else(|e| panic!("Integritäts-DB {integrity_path:?} nicht nutzbar: {e}"));
@@ -175,12 +174,7 @@ impl Hub {
 
     /// Registriert eine neue Verbindung. Eine ältere Verbindung desselben Users
     /// wird ersetzt (z.B. zweiter Tab). Läuft ein Spiel, wird neu angehängt.
-    pub fn connect(
-        &self,
-        info: UserInfo,
-        tx: mpsc::Sender<ServerMsg>,
-        overflow: std::sync::Arc<tokio::sync::Notify>,
-    ) -> Outbox {
+    pub fn connect(&self, info: UserInfo, tx: mpsc::Sender<ServerMsg>, overflow: std::sync::Arc<tokio::sync::Notify>) -> Outbox {
         let mut st = self.lock();
         st.next_conn += 1;
         let outbox = Outbox { conn_id: st.next_conn, tx, overflow };
@@ -253,18 +247,12 @@ impl Hub {
     // ==================== Lobby ====================
 
     fn lobby_msg(st: &State) -> ServerMsg {
-        let mut queue: Vec<(&Ticket, &UserEntry)> =
-            st.users.values().filter_map(|u| u.queued.as_ref().map(|t| (t, u))).collect();
+        let mut queue: Vec<(&Ticket, &UserEntry)> = st.users.values().filter_map(|u| u.queued.as_ref().map(|t| (t, u))).collect();
         queue.sort_by_key(|(t, _)| t.since);
         let mut games: Vec<GameSummary> = st
             .games
             .iter()
-            .map(|(id, g)| GameSummary {
-                game_id: id.clone(),
-                mode: g.mode.clone(),
-                players: g.players.clone(),
-                spectators: g.spectators,
-            })
+            .map(|(id, g)| GameSummary { game_id: id.clone(), mode: g.mode.clone(), players: g.players.clone(), spectators: g.spectators })
             .collect();
         games.sort_by(|a, b| a.game_id.cmp(&b.game_id));
         ServerMsg::Lobby {
@@ -314,10 +302,8 @@ impl Hub {
     pub fn queue_join(self: &Arc<Self>, user_id: i64, mode_id: String, deck_id: i64, vs_bot: bool) -> Result<(), UserError> {
         let snapshot = self.settings.get();
         let timer = snapshot.turn_timer;
-        let mode = snapshot
-            .registry
-            .get(&mode_id)
-            .ok_or_else(|| UserError::new("mode_unavailable", "Diesen Spielmodus gibt es gerade nicht"))?;
+        let mode =
+            snapshot.registry.get(&mode_id).ok_or_else(|| UserError::new("mode_unavailable", "Diesen Spielmodus gibt es gerade nicht"))?;
         if vs_bot && !snapshot.bots_enabled {
             return Err(UserError::new("bots_disabled", "Spiele gegen die KI sind gerade deaktiviert"));
         }
@@ -360,8 +346,7 @@ impl Hub {
                 }
                 self.broadcast_lobby(&st);
                 drop(st);
-                let seats =
-                    [Seat::Human { user_id: opp_id, deck_id: opp_deck }, Seat::Human { user_id, deck_id }];
+                let seats = [Seat::Human { user_id: opp_id, deck_id: opp_deck }, Seat::Human { user_id, deck_id }];
                 tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
             }
             None => {
@@ -492,13 +477,7 @@ impl Hub {
         match self.data.deck_cards(pick.deck_id).await {
             // Gelöschtes/leeres Deck → Fallback
             Ok(cards) if !cards.is_empty() => {
-                tracing::info!(
-                    "KI spielt Top-Deck {} von {} ({}:{})",
-                    pick.deck_id,
-                    pick.owner_name,
-                    pick.wins,
-                    pick.losses
-                );
+                tracing::info!("KI spielt Top-Deck {} von {} ({}:{})", pick.deck_id, pick.owner_name, pick.wins, pick.losses);
                 // Deckname steht nicht in der Historie → aus den Decks des Besitzers
                 let deck_name = match self.data.user_decks(pick.owner_id).await {
                     Ok(decks) => decks.into_iter().find(|d| d.id == pick.deck_id).map(|d| d.name),
@@ -525,7 +504,8 @@ impl Hub {
     /// PvP zwischen Konten mit gleicher IP oder gleichem Gerät → Verdachtsfall
     fn check_linked_players(&self, game_id: &str, a: &(i64, String), b: &(i64, String)) {
         for kind in self.integrity.shared(a.0, b.0).unwrap_or_default() {
-            let (k, what) = if kind == "ip" { (SuspicionKind::SameIp, "dieselbe IP") } else { (SuspicionKind::SameDevice, "dasselbe Gerät") };
+            let (k, what) =
+                if kind == "ip" { (SuspicionKind::SameIp, "dieselbe IP") } else { (SuspicionKind::SameDevice, "dasselbe Gerät") };
             if let Err(e) = self.integrity.suspect(k, game_id, (a.0, &a.1), (b.0, &b.1), &format!("PvP über {what}")) {
                 tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
             }
@@ -547,7 +527,9 @@ impl Hub {
         }
         results
             .into_iter()
-            .filter(|r| !flagged.contains(&r.winner_id) && !flagged.contains(&r.loser_id) && !r.human_id.is_some_and(|h| flagged.contains(&h)))
+            .filter(|r| {
+                !flagged.contains(&r.winner_id) && !flagged.contains(&r.loser_id) && !r.human_id.is_some_and(|h| flagged.contains(&h))
+            })
             .collect()
     }
 
@@ -673,15 +655,11 @@ impl Hub {
             turn_timeout_missed: timer.missed,
         };
         let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone());
-        let humans: Vec<(i64, String)> =
-            [&p1, &p2].iter().filter_map(|p| p.human_id().map(|id| (id, p.name().to_string()))).collect();
+        let humans: Vec<(i64, String)> = [&p1, &p2].iter().filter_map(|p| p.human_id().map(|id| (id, p.name().to_string()))).collect();
         if let [a, b] = humans.as_slice() {
             self.check_linked_players(&game_id, a, b);
         }
-        st.games.insert(
-            game_id,
-            GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans },
-        );
+        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans });
         self.broadcast_lobby(&st);
     }
 
@@ -720,15 +698,9 @@ impl Hub {
 
     fn game_tx(&self, user_id: i64) -> Result<mpsc::UnboundedSender<GameCmd>, UserError> {
         let st = self.lock();
-        let gid = st
-            .users
-            .get(&user_id)
-            .and_then(|u| u.game.clone())
-            .ok_or_else(|| UserError::new("not_in_game", "Du bist in keinem Spiel"))?;
-        st.games
-            .get(&gid)
-            .map(|g| g.tx.clone())
-            .ok_or_else(|| UserError::new("game_preparing", "Das Spiel wird noch vorbereitet"))
+        let gid =
+            st.users.get(&user_id).and_then(|u| u.game.clone()).ok_or_else(|| UserError::new("not_in_game", "Du bist in keinem Spiel"))?;
+        st.games.get(&gid).map(|g| g.tx.clone()).ok_or_else(|| UserError::new("game_preparing", "Das Spiel wird noch vorbereitet"))
     }
 
     pub fn action(&self, user_id: i64, action: Action) -> Result<(), UserError> {

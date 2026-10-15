@@ -13,17 +13,16 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::data::DataSource;
-use crate::user_error::UserError;
 use crate::engine::ModeInfo;
 use crate::modes::Registry;
+use crate::user_error::UserError;
 
 /// Funktionen, die für alle Spieler an- und abgeschaltet werden können (Standard: an).
 /// Ausgewertet im Frontend; die Beschriftungen stehen im Dev-Panel.
-pub const FEATURES: &[&str] =
-    &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview"];
+pub const FEATURES: &[&str] = &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview"];
 
 /// Aktuell gültige Einstellungen (unveränderlich, wird als Ganzes ersetzt).
 pub struct Snapshot {
@@ -69,9 +68,12 @@ impl DeckRules {
         let n = count as u32;
         if self.exact_cards > 0 {
             if n != self.exact_cards {
-                return Err(UserError::new("deck_size_exact", format!("Ein Deck muss genau {} Karten haben (jetzt {n})", self.exact_cards))
-                    .with("exact", self.exact_cards)
-                    .with("count", n));
+                return Err(UserError::new(
+                    "deck_size_exact",
+                    format!("Ein Deck muss genau {} Karten haben (jetzt {n})", self.exact_cards),
+                )
+                .with("exact", self.exact_cards)
+                .with("count", n));
             }
             return Ok(());
         }
@@ -156,9 +158,8 @@ impl SettingsStore {
             None => json!({}),
             Some(path) => match std::fs::read_to_string(path) {
                 Ok(text) => {
-                    let table: toml::Table = text
-                        .parse()
-                        .map_err(|e: toml::de::Error| SettingsError::File { path: path.into(), msg: e.to_string() })?;
+                    let table: toml::Table =
+                        text.parse().map_err(|e: toml::de::Error| SettingsError::File { path: path.into(), msg: e.to_string() })?;
                     serde_json::to_value(table).map_err(|e| SettingsError::File { path: path.into(), msg: e.to_string() })?
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -395,9 +396,7 @@ fn build_layers(file: &Value, api: Option<&Value>, overrides: &Value, source: &'
                 let Some(slot) = features.get_mut(name) else {
                     return Err(SettingsError::Invalid(format!("unbekannte Funktion „{name}“")));
                 };
-                *slot = on
-                    .as_bool()
-                    .ok_or_else(|| SettingsError::Invalid(format!("features.{name} muss true/false sein, nicht {on}")))?;
+                *slot = on.as_bool().ok_or_else(|| SettingsError::Invalid(format!("features.{name} muss true/false sein, nicht {on}")))?;
             }
         }
         _ => return Err(SettingsError::Invalid("[features] muss eine Tabelle sein".into())),
@@ -509,7 +508,9 @@ mod tests {
         assert!(exact.check(15).is_ok());
         assert!(DeckRules::default().check(1).is_ok());
 
-        for bad in [json!({ "min_cards": 20, "max_cards": 10 }), json!({ "exact_cards": 999 }), json!({ "min": 3 }), json!({ "max_cards": "x" })] {
+        for bad in
+            [json!({ "min_cards": 20, "max_cards": 10 }), json!({ "exact_cards": 999 }), json!({ "min": 3 }), json!({ "max_cards": "x" })]
+        {
             assert!(build(&json!({ "decks": bad }), None, "datei").is_err(), "{bad}");
         }
     }

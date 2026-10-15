@@ -8,7 +8,7 @@ use pr0_arena::data::{DataSource, Pr0Data};
 use pr0_arena::hub::Hub;
 use pr0_arena::session::SessionSigner;
 use pr0_arena::settings::SettingsStore;
-use pr0_arena::{router, App};
+use pr0_arena::{App, router};
 
 fn fail(msg: impl std::fmt::Display) -> ! {
     eprintln!("Start abgebrochen: {msg}");
@@ -40,9 +40,7 @@ async fn main() {
 
     // .env nur für nicht geheime Werte und *_FILE-Pfade (lokale Entwicklung)
     dotenvy::dotenv().ok();
-    tracing_subscriber::fmt()
-        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()))
-        .init();
+    tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into())).init();
 
     let cfg = Config::from_env().unwrap_or_else(|e| fail(e));
     let secrets = Secrets::from_files().unwrap_or_else(|e| fail(e));
@@ -55,8 +53,7 @@ async fn main() {
     }
     let settings = Arc::new(settings);
 
-    let data: Arc<dyn DataSource> =
-        Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
+    let data: Arc<dyn DataSource> = Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
     // Beim Start kann pr0data (bzw. devapi) noch nicht bereit sein → ein paar Versuche
     for attempt in 1..=5 {
         if settings.refresh(data.as_ref()).await {
@@ -122,17 +119,10 @@ async fn main() {
     if secrets.export_api_key.is_none() {
         tracing::info!("EXPORT_API_KEY_FILE nicht gesetzt – /api/export für pr0data ist aus");
     }
-    let app = Arc::new(App {
-        hub: hub.clone(),
-        jwt,
-        sessions,
-        admin_token: secrets.admin_token,
-        export_api_key: secrets.export_api_key,
-    });
+    let app = Arc::new(App { hub: hub.clone(), jwt, sessions, admin_token: secrets.admin_token, export_api_key: secrets.export_api_key });
 
-    let listener = tokio::net::TcpListener::bind(cfg.address())
-        .await
-        .unwrap_or_else(|e| fail(format!("{} nicht verfügbar: {e}", cfg.address())));
+    let listener =
+        tokio::net::TcpListener::bind(cfg.address()).await.unwrap_or_else(|e| fail(format!("{} nicht verfügbar: {e}", cfg.address())));
     tracing::info!("Arena-Server läuft auf {} (pr0data: {})", cfg.address(), cfg.api_base_url);
 
     axum::serve(listener, router(app).into_make_service_with_connect_info::<std::net::SocketAddr>())

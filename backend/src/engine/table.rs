@@ -69,16 +69,7 @@ impl Table {
 
         let turn = if rng.gen_bool(0.5) { Seat::One } else { Seat::Two };
 
-        Ok(Self {
-            sides,
-            phase,
-            turn,
-            round: 1,
-            stat: None,
-            log: Vec::new(),
-            outcome: None,
-            rng,
-        })
+        Ok(Self { sides, phase, turn, round: 1, stat: None, log: Vec::new(), outcome: None, rng })
     }
 
     pub fn side(&self, seat: Seat) -> &Side {
@@ -94,27 +85,15 @@ impl Table {
     }
 
     pub fn ensure_running(&self) -> Result<(), RuleError> {
-        if self.outcome.is_some() {
-            Err(RuleError::GameOver)
-        } else {
-            Ok(())
-        }
+        if self.outcome.is_some() { Err(RuleError::GameOver) } else { Ok(()) }
     }
 
     pub fn ensure_phase(&self, phase: Phase) -> Result<(), RuleError> {
-        if self.phase != phase {
-            Err(RuleError::ActionNotAllowed)
-        } else {
-            Ok(())
-        }
+        if self.phase != phase { Err(RuleError::ActionNotAllowed) } else { Ok(()) }
     }
 
     pub fn ensure_turn(&self, seat: Seat) -> Result<(), RuleError> {
-        if self.turn != seat {
-            Err(RuleError::NotYourTurn)
-        } else {
-            Ok(())
-        }
+        if self.turn != seat { Err(RuleError::NotYourTurn) } else { Ok(()) }
     }
 
     pub fn hand_contains(&self, seat: Seat, id: CardId) -> bool {
@@ -122,11 +101,7 @@ impl Table {
     }
 
     pub fn card_in_hand(&self, seat: Seat, id: CardId) -> Result<&Card, RuleError> {
-        self.side(seat)
-            .hand
-            .iter()
-            .find(|c| c.id == id)
-            .ok_or(RuleError::CardNotInHand)
+        self.side(seat).hand.iter().find(|c| c.id == id).ok_or(RuleError::CardNotInHand)
     }
 
     pub fn take_from_hand(&mut self, seat: Seat, id: CardId) -> Result<Card, RuleError> {
@@ -207,10 +182,7 @@ impl Table {
     /// Gesamtzahl aller Karten im Spiel (für Tests: es darf keine verloren gehen).
     #[cfg(test)]
     pub fn card_count(&self) -> usize {
-        self.sides
-            .iter()
-            .map(|s| s.hand.len() + s.deck.len() + s.played.iter().count())
-            .sum()
+        self.sides.iter().map(|s| s.hand.len() + s.deck.len() + s.played.iter().count()).sum()
     }
 }
 

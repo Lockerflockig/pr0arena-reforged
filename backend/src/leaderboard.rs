@@ -55,9 +55,7 @@ pub fn compute(results: &[GameResult]) -> Vec<LeaderboardEntry> {
     }
 
     let mut list: Vec<_> = by_user.into_values().collect();
-    list.sort_by(|a, b| {
-        b.wins.cmp(&a.wins).then(b.wins_vs_human.cmp(&a.wins_vs_human)).then(a.name.cmp(&b.name))
-    });
+    list.sort_by(|a, b| b.wins.cmp(&a.wins).then(b.wins_vs_human.cmp(&a.wins_vs_human)).then(a.name.cmp(&b.name)));
     list
 }
 

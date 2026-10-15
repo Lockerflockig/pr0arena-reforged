@@ -320,8 +320,8 @@ Erledigtes steht in `CHANGES.md`.
 | # | Punkt | Stand |
 |---|---|---|
 | E1 | **Adventure-Balance und Startvorteil** | entschieden 2026-10-15: +2 Energie pro kassiertem Punkt, 2. Spieler +1 Handkarte (siehe Abschnitt Adventure). Offen: mit Menschen nachprüfen. |
-| E2 | **Unklare Karten** in `devapi/cards.json` | Bambi, Kreischfluch, vretippt (Platzhalter-Stats 0/1), SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 → manuell pflegen |
-| E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten |
+| E2 | **Unklare Karten** in `devapi/cards.json` | Geklärt 2026-10-15: Bambi (Allstars) und vretippt (U1L) haben absichtlich überall 0, Kreischfluch (Allstars) überall 1. Offen: SirCumalot-Variante `_Folie19`, Overall-Abweichungen Oconna/ue40whatsapp, joghurtrucksack = Original 5.0 |
+| E3 | Weitere Kartenordner (`promo`, `signed`, unsortierte Promos) aufnehmen? | bisher nicht enthalten. **Signed** sind Unikate: jede signierte Karte gehört genau einem Spieler (ein Spieler kann mehrere haben) → eher Besitz-Information aus pr0data als eigener Kartenordner. Promos offen. |
 | E4 | Zoomfaktor kleiner Karten (gescannte Gegnerhand) 1,6 statt 1,2 | so lassen oder angleichen |
 | E5 | **Münzen und Meilensteine:** Startwerte (5 pro Spiel, +10 pro Sieg, Tageslimit 300, Preise 300/500) | im Dev-Panel änderbar; nach den ersten Wochen nachjustieren |
 
@@ -331,9 +331,9 @@ Erledigtes steht in `CHANGES.md`.
 | L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (Antwortformate, JWT `iss`/`aud`, `getrandomdeck`, Deck-Regeln, Import der alten Historie) – z.B. zweites Backend mit echten Keys. **Wartet auf einen pr0data-Key.** | AUDIT U1–U8 |
 | L2 | Deckname der KI: pr0data liefert in `getrandomdeck` evtl. kein `name` → Tooltip zeigt dann nur den Besitzer | L1 |
 | L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr. Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | L1 |
-| L5 | Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt. Sets/Werte über `backend/settings.toml` (eingehängt, `restart backend`) | neu |
-| L7 | Mobile Ansicht auf echten Handys prüfen (Querformat, Fähigkeiten-Leiste, Kartenrückseiten-Dialog) | AUDIT |
-| L8 | Kartenrückseiten: Bilder aus dem Bogen sind klein (ca. 218 × 311) → hochaufgelöste Vorlagen einsetzen, sobald vorhanden | neu |
+| L5 | *(testet der User später)* Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt. Sets/Werte über `backend/settings.toml` (eingehängt, `restart backend`) | neu |
+| L7 | *(testet der User später)* Mobile Ansicht auf echten Handys prüfen (Querformat, Fähigkeiten-Leiste, Kartenrückseiten-Dialog) | AUDIT |
+| L8 | *(später)* Kartenrückseiten: Bilder aus dem Bogen sind klein (ca. 218 × 311) → hochaufgelöste Vorlagen einsetzen, sobald vorhanden | neu |
 
 ### 4.3 Qualität und Betrieb
 | Prio | Punkt | Woher |
@@ -341,11 +341,9 @@ Erledigtes steht in `CHANGES.md`.
 | niedrig | Fehlgeschlagene Ergebnismeldungen nachholen statt nur loggen (Ergebnis-DB nicht schreibbar) | AUDIT |
 | niedrig | Sitzungs-Token in `localStorage` → HttpOnly-Cookie über nginx, falls Sicherheit wichtiger wird | AUDIT |
 | niedrig | CSP `img-src`/`connect-src` einschränken, sobald der Bild-Host feststeht | AUDIT |
-| niedrig | `cargo fmt --check` ist nicht sauber (ältere Dateien) und läuft nicht in der CI | neu |
 
 ### 4.4 Später (Features)
-- **Punktesystem** (Saison-/Ranglistenpunkte). Vorbereitet: Spiele mit markierten Konten zählen nicht (`hub.counting()`, `integrity.is_flagged()`).
-- **Mehr für Münzen:** weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
+- **Mehr für Münzen** (die Arena-Münzen sind das Punktesystem): weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
 - **Kartenwerte anpassbar machen (Balancing).** Test läuft (2026-10-10) für Classic Common/Common-Holo: `frontend/src/cardLayouts.ts` + `StatOverlay.vue`. Offen:
   - Vermessen: Classic Common, Allstars/U6 Heroes/Unbreakable Bonds (alle Versionen außer Gold), U1L Common. Noch offen: Classic Rainbow/Semi-Rare, U1L Rainbow/Semi-Rare, U6 Gold.
   - **Artworks und Promos:** meist Einzelstücke mit eigener Anordnung → Koordinaten je Karte (Eintrag mit genauem Dateinamen). Ein Klick-Werkzeug zum Markieren der Felder würde das stark beschleunigen.

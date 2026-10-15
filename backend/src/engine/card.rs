@@ -45,12 +45,6 @@ pub struct CardTemplate {
 
 impl CardTemplate {
     pub fn into_card(self, id: CardId) -> Card {
-        Card {
-            id,
-            base_card_id: self.base_card_id,
-            name: self.name,
-            image_url: self.image_url,
-            stats: self.stats,
-        }
+        Card { id, base_card_id: self.base_card_id, name: self.name, image_url: self.image_url, stats: self.stats }
     }
 }

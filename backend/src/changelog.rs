@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// So viele Einträge hält das Panel bereit (die Datei behält alle)
 const KEEP: usize = 1000;
@@ -55,11 +55,7 @@ impl ChangeLog {
         let at = now_ms();
         let entry = json!({ "id": at.max(last + 1), "at": at, "who": who, "area": area, "lines": lines, "details": details });
         if let Some(p) = &self.path {
-            let written = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(p)
-                .and_then(|mut f| writeln!(f, "{entry}"));
+            let written = std::fs::OpenOptions::new().create(true).append(true).open(p).and_then(|mut f| writeln!(f, "{entry}"));
             if let Err(e) = written {
                 tracing::error!("Änderungsprotokoll {} nicht schreibbar ({e})", p.display());
             }

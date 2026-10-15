@@ -19,13 +19,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, Query, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 mod admin;
 
@@ -101,22 +101,14 @@ fn require_login_password(state: &AppState, headers: &HeaderMap) -> Option<Respo
     if ok {
         None
     } else {
-        Some((
-            StatusCode::UNAUTHORIZED,
-            [(header::WWW_AUTHENTICATE, "Basic realm=\"pr0arena devapi\"")],
-            "Passwort nötig",
-        )
-            .into_response())
+        Some((StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"pr0arena devapi\"")], "Passwort nötig").into_response())
     }
 }
 
 /// Liest ein Secret aus `<NAME>_FILE` (Docker Secret) oder `<NAME>`.
 fn secret(name: &str) -> String {
     if let Ok(path) = std::env::var(format!("{name}_FILE")) {
-        return std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("{name}_FILE ({path}) nicht lesbar: {e}"))
-            .trim()
-            .to_string();
+        return std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}_FILE ({path}) nicht lesbar: {e}")).trim().to_string();
     }
     std::env::var(name).unwrap_or_else(|_| panic!("{name} oder {name}_FILE muss gesetzt sein"))
 }
@@ -132,9 +124,7 @@ type Shared = Arc<AppState>;
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()))
-        .init();
+    tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into())).init();
 
     let cfg = Config::from_env();
     let mut db = Connection::open(&cfg.db_path).expect("DB öffnen");
@@ -218,37 +208,22 @@ struct CardStats {
 }
 
 /// Reihenfolge der Varianten im Deck-Editor (die erste kommt in die Startdecks); unbekannte danach alphabetisch
-const VARIANT_ORDER: [&str; 9] = [
-    "common",
-    "common_holo",
-    "semi_rare",
-    "semi_rare_holo",
-    "rainbow_rare",
-    "rainbow_rare_holo",
-    "gold",
-    "artwork",
-    "artwork_holo",
-];
+const VARIANT_ORDER: [&str; 9] =
+    ["common", "common_holo", "semi_rare", "semi_rare_holo", "rainbow_rare", "rainbow_rare_holo", "gold", "artwork", "artwork_holo"];
 
 /// Basiskarten, Stats und Varianten aus `cards.json`. Jeder User besitzt jede Variante einmal.
 /// Startdecks: Testspieler1 Basiskarten 1-15, Testspieler2 6-20 (Überschneidung gewollt), jeweils die erste Variante.
 fn seed_cards(db: &mut Connection) -> Result<(), Box<dyn std::error::Error>> {
     let cards: Vec<CardDef> = serde_json::from_str(CARDS)?;
     let tx = db.transaction()?;
-    let users: Vec<i64> = tx
-        .prepare("SELECT id FROM users ORDER BY id")?
-        .query_map([], |r| r.get(0))?
-        .collect::<Result<_, _>>()?;
+    let users: Vec<i64> = tx.prepare("SELECT id FROM users ORDER BY id")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
 
     for (i, card) in cards.iter().enumerate() {
         let base_id = i as i64 + 1;
         tx.execute("INSERT INTO base_cards (id, name, card_set) VALUES (?1, ?2, ?3)", params![base_id, card.name, card.set])?;
         let s = &card.stats;
         for (unit, value) in [("REP", s.rep), ("DIP", s.dip), ("AGG", s.agg), ("END", s.end), ("TAC", s.tac), ("ACT", s.act)] {
-            tx.execute(
-                "INSERT INTO base_card_stats (base_card_id, unit, value) VALUES (?1, ?2, ?3)",
-                params![base_id, unit, value],
-            )?;
+            tx.execute("INSERT INTO base_card_stats (base_card_id, unit, value) VALUES (?1, ?2, ?3)", params![base_id, unit, value])?;
         }
         let mut versions: Vec<_> = card.versions.iter().collect();
         versions.sort_by_key(|(v, _)| (VARIANT_ORDER.iter().position(|o| *o == v.as_str()).unwrap_or(usize::MAX), v.as_str()));
@@ -347,15 +322,9 @@ async fn login_page(State(s): State<Shared>, headers: HeaderMap) -> Response {
     }
     let db = s.db.lock().unwrap();
     let mut stmt = db.prepare("SELECT id, username FROM users ORDER BY id").unwrap();
-    let users: Vec<(i64, String)> = stmt
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-        .unwrap()
-        .filter_map(Result::ok)
-        .collect();
-    let buttons: String = users
-        .iter()
-        .map(|(id, name)| format!(r#"<a class="btn" href="/login/{id}">{}</a>"#, escape_html(name)))
-        .collect();
+    let users: Vec<(i64, String)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().filter_map(Result::ok).collect();
+    let buttons: String =
+        users.iter().map(|(id, name)| format!(r#"<a class="btn" href="/login/{id}">{}</a>"#, escape_html(name))).collect();
     Html(format!(
         r#"<!doctype html><meta charset="utf-8"><title>pr0arena devapi</title>
 <style>body{{font-family:sans-serif;background:#161618;color:#f2f5f4;display:grid;place-items:center;height:100vh;margin:0}}
@@ -400,13 +369,8 @@ async fn login(State(s): State<Shared>, Path(user_id): Path<i64>, headers: Heade
 
 /// Persönlicher Link: der Schlüssel ist das Geheimnis, deshalb ohne Login-Passwort
 async fn login_by_link(State(s): State<Shared>, Path(key): Path<String>) -> Response {
-    let user_id: Option<i64> = s
-        .db
-        .lock()
-        .unwrap()
-        .query_row("SELECT id FROM users WHERE login_key = ?1", [&key], |r| r.get(0))
-        .optional()
-        .unwrap_or(None);
+    let user_id: Option<i64> =
+        s.db.lock().unwrap().query_row("SELECT id FROM users WHERE login_key = ?1", [&key], |r| r.get(0)).optional().unwrap_or(None);
     match user_id {
         Some(id) => issue_login(&s, id),
         None => (StatusCode::NOT_FOUND, "Login-Link ungültig oder zurückgezogen").into_response(),
@@ -417,11 +381,9 @@ async fn login_by_link(State(s): State<Shared>, Path(key): Path<String>) -> Resp
 fn issue_login(s: &AppState, user_id: i64) -> Response {
     let user = {
         let db = s.db.lock().unwrap();
-        db.query_row(
-            "SELECT id, username, avatar, token FROM users WHERE id = ?1",
-            [user_id],
-            |r| Ok(JwtUser { user_id: r.get(0)?, username: r.get(1)?, avatar: r.get(2)?, token: r.get(3)? }),
-        )
+        db.query_row("SELECT id, username, avatar, token FROM users WHERE id = ?1", [user_id], |r| {
+            Ok(JwtUser { user_id: r.get(0)?, username: r.get(1)?, avatar: r.get(2)?, token: r.get(3)? })
+        })
         .optional()
     };
     let user = match user {
@@ -430,10 +392,7 @@ fn issue_login(s: &AppState, user_id: i64) -> Response {
         Err(e) => return db_err(e),
     };
 
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
     let claims = Claims {
         user,
         roles: vec!["user".into()],
@@ -458,12 +417,11 @@ fn issue_login(s: &AppState, user_id: i64) -> Response {
 /// Kartenbild aus `CARD_IMAGES_DIR`. Ausgeliefert werden nur Pfade, die in `card_variants` stehen.
 async fn card_image(State(s): State<Shared>, Path(path): Path<String>) -> Response {
     let Some(dir) = &s.cfg.images_dir else { return StatusCode::NOT_FOUND.into_response() };
-    let known: bool = s
-        .db
-        .lock()
-        .unwrap()
-        .query_row("SELECT count(*) > 0 FROM card_variants WHERE image_path = ?1", [&path], |r| r.get(0))
-        .unwrap_or(false);
+    let known: bool =
+        s.db.lock()
+            .unwrap()
+            .query_row("SELECT count(*) > 0 FROM card_variants WHERE image_path = ?1", [&path], |r| r.get(0))
+            .unwrap_or(false);
     if !known {
         return StatusCode::NOT_FOUND.into_response();
     }
@@ -500,14 +458,8 @@ async fn placeholder_image(State(s): State<Shared>, Path(file): Path<String>) ->
     let Some(id) = file.strip_suffix(".svg").and_then(|n| n.parse::<i64>().ok()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let name: Option<String> = s
-        .db
-        .lock()
-        .unwrap()
-        .query_row("SELECT name FROM base_cards WHERE id = ?1", [id], |r| r.get(0))
-        .optional()
-        .ok()
-        .flatten();
+    let name: Option<String> =
+        s.db.lock().unwrap().query_row("SELECT name FROM base_cards WHERE id = ?1", [id], |r| r.get(0)).optional().ok().flatten();
     let Some(name) = name else { return StatusCode::NOT_FOUND.into_response() };
 
     let hue = (id * 47) % 360;
@@ -541,8 +493,8 @@ async fn get_settings(State(s): State<Shared>, headers: HeaderMap) -> ApiResult 
     require_server_key(&s, &headers)?;
     let db = s.db.lock().unwrap();
     let payload: String = db.query_row("SELECT payload FROM settings WHERE id = 1", [], |r| r.get(0)).map_err(db_err)?;
-    let settings: Value = serde_json::from_str(&payload)
-        .map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, format!("settings kein gültiges JSON: {e}")))?;
+    let settings: Value =
+        serde_json::from_str(&payload).map_err(|e| fail(StatusCode::INTERNAL_SERVER_ERROR, format!("settings kein gültiges JSON: {e}")))?;
     Ok(ok("getsettings", settings))
 }
 
@@ -597,17 +549,14 @@ fn deck_cards(db: &Connection, cfg: &Config, deck_id: i64) -> rusqlite::Result<V
            JOIN base_cards bc ON bc.id = cv.base_card_id
           WHERE dc.deck_id = ?1 ORDER BY uc.id",
     )?;
-    let rows: Vec<(i64, i64, String, String, String)> = stmt
-        .query_map([deck_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
-        .collect::<Result<_, _>>()?;
+    let rows: Vec<(i64, i64, String, String, String)> =
+        stmt.query_map([deck_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?.collect::<Result<_, _>>()?;
 
     let mut stats = db.prepare("SELECT unit, value FROM base_card_stats WHERE base_card_id = ?1 ORDER BY rowid")?;
     rows.into_iter()
         .map(|(id, base_id, name, image, set)| {
             let combat_values: Vec<Value> = stats
-                .query_map([base_id], |r| {
-                    Ok(json!({ "unit": r.get::<_, String>(0)?, "value": r.get::<_, i64>(1)?.to_string() }))
-                })?
+                .query_map([base_id], |r| Ok(json!({ "unit": r.get::<_, String>(0)?, "value": r.get::<_, i64>(1)?.to_string() })))?
                 .collect::<Result<_, _>>()?;
             Ok(json!({ "id": id, "card_name": name, "base_card_id": base_id, "card_set": set,
                        "image_url": image_url(cfg, base_id, &image), "combat_values": combat_values }))
@@ -652,12 +601,11 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
     let mut values: HashMap<i64, Vec<Value>> = HashMap::new();
     db.prepare("SELECT base_card_id, unit, value FROM base_card_stats ORDER BY rowid")
         .and_then(|mut st| {
-            st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?
-                .try_for_each(|row| {
-                    let (base_id, unit, value) = row?;
-                    values.entry(base_id).or_default().push(json!({ "unit": unit, "value": value.to_string() }));
-                    Ok(())
-                })
+            st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?.try_for_each(|row| {
+                let (base_id, unit, value) = row?;
+                values.entry(base_id).or_default().push(json!({ "unit": unit, "value": value.to_string() }));
+                Ok(())
+            })
         })
         .map_err(db_err)?;
     let mut stmt = db
@@ -752,8 +700,7 @@ async fn save_user_deck(State(s): State<Shared>, headers: HeaderMap, Json(req): 
         }
     };
     for card in &req.cards {
-        tx.execute("INSERT OR IGNORE INTO deck_cards (deck_id, user_card_id) VALUES (?1, ?2)", params![deck_id, card])
-            .map_err(db_err)?;
+        tx.execute("INSERT OR IGNORE INTO deck_cards (deck_id, user_card_id) VALUES (?1, ?2)", params![deck_id, card]).map_err(db_err)?;
     }
     tx.commit().map_err(db_err)?;
     Ok(ok("saveuserdeck", json!({ "status": "ok", "deck_id": deck_id })))

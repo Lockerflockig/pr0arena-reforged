@@ -8,7 +8,7 @@ use std::sync::RwLock;
 
 use rand::RngCore;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Größte Datei (Musik)
 pub const MAX_FILE_BYTES: usize = 40 * 1024 * 1024;
@@ -189,8 +189,8 @@ impl AssetStore {
         if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
             return Err(AssetError::Invalid(format!("Datei leer oder größer als {} MB", MAX_FILE_BYTES / 1024 / 1024)));
         }
-        let (kind, ext) = sniff(bytes)
-            .ok_or_else(|| AssetError::Invalid("nur Audio (mp3, ogg, wav, m4a, flac) und Bilder (png, jpg, webp)".into()))?;
+        let (kind, ext) =
+            sniff(bytes).ok_or_else(|| AssetError::Invalid("nur Audio (mp3, ogg, wav, m4a, flac) und Bilder (png, jpg, webp)".into()))?;
         let used: u64 = self.files()?.iter().map(|f| f.size).sum();
         if used + bytes.len() as u64 > MAX_TOTAL_BYTES {
             return Err(AssetError::Invalid("Speicher voll (1 GB) – erst Dateien löschen".into()));

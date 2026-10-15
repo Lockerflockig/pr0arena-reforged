@@ -10,12 +10,12 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures::{SinkExt, StreamExt};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 use tokio::time::Instant;
 
 use super::protocol::{ClientMsg, ServerMsg, UserInfo};
 use crate::game::Outbox;
-use crate::{decks, App};
+use crate::{App, decks};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
@@ -168,9 +168,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         Err(_) => Err(UserError::new("login_timeout", "Zeitüberschreitung bei der Anmeldung")),
     };
     let device = match &first {
-        Ok(ClientMsg::Authenticate { device, .. } | ClientMsg::Resume { device, .. }) => {
-            device.as_ref().filter(|d| d.len() <= 64).cloned()
-        }
+        Ok(ClientMsg::Authenticate { device, .. } | ClientMsg::Resume { device, .. }) => device.as_ref().filter(|d| d.len() <= 64).cloned(),
         _ => None,
     };
     let (user, session) = match first {
@@ -305,11 +303,7 @@ async fn send_decks(app: &App, user: &UserInfo, out: &Outbox) {
 /// Hat der User dieses Spiel selbst gespielt? Bei KI-Spielen steht die KI unter der
 /// ID des Deck-Besitzers – der hat aber nicht gespielt, nur `human_id` zählt.
 fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
-    if m.pvp_flag == 0 {
-        m.human_id == Some(user_id)
-    } else {
-        m.winner_id == user_id || m.loser_id == user_id
-    }
+    if m.pvp_flag == 0 { m.human_id == Some(user_id) } else { m.winner_id == user_id || m.loser_id == user_id }
 }
 
 /// Meldung eines Spielers speichern. Spieler, Zeit und laufendes Spiel trägt der Server ein –
@@ -323,7 +317,7 @@ fn report(
     reported_player: Option<String>,
     context: crate::tickets::TicketContext,
 ) -> Result<(), UserError> {
-    use crate::tickets::{clean, NewTicket, MAX_PER_HOUR, MAX_TEXT_CHARS, MIN_TEXT_CHARS};
+    use crate::tickets::{MAX_PER_HOUR, MAX_TEXT_CHARS, MIN_TEXT_CHARS, NewTicket, clean};
     let (text, reported_player) = clean(text, reported_player.as_deref()).map_err(|code| {
         let msg = match code {
             "report_too_short" => format!("Bitte beschreibe das Problem etwas genauer (mind. {MIN_TEXT_CHARS} Zeichen)"),
@@ -337,8 +331,7 @@ fn report(
         UserError::new("report_failed", "Die Meldung konnte nicht gespeichert werden – bitte später erneut versuchen")
     };
     if hub.tickets.recent_count(user.id).map_err(failed)? >= MAX_PER_HOUR {
-        return Err(UserError::new("too_many_reports", format!("Höchstens {MAX_PER_HOUR} Meldungen pro Stunde"))
-            .with("max", MAX_PER_HOUR));
+        return Err(UserError::new("too_many_reports", format!("Höchstens {MAX_PER_HOUR} Meldungen pro Stunde")).with("max", MAX_PER_HOUR));
     }
     let ticket = NewTicket {
         user_id: user.id,

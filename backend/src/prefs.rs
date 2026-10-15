@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 /// Einstellungen eines Spielers. Neue Felder immer mit `#[serde(default)]` – alte Einträge bleiben lesbar.
@@ -32,10 +32,8 @@ impl PrefsStore {
     /// Einstellungen des Users; unbekannt oder unlesbar → Standard
     pub fn get(&self, user_id: i64) -> PlayerPrefs {
         let db = self.db.lock().expect("Prefs-DB vergiftet");
-        let payload: Option<String> = db
-            .query_row("SELECT payload FROM player_prefs WHERE user_id = ?1", [user_id], |r| r.get(0))
-            .optional()
-            .unwrap_or_else(|e| {
+        let payload: Option<String> =
+            db.query_row("SELECT payload FROM player_prefs WHERE user_id = ?1", [user_id], |r| r.get(0)).optional().unwrap_or_else(|e| {
                 tracing::warn!("Einstellungen von {user_id} nicht lesbar: {e}");
                 None
             });

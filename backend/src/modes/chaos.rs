@@ -19,8 +19,8 @@ use serde_json::json;
 use super::classic::{BattleMods, ClassicConfig, ClassicGame};
 use crate::engine::table::Table;
 use crate::engine::{
-    Action, AllowedAction, CardTemplate, Event, Game, GameMode, GameView, ModeInfo, Outcome, Phase,
-    RoundRecord, RuleError, Seat, SetupError, Viewer,
+    Action, AllowedAction, CardTemplate, Event, Game, GameMode, GameView, ModeInfo, Outcome, Phase, RoundRecord, RuleError, Seat,
+    SetupError, Viewer,
 };
 
 pub const SCAN: &str = "scan";
@@ -104,8 +104,7 @@ impl Default for ChaosConfig {
 }
 
 pub fn build(cfg: &serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError> {
-    let cfg: ChaosConfig = serde_json::from_value(cfg.clone())
-        .map_err(|e| SetupError::InvalidConfig(format!("chaos: {e}")))?;
+    let cfg: ChaosConfig = serde_json::from_value(cfg.clone()).map_err(|e| SetupError::InvalidConfig(format!("chaos: {e}")))?;
     if cfg.max_score == 0 || cfg.hand_size == 0 || cfg.max_energy == 0 {
         return Err(SetupError::InvalidConfig("chaos: max_score, hand_size und max_energy müssen > 0 sein".into()));
     }
@@ -154,22 +153,12 @@ pub struct ChaosGame {
 
 impl ChaosGame {
     pub(crate) fn new(cfg: ChaosConfig, t: Table) -> Self {
-        let classic = ClassicConfig {
-            max_score: cfg.max_score,
-            hand_size: cfg.hand_size,
-            second_player_extra_cards: cfg.second_player_extra_cards,
-        };
+        let classic =
+            ClassicConfig { max_score: cfg.max_score, hand_size: cfg.hand_size, second_player_extra_cards: cfg.second_player_extra_cards };
         let mut energy = [cfg.start_energy; 2];
         let second = t.turn.other().index();
         energy[second] = (energy[second] + cfg.second_player_energy).min(cfg.max_energy);
-        Self {
-            inner: ClassicGame::new(classic, t),
-            energy,
-            cfg,
-            mods: BattleMods::default(),
-            used: [None; 2],
-            scanned: [false; 2],
-        }
+        Self { inner: ClassicGame::new(classic, t), energy, cfg, mods: BattleMods::default(), used: [None; 2], scanned: [false; 2] }
     }
 
     fn cost(&self, ability: &str) -> Option<u32> {
@@ -498,7 +487,9 @@ mod tests {
     #[test]
     fn second_player_gets_extra_cards_and_energy() {
         let reg = crate::modes::Registry::from_config(
-            &[("chaos".to_string(), serde_json::json!({ "second_player_energy": 1, "second_player_extra_cards": 2 }))].into_iter().collect(),
+            &[("chaos".to_string(), serde_json::json!({ "second_player_energy": 1, "second_player_extra_cards": 2 }))]
+                .into_iter()
+                .collect(),
         )
         .unwrap();
         for seed in 0..20 {
@@ -625,7 +616,17 @@ mod balance {
 
     fn run_with(mode: &str, same_decks: bool, n: u64, cfg: serde_json::Value) -> Stats {
         let reg = Registry::from_config(&[(mode.to_string(), cfg)].into_iter().collect()).unwrap();
-        let mut st = Stats { starter_wins: 0, decided: 0, comebacks: 0, trailing: 0, comebacks1: 0, trailing1: 0, stronger_wins: 0, rounds: 0, uses: Default::default() };
+        let mut st = Stats {
+            starter_wins: 0,
+            decided: 0,
+            comebacks: 0,
+            trailing: 0,
+            comebacks1: 0,
+            trailing1: 0,
+            stronger_wins: 0,
+            rounds: 0,
+            uses: Default::default(),
+        };
         for seed in 0..n {
             let d1 = deck(20, (seed % 7 + 1) as u32);
             let d2 = if same_decks { d1.clone() } else { deck(20, (seed % 5 + 11) as u32) };
@@ -696,8 +697,17 @@ mod balance {
                         std::cmp::Ordering::Equal => "gleich",
                     };
                     let evs = g.apply(seat, a).unwrap();
-                    let used: Vec<String> = evs.iter().filter_map(|e| match e { Event::AbilityUsed { seat: s, ability } if *s == seat => Some(ability.clone()), _ => None }).collect();
-                    let won = evs.iter().find_map(|e| match e { Event::Battle { winner, blocked, .. } => Some(*winner == Some(seat) || (*blocked && *winner != Some(seat))), _ => None });
+                    let used: Vec<String> = evs
+                        .iter()
+                        .filter_map(|e| match e {
+                            Event::AbilityUsed { seat: s, ability } if *s == seat => Some(ability.clone()),
+                            _ => None,
+                        })
+                        .collect();
+                    let won = evs.iter().find_map(|e| match e {
+                        Event::Battle { winner, blocked, .. } => Some(*winner == Some(seat) || (*blocked && *winner != Some(seat))),
+                        _ => None,
+                    });
                     for u in used {
                         let e = stats.entry(format!("{u:9} {lage}")).or_default();
                         e.0 += 1;
@@ -778,10 +788,9 @@ mod balance {
             )
         };
         println!("{n} Partien je Variante");
-        for (label, cfg) in [
-            ("Classic", serde_json::json!({})),
-            ("Classic, 2. Spieler +1 Karte", serde_json::json!({ "second_player_extra_cards": 1 })),
-        ] {
+        for (label, cfg) in
+            [("Classic", serde_json::json!({})), ("Classic, 2. Spieler +1 Karte", serde_json::json!({ "second_player_extra_cards": 1 }))]
+        {
             line(label, &run_with("classic", true, n, cfg.clone()), &run_with("classic", false, n, cfg));
         }
         let e2 = |extra: serde_json::Value| {
@@ -835,7 +844,9 @@ mod balance {
             let st = run_with("chaos", true, n, cfg);
             println!(
                 "  chaos {label:16} Startspieler {:.1}% | Wende nach 0:2 {:.1}% ({}) | Fähigkeiten/Spiel {:?}",
-                pct(st.starter_wins, st.decided), pct(st.comebacks, st.trailing), st.trailing,
+                pct(st.starter_wins, st.decided),
+                pct(st.comebacks, st.trailing),
+                st.trailing,
                 st.uses.iter().map(|(k, v)| format!("{k} {:.2}", *v as f64 / n as f64)).collect::<Vec<_>>()
             );
         }
@@ -849,7 +860,8 @@ mod scan_rule {
 
     #[test]
     fn only_the_trailing_player_may_scan() {
-        let mut t = Table::new([(0..8).map(|i| card(i, 50)).collect(), (100..108).map(|i| card(i, 50)).collect()], 1, Phase::Mulligan).unwrap();
+        let mut t =
+            Table::new([(0..8).map(|i| card(i, 50)).collect(), (100..108).map(|i| card(i, 50)).collect()], 1, Phase::Mulligan).unwrap();
         for s in Seat::BOTH {
             t.draw(s, 3);
         }
@@ -857,7 +869,9 @@ mod scan_rule {
         g.apply(Seat::One, Action::Mulligan { card_ids: vec![] }).unwrap();
         g.apply(Seat::Two, Action::Mulligan { card_ids: vec![] }).unwrap();
         g.inner.t.turn = Seat::One;
-        let can_scan = |g: &ChaosGame| g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN));
+        let can_scan = |g: &ChaosGame| {
+            g.view(Viewer::Player(Seat::One)).allowed.iter().any(|a| matches!(a, AllowedAction::Special { name } if name == SCAN))
+        };
 
         assert!(!can_scan(&g), "0:0 – niemand liegt hinten");
         g.inner.t.side_mut(Seat::Two).score = 1;

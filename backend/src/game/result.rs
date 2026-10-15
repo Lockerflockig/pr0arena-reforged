@@ -13,13 +13,7 @@ fn side_name(seat: Seat) -> String {
 }
 
 /// `None` = nicht melden (Unentschieden oder abgebrochen – wie bisher).
-pub fn build(
-    mode: &str,
-    players: &[Participant; 2],
-    outcome: &Outcome,
-    scores: [u32; 2],
-    log: &[RoundRecord],
-) -> Option<GameResult> {
+pub fn build(mode: &str, players: &[Participant; 2], outcome: &Outcome, scores: [u32; 2], log: &[RoundRecord]) -> Option<GameResult> {
     let winner = outcome.winner?;
     if outcome.reason == EndReason::Aborted {
         return None;
@@ -28,8 +22,9 @@ pub fn build(
     let (w, l) = (&players[winner.index()], &players[loser.index()]);
 
     let human_id = match players {
-        [Participant::Human { user_id, .. }, Participant::Bot { .. }]
-        | [Participant::Bot { .. }, Participant::Human { user_id, .. }] => Some(*user_id),
+        [Participant::Human { user_id, .. }, Participant::Bot { .. }] | [Participant::Bot { .. }, Participant::Human { user_id, .. }] => {
+            Some(*user_id)
+        }
         _ => None,
     };
 
@@ -87,8 +82,7 @@ mod tests {
 
     #[test]
     fn pvp_result() {
-        let r = build("classic", &[human(1), human(2)], &Outcome::win(Seat::Two, EndReason::ScoreReached), [2, 5], &[])
-            .unwrap();
+        let r = build("classic", &[human(1), human(2)], &Outcome::win(Seat::Two, EndReason::ScoreReached), [2, 5], &[]).unwrap();
         assert_eq!((r.winner_id, r.loser_id, r.winner_points, r.loser_points), (2, 1, 5, 2));
         assert_eq!((r.winner_deck_id, r.pvp_flag, r.human_id), (20, 1, None));
     }

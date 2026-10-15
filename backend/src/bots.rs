@@ -46,19 +46,11 @@ pub fn choose(view: &GameView) -> Option<Action> {
         return Some(Action::Special { name: SCAN.into() });
     }
 
-    let main = view
-        .allowed
-        .iter()
-        .find(|a| !matches!(a, AllowedAction::Special { .. }))
-        .or(view.allowed.first())?;
+    let main = view.allowed.iter().find(|a| !matches!(a, AllowedAction::Special { .. })).or(view.allowed.first())?;
 
     match main {
         AllowedAction::Mulligan { card_ids } => Some(Action::Mulligan {
-            card_ids: card_ids
-                .iter()
-                .copied()
-                .filter(|id| find(*id).is_some_and(|c| best_stat(c).1 < MULLIGAN_THRESHOLD))
-                .collect(),
+            card_ids: card_ids.iter().copied().filter(|id| find(*id).is_some_and(|c| best_stat(c).1 < MULLIGAN_THRESHOLD)).collect(),
         }),
 
         AllowedAction::Attack { card_ids, abilities } => {
@@ -77,8 +69,7 @@ pub fn choose(view: &GameView) -> Option<Action> {
                     // Rapidfire nur, wenn es aus einem Unentschieden/einer Niederlage einen Sieg macht –
                     // mit Obergrenze 99 (99 gegen 99 bleibt auch mit Bonus unentschieden)
                     let boosted = (value + bonus).min(99);
-                    let ability = (value <= best_opp && boosted > best_opp && has(abilities, OVERLOAD))
-                        .then(|| OVERLOAD.to_string());
+                    let ability = (value <= best_opp && boosted > best_opp && has(abilities, OVERLOAD)).then(|| OVERLOAD.to_string());
                     Some(Action::Attack { card_id: card.id, stat, ability })
                 }
                 // Sonst: stärkste Eigenschaft der stärksten Karte
@@ -123,11 +114,7 @@ pub fn choose(view: &GameView) -> Option<Action> {
 }
 
 fn best_stat(card: &Card) -> (String, u32) {
-    card.stats
-        .iter()
-        .max_by_key(|s| s.value)
-        .map(|s| (s.name.clone(), s.value))
-        .unwrap_or_default()
+    card.stats.iter().max_by_key(|s| s.value).map(|s| (s.name.clone(), s.value)).unwrap_or_default()
 }
 
 // ==================== Deckwahl der KI ====================
@@ -227,8 +214,7 @@ mod tests {
                     let mut acted = false;
                     for seat in Seat::BOTH {
                         if let Some(action) = choose(&game.view(Viewer::Player(seat))) {
-                            game.apply(seat, action.clone())
-                                .unwrap_or_else(|e| panic!("{}: Bot-Aktion {action:?} ungültig: {e}", info.id));
+                            game.apply(seat, action.clone()).unwrap_or_else(|e| panic!("{}: Bot-Aktion {action:?} ungültig: {e}", info.id));
                             acted = true;
                             break;
                         }

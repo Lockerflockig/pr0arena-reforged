@@ -1,6 +1,5 @@
 # Prüft jeden Push und Pull Request: Backend, devapi, Frontend und bekannte Sicherheitslücken.
-# Formatierung (cargo fmt) wird bewusst noch nicht geprüft – der Code nutzt breitere Zeilen als
-# rustfmt-Standard; erst nach einer Entscheidung für einen Stil (rustfmt.toml) einschalten.
+# Formatierung: `cargo fmt --check` mit dem Stil aus rustfmt.toml (Repo-Wurzel).
 name: CI
 
 on:
@@ -16,16 +15,19 @@ env:
 
 jobs:
   backend:
-    name: Backend (clippy, Tests)
+    name: Backend (fmt, clippy, Tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+      - name: Formatierung
+        working-directory: backend
+        run: cargo fmt --check
       - name: clippy
         working-directory: backend
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -45,16 +47,19 @@ jobs:
           fi
 
   devapi:
-    name: devapi (clippy, Tests)
+    name: devapi (fmt, clippy, Tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: devapi
+      - name: Formatierung
+        working-directory: devapi
+        run: cargo fmt --check
       - name: clippy
         working-directory: devapi
         run: cargo clippy --all-targets --locked -- -D warnings

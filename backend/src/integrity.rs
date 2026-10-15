@@ -12,7 +12,7 @@ use std::sync::{Mutex, RwLock};
 
 use hmac::{Hmac, Mac};
 use rand::RngCore;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
@@ -181,10 +181,8 @@ impl IntegrityStore {
 
     /// Alte Spuren löschen (Datenschutz)
     pub fn purge_old(&self) -> rusqlite::Result<usize> {
-        self.lock().execute(
-            &format!("DELETE FROM sightings WHERE last_seen < strftime('%Y-%m-%d %H:%M:%S', 'now', '-{RETENTION_DAYS} days')"),
-            [],
-        )
+        self.lock()
+            .execute(&format!("DELETE FROM sightings WHERE last_seen < strftime('%Y-%m-%d %H:%M:%S', 'now', '-{RETENTION_DAYS} days')"), [])
     }
 
     /// Verbindung eines Users merken (bei jeder Anmeldung)
@@ -284,14 +282,7 @@ impl IntegrityStore {
 
     /// Neuer Verdachtsfall; derselbe Fall (Art, Spiel, Konten) wird nur einmal angelegt.
     /// Gibt `true` zurück, wenn er neu ist.
-    pub fn suspect(
-        &self,
-        kind: SuspicionKind,
-        game_id: &str,
-        a: (i64, &str),
-        b: (i64, &str),
-        detail: &str,
-    ) -> rusqlite::Result<bool> {
+    pub fn suspect(&self, kind: SuspicionKind, game_id: &str, a: (i64, &str), b: (i64, &str), detail: &str) -> rusqlite::Result<bool> {
         let n = self.lock().execute(
             "INSERT OR IGNORE INTO suspicions (kind, game_id, user_a, name_a, user_b, name_b, detail)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",

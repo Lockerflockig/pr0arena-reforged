@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use reqwest::{Client, RequestBuilder};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use super::types::ApiResponse;
 use crate::config::Secret;
@@ -31,10 +31,7 @@ pub struct Pr0DataClient {
 
 impl Pr0DataClient {
     pub fn new(base_url: impl Into<String>, api_key: Secret) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .expect("HTTP-Client erstellen");
+        let client = Client::builder().timeout(Duration::from_secs(10)).build().expect("HTTP-Client erstellen");
         Self { base_url: base_url.into().trim_end_matches('/').to_string(), client, api_key }
     }
 
