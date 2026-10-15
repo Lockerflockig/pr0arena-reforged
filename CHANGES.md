@@ -5,6 +5,32 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kartenrückseite pro Deck, Shop mit Reitern, neue Namen · Meldungen für Spieler · Zurück-Taste
+
+**Ergebnis:**
+- **Kartenrückseite pro Deck:** gewählt wird im Deck-Editor (Abschnitt „Kartenrückseite“, nur besessene Rückseiten, „Mehr freischalten“ öffnet den Shop). In der Lobby steht neben der Deckwahl eine kleine Vorschau; Klick öffnet das Deck im Editor. Im Spiel zeigt jeder Spieler die Rückseite des Decks, mit dem er spielt. Ohne Wahl für ein Deck gilt die frühere Konto-Wahl, sonst die Standard-Rückseite.
+- **Shop-Dialog mit Reitern** „Shop“ (nur Kaufbares) und „Erspielbar“ (Meilensteine und Aktionen, mit Fortschritt). Besessene zeigen „✓ im Besitz“. Kaufen-Buttons stehen unten bündig, auch bei zweizeiligen Namen.
+- **Neue Namen:** Erstausgabe, Sternenblatt, Gasriese, Nebelkorsar, Käpt'n pr0, Root-Zugriff, Hintertür, Darknet, Ereignishorizont. Bestehende Server übernehmen sie beim Start automatisch – außer der Name wurde im Dev-Panel schon geändert.
+- **Meldungen für Spieler:** „Problem melden“ hat den Reiter „Meine Meldungen“ mit Status (Offen / In Arbeit / Erledigt) und der Antwort des Admins. Im Dev-Panel hat jedes Ticket ein neues Feld „Antwort an den Spieler / Grund fürs Schließen“ (die interne Notiz bleibt intern). Beim Speichern bekommt ein angemeldeter Spieler einen Hinweis „Deine Meldung #… wurde bearbeitet“.
+- **Zurück-Taste (Handy/Browser):** schließt Einstellungen, „Problem melden“, Kartenrückseiten, Historie, Bestenliste und Patchnotes; im Deck-Editor zuerst die groß geöffnete Karte, dann zurück zur Lobby (mit Rückfrage bei ungespeicherten Änderungen).
+- Dev-Panel, Spieleransicht der Kartenrückseiten: Rückseite je Deck.
+- Tests: Unit (Rückseite je Deck mit Rückfall, Umbenennung, Meldungen je Spieler, Migration der Ticket-DB), WS (Deck-Wahl inkl. fremdem Deck, Antwort an den Spieler + Hinweis), Vitest (Store), Ende-zu-Ende (Kauf → Deck-Editor-Wahl → Lobby-Vorschau; Zurück-Taste am Handy; Ticket mit Antwort).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/cardbacks.rs` | Tabelle `deck_backs`, `set_deck_back`, `for_deck`, `deck_backs`; neue Namen + Umbenennung; `selected` aus `CardBackView` entfernt. |
+| `backend/src/tickets.rs` | Spalte `reply` (mit Migration), `PlayerTicket`, `by_user`; `update` mit Antwort. |
+| `backend/src/net/{protocol,ws}.rs`, `hub.rs`, `dev.rs` | `set_deck_card_back` (statt `select_card_back`), `card_backs` mit `deck_backs`/`default_back`; `get_my_reports` → `my_reports`; Hinweis `report_updated`. |
+| `backend/src/dev_panel/panel.js` | Antwortfeld im Ticket, Rückseite je Deck in der Spieleransicht. |
+| `frontend/src/stores/cardbacks.ts`, `components/CardBackShop.vue` | Deck-Wahl, Reiter. |
+| `frontend/src/views/{DeckEditorView,LobbyView}.vue` | Auswahl im Editor, Vorschau in der Lobby, Zurück-Taste. |
+| `frontend/src/components/{ReportDialog,SettingsDialog}.vue`, `stores/report.ts` | „Meine Meldungen“, Zurück-Taste. |
+| `frontend/src/utils/backButton.ts` | **Neu:** Zurück-Taste über Verlaufseinträge. |
+| `frontend/src/i18n/{de,en}.ts`, `src/generated/*` | Texte, Typen. |
+| Tests | `backend/tests/ws.rs`, `frontend/e2e/arena.spec.ts`, `src/stores/__tests__/cardbacks.spec.ts`. |
+
+---
+
 ## Formatierung mit rustfmt, in der CI geprüft
 
 **Ergebnis:**

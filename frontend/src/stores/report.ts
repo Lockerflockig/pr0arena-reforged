@@ -3,6 +3,7 @@
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import type { PlayerTicket } from '../generated/PlayerTicket'
 
 export const useReportStore = defineStore('report', () => {
   const open = ref(false)
@@ -10,12 +11,17 @@ export const useReportStore = defineStore('report', () => {
   const busy = ref(false)
   /** Vorschlag für „Spieler melden“ (z.B. der aktuelle Gegner) */
   const suggestedPlayer = ref('')
+  /** Eigene Meldungen mit Status und Antwort; `null` = noch nicht geladen */
+  const mine = ref<PlayerTicket[] | null>(null)
+  /** Geöffneter Reiter */
+  const tab = ref<'new' | 'mine'>('new')
 
-  function show(player = '') {
+  function show(player = '', which: 'new' | 'mine' = 'new') {
     suggestedPlayer.value = player
     busy.value = false
+    tab.value = which
     open.value = true
   }
 
-  return { open, busy, suggestedPlayer, show }
+  return { open, busy, suggestedPlayer, mine, tab, show }
 })

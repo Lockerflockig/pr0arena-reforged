@@ -392,7 +392,7 @@ impl Hub {
             .map(|u| u.info.clone())
             .ok_or_else(|| UserError::new("player_gone", "Spieler nicht mehr da"))?;
         let hide_hand = self.prefs.get(user_id).hide_hand_from_spectators;
-        let card_back = self.cardbacks.selected_image(user_id);
+        let card_back = self.cardbacks.for_deck(user_id, deck_id).map(|d| d.image);
         Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id, deck_name, hide_hand, card_back }, cards))
     }
 

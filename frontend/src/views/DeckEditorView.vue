@@ -10,10 +10,13 @@ import StatOverlay from '../components/StatOverlay.vue'
 import { t, tp } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { vFocusTrap } from '../utils/focusTrap'
+import { useBackButton } from '../utils/backButton'
+import { useCardBackStore } from '../stores/cardbacks'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
 const deck = useDeckStore()
+const cardBacks = useCardBackStore()
 
 const filter = ref('')
 /** Werte-Overlay erst für geladene (sichtbare) Bilder – das Overlay lädt das Bild für die Farbprobe erneut */
@@ -49,6 +52,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 onMounted(() => {
   // bei jedem Öffnen neu: Kartenwerte können sich im Dev-Panel geändert haben (bis dahin bleibt die alte Liste stehen)
   send({ type: 'get_collection' })
+  send({ type: 'get_card_backs' })
   // aus der Lobby („Deck bearbeiten“): dieses Deck öffnen
   const wanted = lobby.editDeckId
   lobby.editDeckId = null
@@ -138,6 +142,13 @@ async function leaveAllowed(): Promise<boolean> {
   return !deck.dirty || (await askConfirm(t('editor.discardChanges'), { ok: t('editor.discard'), danger: true }))
 }
 
+/** Rückseite des geöffneten Decks */
+const currentBack = computed(() => (deck.deckId === null ? null : cardBacks.backFor(deck.deckId)))
+function pickBack(id: string) {
+  if (deck.deckId === null || cardBacks.busy || currentBack.value?.id === id) return
+  if (send({ type: 'set_deck_card_back', deck_id: deck.deckId, id })) cardBacks.busy = true
+}
+
 async function openDeck(id: number) {
   if (id === deck.deckId || !(await leaveAllowed())) return
   deck.busy = true
@@ -163,11 +174,22 @@ async function remove() {
   send({ type: 'delete_deck', deck_id: deck.deckId })
 }
 
-async function back() {
-  if (!(await leaveAllowed())) return
+/** Zur Lobby; `false` = bleibt (ungespeicherte Änderungen nicht verworfen) */
+async function back(): Promise<boolean> {
+  if (!(await leaveAllowed())) return false
   deck.startNew()
   lobby.page = 'main'
+  return true
 }
+// Zurück-Taste: zuerst die groß geöffnete Karte schließen, dann zur Lobby
+useBackButton(() => true, back)
+useBackButton(
+  () => detailId.value !== null,
+  () => {
+    detailId.value = null
+    return true
+  },
+)
 </script>
 
 <template>
@@ -206,6 +228,31 @@ async function back() {
               <button class="danger" :disabled="deck.busy" @click="remove">{{ t('common.delete') }}</button>
             </template>
           </div>
+        </section>
+
+        <section v-if="cardBacks.backs" class="backs">
+          <h2>{{ t('cardbacks.pickTitle') }}</h2>
+          <p v-if="deck.deckId === null" class="hint">{{ t('cardbacks.saveFirst') }}</p>
+          <template v-else>
+            <div class="back-row">
+              <button
+                v-for="b in cardBacks.owned"
+                :key="b.id"
+                class="back-pick"
+                :class="{ on: currentBack?.id === b.id }"
+                :aria-pressed="currentBack?.id === b.id"
+                :aria-label="t('cardbacks.choose', { name: b.name })"
+                :title="b.name"
+                :disabled="cardBacks.busy"
+                @click="pickBack(b.id)"
+              >
+                <img :src="b.image" alt="" loading="lazy" />
+                <span v-if="currentBack?.id === b.id" class="back-check" aria-hidden="true">✓</span>
+              </button>
+              <button class="ghost link-accent" @click="cardBacks.open = true">{{ t('cardbacks.more') }}</button>
+            </div>
+            <p class="hint">{{ currentBack?.name }} · {{ t('cardbacks.pickHint') }}</p>
+          </template>
         </section>
 
         <section>
@@ -322,6 +369,51 @@ async function back() {
 </template>
 
 <style scoped>
+.back-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.back-pick {
+  position: relative;
+  padding: 0;
+  width: 60px;
+  aspect-ratio: 2 / 3;
+  border: 2px solid transparent;
+  background: none;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.back-pick:not(:disabled):hover {
+  border-color: var(--line-strong);
+}
+.back-pick.on {
+  border-color: var(--accent);
+}
+.back-check {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.back-pick:disabled {
+  opacity: 1;
+}
+.back-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
 .editor {
   max-width: 1200px;
   margin: 0 auto;

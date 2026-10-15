@@ -10,6 +10,7 @@ import { nextTrack, playSfx, setVolumes } from '../utils/audio'
 import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
 import { vFocusTrap } from '../utils/focusTrap'
 import { send } from '../services/connection'
+import { useBackButton } from '../utils/backButton'
 
 const settings = useSettingsStore()
 const session = useSessionStore()
@@ -60,6 +61,15 @@ function apply() {
   if (accountDirty()) send({ type: 'set_prefs', prefs: { ...session.prefs, hide_hand_from_spectators: account.hideHand } })
   settings.open = false
 }
+
+// Zurück-Taste = Verwerfen (wie Esc)
+useBackButton(
+  () => settings.open,
+  () => {
+    discard()
+    return true
+  },
+)
 
 function discard() {
   settings.applyVolumes()

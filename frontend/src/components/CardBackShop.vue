@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Kartenrückseiten: eigene wählen, im Shop kaufen, Fortschritt zu Meilensteinen sehen.
-// Besitz und Preise prüft der Server; hier wird nur angezeigt und angefragt.
-import { onMounted, onUnmounted, watch } from 'vue'
+// Kartenrückseiten: im Shop kaufen („Shop“) und Fortschritt zu Meilensteinen sehen („Erspielbar“).
+// Gewählt wird pro Deck im Deck-Editor. Besitz und Preise prüft der Server.
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { CardBackView } from '../protocol'
 import { useCardBackStore } from '../stores/cardbacks'
 import { useSessionStore } from '../stores/session'
@@ -9,21 +9,34 @@ import { send } from '../services/connection'
 import { t, tp } from '../i18n'
 import { modeName } from '../modes'
 import { vFocusTrap } from '../utils/focusTrap'
+import { useBackButton } from '../utils/backButton'
 import { askConfirm, pendingConfirm } from '../utils/confirm'
 
 const store = useCardBackStore()
 const session = useSessionStore()
 
+type Tab = 'shop' | 'earn'
+const tab = ref<Tab>('shop')
 watch(
   () => store.open,
   (open) => {
     if (open) send({ type: 'get_card_backs' })
   },
 )
+const list = computed(() =>
+  (store.backs ?? []).filter((b) => (tab.value === 'shop' ? b.unlock.kind === 'shop' : b.unlock.kind === 'milestone' || b.unlock.kind === 'manual')),
+)
 
 function close() {
   store.open = false
 }
+useBackButton(
+  () => store.open,
+  () => {
+    close()
+    return true
+  },
+)
 function onKey(e: KeyboardEvent) {
   // Esc schließt zuerst den Kauf-Dialog, nicht gleich den Shop
   if (e.key === 'Escape' && store.open && !pendingConfirm.value) close()
@@ -53,11 +66,6 @@ function howTo(b: CardBackView): string {
   }
 }
 
-function select(b: CardBackView) {
-  if (b.selected || store.busy) return
-  if (send({ type: 'select_card_back', id: b.id })) store.busy = true
-}
-
 async function buy(b: CardBackView) {
   if (b.unlock.kind !== 'shop' || store.busy) return
   if (!(await askConfirm(t('cardbacks.buyConfirm', { name: b.name, price: b.unlock.price }), { ok: t('cardbacks.buy') }))) return
@@ -75,23 +83,26 @@ const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 
         <span class="coins" :title="t('cardbacks.coins')">🪙 {{ store.coins }}</span>
         <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
       </div>
-      <p v-if="store.rules" class="muted small">
+      <div class="tabs" role="tablist">
+        <button role="tab" class="chip" :class="{ on: tab === 'shop' }" :aria-selected="tab === 'shop'" @click="tab = 'shop'">
+          {{ t('cardbacks.tabShop') }}
+        </button>
+        <button role="tab" class="chip" :class="{ on: tab === 'earn' }" :aria-selected="tab === 'earn'" @click="tab = 'earn'">
+          {{ t('cardbacks.tabEarn') }}
+        </button>
+      </div>
+      <p v-if="store.rules && tab === 'shop'" class="muted small">
         {{ t('cardbacks.earn', { game: store.rules.per_game, win: store.rules.per_win, rounds: store.rules.min_rounds }) }}
       </p>
       <p v-if="store.backs === null" class="muted">{{ t('common.loading') }}</p>
-      <ul v-else class="grid">
-        <li v-for="b in store.backs" :key="b.id" :class="{ locked: !b.owned, selected: b.selected }">
-          <button
-            class="pick"
-            :disabled="!b.owned || store.busy"
-            :aria-pressed="b.selected"
-            :aria-label="b.owned ? t('cardbacks.choose', { name: b.name }) : b.name"
-            @click="select(b)"
-          >
+      <p v-else-if="list.length === 0" class="muted">{{ t('common.empty') }}</p>
+      <ul v-else class="grid" role="tabpanel">
+        <li v-for="b in list" :key="b.id" :class="{ locked: !b.owned }">
+          <div class="pick">
             <img :src="b.image" alt="" loading="lazy" />
             <span v-if="!b.owned" class="lock" aria-hidden="true">🔒</span>
-            <span v-if="b.selected" class="badge">{{ t('cardbacks.selected') }}</span>
-          </button>
+            <span v-else class="badge">{{ t('cardbacks.owned') }}</span>
+          </div>
           <div class="name">{{ b.name }}</div>
           <div v-if="!b.owned" class="how muted small">{{ howTo(b) }}</div>
           <div v-if="b.progress" class="progress" role="progressbar" :aria-valuenow="b.progress.current" :aria-valuemax="b.progress.target">
@@ -170,16 +181,9 @@ li {
   border-radius: 8px;
   overflow: hidden;
 }
-.pick:not(:disabled):hover {
-  border-color: var(--line-strong);
-}
-.selected .pick {
-  border-color: var(--accent);
-  box-shadow: var(--accent-shadow);
-}
-.pick:disabled {
-  opacity: 1;
-  cursor: default;
+.tabs {
+  display: flex;
+  gap: 8px;
 }
 .pick img {
   width: 100%;
@@ -237,5 +241,7 @@ li {
 .buy {
   font-size: 0.85rem;
   padding: 4px 8px;
+  /* unten bündig, auch wenn Name oder Bedingung zweizeilig sind */
+  margin-top: auto;
 }
 </style>

@@ -880,6 +880,9 @@ struct ReportUpdate {
     status: crate::tickets::TicketStatus,
     #[serde(default)]
     note: String,
+    /// Antwort an den Spieler (sieht er unter „Meine Meldungen“)
+    #[serde(default)]
+    reply: String,
 }
 
 async fn ticket_update(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(u): Json<ReportUpdate>) -> Response {
@@ -887,9 +890,15 @@ async fn ticket_update(State(app): State<Arc<App>>, headers: HeaderMap, Path(id)
         Ok(p) => p,
         Err(r) => return r,
     };
-    match app.hub.tickets.update(id, u.status, &u.note, &me.username) {
-        Ok(true) => Json(json!({ "ok": true })).into_response(),
-        Ok(false) => error(StatusCode::NOT_FOUND, "Ticket gibt es nicht"),
+    match app.hub.tickets.update(id, u.status, &u.note, &u.reply, &me.username) {
+        Ok(Some(user_id)) => {
+            // Spieler online? Kurzer Hinweis, Details unter „Meine Meldungen“
+            let notice =
+                crate::user_error::UserError::new("report_updated", format!("Deine Meldung #{id} wurde bearbeitet")).with("id", id);
+            app.hub.send_to(user_id, crate::net::protocol::ServerMsg::Notice { notice });
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(None) => error(StatusCode::NOT_FOUND, "Ticket gibt es nicht"),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("Ticket nicht gespeichert: {e}")),
     }
 }
@@ -1152,6 +1161,7 @@ async fn cardbacks_player(State(app): State<Arc<App>>, headers: HeaderMap, Path(
         "coins": cb.coins(user_id),
         "owned": owned,
         "selected": cb.selected(user_id).map(|d| d.id),
+        "deck_backs": cb.deck_backs(user_id),
         "stats": cb.stats(user_id),
         "ledger": cb.ledger(user_id, 30).unwrap_or_default(),
         "flagged": app.hub.integrity.is_flagged(user_id),

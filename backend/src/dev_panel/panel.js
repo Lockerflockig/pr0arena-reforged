@@ -842,9 +842,10 @@ function renderTickets() {
   const rows = list.map((t) => {
     const status = el('select', {}, ...Object.entries(TICKET_STATUS).map(([v, l]) => el('option', { value: v, textContent: l, selected: v === t.status })))
     const note = el('textarea', { value: t.note, placeholder: 'Interne Notiz (nur Admins)', rows: 1, maxLength: 2000 })
+    const reply = el('textarea', { value: t.reply || '', placeholder: 'Antwort an den Spieler / Grund fürs Schließen (sieht der Spieler)', rows: 1, maxLength: 2000 })
     const save = button('Speichern', async () => {
       try {
-        await api('/tickets/' + t.id, { method: 'PUT', body: JSON.stringify({ status: status.value, note: note.value }) })
+        await api('/tickets/' + t.id, { method: 'PUT', body: JSON.stringify({ status: status.value, note: note.value, reply: reply.value }) })
         notify('Ticket #' + t.id + ' gespeichert')
         loadTickets()
       } catch (e) {
@@ -867,7 +868,7 @@ function renderTickets() {
       el('div', { className: 'text', textContent: t.text }),
       ctx.length ? el('div', { className: 'ctx', textContent: ctx.join(' · ') }) : null,
       t.user_agent ? el('div', { className: 'ctx', textContent: t.user_agent, title: 'Browser' }) : null,
-      el('div', { className: 'edit' }, status, note, save),
+      el('div', { className: 'edit' }, status, note, reply, save),
     )
   })
   document.getElementById('ticketList').replaceChildren(
@@ -1178,7 +1179,7 @@ async function loadCardBackPlayer() {
   }
   const owned = p.owned.map((b) =>
     el('div', { className: 'row' },
-      el('span', { className: 'label', textContent: (names[b] || b) + ' (' + b + ')' + (b === p.selected ? ' – gewählt' : '') }),
+      el('span', { className: 'label', textContent: (names[b] || b) + ' (' + b + ')' + (b === p.selected ? ' – Standard-Wahl' : '') }),
       button('Wegnehmen', async () => {
         if (await ask((names[b] || b) + ' wegnehmen?', 'Wegnehmen', true)) post('/revoke', { id: b }, 'entfernt')
       }),
@@ -1196,6 +1197,11 @@ async function loadCardBackPlayer() {
       el('span', { textContent: l.reason === 'game' ? 'Spiel' : l.reason })))
   box.replaceChildren(
     el('div', { className: 'empty', textContent: (p.name || '#' + id) + ' · ' + p.coins + ' Münzen' + (p.flagged ? ' · markiert (verdient nichts)' : '') }),
+    el('h3', { textContent: 'Rückseite je Deck' }),
+    ...(Object.keys(p.deck_backs).length
+      ? Object.entries(p.deck_backs).map(([deckId, b]) =>
+        el('div', { className: 'row' }, el('span', { className: 'label', textContent: 'Deck ' + deckId }), el('span', { textContent: (names[b] || b) + ' (' + b + ')' })))
+      : [el('div', { className: 'empty', textContent: 'keine eigene Wahl – alle Decks: ' + (names[p.selected] || p.selected || 'Standard') })]),
     el('h3', { textContent: 'Besitz (ohne Standard)' }),
     ...(owned.length ? owned : [el('div', { className: 'empty', textContent: 'nichts' })]),
     el('div', { className: 'newacc' },

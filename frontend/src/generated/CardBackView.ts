@@ -5,4 +5,4 @@ import type { Unlock } from "./Unlock";
 /**
  * Rückseite aus Sicht eines Spielers
  */
-export type CardBackView = { id: string, name: string, image: string, unlock: Unlock, owned: boolean, selected: boolean, progress?: Progress, };
+export type CardBackView = { id: string, name: string, image: string, unlock: Unlock, owned: boolean, progress?: Progress, };

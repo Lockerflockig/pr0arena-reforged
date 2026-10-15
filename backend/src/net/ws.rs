@@ -353,6 +353,8 @@ fn send_card_backs(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
         backs: hub.cardbacks.views(user.id),
         coins: hub.cardbacks.coins(user.id),
         coin_rules: hub.cardbacks.coin_rules(),
+        deck_backs: hub.cardbacks.deck_backs(user.id),
+        default_back: hub.cardbacks.selected(user.id).map(|d| d.id).unwrap_or_default(),
     });
 }
 
@@ -387,6 +389,16 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("prefs_save_failed", "Einstellungen konnten nicht gespeichert werden"))
             }
         },
+        ClientMsg::GetMyReports => match hub.tickets.by_user(user.id, 50) {
+            Ok(reports) => {
+                out.send(ServerMsg::MyReports { reports });
+                Ok(())
+            }
+            Err(e) => {
+                tracing::warn!("Meldungen von {} nicht lesbar: {e}", user.id);
+                Err(UserError::new("reports_load_failed", "Deine Meldungen konnten nicht geladen werden"))
+            }
+        },
         ClientMsg::GetCardBacks => {
             send_card_backs(hub, user, out);
             Ok(())
@@ -395,9 +407,18 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             tracing::info!("{} kauft Rückseite {id}", user.id);
             send_card_backs(hub, user, out)
         }),
-        ClientMsg::SelectCardBack { id } => {
-            hub.cardbacks.select(user.id, &id).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
-        }
+        ClientMsg::SetDeckCardBack { deck_id, id } => match hub.data.user_decks(user.id).await {
+            Ok(decks) if decks.iter().any(|d| d.id == deck_id) => hub
+                .cardbacks
+                .set_deck_back(user.id, deck_id, id.as_deref())
+                .map_err(cardback_error)
+                .map(|_| send_card_backs(hub, user, out)),
+            Ok(_) => Err(UserError::new("not_your_deck", "Dieses Deck gehört dir nicht")),
+            Err(e) => {
+                tracing::warn!("Decks von {} nicht ladbar: {e}", user.id);
+                Err(UserError::new("decks_load_failed", "Decks konnten nicht geladen werden"))
+            }
+        },
         ClientMsg::CheckDeck { deck_id } => {
             let problem = hub.check_deck(user.id, deck_id).await.err();
             out.send(ServerMsg::DeckCheck { deck_id, problem });

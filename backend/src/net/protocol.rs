@@ -17,7 +17,7 @@ use crate::engine::{Action, Event, GameView, ModeInfo};
 use crate::leaderboard::LeaderboardEntry;
 use crate::prefs::PlayerPrefs;
 use crate::settings::DeckRules;
-use crate::tickets::{TicketCategory, TicketContext};
+use crate::tickets::{PlayerTicket, TicketCategory, TicketContext};
 use crate::user_error::UserError;
 
 #[derive(Debug, Clone, Deserialize, ts_rs::TS)]
@@ -85,10 +85,13 @@ pub enum ClientMsg {
     BuyCardBack {
         id: String,
     },
-    /// Eigene Rückseite wählen (gilt ab dem nächsten Spiel) → `card_backs`
-    SelectCardBack {
-        id: String,
+    /// Rückseite für ein eigenes Deck wählen (gilt ab dem nächsten Spiel); `id: None` = Standard → `card_backs`
+    SetDeckCardBack {
+        deck_id: i64,
+        id: Option<String>,
     },
+    /// Eigene Meldungen mit Status und Antwort → `my_reports`
+    GetMyReports,
     /// Problem melden (Fehler, Spieler, Sonstiges) → `report_received`
     Report {
         category: TicketCategory,
@@ -237,11 +240,20 @@ pub enum ServerMsg {
     ReportReceived {
         id: i64,
     },
-    /// Kartenrückseiten (Antwort auf `get_card_backs`, `buy_card_back`, `select_card_back`)
+    /// Eigene Meldungen, neueste zuerst (Antwort auf `get_my_reports`)
+    MyReports {
+        reports: Vec<PlayerTicket>,
+    },
+    /// Kartenrückseiten (Antwort auf `get_card_backs`, `buy_card_back`, `set_deck_card_back`)
     CardBacks {
         backs: Vec<CardBackView>,
         coins: i64,
         coin_rules: CoinRules,
+        /// Eigene Wahl je Deck (Deck-ID → Rückseiten-ID)
+        #[ts(type = "Record<number, string>")]
+        deck_backs: BTreeMap<i64, String>,
+        /// Gilt für Decks ohne eigene Wahl
+        default_back: String,
     },
     /// Nach einem Spiel: verdiente Münzen, neuer Stand, neu freigeschaltete Rückseiten
     Rewards {

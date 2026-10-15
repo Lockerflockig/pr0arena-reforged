@@ -10,6 +10,7 @@ import { localeTag, t } from '../i18n'
 import { modeName as modeLabel } from '../modes'
 import { playerName } from '../utils/players'
 import { vFocusTrap } from '../utils/focusTrap'
+import { useBackButton } from '../utils/backButton'
 import { useReportStore } from '../stores/report'
 import { useCardBackStore } from '../stores/cardbacks'
 
@@ -18,6 +19,15 @@ const lobby = useLobbyStore()
 const settings = useSettingsStore()
 const report = useReportStore()
 const cardBacks = useCardBackStore()
+// Rückseiten für die Vorschau neben der Deckwahl (auch nach einer Freischaltung neu)
+watch(
+  () => [session.status, cardBacks.backs === null] as const,
+  ([status, missing]) => {
+    if (status === 'online' && missing) send({ type: 'get_card_backs' })
+  },
+  { immediate: true },
+)
+const deckBack = computed(() => (cardBacks.backs ? cardBacks.backFor(session.deckId) : null))
 
 
 const vsBot = ref(false)
@@ -31,6 +41,13 @@ watch(
     if (!on) vsBot.value = false
   },
 )
+// Zurück-Taste schließt die Dialoge der Lobby
+for (const r of [showHistory, showLeaderboard, showPatchnotes]) {
+  useBackButton(r, () => {
+    r.value = false
+    return true
+  })
+}
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     showHistory.value = false
@@ -163,6 +180,9 @@ function formatDate(s?: string) {
           >
             <option v-for="d in session.decks" :key="d.id" :value="d.id">{{ d.name }}</option>
           </select>
+          <button v-if="deckBack" class="deck-back" :title="t('cardbacks.deckBack')" :aria-label="t('cardbacks.deckBack')" :disabled="busy" @click="editDeck">
+            <img :src="deckBack.image" alt="" />
+          </button>
           <div class="seg">
             <button class="chip" :class="{ on: !vsBot }" :disabled="busy" @click="vsBot = false">{{ t('common.human') }}</button>
             <button
@@ -346,6 +366,20 @@ nav {
 }
 .coins {
   font-variant-numeric: tabular-nums;
+}
+.deck-back {
+  padding: 0;
+  width: 30px;
+  aspect-ratio: 2 / 3;
+  background: none;
+  border: none;
+  flex: none;
+}
+.deck-back img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 .user img {
   width: 26px;

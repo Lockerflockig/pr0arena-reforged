@@ -965,7 +965,7 @@ async fn play_to_end(a: &mut Client, b: &mut Client) {
 }
 
 #[tokio::test]
-async fn card_back_shop_select_and_opponent_sees_it() {
+async fn card_back_shop_per_deck_and_opponent_sees_it() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let hub = data.hub.get().unwrap();
     hub.cardbacks.add_coins(1, 400, "test").unwrap();
@@ -974,37 +974,37 @@ async fn card_back_shop_select_and_opponent_sees_it() {
 
     a.send(json!({ "type": "get_card_backs" })).await;
     let cb = a.expect("card_backs").await;
-    let selected: Vec<&Value> = cb["backs"].as_array().unwrap().iter().filter(|b| b["selected"] == true).collect();
-    assert_eq!(selected.len(), 1);
-    assert_eq!(selected[0]["id"], "standard");
+    assert_eq!(cb["default_back"], "standard");
+    assert_eq!(cb["deck_backs"], json!({}));
     assert_eq!(cb["coin_rules"]["min_rounds"], 3);
 
     // nicht genug Münzen / nicht im Besitz
     a.send(json!({ "type": "buy_card_back", "id": "keyhole_silver" })).await;
     a.send(json!({ "type": "buy_card_back", "id": "keyhole_dark" })).await;
-    a.send(json!({ "type": "select_card_back", "id": "jupiter" })).await;
+    a.send(json!({ "type": "set_deck_card_back", "deck_id": 10, "id": "jupiter" })).await;
+    // fremdes Deck (Bert)
+    a.send(json!({ "type": "set_deck_card_back", "deck_id": 20, "id": "standard" })).await;
     let mut codes = Vec::new();
-    while codes.len() < 3 {
+    while codes.len() < 4 {
         let v = a.expect_any().await;
         if v["type"] == "error" {
             codes.push(v["code"].as_str().unwrap().to_string());
         }
     }
-    assert_eq!(codes, ["cardback_too_poor", "cardback_too_poor", "cardback_not_owned"]);
+    assert_eq!(codes, ["cardback_too_poor", "cardback_too_poor", "cardback_not_owned", "not_your_deck"]);
 
     a.send(json!({ "type": "buy_card_back", "id": "circuit_orange" })).await;
     let cb = a.expect("card_backs").await;
     assert_eq!(cb["coins"], 100);
-    a.send(json!({ "type": "select_card_back", "id": "circuit_orange" })).await;
+    a.send(json!({ "type": "set_deck_card_back", "deck_id": 10, "id": "circuit_orange" })).await;
     let cb = a.expect("card_backs").await;
-    let sel = cb["backs"].as_array().unwrap().iter().find(|b| b["selected"] == true).unwrap();
-    assert_eq!(sel["id"], "circuit_orange");
+    assert_eq!(cb["deck_backs"], json!({ "10": "circuit_orange" }));
 
     let (b, _) = Client::login(addr, 2, "Bert").await;
     let (_a, mut b, _) = start_pvp(a, b).await;
     let g = b.expect("game").await;
     let anna = g["players"].as_array().unwrap().iter().find(|p| p["name"] == "Anna").unwrap();
-    assert_eq!(anna["card_back"], "/cardbacks/circuit_orange.webp", "Gegner sieht die gewählte Rückseite");
+    assert_eq!(anna["card_back"], "/cardbacks/circuit_orange.webp", "Gegner sieht die Rückseite des gespielten Decks");
 }
 
 #[tokio::test]

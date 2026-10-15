@@ -184,12 +184,13 @@ test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request
   await expect(ticket).toContainText('Testspieler2')
   await ticket.locator('select').selectOption('closed')
   await ticket.getByPlaceholder('Interne Notiz').fill('geprüft, kein Zweitaccount')
+  await ticket.getByPlaceholder(/Antwort an den Spieler/).fill('Danke, wir haben es geprüft.')
   await ticket.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByText(/Ticket #\d+ gespeichert/)).toBeVisible()
   // „Offen“-Filter: weg; „Erledigt“: da, mit Notiz
   await expect(page.locator('.ticket', { hasText: text })).toHaveCount(0)
   await page.locator('#ticketFilter').selectOption('closed')
-  await expect(page.locator('.ticket', { hasText: text }).locator('textarea')).toHaveValue('geprüft, kein Zweitaccount')
+  await expect(page.locator('.ticket', { hasText: text }).getByPlaceholder('Interne Notiz')).toHaveValue('geprüft, kein Zweitaccount')
 })
 
 test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Markierung entfernen', async ({ browser, page, request }, info) => {
@@ -244,29 +245,41 @@ test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Mark
   await expect(page.locator('.row.flag', { hasText: 'Testspieler2 (1002)' })).toHaveCount(0)
 })
 
-test('Kartenrückseiten: Münzen im Dev-Panel buchen, im Shop kaufen und wählen', async ({ page, request }, info) => {
+test('Kartenrückseiten: Münzen buchen, im Shop kaufen, im Deck-Editor fürs Deck wählen', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
   const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
-  const base = 'http://localhost:18080/dev/api/cardbacks/players/1099'
+  const base = 'http://localhost:18080/dev/api/cardbacks/players/1002'
   // wiederholbar (Server wird ggf. wiederverwendet): vorher wegnehmen, dann Münzen buchen
   await request.post(`${base}/revoke`, { headers: admin, data: { id: 'circuit_orange' } })
   const booked = await request.post(`${base}/coins`, { headers: admin, data: { delta: 300, reason: 'E2E' } })
   expect(booked.status()).toBe(200)
 
-  await login(page, 1099)
+  await login(page, 1002) // Testspieler2: hat ein Starterdeck
   await page.getByRole('button', { name: /Kartenrückseiten/ }).click()
   const shop = page.getByRole('dialog', { name: 'Kartenrückseiten' })
-  await expect(shop.getByRole('button', { name: 'pr0game TCG wählen' })).toHaveAttribute('aria-pressed', 'true')
+  // Tab „Shop“ zeigt nur Kaufbares, „Erspielbar“ die Meilensteine
+  await expect(shop.locator('li', { hasText: 'Gasriese' })).toHaveCount(0)
+  const item = shop.locator('li', { hasText: 'Root-Zugriff' })
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop.png') })
-  const item = shop.locator('li', { hasText: 'Leiterbahn' })
   await item.getByRole('button', { name: /Kaufen/ }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Kaufen' }).click()
-  await expect(item.getByRole('button', { name: 'Leiterbahn wählen' })).toBeEnabled()
-  await item.getByRole('button', { name: 'Leiterbahn wählen' }).click()
-  await expect(item.getByRole('button', { name: 'Leiterbahn wählen' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(item).toContainText('gewählt')
-  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop-bought.png') })
+  await expect(item).toContainText('im Besitz')
+  await shop.getByRole('tab', { name: 'Erspielbar' }).click()
+  await expect(shop.locator('li', { hasText: 'Gasriese' })).toContainText('25 Spiele')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop-earn.png') })
+  await shop.getByRole('button', { name: 'Schließen' }).click()
+
+  // Deck-Editor: Rückseite für dieses Deck wählen
+  await page.getByRole('button', { name: /Kartenrückseite ändern/ }).click()
+  const pick = page.getByRole('button', { name: 'Root-Zugriff wählen' })
+  await expect(pick).toBeVisible()
+  await pick.click()
+  await expect(pick).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.move(0, 0)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'editor-back.png'), clip: { x: 300, y: 170, width: 700, height: 190 } })
+  await page.getByRole('button', { name: '← Lobby' }).click()
+  await expect(page.locator('.deck-back img')).toHaveAttribute('src', '/cardbacks/circuit_orange.webp')
 
   // Dev-Panel: Reiter mit Katalog und Spieleransicht
   const created = await request.post('http://localhost:18080/dev/api/accounts', {
@@ -280,8 +293,33 @@ test('Kartenrückseiten: Münzen im Dev-Panel buchen, im Shop kaufen und wählen
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await page.getByRole('button', { name: 'Kartenrückseiten' }).click()
   await expect(page.locator('.cb-row')).toHaveCount(9)
-  await page.locator('#cbUser').fill('1099')
+  await page.locator('#cbUser').fill('1002')
   await page.getByRole('button', { name: 'Anzeigen' }).click()
   await expect(page.locator('#cbPlayer')).toContainText('circuit_orange')
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'devpanel.png'), fullPage: true })
+})
+
+test('Handy: Zurück-Taste schließt Dialoge und führt aus dem Deck-Editor zur Lobby', async ({ page }, info) => {
+  test.skip(info.project.name !== 'handy', 'nur in Handy-Größe')
+  await login(page, 1001)
+  const lobby = page.getByRole('button', { name: 'Classic', exact: true })
+  await expect(lobby).toBeVisible()
+
+  await page.getByRole('button', { name: 'Einstellungen' }).click()
+  await expect(page.getByRole('dialog', { name: 'Einstellungen' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog', { name: 'Einstellungen' })).toBeHidden()
+  await expect(page).toHaveURL(/localhost:15173/)
+
+  await page.getByRole('button', { name: /Kartenrückseiten/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Kartenrückseiten' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog', { name: 'Kartenrückseiten' })).toBeHidden()
+
+  await page.getByRole('button', { name: 'Decks' }).click()
+  await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible()
+  await page.goBack()
+  await expect(lobby).toBeVisible()
+  await expect(page).toHaveURL(/localhost:15173/)
+
 })

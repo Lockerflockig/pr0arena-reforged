@@ -1,5 +1,6 @@
 //! Meldungen von Spielern (Fehler, Spieler melden, Sonstiges) – Warteschlange im Dev-Panel.
 //! SQLite in `DATA_DIR/tickets.sqlite` (ohne `DATA_DIR` im Speicher).
+//! Spieler sehen ihre eigenen Meldungen mit Status und Antwort (`reply`), nicht die interne Notiz.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -33,7 +34,7 @@ impl TicketCategory {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 pub enum TicketStatus {
     Open,
@@ -89,8 +90,42 @@ pub struct Ticket {
     pub user_agent: String,
     pub status: String,
     pub note: String,
+    /// Antwort an den Spieler (z.B. Grund fürs Schließen) – sieht der Spieler
+    pub reply: String,
     pub updated_at: Option<String>,
     pub updated_by: Option<String>,
+}
+
+/// Eigene Meldung aus Sicht des Spielers (ohne interne Notiz und Admin-Namen)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+pub struct PlayerTicket {
+    pub id: i64,
+    /// UTC, `YYYY-MM-DD HH:MM:SS`
+    pub created_at: String,
+    pub category: TicketCategory,
+    pub text: String,
+    pub status: TicketStatus,
+    /// Antwort bzw. Grund fürs Schließen; leer = keine
+    pub reply: String,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+fn category_from(s: &str) -> TicketCategory {
+    match s {
+        "bug" => TicketCategory::Bug,
+        "player" => TicketCategory::Player,
+        _ => TicketCategory::Other,
+    }
+}
+
+fn status_from(s: &str) -> TicketStatus {
+    match s {
+        "in_progress" => TicketStatus::InProgress,
+        "closed" => TicketStatus::Closed,
+        _ => TicketStatus::Open,
+    }
 }
 
 /// Prüft Text und Namen; gibt die bereinigte Fassung zurück.
@@ -142,6 +177,12 @@ impl TicketStore {
             None => Connection::open_in_memory()?,
         };
         db.execute_batch(SCHEMA)?;
+        // Spalte `reply` kam später dazu
+        let has_reply: bool =
+            db.query_row("SELECT count(*) > 0 FROM pragma_table_info('tickets') WHERE name = 'reply'", [], |r| r.get(0))?;
+        if !has_reply {
+            db.execute_batch("ALTER TABLE tickets ADD COLUMN reply TEXT NOT NULL DEFAULT ''")?;
+        }
         Ok(Self { db: Mutex::new(db) })
     }
 
@@ -175,7 +216,7 @@ impl TicketStore {
         let db = self.lock();
         let mut stmt = db.prepare(
             "SELECT id, created_at, user_id, user_name, category, text, reported_player, game_id, screen, user_agent,
-                    status, note, updated_at, updated_by
+                    status, note, updated_at, updated_by, reply
                FROM tickets WHERE ?1 IS NULL OR status = ?1 ORDER BY id DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![status.map(TicketStatus::as_str), limit as i64], |r| {
@@ -194,6 +235,28 @@ impl TicketStore {
                 note: r.get(11)?,
                 updated_at: r.get(12)?,
                 updated_by: r.get(13)?,
+                reply: r.get(14)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Eigene Meldungen eines Spielers, neueste zuerst
+    pub fn by_user(&self, user_id: i64, limit: usize) -> rusqlite::Result<Vec<PlayerTicket>> {
+        let db = self.lock();
+        let mut stmt = db.prepare(
+            "SELECT id, created_at, category, text, status, reply, updated_at FROM tickets
+              WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![user_id, limit as i64], |r| {
+            Ok(PlayerTicket {
+                id: r.get(0)?,
+                created_at: r.get(1)?,
+                category: category_from(&r.get::<_, String>(2)?),
+                text: r.get(3)?,
+                status: status_from(&r.get::<_, String>(4)?),
+                reply: r.get(5)?,
+                updated_at: r.get(6)?,
             })
         })?;
         rows.collect()
@@ -204,15 +267,21 @@ impl TicketStore {
         self.lock().query_row("SELECT count(*) FROM tickets WHERE status != 'closed'", [], |r| r.get(0))
     }
 
-    /// Status und interne Notiz setzen. `false` = Meldung gibt es nicht.
-    pub fn update(&self, id: i64, status: TicketStatus, note: &str, by: &str) -> rusqlite::Result<bool> {
+    /// Status, interne Notiz und Antwort an den Spieler setzen. Gibt den Spieler der Meldung zurück
+    /// (`None` = Meldung gibt es nicht).
+    pub fn update(&self, id: i64, status: TicketStatus, note: &str, reply: &str, by: &str) -> rusqlite::Result<Option<i64>> {
         let note: String = note.chars().take(MAX_TEXT_CHARS).collect();
-        let n = self.lock().execute(
-            "UPDATE tickets SET status = ?2, note = ?3, updated_by = ?4,
+        let reply: String = reply.trim().chars().take(MAX_TEXT_CHARS).collect();
+        let db = self.lock();
+        let n = db.execute(
+            "UPDATE tickets SET status = ?2, note = ?3, reply = ?4, updated_by = ?5,
                     updated_at = strftime('%Y-%m-%d %H:%M:%S', 'now') WHERE id = ?1",
-            params![id, status.as_str(), note, by],
+            params![id, status.as_str(), note, reply, by],
         )?;
-        Ok(n == 1)
+        if n != 1 {
+            return Ok(None);
+        }
+        db.query_row("SELECT user_id FROM tickets WHERE id = ?1", [id], |r| r.get(0)).map(Some)
     }
 }
 
@@ -245,13 +314,36 @@ mod tests {
         assert_eq!(all[1].user_agent.len(), 300, "Browser-Kennung gekürzt");
         assert_eq!(all[1].status, "open");
 
-        assert!(s.update(a, TicketStatus::Closed, "behoben in 1.2", "admin").unwrap());
-        assert!(!s.update(999, TicketStatus::Closed, "", "admin").unwrap(), "unbekannte Meldung");
+        assert_eq!(s.update(a, TicketStatus::Closed, "behoben in 1.2", " Danke, ist behoben. ", "admin").unwrap(), Some(1));
+        assert_eq!(s.update(999, TicketStatus::Closed, "", "", "admin").unwrap(), None, "unbekannte Meldung");
         let closed = s.list(Some(TicketStatus::Closed), 100).unwrap();
         assert_eq!(closed.len(), 1);
         assert_eq!((closed[0].note.as_str(), closed[0].updated_by.as_deref()), ("behoben in 1.2", Some("admin")));
         assert_eq!(s.list(Some(TicketStatus::Open), 100).unwrap().len(), 1);
         assert_eq!(s.open_count().unwrap(), 1);
+
+        // Spieler sieht nur seine Meldungen, mit Antwort, ohne interne Notiz
+        let mine = s.by_user(1, 10).unwrap();
+        assert_eq!(mine.len(), 1);
+        assert_eq!((mine[0].status, mine[0].reply.as_str()), (TicketStatus::Closed, "Danke, ist behoben."));
+        assert_eq!(mine[0].category, TicketCategory::Bug);
+        assert!(!serde_json::to_string(&mine[0]).unwrap().contains("behoben in 1.2"), "interne Notiz bleibt intern");
+        assert_eq!(s.by_user(2, 10).unwrap()[0].status, TicketStatus::Open);
+    }
+
+    #[test]
+    fn old_db_without_reply_column_is_migrated() {
+        let path = std::env::temp_dir().join(format!("pr0arena-tickets-migrate-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let db = Connection::open(&path).unwrap();
+            db.execute_batch(SCHEMA).unwrap(); // Stand vor der Spalte `reply`
+            db.execute("INSERT INTO tickets (user_id, user_name, category, text) VALUES (1, 'a', 'bug', 'alt genug hier')", []).unwrap();
+        }
+        let s = TicketStore::open(Some(&path)).unwrap();
+        assert_eq!(s.by_user(1, 10).unwrap()[0].reply, "");
+        drop(s);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

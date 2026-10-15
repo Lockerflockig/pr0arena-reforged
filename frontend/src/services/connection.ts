@@ -252,9 +252,13 @@ function handle(msg: ServerMsg) {
       const report = useReportStore()
       report.busy = false
       report.open = false
+      report.mine = null
       session.notify(t('report.thanks', { id: msg.id }))
       break
     }
+    case 'my_reports':
+      useReportStore().mine = msg.reports
+      break
     case 'error':
       useReportStore().busy = false
       useCardBackStore().busy = false
@@ -264,6 +268,8 @@ function handle(msg: ServerMsg) {
       session.notify(serverText(msg), 'error')
       break
     case 'notice':
+      // bearbeitete Meldung: beim nächsten Öffnen neu laden
+      if (msg.code === 'report_updated') useReportStore().mine = null
       session.notify(serverText(msg))
       break
     case 'replaced':

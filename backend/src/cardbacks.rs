@@ -6,6 +6,9 @@
 //! Freischaltung: Standard (hat jeder), Shop (gegen Münzen), Meilenstein (automatisch nach einem
 //! Spiel) oder von Hand (nur im Dev-Panel). Münzen gibt es pro Spiel/Sieg (Regeln im Dev-Panel),
 //! nicht für markierte Konten und nicht für Spiele, die vor `min_rounds` Runden enden.
+//!
+//! Gewählt wird die Rückseite pro Deck (Deck-Editor). Ohne Wahl für ein Deck gilt die frühere
+//! Konto-Wahl (`selected`), sonst die Standard-Rückseite.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -111,7 +114,6 @@ pub struct CardBackView {
     pub image: String,
     pub unlock: Unlock,
     pub owned: bool,
-    pub selected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub progress: Option<Progress>,
@@ -185,6 +187,7 @@ CREATE TABLE IF NOT EXISTS owned (
     PRIMARY KEY (user_id, back_id)
 );
 CREATE TABLE IF NOT EXISTS selected (user_id INTEGER PRIMARY KEY, back_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS deck_backs (user_id INTEGER NOT NULL, deck_id INTEGER NOT NULL, back_id TEXT NOT NULL, PRIMARY KEY (user_id, deck_id));
 CREATE TABLE IF NOT EXISTS wallet (user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ledger (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -204,15 +207,15 @@ const REASON_GAME: &str = "game";
 pub fn builtin_catalog() -> Vec<CardBackDef> {
     let m = |metric, mode: Option<&str>, count| Unlock::Milestone { metric, mode: mode.map(str::to_string), pvp_only: false, count };
     let defs = [
-        ("standard", "pr0game TCG", Unlock::Default),
-        ("classic", "Sternenfächer", m(Metric::Wins, None, 10)),
-        ("jupiter", "Jupiter", m(Metric::Games, None, 25)),
-        ("nebula_corsairs", "Nebula Corsairs", m(Metric::Wins, Some("chaos"), 10)),
-        ("pirate_adventure", "Adventure", m(Metric::Games, Some("chaos"), 25)),
-        ("circuit_orange", "Leiterbahn", Unlock::Shop { price: 300 }),
-        ("keyhole_silver", "Schlüsselloch (Silber)", Unlock::Shop { price: 500 }),
-        ("keyhole_dark", "Schlüsselloch (Dunkel)", Unlock::Shop { price: 500 }),
-        ("black_hole", "Schwarzes Loch", m(Metric::TopRank, None, 1)),
+        ("standard", "Erstausgabe", Unlock::Default),
+        ("classic", "Sternenblatt", m(Metric::Wins, None, 10)),
+        ("jupiter", "Gasriese", m(Metric::Games, None, 25)),
+        ("nebula_corsairs", "Nebelkorsar", m(Metric::Wins, Some("chaos"), 10)),
+        ("pirate_adventure", "Käpt'n pr0", m(Metric::Games, Some("chaos"), 25)),
+        ("circuit_orange", "Root-Zugriff", Unlock::Shop { price: 300 }),
+        ("keyhole_silver", "Hintertür", Unlock::Shop { price: 500 }),
+        ("keyhole_dark", "Darknet", Unlock::Shop { price: 500 }),
+        ("black_hole", "Ereignishorizont", m(Metric::TopRank, None, 1)),
     ];
     defs.into_iter()
         .enumerate()
@@ -226,6 +229,20 @@ pub fn builtin_catalog() -> Vec<CardBackDef> {
         })
         .collect()
 }
+
+/// Frühere Namen der eingebauten Rückseiten (id, alt) – beim Start auf die neuen Namen umgestellt,
+/// solange niemand den Namen im Dev-Panel geändert hat
+const RENAMED: &[(&str, &str)] = &[
+    ("standard", "pr0game TCG"),
+    ("classic", "Sternenfächer"),
+    ("jupiter", "Jupiter"),
+    ("nebula_corsairs", "Nebula Corsairs"),
+    ("pirate_adventure", "Adventure"),
+    ("circuit_orange", "Leiterbahn"),
+    ("keyhole_silver", "Schlüsselloch (Silber)"),
+    ("keyhole_dark", "Schlüsselloch (Dunkel)"),
+    ("black_hole", "Schwarzes Loch"),
+];
 
 /// Zähler-Schlüssel in `stats`
 fn stat_key(metric: Metric, mode: Option<&str>, pvp_only: bool) -> String {
@@ -289,6 +306,19 @@ impl CardBackStore {
                 )?;
             }
             db.execute("INSERT INTO meta (key, value) VALUES ('seeded', '1')", [])?;
+        }
+        let builtin = builtin_catalog();
+        for (id, old) in RENAMED {
+            let Some(new) = builtin.iter().find(|d| d.id == *id) else { continue };
+            let stored: Option<String> = db.query_row("SELECT payload FROM catalog WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+            let Some(mut def) = stored.and_then(|p| serde_json::from_str::<CardBackDef>(&p).ok()) else { continue };
+            if def.name == *old {
+                def.name = new.name.clone();
+                db.execute(
+                    "UPDATE catalog SET payload = ?2 WHERE id = ?1",
+                    params![id, serde_json::to_string(&def).expect("serialisierbar")],
+                )?;
+            }
         }
         Ok(Self { db: Mutex::new(db) })
     }
@@ -459,6 +489,53 @@ impl CardBackStore {
         Ok(())
     }
 
+    /// Ausdrücklich gewählte Rückseiten je Deck (Deck-ID → Rückseiten-ID)
+    pub fn deck_backs(&self, user_id: i64) -> BTreeMap<i64, String> {
+        let db = self.lock();
+        let read = || -> rusqlite::Result<BTreeMap<i64, String>> {
+            let mut stmt = db.prepare("SELECT deck_id, back_id FROM deck_backs WHERE user_id = ?1")?;
+            let rows = stmt.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect()
+        };
+        read().unwrap_or_default()
+    }
+
+    /// Rückseite für ein Deck wählen; `None` = keine eigene Wahl (dann gilt die Standard-Wahl).
+    /// Dass das Deck dem User gehört, prüft der Aufrufer.
+    pub fn set_deck_back(&self, user_id: i64, deck_id: i64, id: Option<&str>) -> Result<(), CardBackError> {
+        let db = self.lock();
+        let Some(id) = id else {
+            db.execute("DELETE FROM deck_backs WHERE user_id = ?1 AND deck_id = ?2", params![user_id, deck_id])?;
+            return Ok(());
+        };
+        let def = Self::catalog_in(&db).into_iter().find(|d| d.id == id && d.active).ok_or(CardBackError::Unknown)?;
+        if !Self::has(&def, &Self::owned_in(&db, user_id)) {
+            return Err(CardBackError::NotOwned);
+        }
+        db.execute(
+            "INSERT INTO deck_backs (user_id, deck_id, back_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT(user_id, deck_id) DO UPDATE SET back_id = excluded.back_id",
+            params![user_id, deck_id, id],
+        )?;
+        Ok(())
+    }
+
+    /// Rückseite, mit der ein Deck spielt: eigene Wahl fürs Deck (wenn noch aktiv und im Besitz),
+    /// sonst die Standard-Wahl des Kontos
+    pub fn for_deck(&self, user_id: i64, deck_id: i64) -> Option<CardBackDef> {
+        let db = self.lock();
+        let catalog = Self::catalog_in(&db);
+        let owned = Self::owned_in(&db, user_id);
+        let stored: Option<String> = db
+            .query_row("SELECT back_id FROM deck_backs WHERE user_id = ?1 AND deck_id = ?2", params![user_id, deck_id], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten();
+        stored
+            .and_then(|id| catalog.iter().find(|d| d.id == id && d.active && Self::has(d, &owned)).cloned())
+            .or_else(|| Self::selected_in(&db, &catalog, user_id))
+    }
+
     /// Im Shop kaufen; gibt den neuen Münzstand zurück
     pub fn buy(&self, user_id: i64, id: &str) -> Result<i64, CardBackError> {
         let mut db = self.lock();
@@ -621,7 +698,6 @@ impl CardBackStore {
         let catalog = Self::catalog_in(&db);
         let owned = Self::owned_in(&db, user_id);
         let stats = Self::stats_in(&db, user_id);
-        let selected = Self::selected_in(&db, &catalog, user_id).map(|d| d.id);
         catalog
             .into_iter()
             .filter(|d| d.active)
@@ -634,15 +710,7 @@ impl CardBackStore {
                     }),
                     _ => None,
                 };
-                CardBackView {
-                    selected: selected.as_deref() == Some(d.id.as_str()),
-                    id: d.id,
-                    name: d.name,
-                    image: d.image,
-                    unlock: d.unlock,
-                    owned: has,
-                    progress,
-                }
+                CardBackView { id: d.id, name: d.name, image: d.image, unlock: d.unlock, owned: has, progress }
             })
             .collect()
     }
@@ -701,6 +769,48 @@ mod tests {
         assert!(s.revoke(1, "circuit_orange").unwrap());
         assert_eq!(s.selected(1).unwrap().id, "standard");
         assert_eq!(s.ledger(1, 10).unwrap().len(), 2, "Gutschrift + Kauf");
+    }
+
+    #[test]
+    fn card_back_per_deck_with_fallback() {
+        let s = CardBackStore::open(None).unwrap();
+        s.add_coins(1, 1000, "t").unwrap();
+        s.buy(1, "circuit_orange").unwrap();
+        s.buy(1, "keyhole_dark").unwrap();
+        assert_eq!(s.set_deck_back(1, 10, Some("jupiter")), Err(CardBackError::NotOwned));
+        s.set_deck_back(1, 10, Some("circuit_orange")).unwrap();
+        s.set_deck_back(1, 11, Some("keyhole_dark")).unwrap();
+        assert_eq!(s.for_deck(1, 10).unwrap().id, "circuit_orange");
+        assert_eq!(s.for_deck(1, 11).unwrap().id, "keyhole_dark");
+        assert_eq!(s.for_deck(1, 12).unwrap().id, "standard", "ohne Wahl: Standard");
+        s.select(1, "keyhole_dark").unwrap();
+        assert_eq!(s.for_deck(1, 12).unwrap().id, "keyhole_dark", "ohne Wahl: frühere Konto-Wahl");
+        s.set_deck_back(1, 10, None).unwrap();
+        assert_eq!(s.deck_backs(1).into_iter().collect::<Vec<_>>(), vec![(11, "keyhole_dark".to_string())]);
+        // weggenommen → zählt nicht mehr
+        s.revoke(1, "keyhole_dark").unwrap();
+        assert_eq!(s.for_deck(1, 11).unwrap().id, "standard");
+    }
+
+    #[test]
+    fn old_builtin_names_are_renamed_unless_changed() {
+        let path = std::env::temp_dir().join(format!("pr0arena-cardbacks-rename-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let s = CardBackStore::open(Some(&path)).unwrap();
+            for (id, old) in RENAMED {
+                let mut d = s.catalog().into_iter().find(|d| d.id == *id).unwrap();
+                d.name = if *id == "jupiter" { "Mein Jupiter".into() } else { (*old).into() };
+                s.upsert(&d).unwrap();
+            }
+        }
+        let s = CardBackStore::open(Some(&path)).unwrap();
+        let name = |id: &str| s.catalog().into_iter().find(|d| d.id == id).unwrap().name;
+        assert_eq!(name("black_hole"), "Ereignishorizont");
+        assert_eq!(name("standard"), "Erstausgabe");
+        assert_eq!(name("jupiter"), "Mein Jupiter", "im Dev-Panel geänderte Namen bleiben");
+        drop(s);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
