@@ -40,7 +40,7 @@
     <p class="note">
       <span class="src src-default">Standard</span> &lt; <span class="src src-file">settings.toml</span> &lt; <span class="src src-panel">Dev-Panel</span>. Regeln ab dem nächsten Spiel, Modi und Funktionen sofort.
     </p>
-    <p id="notPersistent" class="warn" hidden>OVERRIDES_FILE ist nicht gesetzt – Änderungen gehen beim Neustart des Servers verloren.</p>
+    <p id="notPersistent" class="warn" hidden>OVERRIDES_FILE fehlt – Änderungen sind nach einem Neustart weg.</p>
     <div class="toolbar">
       <button id="save" class="primary" disabled>Speichern</button>
       <button id="discard" disabled>Verwerfen</button>
@@ -67,7 +67,7 @@
     <p class="note">
       Ersetzt eingebaute Sounds, Musik und Hintergrund – sofort für alle. Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp.
     </p>
-    <p id="assetsOff" class="warn" hidden>ASSETS_DIR ist nicht gesetzt – Hochladen ist aus.</p>
+    <p id="assetsOff" class="warn" hidden>ASSETS_DIR fehlt – Hochladen ist aus.</p>
     <div class="toolbar">
       <input id="uploadInput" type="file" multiple accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,image/png,image/jpeg,image/webp">
       <button id="upload">Hochladen</button>
@@ -80,13 +80,13 @@
   </section>
 
   <section id="games">
-    <p class="note">Laufende Spiele, alle 10 s aktualisiert. Beenden mit Wertung zählt wie ein normales Spielende.</p>
+    <p class="note">Aktualisiert sich alle 10 s. Ein Sieg von Hand zählt wie ein normaler.</p>
     <div class="toolbar"><button id="gamesReload">Aktualisieren</button><span id="gamesInfo" class="muted"></span></div>
     <div id="gameList"></div>
   </section>
 
   <section id="players">
-    <p class="note">Alle, die die Arena benutzt haben. Zahlen in Klammern = gewertete Spiele.</p>
+    <p class="note">In Klammern: Anzahl Spiele.</p>
     <div class="toolbar">
       <input id="playerSearch" placeholder="Name oder ID…">
       <select id="playerFilter">
@@ -104,7 +104,7 @@
     <p class="note">
       Meldungen von Spielern. Status und Notiz sehen nur Admins.
     </p>
-    <p id="ticketsOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Tickets gehen beim Neustart verloren.</p>
+    <p id="ticketsOff" class="warn" hidden>DATA_DIR fehlt – Tickets sind nach einem Neustart weg.</p>
     <div class="toolbar">
       <select id="ticketFilter">
         <option value="open">Offen</option>
@@ -127,7 +127,7 @@
     <p class="note">
       Verdacht auf Mehrfach-Accounts – nichts wird automatisch bestraft. Markierte Konten verdienen nichts und stehen nicht in der Bestenliste. IPs/Geräte nur als Hash, gelöscht nach <span id="retention">30</span> Tagen.
     </p>
-    <p id="integrityOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Daten gehen beim Neustart verloren.</p>
+    <p id="integrityOff" class="warn" hidden>DATA_DIR fehlt – Daten sind nach einem Neustart weg.</p>
     <div class="toolbar">
       <select id="suspicionFilter">
         <option value="open">Offene Verdachtsfälle</option>
@@ -223,7 +223,7 @@
   </section>
 
   <section id="log">
-    <p id="logOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – das Protokoll geht beim Neustart verloren.</p>
+    <p id="logOff" class="warn" hidden>DATA_DIR fehlt – das Protokoll ist nach einem Neustart weg.</p>
     <div class="toolbar">
       <select id="logFilter">
         <option value="">Alle Bereiche</option>
@@ -289,7 +289,7 @@
     <p class="note">
       Gelten für Dev-Panel und Test-Admin; Rechte wirken sofort. Superadmins dürfen alles.
     </p>
-    <p id="accountsOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Konten gehen beim Neustart verloren.</p>
+    <p id="accountsOff" class="warn" hidden>DATA_DIR fehlt – Konten sind nach einem Neustart weg.</p>
     <div id="accountsList"></div>
   </section>
 </main>

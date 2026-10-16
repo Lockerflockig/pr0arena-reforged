@@ -24,6 +24,6 @@ describe('Übersetzungen', () => {
     expect(tp('editor.cardCount', 3)).toBe('3 Karten')
     setLocale('en')
     expect(tp('editor.cardCount', 1)).toBe('1 card')
-    expect(t('server.deck_size_exact', { exact: 15, count: 12 })).toBe('A deck must have exactly 15 cards (now 12)')
+    expect(t('server.deck_size_exact', { exact: 15, count: 12 })).toBe('Your deck needs exactly 15 cards (has 12)')
   })
 })

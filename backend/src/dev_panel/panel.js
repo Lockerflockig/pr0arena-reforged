@@ -252,7 +252,7 @@ async function save() {
     data = await api('/settings', { method: 'PUT', body: JSON.stringify(overrides) })
     pending.clear()
     render()
-    notify('Gespeichert – gilt ab sofort (Spielregeln für neue Spiele)')
+    notify('Gespeichert (Regeln ab dem nächsten Spiel)')
   } catch (e) {
     notify('Nicht gespeichert: ' + e.message, true)
   }
@@ -571,7 +571,7 @@ async function saveAssets() {
     assets = await api('/assets/manifest', { method: 'PUT', body: JSON.stringify(compact(draft)) })
     draft = normalize(assets.manifest)
     renderAssets()
-    notify('Zuordnung gespeichert – gilt sofort für alle')
+    notify('Gespeichert – gilt sofort')
   } catch (e) {
     notify('Nicht gespeichert: ' + e.message, true)
   }
@@ -722,7 +722,7 @@ async function publish() {
     title: document.getElementById('noteTitle').value.trim(),
     items: document.getElementById('noteItems').value.split('\n').map((l) => l.trim()).filter(Boolean),
   }
-  if (!note.date || !note.title || !note.items.length) return notify('Datum, Titel und mindestens ein Punkt nötig', true)
+  if (!note.date || !note.title || !note.items.length) return notify('Datum, Titel und ein Punkt fehlen noch', true)
   const rest = editing === null ? published : published.filter((_, j) => j !== editing)
   const list = [note, ...rest].sort((a, b) => b.date.localeCompare(a.date))
   if (await saveNotes(list, 'Veröffentlicht – in der Lobby sichtbar')) {
@@ -1702,12 +1702,12 @@ document.getElementById('clAlign').addEventListener('click', () => {
 })
 document.getElementById('clSave').addEventListener('click', async () => {
   clFormToLayout()
-  if (!cl.aspect) return notify('Bitte zuerst das Bild laden (für das Seitenverhältnis)', true)
+  if (!cl.aspect) return notify('Erst das Bild laden', true)
   if (!cl.id) cl.id = clSlug(cl.name) + '-' + Date.now().toString(36)
   const { updated_by: _a, updated_at: _b, ...body } = cl
   try {
     await api('/card-layouts/' + encodeURIComponent(cl.id), { method: 'PUT', body: JSON.stringify({ ...body, updated_by: '', updated_at: '' }) })
-    notify('Layout gespeichert – gilt im Spiel ab dem nächsten Öffnen der Lobby')
+    notify('Layout gespeichert – im Spiel nach Neuladen')
     await loadLayouts()
     const saved = clData.layouts.find((l) => l.id === cl.id)
     if (saved) document.getElementById('clTitle').textContent = 'Layout bearbeiten: ' + saved.name
@@ -1907,7 +1907,7 @@ document.getElementById('cardSearch').addEventListener('input', () => cardsData 
 document.getElementById('cardSet').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardOwnOnly').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardsReset').addEventListener('click', async () => {
-  if (!(await ask('Alle eigenen Kartenwerte entfernen? Danach gelten wieder die Werte von pr0data.', 'Zurücksetzen', true))) return
+  if (!(await ask('Alle eigenen Kartenwerte entfernen? Dann gelten wieder die von pr0data.', 'Zurücksetzen', true))) return
   try {
     cardsData = await api('/cards/reset', { method: 'POST' })
     renderCards()
@@ -1966,13 +1966,13 @@ function renderImport(result, applied) {
   const apply = button('Ausgewählte übernehmen', async () => {
     const sections = Object.entries(boxes).filter(([, b]) => b.checked).map(([s]) => s)
     if (!sections.length) return notify('Nichts ausgewählt', true)
-    if (!(await ask('Ausgewählte Bereiche übernehmen? Die bisherigen Werte dieser Bereiche werden ersetzt.', 'Übernehmen'))) return
+    if (!(await ask('Übernehmen? Die gewählten Bereiche werden ersetzt.', 'Übernehmen'))) return
     try {
       const res = await api('/import', { method: 'POST', body: JSON.stringify({ data: importData, sections, apply: true }) })
       renderImport(res, true)
       data = null
       cardsData = null
-      notify('Import übernommen – gilt für neue Spiele')
+      notify('Übernommen – gilt ab dem nächsten Spiel')
     } catch (e) {
       notify('Import fehlgeschlagen: ' + e.message, true)
     }

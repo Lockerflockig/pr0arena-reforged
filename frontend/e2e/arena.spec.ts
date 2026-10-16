@@ -160,7 +160,7 @@ test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request
   const text = `E2E: Verdacht auf Zweitaccount ${Date.now()}`
   await dialog.getByRole('textbox', { name: /Beschreibung/ }).fill(text)
   await dialog.getByRole('button', { name: 'Senden' }).click()
-  await expect(page.getByText(/Danke! Deine Meldung #\d+ ist eingegangen/)).toBeVisible()
+  await expect(page.getByText(/Danke! Meldung #\d+ ist angekommen/)).toBeVisible()
   await expect(dialog).toBeHidden()
 
   // Admin mit nur dem Recht „Tickets“ anlegen (per Admin-Token) und im Dev-Panel anmelden
