@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Dev-Panel: kürzere Beschreibungen, Shop-Artikel leichter anlegen
+
+**Ergebnis:**
+- Beschreibungen aller Reiter auf ein, zwei Sätze gekürzt.
+- Shop: „Neuer Artikel“ oben neben den Kategorien; neue Zeile erscheint oben, ID wird aus dem Namen gebildet, zuletzt hochgeladenes Bild ist vorgewählt.
+- Assets: bei Bildern „→ Rückseite“ / „→ Hintergrund“ – öffnet den Shop mit dem Bild vorgewählt.
+- E2E-Stack mit `ASSETS_DIR`; neuer E2E-Test (hochladen, über Assets und über „Neuer Artikel“ anlegen).
+
+---
+
 ## Shop mit Kategorien (Rückseiten, Hintergründe), Dev-Panel gruppiert, Rapidfire-Sound
 
 **Ergebnis:**

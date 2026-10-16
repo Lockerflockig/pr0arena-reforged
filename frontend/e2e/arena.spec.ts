@@ -420,3 +420,41 @@ test('Dev-Panel: Einstellung ändern und speichern', async ({ page, request }, i
   const reset = await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
   expect(reset.status()).toBe(200)
 })
+
+test('Shop: neuen Artikel mit hochgeladenem Bild im Dev-Panel anlegen', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const up = await request.post('http://localhost:18080/dev/api/assets/upload?name=Mein%20Bild.webp', {
+    headers: { ...admin, 'Content-Type': 'application/octet-stream' },
+    data: readFileSync('public/cardbacks/jupiter.webp'),
+  })
+  expect(up.status()).toBe(201)
+  const file = (await up.json()).name as string
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: admin,
+    data: { username: 'e2e-shop', password: 'e2e-passwort-123', rights: ['cardbacks', 'assets'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-shop')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  // Abkürzung aus „Assets“: Bild als Rückseite in den Shop
+  await page.getByRole('button', { name: 'Assets' }).click()
+  await page.locator('tr', { hasText: file }).getByRole('button', { name: '→ Rückseite' }).click()
+  const row = page.locator('.cb-row.cb-new')
+  await expect(row.locator('select').first()).toHaveValue(`/live/files/${file}`)
+  await row.getByPlaceholder('Name', { exact: true }).fill('Neu hochgeladen')
+  await row.getByRole('button', { name: 'Anlegen' }).click()
+  await expect(page.locator('#msg')).toContainText('Neu hochgeladen gespeichert')
+  await expect(page.locator('.cb-row code', { hasText: /^neu_hochgeladen(_\d+)?$/ }).first()).toBeVisible()
+  // „Neuer Artikel“ im Shop: Hintergrund, zuletzt hochgeladenes Bild ist vorgewählt
+  await page.getByRole('button', { name: 'Hintergründe', exact: true }).click()
+  await page.getByRole('button', { name: 'Neuer Artikel' }).click()
+  await expect(row.locator('select').first()).toHaveValue(`/live/files/${file}`)
+  await row.getByPlaceholder('Name', { exact: true }).fill('Neuer Hintergrund')
+  await row.getByRole('button', { name: 'Anlegen' }).click()
+  await expect(page.locator('#msg')).toContainText('Neuer Hintergrund gespeichert')
+  await expect(page.locator('.cb-row code', { hasText: /^neuer_hintergrund/ }).first()).toBeVisible()
+})

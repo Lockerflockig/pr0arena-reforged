@@ -93,6 +93,7 @@ start('backend', 'cargo', cargo('backend'), {
     SETTINGS_FILE: join(root, 'backend', 'settings.toml'),
     OVERRIDES_FILE: join(data, 'overrides.json'),
     DATA_DIR: data,
+    ASSETS_DIR: join(data, 'assets'),
     BOT_DELAY_MS: '200',
     DEV_PANEL: '1',
     RUST_LOG: 'warn',

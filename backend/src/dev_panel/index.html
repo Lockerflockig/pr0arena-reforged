@@ -36,9 +36,7 @@
 <main>
   <section id="settings">
     <p class="note">
-      Reihenfolge: <span class="src src-default">Standard</span> &lt; <span class="src src-file">settings.toml</span>
-      &lt; <span class="src src-panel">Dev-Panel</span>.
-      Spielregeln gelten für neue Spiele, Modi und Funktionen sofort für alle in der Lobby.
+      <span class="src src-default">Standard</span> &lt; <span class="src src-file">settings.toml</span> &lt; <span class="src src-panel">Dev-Panel</span>. Regeln ab dem nächsten Spiel, Modi und Funktionen sofort.
     </p>
     <p id="notPersistent" class="warn" hidden>OVERRIDES_FILE ist nicht gesetzt – Änderungen gehen beim Neustart des Servers verloren.</p>
     <div class="toolbar">
@@ -51,9 +49,7 @@
 
   <section id="cards">
     <p class="note">
-      Eigene Werte überschreiben die Werte von pr0data und gelten ab dem nächsten Spiel (Deck-Editor beim nächsten Öffnen).
-      Hervorgehoben = eigener Wert, im Tooltip steht der pr0data-Wert. Die Liste füllt sich mit den Karten,
-      die schon einmal in einer Sammlung oder einem Deck geladen wurden.
+      Eigene Werte überschreiben pr0data ab dem nächsten Spiel. Hervorgehoben = geändert (Tooltip: pr0data-Wert).
     </p>
     <div class="toolbar">
       <input id="cardSearch" placeholder="Suchen…">
@@ -67,9 +63,7 @@
 
   <section id="assets">
     <p class="note">
-      Hochgeladene Dateien ersetzen die eingebauten Sounds, Musik und den Hintergrund. Spieler bekommen Änderungen sofort;
-      neue Musik startet mit dem nächsten Titel. Erlaubt: Audio (mp3, ogg, wav, m4a, flac) und Bilder (png, jpg, webp).
-      Bitte nur Dateien mit passender Lizenz.
+      Ersetzt eingebaute Sounds, Musik und Hintergrund – sofort für alle. Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp.
     </p>
     <p id="assetsOff" class="warn" hidden>ASSETS_DIR ist nicht gesetzt – Hochladen ist aus.</p>
     <div class="toolbar">
@@ -85,8 +79,7 @@
 
   <section id="tickets">
     <p class="note">
-      Meldungen von Spielern (Button „⚑ Problem melden“ in Lobby und Spiel). Spieler, Zeitpunkt und laufendes Spiel trägt der
-      Server ein. Status und interne Notiz sehen nur Admins.
+      Meldungen von Spielern. Status und Notiz sehen nur Admins.
     </p>
     <p id="ticketsOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Tickets gehen beim Neustart verloren.</p>
     <div class="toolbar">
@@ -109,12 +102,7 @@
 
   <section id="integrity">
     <p class="note">
-      Hinweise auf Mehrfach-Accounts. Verdachtsfälle entstehen automatisch (gleiche IP/Gerät im PvP, Zuschauer mit
-      Verbindung zu einem Spieler, frühe Aufgabe, auffällig viele Spiele desselben Paars) – bestraft wird nichts automatisch.
-      Markierte Konten sehen als Zuschauer keine Handkarten, stehen nicht in der Bestenliste und bekommen keine Dunkle Materie
-      und keine Meilensteine; ihre Decks spielt die KI nicht. Wer gegen ein markiertes Konto spielt, bekommt alles normal –
-      bei Mehrfach-Accounts beide Konten markieren.
-      IPs und Geräte sind nur als Hash gespeichert und werden nach <span id="retention">30</span> Tagen gelöscht.
+      Verdacht auf Mehrfach-Accounts – nichts wird automatisch bestraft. Markierte Konten verdienen nichts und stehen nicht in der Bestenliste. IPs/Geräte nur als Hash, gelöscht nach <span id="retention">30</span> Tagen.
     </p>
     <p id="integrityOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Daten gehen beim Neustart verloren.</p>
     <div class="toolbar">
@@ -142,12 +130,7 @@
 
   <section id="layouts">
     <p class="note">
-      Wertfelder für Kartenbilder, deren Werte das Spiel überdecken soll (Artworks, Promos, neue Sets). Bild laden,
-      Eigenschaft wählen und das Feld großzügig um die aufgedruckte Zahl ziehen – danach springt es zur nächsten.
-      Das <b>Muster</b> bestimmt, für welche Bilder das Layout gilt (<code>*</code> = beliebig, höchstens 4): ein einzelnes Bild
-      (<code>*/artworks/fullart-41.PNG</code>) oder eine ganze Vorlage (<code>*/promo/*_common.png</code>).
-      Diese Layouts gehen den eingebauten vor. Die Hintergrundfarbe misst das Spiel selbst; die Rückfallfarbe gilt nur, wenn das nicht geht.
-      Die Vorschau hier nutzt eine Ersatzschrift für Orbitron – im Spiel kontrollieren.
+      Wertfelder für Kartenbilder: Bild laden, Eigenschaft wählen, Feld um die Zahl ziehen. Muster mit <code>*</code>, z.B. <code>*/promo/*_common.png</code>. Vorschau mit Ersatzschrift – im Spiel prüfen.
     </p>
     <div class="cl-wrap">
       <div class="group cl-list">
@@ -190,28 +173,21 @@
 
   <section id="cardbacks">
     <p class="note">
-      Shop-Artikel nach Kategorie: <b>Kartenrückseiten</b> sehen Gegner und Zuschauer (gewählt pro Deck);
-      <b>Hintergründe</b> sieht nur der Spieler selbst, außerhalb von Spielen – ohne Wahl gilt der Hintergrund aus „Assets“.
-      Freischaltung: <b>Standard</b> (hat jeder), <b>Shop</b> (gegen Dunkle Materie),
-      <b>Meilenstein</b> (automatisch nach einem Spiel, wenn der Zähler erreicht ist) oder <b>von Hand</b> (nur hier vergeben).
-      Dunkle Materie und Meilensteine gibt es nicht für markierte Konten (ihre Gegner bekommen sie normal) und nicht für Spiele,
-      die vor der Mindest-Rundenzahl enden. Eigene Bilder im Reiter „Assets“ hochladen (Rückseiten 2:3, Hintergründe quer; WebP/PNG/JPG).
+      Bilder unter „Assets“ hochladen (Rückseite 2:3, Hintergrund quer; WebP/PNG), dann hier „Neuer Artikel“ oder in „Assets“ → Rückseite/Hintergrund.
     </p>
     <div class="group">
       <h2>Dunkle Materie</h2>
       <div id="coinRules" class="newacc"></div>
     </div>
     <div class="group">
-      <h2>Katalog <span class="muted">– Änderungen gelten sofort; Besitz bleibt beim Ausblenden erhalten</span></h2>
+      <h2>Katalog <span class="muted">– Ausblenden behält den Besitz</span></h2>
       <div id="shopCategories" class="newacc">
         <button data-kind="card_back" class="on">Kartenrückseiten</button>
         <button data-kind="background">Hintergründe</button>
+        <span class="spacer"></span>
+        <button id="cbNew" class="primary">Neuer Artikel</button>
       </div>
       <div id="cbCatalog"></div>
-      <div class="newacc">
-        <input id="cbNewId" placeholder="neue ID (a–z, 0–9, _ -)" maxlength="40">
-        <button id="cbNew">Artikel anlegen</button>
-      </div>
     </div>
     <div class="group">
       <h2>Spieler</h2>
@@ -247,8 +223,7 @@
 
   <section id="notes">
     <p class="note">
-      Veröffentlichte Patchnotes erscheinen in der Lobby, sobald sie neu geöffnet wird (zusammen mit den eingebauten aus
-      <span class="mono">frontend/public/patchnotes.json</span>). Ein Punkt pro Zeile.
+      Erscheinen in der Lobby beim nächsten Öffnen. Ein Punkt pro Zeile.
     </p>
     <div class="group editor">
       <h2>Neuer Eintrag</h2>
@@ -264,8 +239,7 @@
 
   <section id="transfer">
     <p class="note">
-      Spielmechaniken (Einstellungen aus dem Dev-Panel: Regeln, Modi, Sets, Funktionen), Kartenwerte und Patchnotes als Datei sichern
-      oder auf einen anderen Server übertragen. Kartenwerte werden über den Namen zugeordnet, falls die IDs abweichen.
+      Spielmechaniken, Kartenwerte, Layouts und Patchnotes sichern oder auf einen anderen Server übertragen.
     </p>
     <div class="group">
       <h2>Export</h2>
@@ -289,8 +263,7 @@
 
   <section id="accounts">
     <p class="note">
-      Konten gelten für Dev-Panel und Test-Admin. Superadmins dürfen alles und verwalten die Konten.
-      Rechte wirken sofort (auch für bereits Angemeldete).
+      Gelten für Dev-Panel und Test-Admin; Rechte wirken sofort. Superadmins dürfen alles.
     </p>
     <p id="accountsOff" class="warn" hidden>DATA_DIR ist nicht gesetzt – Konten gehen beim Neustart verloren.</p>
     <div id="accountsList"></div>

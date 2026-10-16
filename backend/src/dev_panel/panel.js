@@ -281,15 +281,16 @@ const tabLoaders = {
   accounts: () => loadAccounts(),
   transfer: () => {},
 }
-document.querySelectorAll('nav button').forEach((b) =>
-  b.addEventListener('click', () => {
-    document.querySelectorAll('nav button, main > section').forEach((x) => x.classList.remove('on'))
-    b.classList.add('on')
-    b.classList.remove('fresh')
-    document.getElementById(b.dataset.tab).classList.add('on')
-    tabLoaders[b.dataset.tab]()
-  }),
-)
+/** Reiter zeigen; `load = false`, wenn der Aufrufer selbst lädt */
+function showTab(tab, load = true) {
+  const b = document.querySelector(`nav button[data-tab=${tab}]`)
+  document.querySelectorAll('nav button, main > section').forEach((x) => x.classList.remove('on'))
+  b.classList.add('on')
+  b.classList.remove('fresh')
+  document.getElementById(tab).classList.add('on')
+  if (load) tabLoaders[tab]()
+}
+document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)))
 
 // ==================== Assets ====================
 let assets = null
@@ -484,7 +485,14 @@ function renderAssets() {
       el('td', { className: 'mono', textContent: f.name }),
       el('td', { className: 'muted', textContent: sizeText(f.size) }),
       el('td', { className: 'muted', textContent: usedBy(f.name) || '–' }),
-      el('td', {}, smallButton('Löschen', '', () => deleteAsset(f.name))),
+      el('td', {},
+        f.kind === 'image' && hasRight('cardbacks')
+          ? smallButton('→ Rückseite', 'Als Kartenrückseite in den Shop', () => newShopItem(LIVE + f.name, 'card_back'))
+          : null,
+        f.kind === 'image' && hasRight('cardbacks')
+          ? smallButton('→ Hintergrund', 'Als Hintergrund in den Shop', () => newShopItem(LIVE + f.name, 'background'))
+          : null,
+        smallButton('Löschen', '', () => deleteAsset(f.name))),
     )
   })
   const total = assets.files.reduce((a, f) => a + f.size, 0)
@@ -1085,6 +1093,7 @@ function catalogRow(def, isNew = false) {
   img.addEventListener('error', () => (img.style.visibility = 'hidden'))
   img.addEventListener('load', () => (img.style.visibility = 'visible'))
   const name = el('input', { value: def.name, maxLength: 40, placeholder: 'Name' })
+  const newId = isNew ? el('input', { value: def.id, maxLength: 40, placeholder: 'ID (aus dem Namen)' }) : null
   const bg = itemKind(def) === 'background'
   if (bg) img.classList.add('cb-wide')
   // eingebaute Bilder sind Rückseiten (2:3) – für Hintergründe nur hochgeladene
@@ -1125,15 +1134,18 @@ function catalogRow(def, isNew = false) {
       unlock = { kind: 'milestone', metric: metric.value, count: metric.value === 'top_rank' ? 1 : Number(count.value), pvp_only: pvp.checked }
       if (mode.value.trim() && metric.value !== 'top_rank') unlock.mode = mode.value.trim()
     }
+    const id = isNew ? newId.value.trim() || freeId(name.value) : def.id
     return {
-      id: def.id, kind: itemKind(def), name: name.value.trim(), image: image.value, unlock,
+      id, kind: itemKind(def), name: name.value.trim(), image: image.value, unlock,
       active: active.checked, order: Number(order.value), dim: bg ? Number(dim.value) : (def.dim ?? 50),
     }
   }
   const save = button(isNew ? 'Anlegen' : 'Speichern', async () => {
+    const item = collect()
+    if (isNew && cbData.catalog.some((d) => d.id === item.id)) return notify('Die ID gibt es schon', true)
     try {
-      await api('/cardbacks/catalog/' + encodeURIComponent(def.id), { method: 'PUT', body: JSON.stringify(collect()) })
-      notify(def.id + ' gespeichert')
+      await api('/cardbacks/catalog/' + encodeURIComponent(item.id), { method: 'PUT', body: JSON.stringify(item) })
+      notify(item.name + ' gespeichert')
       loadCardBacks()
     } catch (e) {
       notify('Nicht gespeichert: ' + e.message, true)
@@ -1151,19 +1163,51 @@ function catalogRow(def, isNew = false) {
         notify('Nicht gelöscht: ' + e.message, true)
       }
     })
-  return el('div', { className: 'row cb-row' + (def.active ? '' : ' cb-off') },
-    img, el('code', { textContent: def.id }), name, image, kind, shopBox, msBox,
+  return el('div', { className: 'row cb-row' + (def.active ? '' : ' cb-off') + (isNew ? ' cb-new' : '') },
+    img, isNew ? newId : el('code', { textContent: def.id }), name, image, kind, shopBox, msBox,
     bg ? labeled('Abdunkeln %', dim) : null,
     labeled('aktiv', active), labeled('Reihenfolge', order), save, del)
 }
 
 function renderCatalog(extra = null) {
-  document.querySelectorAll('#shopCategories button').forEach((b) => b.classList.toggle('on', b.dataset.kind === shopCategory))
+  document.querySelectorAll('#shopCategories button[data-kind]').forEach((b) => b.classList.toggle('on', b.dataset.kind === shopCategory))
   const rows = cbData.catalog.filter((d) => itemKind(d) === shopCategory).map((d) => catalogRow(d))
   if (!rows.length && !extra) rows.push(el('div', { className: 'empty', textContent: 'noch nichts in dieser Kategorie' }))
-  if (extra) rows.push(catalogRow(extra, true))
+  const fresh = extra ? catalogRow(extra, true) : null
   const modes = el('datalist', { id: 'cbModes' }, ...cbData.modes.map((m) => el('option', { value: m })))
-  document.getElementById('cbCatalog').replaceChildren(modes, ...rows)
+  document.getElementById('cbCatalog').replaceChildren(modes, ...(fresh ? [fresh] : []), ...rows)
+  if (fresh) {
+    fresh.scrollIntoView({ block: 'center' })
+    fresh.querySelector('input[placeholder="Name"]').focus()
+  }
+}
+
+function hasRight(right) {
+  return !!meInfo && (meInfo.superadmin || meInfo.rights.includes(right))
+}
+
+/** Freie ID aus einem Namen (a–z, 0–9, _), notfalls mit Zähler */
+function freeId(name) {
+  const base = (name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 34)) || 'artikel'
+  const taken = new Set(cbData.catalog.map((d) => d.id))
+  let id = base
+  for (let i = 2; taken.has(id); i++) id = base + '_' + i
+  return id
+}
+
+/** Neue Zeile oben im Katalog; `image` vorgewählt, sonst das zuletzt hochgeladene Bild */
+async function newShopItem(image = null, kind = null) {
+  if (image) {
+    // aus „Assets“: zum Shop wechseln und Katalog laden
+    showTab('cardbacks', false)
+    await loadCardBacks()
+    shopCategory = kind
+  }
+  const uploaded = cbData.images.filter((i) => i.startsWith('/live/files/'))
+  const choices = shopCategory === 'background' ? uploaded : cbData.images
+  const pick = image || uploaded[uploaded.length - 1] || choices[0] || ''
+  renderCatalog({ id: '', kind: shopCategory, name: '', image: pick, unlock: { kind: 'manual' }, active: true, order: 1000, dim: 50 })
 }
 
 async function loadCardBacks() {
@@ -1176,14 +1220,8 @@ async function loadCardBacks() {
   }
 }
 
-document.getElementById('cbNew').addEventListener('click', () => {
-  const id = document.getElementById('cbNewId').value.trim()
-  if (!/^[a-z0-9_-]{1,40}$/.test(id)) return notify('ID: 1–40 Zeichen, nur a–z, 0–9, _ und -', true)
-  if (cbData.catalog.some((d) => d.id === id)) return notify('Die ID gibt es schon', true)
-  const images = cbData.images.filter((i) => shopCategory !== 'background' || !i.startsWith('/cardbacks/'))
-  renderCatalog({ id, kind: shopCategory, name: '', image: images[0] || '', unlock: { kind: 'manual' }, active: true, order: 1000, dim: 50 })
-})
-document.querySelectorAll('#shopCategories button').forEach((b) =>
+document.getElementById('cbNew').addEventListener('click', () => cbData && newShopItem())
+document.querySelectorAll('#shopCategories button[data-kind]').forEach((b) =>
   b.addEventListener('click', () => {
     shopCategory = b.dataset.kind
     if (cbData) renderCatalog()

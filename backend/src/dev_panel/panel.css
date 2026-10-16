@@ -18,7 +18,7 @@ nav { display: flex; flex-direction: column; gap: 6px; }
 .nav-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .nav-group:not(:has(button:not([hidden]))) { display: none; }
 .nav-label { width: 110px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-nav button.on, #shopCategories button.on { border-color: var(--accent); color: var(--accent); }
+nav button.on, #shopCategories button[data-kind].on { border-color: var(--accent); color: var(--accent); }
 /* Neues seit dem letzten Öffnen des Reiters (Tickets/Integrität) */
 nav button.fresh:not(.on) { border-color: var(--warn); color: var(--warn); animation: fresh 1.2s ease-in-out 3; }
 @keyframes fresh { 50% { background: rgba(255, 198, 94, 0.18); } }
@@ -178,3 +178,4 @@ table.cards input.dirty { border-color: var(--warn); }
 .cl-tag { font-size: 10px; color: #fff; text-shadow: 0 0 2px #000; padding-left: 2px; }
 .cl-bad { color: var(--bad); }
 .cb-thumb.cb-wide { width: 64px; aspect-ratio: 16 / 9; }
+.cb-new { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
