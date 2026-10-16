@@ -615,19 +615,26 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
                JOIN base_cards bc ON bc.id = cv.base_card_id WHERE uc.user_id = ?1 ORDER BY uc.id",
         )
         .map_err(db_err)?;
+    // Format wie bei pr0data: `CardData { cards: [Card] }` mit card_name, image_url, combat_values.
+    // Set und Edition leitet die Arena aus dem Bildpfad ab – nur Platzhalterbilder haben keinen Pfad,
+    // dann kommen `card_set` und `internal_name` zusätzlich mit.
+    let placeholders = s.cfg.images_dir.is_none();
     let cards: Vec<Value> = stmt
         .query_map([user_id], |r| {
             let base_id: i64 = r.get(2)?;
-            Ok(json!({ "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?,
-                       "internal_name": variant_label(&r.get::<_, String>(3)?),
-                       "base_card_id": base_id, "card_set": r.get::<_, String>(5)?,
-                       "thumbnail_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?),
-                       "combat_values": values.get(&base_id).cloned().unwrap_or_default() }))
+            let mut card = json!({ "id": r.get::<_, i64>(0)?, "card_name": r.get::<_, String>(1)?, "base_card_id": base_id,
+                                   "image_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?),
+                                   "combat_values": values.get(&base_id).cloned().unwrap_or_default() });
+            if placeholders {
+                card["card_set"] = json!(r.get::<_, String>(5)?);
+                card["internal_name"] = json!(variant_label(&r.get::<_, String>(3)?));
+            }
+            Ok(card)
         })
         .map_err(db_err)?
         .collect::<Result<_, _>>()
         .map_err(db_err)?;
-    Ok(ok("getusercards", cards))
+    Ok(ok("getusercards", json!({ "cards": cards })))
 }
 
 async fn get_match_results(State(s): State<Shared>, headers: HeaderMap) -> ApiResult {

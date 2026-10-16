@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Sammlung im pr0data-Format `Card`
+
+**Ergebnis:**
+- `getusercards` wird im bisherigen pr0data-Format gelesen: `CardData { cards: [Card] }` (oder Liste) mit `card_name`, `image_url`, `combat_values` (Name → Wert). Die neueren Feldnamen gehen weiter.
+- Set und Edition kommen aus dem Bildpfad, wenn pr0data sie nicht schickt (`common-holo/…` → Classic, „Common Holo“; `u1l-holo/Ava_common.gif` → U1L, „Common Animated“; `allstars/723.PNG` → Artwork). Mit den echten Bildern geprüft: alle 133 Karten im richtigen Set, alle Editionen erkannt.
+- devapi schickt dasselbe Format (Set/Edition nur bei Platzhalterbildern zusätzlich).
+- Overlay: Wertnamen generisch – „REP“ oder „Reputation“ (erste drei Buchstaben).
+
+---
+
 ## Wert-Overlays für Artworks, Dev-Panel: laufende Spiele und Spielerliste
 
 **Ergebnis:**

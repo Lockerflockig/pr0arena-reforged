@@ -33,10 +33,12 @@ watch(
 const fields = computed(() => {
   const l = layout.value
   if (!l) return []
+  // Werte sind generisch (Name → Wert): „REP“ direkt, sonst die ersten drei Buchstaben („Reputation“ → REP)
+  const boxOf = (name: string) => l.boxes[name] ?? l.boxes[name.slice(0, 3).toUpperCase()]
   return (props.card.stats ?? [])
-    .filter((s) => l.boxes[s.name])
+    .filter((s) => boxOf(s.name))
     .map((s) => {
-      const b = l.boxes[s.name]!
+      const b = boxOf(s.name)!
       return {
         name: s.name,
         value: s.value,

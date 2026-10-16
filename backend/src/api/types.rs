@@ -78,17 +78,37 @@ pub struct GameResult {
 
 // ==================== Deck-Editor (Phase 7) ====================
 
+/// Karte aus `getusercards` im Format von `Card` (pr0data): `id`, `card_name`, `base_card_id`, `image_url`,
+/// `combat_values` (Name → Wert). Die neueren Feldnamen (`name`, `thumbnail_url`) und `internal_name`/`card_set`
+/// werden ebenfalls gelesen; fehlen Set und Edition, leitet `data.rs` sie aus dem Bildpfad ab.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct UserCard {
     pub id: i64,
+    #[serde(alias = "card_name")]
     pub name: String,
     #[serde(default)]
     pub internal_name: Option<String>,
     pub base_card_id: i64,
+    #[serde(alias = "image_url")]
     pub thumbnail_url: String,
     #[serde(default)]
     pub card_set: Option<String>,
-    /// Aktuelle Werte (falls pr0data sie mitliefert) – für die Anzeige im Deck-Editor
     #[serde(default)]
     pub combat_values: Vec<ApiCombatValue>,
+}
+
+/// `data` von `getusercards`: Liste der Karten oder `CardData { cards }`
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum UserCards {
+    List(Vec<UserCard>),
+    Wrapped { cards: Vec<UserCard> },
+}
+
+impl UserCards {
+    pub fn into_vec(self) -> Vec<UserCard> {
+        match self {
+            UserCards::List(v) | UserCards::Wrapped { cards: v } => v,
+        }
+    }
 }

@@ -332,7 +332,7 @@ Von pr0data braucht die Arena **im Betrieb nur noch**:
 | Was | Wie | Wofür |
 |---|---|---|
 | Login | JWT (`user_id`, `username`, `avatar`) beim Aufruf mit `?userToken=` | Anmeldung, Name, Profilbild |
-| Sammlung | `GET /api/getusercards?user_id=` – Exemplare mit `id`, `base_card_id`, `name`, `internal_name` (Edition), `card_set`, `thumbnail_url`, `combat_values` | Deck-Editor, Spielen (Decks sind Listen von Exemplar-IDs → IDs müssen stabil bleiben) |
+| Sammlung | `GET /api/getusercards?user_id=` – `data` = `CardData { cards: [Card] }` (oder direkt die Liste), `Card` wie bisher: `id`, `card_name`, `base_card_id`, `image_url`, `combat_values` (Name → Wert, generisch). Set und Edition leitet die Arena aus dem Bildpfad ab (`card_set`/`internal_name` werden genutzt, falls vorhanden) | Deck-Editor, Spielen (Decks sind Listen von Exemplar-IDs → IDs müssen stabil bleiben) |
 
 Sonst nichts (entschieden 2026-10-15): keine Einstellungen, keine alte Historie, keine alten Decks von pr0data.
 Die Sammlung wird mit dem gemeinsamen Schlüssel (`X-ARENA-KEY`) und der User-ID abgefragt.
@@ -362,7 +362,7 @@ Offen mit pr0data: Signed-Karten in der Sammlung kennzeichnen; Karten/Sets/Bilde
 - **Mehr für Dunkle Materie** (die Währung ist das Punktesystem): weitere Rückseiten, Events mit „von Hand“ vergebenen Rückseiten, ggf. andere Kosmetik.
 - **Kartenwerte anpassbar machen (Balancing).** Test läuft (2026-10-10) für Classic Common/Common-Holo: `frontend/src/cardLayouts.ts` + `StatOverlay.vue`. Offen:
   - Vermessen (2026-10-15 komplett für alle normalen Editionen): Classic Common/Rainbow/Semi-Rare, U1L Common/Rainbow/Semi-Rare, Allstars/U6 Heroes/Unbreakable Bonds, U6 Gold – jeweils inkl. Holo/Animiert. Bilder liegen beim User unter `E:\media\cards\pr0game-TCG-Cards`.
-  - **Artworks und Promos:** Klick-Werkzeug im Dev-Panel („Kartenlayouts“) ist da (2026-10-15). Offen: die Artworks damit aufziehen (Bild-URL je Artwork, z.B. vom devapi `/images/card/artworks/…`).
+  - **Artworks:** erledigt 2026-10-16 (`frontend/src/artworkLayouts.ts`). **Promos:** mit dem Klick-Werkzeug im Dev-Panel („Kartenlayouts“).
   - **Signed:** von der Community neu gezeichnet, teils mit anderen Stats. Kein Overlay; als Werte gilt die Originalkarte (nicht signiert).
   - Wo die Balancing-Werte herkommen: heute aus den Kartendaten (devapi `cards.json`) plus Dev-Panel „Karten“. Für pr0data: dort ändern oder weiter die eigenen Werte im Backend.
   - Nur geänderte Werte überdecken (statt alle sechs) – dafür müsste der Client die aufgedruckten Werte kennen.
