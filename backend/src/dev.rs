@@ -925,37 +925,20 @@ async fn games_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum GameEnd {
-    /// ohne Wertung
-    Abort,
-    Draw,
-    /// Sieg für Platz 1 bzw. 2 (wird gewertet)
-    Win0,
-    Win1,
-}
-
-#[derive(Deserialize)]
 struct GameEndReq {
-    result: GameEnd,
+    result: crate::engine::AdminResult,
 }
 
 async fn game_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>, Json(req): Json<GameEndReq>) -> Response {
-    use crate::engine::{EndReason, Outcome, Seat};
     let me = match guard(&app, &headers, Need::Right("games")) {
         Ok(p) => p,
         Err(r) => return r,
     };
-    let (outcome, text) = match req.result {
-        GameEnd::Abort => (Outcome::draw(EndReason::Aborted), "abgebrochen (ohne Wertung)"),
-        GameEnd::Draw => (Outcome::draw(EndReason::Admin), "Unentschieden"),
-        GameEnd::Win0 => (Outcome::win(Seat::One, EndReason::Admin), "Sieg für Platz 1"),
-        GameEnd::Win1 => (Outcome::win(Seat::Two, EndReason::Admin), "Sieg für Platz 2"),
-    };
-    if !app.hub.end_game(&id, outcome) {
+    if !app.hub.end_game(&id, req.result.outcome()) {
         return error(StatusCode::NOT_FOUND, "Dieses Spiel läuft nicht mehr");
     }
-    app.hub.changelog.record(&me.username, "games", vec![format!("Spiel {id} beendet: {text}")], json!({ "game_id": id }));
+    let line = format!("Spiel {id} beendet: {}", req.result.label());
+    app.hub.changelog.record(&me.username, "games", vec![line], json!({ "game_id": id }));
     Json(json!({ "ok": true })).into_response()
 }
 
@@ -965,8 +948,17 @@ async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Respon
     if let Err(r) = guard(&app, &headers, Need::Right("games")) {
         return r;
     }
-    let hub = &app.hub;
-    let mut players: std::collections::BTreeMap<i64, Value> = std::collections::BTreeMap::new();
+    // mehrere SQLite-Abfragen – nicht auf dem Async-Thread
+    let hub = app.hub.clone();
+    match tokio::task::spawn_blocking(move || player_rows(&hub)).await {
+        Ok(list) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "players": list }))).into_response(),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Spielerliste abgebrochen"),
+    }
+}
+
+/// Zeilen der Spielerliste, zuletzt gesehene zuerst
+fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
+    let mut players: std::collections::HashMap<i64, Value> = std::collections::HashMap::new();
     for (id, name, last_seen) in hub.integrity.known_users().unwrap_or_default() {
         players.insert(id, json!({ "user_id": id, "name": name, "first_seen": null, "last_seen": last_seen }));
     }
@@ -976,7 +968,8 @@ async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Respon
     let games = hub.results.last_games().unwrap_or_default();
     let flags: std::collections::HashMap<i64, String> = hub.integrity.flags().unwrap_or_default().into_iter().map(|f| (f.user_id, f.reason)).collect();
     let online = hub.online();
-    let list: Vec<Value> = players
+    let coins = hub.cardbacks.all_coins().unwrap_or_default();
+    let mut list: Vec<Value> = players
         .into_values()
         .map(|mut p| {
             let id = p["user_id"].as_i64().unwrap_or_default();
@@ -986,11 +979,13 @@ async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Respon
             p["flagged"] = json!(flags.get(&id));
             p["online"] = json!(online.contains_key(&id));
             p["in_game"] = json!(online.get(&id).cloned().flatten());
-            p["coins"] = json!(hub.cardbacks.coins(id));
+            p["coins"] = json!(coins.get(&id).copied().unwrap_or(0));
             p
         })
         .collect();
-    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "players": list }))).into_response()
+    // „YYYY-MM-DD HH:MM:SS“ sortiert als Text richtig
+    list.sort_by(|a, b| b["last_seen"].as_str().cmp(&a["last_seen"].as_str()));
+    list
 }
 
 // ==================== Tickets (Meldungen von Spielern) ====================

@@ -11,7 +11,7 @@ export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
   abilities?: [Ability[], Ability[]]
 }
 
-// Rapidfire (overload) bewusst ohne eigenen Sound
+// Fähigkeit → Sound (Rapidfire heißt intern `overload`)
 const ABILITY_SFX: Record<string, SfxName> = { scan: 'scan', overload: 'rapidfire', shield: 'shield' }
 /** So lange klingt ein Fähigkeits-Sound mindestens an, bevor der Kampf-Sound folgt.
  *  Danach wird er ausgeblendet – manche Effekte sind sehr lang. */

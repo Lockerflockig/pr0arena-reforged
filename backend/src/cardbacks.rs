@@ -464,6 +464,14 @@ impl CardBackStore {
         Self::coins_in(&self.lock(), user_id)
     }
 
+    /// Münzstand aller Spieler mit Konto (eine Abfrage, für Listen)
+    pub fn all_coins(&self) -> rusqlite::Result<std::collections::HashMap<i64, i64>> {
+        let db = self.lock();
+        let mut stmt = db.prepare("SELECT user_id, coins FROM wallet")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
     fn coins_in(db: &Connection, user_id: i64) -> i64 {
         db.query_row("SELECT coins FROM wallet WHERE user_id = ?1", [user_id], |r| r.get(0)).optional().ok().flatten().unwrap_or(0)
     }

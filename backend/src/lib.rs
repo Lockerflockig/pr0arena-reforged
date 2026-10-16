@@ -165,28 +165,14 @@ async fn admin_games(State(app): State<Arc<App>>, headers: HeaderMap) -> Respons
     Json(app.hub.games()).into_response()
 }
 
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum AdminEnd {
-    /// ohne Wertung
-    Abort,
-    /// Unentschieden (wird wie jedes Unentschieden nicht gemeldet)
-    Draw,
-    /// Sieg für Sitzplatz 0 bzw. 1 (wird gemeldet)
-    Win0,
-    Win1,
-}
-
-async fn admin_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(game_id): Path<String>, Json(result): Json<AdminEnd>) -> Response {
-    use crate::engine::{EndReason, Outcome, Seat};
+async fn admin_end(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(game_id): Path<String>,
+    Json(result): Json<crate::engine::AdminResult>,
+) -> Response {
     if !is_admin(&app, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let outcome = match result {
-        AdminEnd::Abort => Outcome::draw(EndReason::Aborted),
-        AdminEnd::Draw => Outcome::draw(EndReason::Admin),
-        AdminEnd::Win0 => Outcome::win(Seat::One, EndReason::Admin),
-        AdminEnd::Win1 => Outcome::win(Seat::Two, EndReason::Admin),
-    };
-    if app.hub.end_game(&game_id, outcome) { StatusCode::NO_CONTENT.into_response() } else { StatusCode::NOT_FOUND.into_response() }
+    if app.hub.end_game(&game_id, result.outcome()) { StatusCode::NO_CONTENT.into_response() } else { StatusCode::NOT_FOUND.into_response() }
 }

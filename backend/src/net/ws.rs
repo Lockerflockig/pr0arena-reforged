@@ -288,7 +288,9 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
 
     let _ = sink.close().await;
     app.hub.disconnect(user.id, outbox.conn_id);
-    let _ = app.hub.prefs.touch(user.id, &user.name);
+    if let Err(e) = app.hub.prefs.touch(user.id, &user.name) {
+        tracing::warn!("Spielerliste: {} nicht gespeichert: {e}", user.id);
+    }
     tracing::info!("{} ({}) getrennt (conn {})", user.name, user.id, outbox.conn_id);
 }
 
@@ -451,7 +453,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         },
         ClientMsg::GetLeaderboard => match hub.results.all() {
             Ok(all) => {
-                // Spiele mit markierten Konten zählen nicht
+                // Spiele zählen für beide Seiten; markierte Konten stehen nur selbst nicht in der Liste
                 let mut entries = hub.leaderboard(&all);
                 entries.truncate(LEADERBOARD_LIMIT);
                 out.send(ServerMsg::Leaderboard { entries });

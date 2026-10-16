@@ -19,6 +19,6 @@ pub use card::{Card, CardId, CardTemplate, Stat};
 pub use error::{RuleError, SetupError};
 pub use event::Event;
 pub use game::{Game, GameMode, ModeInfo};
-pub use outcome::{EndReason, Outcome};
+pub use outcome::{AdminResult, EndReason, Outcome};
 pub use seat::Seat;
 pub use view::{GameView, Phase, PlayerView, RoundRecord, Viewer};
