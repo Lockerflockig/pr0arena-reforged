@@ -21,3 +21,7 @@ secrets/
 # Kartenbilder der devapi (Ordner pr0game-TCG-Cards, nicht im Repo)
 devapi/card-images/
 deploy/testserver/card-images/
+
+# Antworten von deploy/pr0data-probe.sh
+pr0data-antworten/
+deploy/pr0data-probe.env
