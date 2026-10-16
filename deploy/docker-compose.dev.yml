@@ -1,7 +1,4 @@
-# Lokale Entwicklung: devapi (Dummy-pr0data) + Backend + Frontend.
-#   ./deploy/dev-setup.sh   (einmalig: erzeugt zufällige Dev-Secrets)
-#   docker compose -f deploy/docker-compose.dev.yml up --build
-# Danach: http://localhost:8090 → Testspieler wählen → Spiel öffnet sich auf http://localhost:8081
+
 
 name: pr0arena-dev
 
@@ -9,18 +6,17 @@ services:
   devapi:
     build: ../devapi
     environment:
-      PUBLIC_URL: http://localhost:8090      # für Bild-URLs im Browser
-      ISSUER: http://devapi:8090             # muss API_BASE_URL des Backends entsprechen (JWT iss/aud)
-      FRONTEND_URL: http://localhost:8081    # Weiterleitung nach dem Dummy-Login
+      PUBLIC_URL: http://localhost:8090
+      ISSUER: http://devapi:8090
+      FRONTEND_URL: http://localhost:8081
       JWT_SECRET_FILE: /run/secrets/jwt_secret
       ARENA_KEY_FILE: /run/secrets/pr0data_api_key
       CARD_IMAGES_DIR: /cards
-      # Admin-Seite /admin: laufende Spiele kommen vom Backend
+
       BACKEND_URL: http://backend:8080
       ADMIN_TOKEN_FILE: /run/secrets/admin_token
     secrets: [jwt_secret, pr0data_api_key, admin_token]
     volumes:
-      # Kartenbilder (Ordner pr0game-TCG-Cards); Pfad in deploy/.env setzen, sonst Platzhalterbilder
       - ${CARD_IMAGES_DIR:-../devapi/card-images}:/cards:ro
     ports: ["8090:8090"]
 
@@ -31,18 +27,13 @@ services:
       ALLOWED_ORIGIN: http://localhost:8081
       RUST_LOG: info,pr0_arena=debug
       BOT_DELAY_MS: "600"
-      # Dev-Panel: http://localhost:8081/dev (Passwort = deploy/dev-secrets/admin_token)
       DEV_PANEL: "1"
       OVERRIDES_FILE: /data/overrides.json
-      # Musik, Sounds, Hintergrund aus dem Dev-Panel
       ASSETS_DIR: /data/assets
-      # Änderungsprotokoll, veröffentlichte Patchnotes, Admin-Konten
       DATA_DIR: /data
-      # Button „Test-Admin“ im Dev-Panel
       TESTADMIN_URL: http://localhost:8090/admin
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
-      # Spieleinstellungen (Modi, Adventure-Werte, Kartensets): Datei ändern, dann `docker compose … restart backend`
       - ../backend/settings.toml:/app/settings.toml:ro
       - backend_data:/data
     depends_on: [devapi]
@@ -51,14 +42,13 @@ services:
     build: ../frontend
     environment:
       BACKEND_URL: http://backend:8080
-      LOGIN_URL: http://localhost:8090      # „Anmelden“ führt zur devapi
+      LOGIN_URL: http://localhost:8090
     ports: ["8081:8080"]
     depends_on: [backend]
 
 volumes:
   backend_data:
 
-# Dateien werden von dev-setup erzeugt und sind gitignored
 secrets:
   pr0data_api_key:
     file: ./dev-secrets/pr0data_api_key

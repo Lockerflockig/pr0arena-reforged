@@ -27,7 +27,7 @@ const en: Messages = {
   },
   app: {
     reconnecting: 'Connection lost – reconnecting…',
-    loadingAssets: 'Loading sounds & music',
+    loadingAssets: 'Loading...',
   },
   login: {
     replaced: "You're playing in another tab or on another device.",
