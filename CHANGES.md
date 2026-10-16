@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Wert-Overlays für Artworks, Dev-Panel: laufende Spiele und Spielerliste
+
+**Ergebnis:**
+- **Artworks:** 58 Artwork-Bilder (Classic, Allstars inkl. Holo, U1L) und die 2 Tag-Team-Commons bekommen ein Overlay. Jede Karte hat eigene Felder (`frontend/src/artworkLayouts.ts`, aus den Bildern vermessen; Witzkarten mit doppelten Eigenschaften: je Eigenschaft das erste Feld).
+- **Dev-Panel „Spiele“:** laufende Spiele mit User-IDs, Verbindung, Zuschauern, Laufzeit; abbrechen, Remis, Sieg 1/2. Aktualisiert alle 10 s.
+- **Dev-Panel „Spieler“:** alle, die die Arena benutzt haben – ID, Name, zuletzt gesehen/online/im Spiel, letztes Spiel (Anzahl), Markierung, Dunkle Materie; Suche, Filter, sortierbar; Sprung zu Shop/Integrität. Neue Tabelle `players` in `players.sqlite` (beim Verbinden/Trennen), ältere Konten aus der Integritätsprüfung.
+- Neues Recht „games“ (Laufende Spiele & Spielerliste).
+- Tests: Unit (Spielerliste), Vitest (Artwork-Layouts), E2E (Spiel in der Liste sehen und beenden).
+
+---
+
 ## Dev-Panel: kürzere Beschreibungen, Shop-Artikel leichter anlegen
 
 **Ergebnis:**

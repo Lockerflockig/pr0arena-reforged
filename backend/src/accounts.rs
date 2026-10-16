@@ -24,6 +24,7 @@ pub const RIGHTS: &[(&str, &str)] = &[
     ("tickets", "Tickets (Meldungen von Spielern)"),
     ("integrity", "Integrität (Verdachtsfälle, markierte Konten)"),
     ("cardbacks", "Shop & Dunkle Materie"),
+    ("games", "Laufende Spiele & Spielerliste"),
 ];
 /// Notzugang mit dem Admin-Token
 pub const TOKEN_USER: &str = "superadmin";

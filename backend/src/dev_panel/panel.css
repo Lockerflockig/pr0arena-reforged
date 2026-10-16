@@ -74,6 +74,13 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--muted
 table.files { width: 100%; border-collapse: collapse; }
 table.files td, table.files th { text-align: left; padding: 6px 12px; border-bottom: 1px solid rgba(38, 44, 64, 0.6); vertical-align: middle; }
 table.files th { color: var(--muted); font-weight: 500; }
+table.files th[data-sort] { cursor: pointer; }
+table.files th[data-sort]:hover { color: var(--text); }
+.count-info:not(:empty) { background: var(--accent); color: #04121a; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--line); }
+.dot.on { background: #4ade80; }
+.dot.play { background: var(--accent); }
+.flagged { color: var(--bad); }
 table.files audio { height: 30px; width: 180px; max-width: 40vw; }
 .group { overflow-x: auto; }
 #uploadInput { max-width: 100%; }

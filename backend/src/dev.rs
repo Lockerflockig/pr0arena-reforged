@@ -56,6 +56,9 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/card-layouts/:id", put(card_layout_save).delete(card_layout_delete))
         .route("/dev/api/tickets", get(tickets_list))
         .route("/dev/api/integrity", get(integrity_overview))
+        .route("/dev/api/games", get(games_list))
+        .route("/dev/api/games/:id/end", post(game_end))
+        .route("/dev/api/players", get(players_list))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -910,6 +913,84 @@ async fn import(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json
         "sections": result,
     }))
     .into_response()
+}
+
+// ==================== Laufende Spiele, Spielerliste ====================
+
+async fn games_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("games")) {
+        return r;
+    }
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "games": app.hub.admin_games() }))).into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum GameEnd {
+    /// ohne Wertung
+    Abort,
+    Draw,
+    /// Sieg für Platz 1 bzw. 2 (wird gewertet)
+    Win0,
+    Win1,
+}
+
+#[derive(Deserialize)]
+struct GameEndReq {
+    result: GameEnd,
+}
+
+async fn game_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>, Json(req): Json<GameEndReq>) -> Response {
+    use crate::engine::{EndReason, Outcome, Seat};
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let (outcome, text) = match req.result {
+        GameEnd::Abort => (Outcome::draw(EndReason::Aborted), "abgebrochen (ohne Wertung)"),
+        GameEnd::Draw => (Outcome::draw(EndReason::Admin), "Unentschieden"),
+        GameEnd::Win0 => (Outcome::win(Seat::One, EndReason::Admin), "Sieg für Platz 1"),
+        GameEnd::Win1 => (Outcome::win(Seat::Two, EndReason::Admin), "Sieg für Platz 2"),
+    };
+    if !app.hub.end_game(&id, outcome) {
+        return error(StatusCode::NOT_FOUND, "Dieses Spiel läuft nicht mehr");
+    }
+    app.hub.changelog.record(&me.username, "games", vec![format!("Spiel {id} beendet: {text}")], json!({ "game_id": id }));
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// Alle, die die Arena benutzt haben: Spielerliste, dazu Namen aus der Integritätsprüfung (ältere Konten),
+/// letzte Spiele, Markierung, Online-Status
+async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("games")) {
+        return r;
+    }
+    let hub = &app.hub;
+    let mut players: std::collections::BTreeMap<i64, Value> = std::collections::BTreeMap::new();
+    for (id, name, last_seen) in hub.integrity.known_users().unwrap_or_default() {
+        players.insert(id, json!({ "user_id": id, "name": name, "first_seen": null, "last_seen": last_seen }));
+    }
+    for p in hub.prefs.seen().unwrap_or_default() {
+        players.insert(p.user_id, json!({ "user_id": p.user_id, "name": p.name, "first_seen": p.first_seen, "last_seen": p.last_seen }));
+    }
+    let games = hub.results.last_games().unwrap_or_default();
+    let flags: std::collections::HashMap<i64, String> = hub.integrity.flags().unwrap_or_default().into_iter().map(|f| (f.user_id, f.reason)).collect();
+    let online = hub.online();
+    let list: Vec<Value> = players
+        .into_values()
+        .map(|mut p| {
+            let id = p["user_id"].as_i64().unwrap_or_default();
+            let (last_game, count) = games.get(&id).cloned().map_or((Value::Null, 0), |(at, n)| (json!(at), n));
+            p["last_game"] = last_game;
+            p["games"] = json!(count);
+            p["flagged"] = json!(flags.get(&id));
+            p["online"] = json!(online.contains_key(&id));
+            p["in_game"] = json!(online.get(&id).cloned().flatten());
+            p["coins"] = json!(hub.cardbacks.coins(id));
+            p
+        })
+        .collect();
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "players": list }))).into_response()
 }
 
 // ==================== Tickets (Meldungen von Spielern) ====================

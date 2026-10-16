@@ -275,6 +275,8 @@ const tabLoaders = {
   cards: () => cardsData || loadCards(),
   notes: () => loadNotes(),
   tickets: () => loadTickets(),
+  games: () => loadGames(),
+  players: () => loadPlayers(),
   integrity: () => loadIntegrity(),
   cardbacks: () => loadCardBacks(),
   layouts: () => loadLayouts(),
@@ -850,6 +852,138 @@ async function pollCounts(watched) {
   const total = Object.values(lastCounts).reduce((a, b) => a + b, 0)
   document.title = (total ? `(${total}) ` : '') + 'pr0arena Dev-Panel'
 }
+
+// ==================== Laufende Spiele ====================
+const GAME_POLL_MS = 10000
+
+function duration(secs) {
+  const m = Math.floor(secs / 60)
+  return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min ' + (secs % 60) + ' s'
+}
+
+async function loadGames() {
+  let d
+  try {
+    d = await api('/games', { method: 'GET' })
+  } catch (e) {
+    return notify('Spiele nicht ladbar: ' + e.message, true)
+  }
+  document.getElementById('gameCount').textContent = d.games.length ? String(d.games.length) : ''
+  document.getElementById('gamesInfo').textContent = d.games.length + ' laufend · Stand ' + new Date().toLocaleTimeString('de-DE')
+  const end = (g, result, label) => async () => {
+    if (!(await ask('Spiel ' + g.game_id + ' beenden: ' + label + '?', 'Beenden', true))) return
+    try {
+      await api('/games/' + encodeURIComponent(g.game_id) + '/end', { method: 'POST', body: JSON.stringify({ result }) })
+      notify('Spiel beendet')
+      setTimeout(loadGames, 500)
+    } catch (e) {
+      notify('Nicht beendet: ' + e.message, true)
+    }
+  }
+  const ids = (g) => Object.fromEntries(g.humans.map((h) => [h.name, h.user_id]))
+  const player = (p, idOf) =>
+    el('span', {},
+      el('span', { className: 'dot' + (p.connected ? ' on' : '') , title: p.connected ? 'verbunden' : 'getrennt' }),
+      p.name + (p.bot ? ' (KI' + (p.deck_owner ? ', Deck von ' + p.deck_owner : '') + ')' : ''),
+      idOf[p.name] ? el('span', { className: 'muted', textContent: ' #' + idOf[p.name] }) : null,
+      el('div', { className: 'muted small', textContent: p.deck_name }))
+  const rows = d.games.map((g) => {
+    const idOf = ids(g)
+    return el('tr', {},
+      el('td', {}, el('div', { textContent: g.mode }), el('div', { className: 'muted small mono', textContent: g.game_id })),
+      el('td', {}, player(g.players[0], idOf)),
+      el('td', {}, player(g.players[1], idOf)),
+      el('td', { className: 'muted', textContent: String(g.spectators) }),
+      el('td', { className: 'muted', textContent: duration(g.running_secs) }),
+      el('td', {},
+        smallButton('Abbrechen', 'ohne Wertung', end(g, 'abort', 'abbrechen ohne Wertung')),
+        smallButton('Remis', 'Unentschieden', end(g, 'draw', 'Unentschieden')),
+        smallButton('Sieg 1', 'Sieg für ' + g.players[0].name, end(g, 'win0', 'Sieg für ' + g.players[0].name)),
+        smallButton('Sieg 2', 'Sieg für ' + g.players[1].name, end(g, 'win1', 'Sieg für ' + g.players[1].name))),
+    )
+  })
+  document.getElementById('gameList').replaceChildren(
+    el('div', { className: 'group' },
+      rows.length
+        ? el('table', { className: 'files' },
+            el('thead', {}, el('tr', {}, ...['Modus', 'Platz 1', 'Platz 2', 'Zuschauer', 'Läuft seit', ''].map((h) => el('th', { textContent: h })))),
+            el('tbody', {}, ...rows))
+        : el('div', { className: 'empty', textContent: 'gerade läuft kein Spiel' })),
+  )
+}
+document.getElementById('gamesReload').addEventListener('click', loadGames)
+setInterval(() => {
+  if (document.getElementById('games').classList.contains('on') && !document.hidden) loadGames()
+}, GAME_POLL_MS)
+
+// ==================== Spielerliste ====================
+let playersData = null
+let playerSort = { key: 'last_seen', desc: true }
+
+function renderPlayers() {
+  const q = document.getElementById('playerSearch').value.trim().toLowerCase()
+  const filter = document.getElementById('playerFilter').value
+  let list = playersData.filter((p) =>
+    (!q || p.name.toLowerCase().includes(q) || String(p.user_id) === q) &&
+    (filter !== 'online' || p.online) && (filter !== 'flagged' || p.flagged))
+  const { key, desc } = playerSort
+  list = list.slice().sort((a, b) => {
+    const x = a[key] ?? ''
+    const y = b[key] ?? ''
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'de')
+    return desc ? -c : c
+  })
+  document.getElementById('playersInfo').textContent = list.length + ' von ' + playersData.length + ' · ' + playersData.filter((p) => p.online).length + ' online'
+  const goto = (tab, input, button, id) => () => {
+    showTab(tab)
+    document.getElementById(input).value = id
+    document.getElementById(button).click()
+  }
+  const rows = list.map((p) =>
+    el('tr', {},
+      el('td', { className: 'mono', textContent: String(p.user_id) }),
+      el('td', {},
+        el('span', { className: 'dot' + (p.in_game ? ' play' : p.online ? ' on' : ''), title: p.in_game ? 'im Spiel' : p.online ? 'online' : 'offline' }),
+        p.name,
+        p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null),
+      el('td', { className: 'muted', textContent: p.online ? (p.in_game ? 'im Spiel' : 'online') : (p.last_seen || '–') }),
+      el('td', { className: 'muted', textContent: p.last_game ? p.last_game + ' (' + p.games + ')' : '–' }),
+      el('td', { className: 'muted', textContent: String(p.coins) }),
+      el('td', {},
+        hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
+        hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null),
+    ))
+  const cols = [['user_id', 'ID'], ['name', 'Name'], ['last_seen', 'Zuletzt gesehen'], ['last_game', 'Letztes Spiel'], ['coins', 'Dunkle Materie'], [null, '']]
+  const head = cols.map(([k, label]) => {
+    const th = el('th', { textContent: label + (k && k === key ? (desc ? ' ▾' : ' ▴') : '') })
+    if (k) {
+      th.dataset.sort = k
+      th.addEventListener('click', () => {
+        playerSort = { key: k, desc: playerSort.key === k ? !playerSort.desc : k !== 'name' }
+        renderPlayers()
+      })
+    }
+    return th
+  })
+  document.getElementById('playerList').replaceChildren(
+    el('div', { className: 'group' },
+      rows.length
+        ? el('table', { className: 'files' }, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))
+        : el('div', { className: 'empty', textContent: 'keine Spieler' })),
+  )
+}
+
+async function loadPlayers() {
+  try {
+    playersData = (await api('/players', { method: 'GET' })).players
+    renderPlayers()
+  } catch (e) {
+    notify('Spieler nicht ladbar: ' + e.message, true)
+  }
+}
+document.getElementById('playersReload').addEventListener('click', loadPlayers)
+document.getElementById('playerSearch').addEventListener('input', () => playersData && renderPlayers())
+document.getElementById('playerFilter').addEventListener('change', () => playersData && renderPlayers())
 
 // ==================== Tickets ====================
 const TICKET_CATS = { bug: 'Fehler', player: 'Spieler gemeldet', other: 'Sonstiges' }

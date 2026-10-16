@@ -2,9 +2,10 @@
 // aktuellen Werte aus den Kartendaten, weil die Werte im Kartenbild aufgedruckt sind.
 // Alle Karten einer Vorlage haben die Ziffern pixelgenau an derselben Stelle; Holo-/Animiert-GIFs
 // wie ihr PNG. Vermessen 2026-10-15 (Skript: helle Schrift im Wertebereich finden, mehrere Karten
-// je Vorlage vergleichen). Artworks haben je Karte eine eigene Anordnung – noch nicht abgedeckt.
+// je Vorlage vergleichen). Artworks haben je Karte eine eigene Anordnung: `artworkLayouts.ts`.
 
 import { ref } from 'vue'
+import { ARTWORK_LAYOUTS } from './artworkLayouts'
 
 export interface StatBox {
   /** Position und Größe in Prozent des Bildes */
@@ -225,6 +226,26 @@ export const CARD_LAYOUTS: CardLayout[] = [
     background: 'rgb(12, 26, 46)',
   },
 ]
+
+// Artworks und Tag-Team-Commons: je Bild eigene Felder; die Holo-Variante (`<set>-holo/<name>_holo.gif`) wie das PNG
+const escapeRe = (t: string) => t.replace(/[.+^${}()|[\]\\?*]/g, '\\$&')
+for (const [key, a] of Object.entries(ARTWORK_LAYOUTS)) {
+  const slash = key.lastIndexOf('/')
+  const dir = escapeRe(key.slice(0, slash))
+  const name = escapeRe(key.slice(slash + 1))
+  CARD_LAYOUTS.push({
+    id: `artwork:${key}`,
+    match: new RegExp(`/${dir}(-holo)?/${name}(_holo)?\\.(png|gif)$`, 'i'),
+    aspect: 500 / 750,
+    boxes: Object.fromEntries(Object.entries(a.boxes).map(([k, [left, top, width, height]]) => [k, { left, top, width, height }])),
+    fontSize: a.fontSize,
+    textInset: (2 / 500) * 100,
+    fontFamily: a.techno ? TECHNO_FONT : "'Segoe UI', 'Selawik', 'Helvetica Neue', Arial, sans-serif",
+    fontWeight: a.techno ? 700 : 600,
+    color: a.color,
+    background: a.background,
+  })
+}
 
 // ---------- Layouts aus dem Dev-Panel (Klick-Werkzeug, `/live/card-layouts.json`) ----------
 // Sie gehen den eingebauten vor; genauere Muster (ohne `*`, länger) zuerst.

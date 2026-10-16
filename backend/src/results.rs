@@ -86,6 +86,20 @@ impl ResultStore {
         Ok(out)
     }
 
+    /// Je Spieler: letztes gewertetes Spiel und Anzahl (PvP beide Seiten, gegen die KI nur der Mensch)
+    pub fn last_games(&self) -> rusqlite::Result<std::collections::HashMap<i64, (String, u32)>> {
+        let db = self.lock();
+        let mut stmt = db.prepare(
+            "SELECT id, max(at), count(*) FROM (
+                 SELECT winner_id AS id, fought_at AS at FROM match_results WHERE pvp_flag = 1
+                 UNION ALL SELECT loser_id, fought_at FROM match_results WHERE pvp_flag = 1
+                 UNION ALL SELECT human_id, fought_at FROM match_results WHERE pvp_flag = 0 AND human_id IS NOT NULL
+             ) GROUP BY id",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, String>(1)?, r.get::<_, u32>(2)?))))?;
+        rows.collect()
+    }
+
     /// Alle Ergebnisse, älteste zuerst (Bestenliste, KI-Deckwahl)
     pub fn all(&self) -> rusqlite::Result<Vec<GameResult>> {
         self.rows("SELECT id, fought_at, payload FROM match_results ORDER BY id", [])

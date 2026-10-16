@@ -458,3 +458,42 @@ test('Shop: neuen Artikel mit hochgeladenem Bild im Dev-Panel anlegen', async ({
   await expect(page.locator('#msg')).toContainText('Neuer Hintergrund gespeichert')
   await expect(page.locator('.cb-row code', { hasText: /^neuer_hintergrund/ }).first()).toBeVisible()
 })
+
+test('Dev-Panel: Spieler in der Spielerliste, laufendes Spiel sehen und beenden', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  // Spieler startet ein Spiel gegen die KI und bleibt drin
+  const ctx = await browser.newContext({ locale: 'de-DE' })
+  const player = await ctx.newPage()
+  await login(player, 1001)
+  await player.getByRole('button', { name: 'KI', exact: true }).click()
+  await player.getByRole('button', { name: 'Classic spielen' }).click()
+  await expect(player.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-games', password: 'e2e-passwort-123', rights: ['games'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-games')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+
+  // Spielerliste: per ID finden, „im Spiel“
+  await page.getByRole('button', { name: 'Spieler', exact: true }).click()
+  await page.locator('#playerSearch').fill('1001')
+  const row = page.locator('#playerList tbody tr')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('im Spiel')
+
+  // Spiele: läuft, mit User-ID; ohne Wertung abbrechen
+  await page.getByRole('button', { name: /^Spiele( \d+)?$/ }).click()
+  const game = page.locator('#gameList tbody tr', { hasText: '#1001' })
+  await expect(game).toBeVisible()
+  await game.getByRole('button', { name: 'Abbrechen' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Beenden' }).click()
+  await expect(page.locator('#gameList tbody tr', { hasText: '#1001' })).toHaveCount(0)
+  await expect(player.getByRole('button', { name: 'Zur Lobby' })).toBeVisible({ timeout: 10_000 })
+  await ctx.close()
+})

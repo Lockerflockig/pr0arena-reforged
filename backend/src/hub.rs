@@ -58,6 +58,7 @@ struct GameEntry {
     spectators: usize,
     /// Menschliche Spieler (id, Name) – für die Prüfung von Zuschauern
     humans: Vec<(i64, String)>,
+    started: Instant,
 }
 
 #[derive(Default)]
@@ -781,7 +782,7 @@ impl Hub {
         if let [a, b] = humans.as_slice() {
             self.check_linked_players(&game_id, a, b);
         }
-        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans });
+        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans, started: Instant::now() });
         self.broadcast_lobby(&st);
     }
 
@@ -846,6 +847,32 @@ impl Hub {
             ServerMsg::Lobby { games, .. } => games,
             _ => Vec::new(),
         }
+    }
+
+    /// Laufende Spiele fürs Dev-Panel: wie in der Lobby, dazu User-IDs und Laufzeit
+    pub fn admin_games(&self) -> Vec<serde_json::Value> {
+        let st = self.lock();
+        let mut out: Vec<_> = st
+            .games
+            .iter()
+            .map(|(id, g)| {
+                serde_json::json!({
+                    "game_id": id,
+                    "mode": g.mode,
+                    "players": g.players,
+                    "humans": g.humans.iter().map(|(id, name)| serde_json::json!({ "user_id": id, "name": name })).collect::<Vec<_>>(),
+                    "spectators": g.spectators,
+                    "running_secs": g.started.elapsed().as_secs(),
+                })
+            })
+            .collect();
+        out.sort_by_key(|g| std::cmp::Reverse(g["running_secs"].as_u64()));
+        out
+    }
+
+    /// Verbundene User → Spiel, in dem sie gerade sind
+    pub fn online(&self) -> HashMap<i64, Option<String>> {
+        self.lock().users.iter().filter(|(_, u)| u.conn.is_some()).map(|(id, u)| (*id, u.game.clone())).collect()
     }
 
     pub fn game_count(&self) -> usize {

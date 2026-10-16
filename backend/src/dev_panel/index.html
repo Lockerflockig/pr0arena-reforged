@@ -13,6 +13,8 @@
   <nav>
     <div class="nav-group">
       <span class="nav-label">Administration</span>
+      <button data-tab="games" data-right="games" hidden>Spiele <span id="gameCount" class="count count-info"></span></button>
+      <button data-tab="players" data-right="games" hidden>Spieler</button>
       <button data-tab="tickets" data-right="tickets" hidden>Tickets <span id="ticketCount" class="count"></span></button>
       <button data-tab="integrity" data-right="integrity" hidden>Integrität <span id="integrityCount" class="count"></span></button>
       <button data-tab="cardbacks" data-right="cardbacks" hidden>Shop</button>
@@ -75,6 +77,27 @@
       <button id="discardAssets" disabled>Verwerfen</button>
     </div>
     <div id="assetGroups"></div>
+  </section>
+
+  <section id="games">
+    <p class="note">Laufende Spiele, alle 10 s aktualisiert. Beenden mit Wertung zählt wie ein normales Spielende.</p>
+    <div class="toolbar"><button id="gamesReload">Aktualisieren</button><span id="gamesInfo" class="muted"></span></div>
+    <div id="gameList"></div>
+  </section>
+
+  <section id="players">
+    <p class="note">Alle, die die Arena benutzt haben. Zahlen in Klammern = gewertete Spiele.</p>
+    <div class="toolbar">
+      <input id="playerSearch" placeholder="Name oder ID…">
+      <select id="playerFilter">
+        <option value="">Alle</option>
+        <option value="online">Online</option>
+        <option value="flagged">Markiert</option>
+      </select>
+      <button id="playersReload">Aktualisieren</button>
+      <span id="playersInfo" class="muted"></span>
+    </div>
+    <div id="playerList"></div>
   </section>
 
   <section id="tickets">
@@ -212,6 +235,7 @@
         <option value="integrity">Integrität</option>
         <option value="cardbacks">Shop</option>
         <option value="card_layouts">Kartenlayouts</option>
+        <option value="games">Spiele</option>
       </select>
       <button id="logReload">Aktualisieren</button>
       <span class="spacer"></span>

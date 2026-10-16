@@ -214,6 +214,9 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     });
     let _ = tx.try_send(app.hub.lobby());
     let outbox = app.hub.connect(user.clone(), tx, overflow.clone());
+    if let Err(e) = app.hub.prefs.touch(user.id, &user.name) {
+        tracing::warn!("Spielerliste: {} nicht gespeichert: {e}", user.id);
+    }
     tracing::info!("{} ({}) verbunden (conn {})", user.name, user.id, outbox.conn_id);
 
     let cfg = &app.hub.cfg;
@@ -285,6 +288,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
 
     let _ = sink.close().await;
     app.hub.disconnect(user.id, outbox.conn_id);
+    let _ = app.hub.prefs.touch(user.id, &user.name);
     tracing::info!("{} ({}) getrennt (conn {})", user.name, user.id, outbox.conn_id);
 }
 

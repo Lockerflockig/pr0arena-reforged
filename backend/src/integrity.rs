@@ -270,6 +270,15 @@ impl IntegrityStore {
         rows.collect()
     }
 
+    /// Alle je gesehenen User: (ID, letzter Name, zuletzt gesehen) – auch aus der Zeit vor der Spielerliste
+    pub fn known_users(&self) -> rusqlite::Result<Vec<(i64, String, String)>> {
+        let db = self.lock();
+        // bei max() liefert SQLite die übrigen Spalten aus derselben Zeile
+        let mut stmt = db.prepare("SELECT user_id, user_name, max(last_seen) FROM sightings GROUP BY user_id")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
     /// Bekannter Name eines Users (für Markierungen per ID)
     pub fn name_of(&self, user_id: i64) -> Option<String> {
         self.lock()
