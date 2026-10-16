@@ -497,3 +497,28 @@ test('Dev-Panel: Spieler in der Spielerliste, laufendes Spiel sehen und beenden'
   await expect(player.getByRole('button', { name: 'Zur Lobby' })).toBeVisible({ timeout: 10_000 })
   await ctx.close()
 })
+
+test('Deck-Editor: Versionsauswahl bleibt bedienbar, auch direkt nach dem Hover-Zoom', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Hover-Zoom nur mit Maus')
+  // großes Fenster → große Kacheln: da hat die vergrößerte Karte die Auswahl früher ganz verdeckt
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await login(page, 1002)
+  await page.getByRole('button', { name: 'Decks' }).click()
+  await page.getByRole('textbox', { name: /Karten suchen|Search cards/ }).fill('Aalmann')
+  const tile = page.locator('.tile', { hasText: /^AALMANN|Aalmann/ }).first()
+  const variant = tile.getByRole('combobox')
+  // Maus über die Karte (Zoom), dann direkt auf die Auswahl: die vergrößerte Karte darf sie nicht verdecken
+  await tile.locator('.pick').hover()
+  // Zoom ist an (Übergang abwarten)
+  await expect.poll(() => tile.locator('.pick').evaluate((e) => getComputedStyle(e).transform)).not.toBe('none')
+  // Maus auf die Auswahl: dort muss die Auswahl oben liegen, nicht die (vergrößerte) Karte
+  const box = (await variant.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.waitForTimeout(300)
+  const topmost = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [box.x + box.width / 2, box.y + box.height / 2])
+  expect(topmost).toBe('SELECT')
+  await variant.click()
+  const artwork = await variant.locator('option', { hasText: /^Artwork$/ }).getAttribute('value')
+  await variant.selectOption(artwork!)
+  await expect(variant).toHaveValue(artwork!)
+})
