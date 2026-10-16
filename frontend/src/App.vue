@@ -19,6 +19,7 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import ReportDialog from './components/ReportDialog.vue'
 import CardBackShop from './components/CardBackShop.vue'
 import { t } from './i18n'
+import { useCardBackStore } from './stores/cardbacks'
 
 // Früh anlegen, damit die Lautstärken ab dem ersten Ton gelten
 const settings = useSettingsStore()
@@ -26,6 +27,7 @@ const settings = useSettingsStore()
 const session = useSessionStore()
 const game = useGameStore()
 const lobby = useLobbyStore()
+const cardBacks = useCardBackStore()
 
 // Nach dem ersten Login einmal Sounds, Musik und Schriften vorladen (nicht bei jedem Reconnect)
 const assetsReady = ref(false)
@@ -44,6 +46,12 @@ const screen = computed(() => {
   if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return 'game'
   return lobby.page === 'decks' ? 'decks' : 'lobby'
+})
+
+/** Gekaufter Hintergrund gilt außerhalb von Spielen, im Spiel der aus „Assets“ */
+const background = computed(() => {
+  const own = cardBacks.background
+  return own && shown.value !== 'game' ? { url: own.image, dim: own.dim / 100 } : liveBackground.value
 })
 
 watch(
@@ -90,10 +98,10 @@ onMounted(() => {
 
 <template>
   <div
-    v-if="liveBackground"
+    v-if="background"
     class="live-bg"
     aria-hidden="true"
-    :style="{ backgroundImage: `url('${liveBackground.url}')`, '--dim': String(liveBackground.dim) }"
+    :style="{ backgroundImage: `url('${background.url}')`, '--dim': String(background.dim) }"
   />
   <div class="starfield" aria-hidden="true" />
 

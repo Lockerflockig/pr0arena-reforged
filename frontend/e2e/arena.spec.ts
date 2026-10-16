@@ -245,19 +245,26 @@ test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Mark
   await expect(page.locator('.row.flag', { hasText: 'Testspieler2 (1002)' })).toHaveCount(0)
 })
 
-test('Kartenrückseiten: Dunkle Materie buchen, im Shop kaufen, im Deck-Editor fürs Deck wählen', async ({ page, request }, info) => {
+test('Shop: Dunkle Materie buchen, Rückseite kaufen und fürs Deck wählen, Hintergrund kaufen und verwenden', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
   const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
   const base = 'http://localhost:18080/dev/api/cardbacks/players/1002'
   // wiederholbar (Server wird ggf. wiederverwendet): vorher wegnehmen, dann Dunkle Materie buchen
   await request.post(`${base}/revoke`, { headers: admin, data: { id: 'circuit_orange' } })
-  const booked = await request.post(`${base}/coins`, { headers: admin, data: { delta: 300, reason: 'E2E' } })
+  await request.post(`${base}/revoke`, { headers: admin, data: { id: 'e2e_bg' } })
+  const booked = await request.post(`${base}/coins`, { headers: admin, data: { delta: 400, reason: 'E2E' } })
   expect(booked.status()).toBe(200)
+  // Hintergrund im Shop anlegen
+  const bg = await request.put('http://localhost:18080/dev/api/cardbacks/catalog/e2e_bg', {
+    headers: admin,
+    data: { id: 'e2e_bg', kind: 'background', name: 'E2E-Nebel', image: '/cardbacks/jupiter.webp', unlock: { kind: 'shop', price: 100 }, active: true, order: 0, dim: 20 },
+  })
+  expect(bg.status()).toBe(200)
 
   await login(page, 1002) // Testspieler2: hat ein Starterdeck
-  await page.getByRole('button', { name: /Kartenrückseiten/ }).click()
-  const shop = page.getByRole('dialog', { name: 'Kartenrückseiten' })
+  await page.getByRole('button', { name: /Shop & Dunkle Materie/ }).click()
+  const shop = page.getByRole('dialog', { name: 'Shop' })
   // Tab „Shop“ zeigt nur Kaufbares, „Erspielbar“ die Meilensteine
   await expect(shop.locator('li', { hasText: 'Gasriese' })).toHaveCount(0)
   const item = shop.locator('li', { hasText: 'Root-Zugriff' })
@@ -268,6 +275,18 @@ test('Kartenrückseiten: Dunkle Materie buchen, im Shop kaufen, im Deck-Editor f
   await shop.getByRole('tab', { name: 'Erspielbar' }).click()
   await expect(shop.locator('li', { hasText: 'Gasriese' })).toContainText('25 Spiele')
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop-earn.png') })
+  // Hintergründe: eigene Kategorie, kaufen und verwenden; Rückseiten tauchen dort nicht auf
+  await shop.getByRole('tab', { name: 'Hintergründe' }).click()
+  await shop.getByRole('tab', { name: 'Shop', exact: true }).click()
+  await expect(shop.locator('li', { hasText: 'Root-Zugriff' })).toHaveCount(0)
+  const bgItem = shop.locator('li', { hasText: 'E2E-Nebel' })
+  await bgItem.getByRole('button', { name: /Kaufen/ }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Kaufen' }).click()
+  await bgItem.getByRole('button', { name: 'Verwenden' }).click()
+  await expect(bgItem.getByRole('button', { name: '✓ Aktiv' })).toBeDisabled()
+  await expect(shop).toContainText('Aktueller Hintergrund: E2E-Nebel')
+  await expect(page.locator('.live-bg')).toHaveAttribute('style', /jupiter\.webp/)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop-backgrounds.png') })
   await shop.getByRole('button', { name: 'Schließen' }).click()
 
   // Deck-Editor: Rückseite für dieses Deck wählen
@@ -291,11 +310,15 @@ test('Kartenrückseiten: Dunkle Materie buchen, im Shop kaufen, im Deck-Editor f
   await page.getByLabel('Name').fill('e2e-cardbacks')
   await page.getByLabel('Passwort').fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
-  await page.getByRole('button', { name: 'Kartenrückseiten' }).click()
+  await page.getByRole('button', { name: 'Shop', exact: true }).click()
   await expect(page.locator('.cb-row')).toHaveCount(9)
+  await page.getByRole('button', { name: 'Hintergründe', exact: true }).click()
+  await expect(page.locator('.cb-row', { hasText: 'e2e_bg' })).toBeVisible()
+  await expect(page.locator('.cb-row', { hasText: 'circuit_orange' })).toHaveCount(0)
   await page.locator('#cbUser').fill('1002')
   await page.getByRole('button', { name: 'Anzeigen' }).click()
   await expect(page.locator('#cbPlayer')).toContainText('circuit_orange')
+  await expect(page.locator('#cbPlayer')).toContainText('E2E-Nebel (e2e_bg) – gewählt')
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'devpanel.png'), fullPage: true })
 })
 
@@ -311,10 +334,10 @@ test('Handy: Zurück-Taste schließt Dialoge und führt aus dem Deck-Editor zur 
   await expect(page.getByRole('dialog', { name: 'Einstellungen' })).toBeHidden()
   await expect(page).toHaveURL(/localhost:15173/)
 
-  await page.getByRole('button', { name: /Kartenrückseiten/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Kartenrückseiten' })).toBeVisible()
+  await page.getByRole('button', { name: /Shop & Dunkle Materie/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Shop' })).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('dialog', { name: 'Kartenrückseiten' })).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Shop' })).toBeHidden()
 
   await page.getByRole('button', { name: 'Decks' }).click()
   await expect(page.getByRole('heading', { name: 'Decks' })).toBeVisible()

@@ -1,10 +1,11 @@
-// Kartenrückseiten und Arena-Münzen. Besitz, Preise und Freischaltregeln kennt nur der Server
-// (Dev-Panel „Kartenrückseiten“); hier liegt nur die letzte Antwort.
-// Gewählt wird pro Deck (Deck-Editor); ohne eigene Wahl gilt `defaultBack`.
+// Shop (Kartenrückseiten, Hintergründe) und Arena-Münzen. Besitz, Preise und Freischaltregeln kennt nur
+// der Server (Dev-Panel „Shop“); hier liegt nur die letzte Antwort.
+// Rückseiten werden pro Deck gewählt (Deck-Editor); ohne eigene Wahl gilt `defaultBack`.
+// Der gewählte Hintergrund gilt außerhalb von Spielen (`background`, sonst der aus „Assets“).
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { CardBackView, CoinRules, ServerMsg } from '../protocol'
+import type { CardBackView, CoinRules, EquippedBackground, ServerMsg } from '../protocol'
 
 /** Eingebaute Standard-Rückseite, wenn der Server keine nennt (z.B. KI) */
 export const DEFAULT_CARD_BACK = '/cardbacks/standard.webp'
@@ -21,12 +22,16 @@ export const useCardBackStore = defineStore('cardbacks', () => {
   const open = ref(false)
   /** Kauf/Auswahl gesendet, Antwort steht aus */
   const busy = ref(false)
+  /** Gewählter Hintergrund (`null` = der aus „Assets“) */
+  const background = ref<EquippedBackground | null>(null)
 
-  const owned = computed(() => (backs.value ?? []).filter((b) => b.owned))
+  /** Nur Kartenrückseiten (der Katalog enthält auch Hintergründe) */
+  const cardBacks = computed(() => (backs.value ?? []).filter((b) => b.kind === 'card_back'))
+  const owned = computed(() => cardBacks.value.filter((b) => b.owned))
 
   /** Rückseite, mit der ein Deck spielt (nur besessene zählen – wie im Server) */
   function backFor(deckId: number | null): CardBackView | null {
-    const list = backs.value ?? []
+    const list = cardBacks.value
     const find = (id: string | undefined) => list.find((b) => b.id === id && b.owned) ?? null
     return (deckId !== null ? find(deckBacks.value[deckId]) : null) ?? find(defaultBack.value) ?? list.find((b) => b.unlock.kind === 'default') ?? null
   }
@@ -37,6 +42,7 @@ export const useCardBackStore = defineStore('cardbacks', () => {
     rules.value = msg.coin_rules
     deckBacks.value = msg.deck_backs
     defaultBack.value = msg.default_back
+    background.value = msg.background
     busy.value = false
   }
 
@@ -48,5 +54,5 @@ export const useCardBackStore = defineStore('cardbacks', () => {
     return { earned: msg.earned, unlocked: msg.unlocked }
   }
 
-  return { coins, backs, rules, deckBacks, defaultBack, open, busy, owned, backFor, onCardBacks, onRewards }
+  return { coins, backs, rules, deckBacks, defaultBack, open, busy, background, cardBacks, owned, backFor, onCardBacks, onRewards }
 })

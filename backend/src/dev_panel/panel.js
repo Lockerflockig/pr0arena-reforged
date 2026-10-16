@@ -285,6 +285,7 @@ document.querySelectorAll('nav button').forEach((b) =>
   b.addEventListener('click', () => {
     document.querySelectorAll('nav button, main > section').forEach((x) => x.classList.remove('on'))
     b.classList.add('on')
+    b.classList.remove('fresh')
     document.getElementById(b.dataset.tab).classList.add('on')
     tabLoaders[b.dataset.tab]()
   }),
@@ -804,19 +805,42 @@ async function start() {
   const allowed = (b) => !b.dataset.right || (b.dataset.right === 'superadmin' ? meInfo.superadmin : meInfo.rights.includes(b.dataset.right))
   const tabs = [...document.querySelectorAll('nav button')]
   tabs.forEach((b) => (b.hidden = !allowed(b)))
-  // Zahl offener Verdachtsfälle gleich im Reiter zeigen
-  if (allowed(document.querySelector('nav button[data-tab=integrity]'))) {
-    api('/integrity?status=open', { method: 'GET' })
-      .then((d) => (document.getElementById('integrityCount').textContent = d.open ? String(d.open) : ''))
-      .catch(() => {})
-  }
-  // Zahl offener Tickets gleich im Reiter zeigen
-  if (allowed(document.querySelector('nav button[data-tab=tickets]'))) {
-    api('/tickets?status=open', { method: 'GET' })
-      .then((d) => (document.getElementById('ticketCount').textContent = d.open ? String(d.open) : ''))
-      .catch(() => {})
+  // Zahl offener Tickets/Verdachtsfälle im Reiter zeigen und regelmäßig nachladen
+  const watched = [
+    ['tickets', '/tickets?status=open', 'ticketCount'],
+    ['integrity', '/integrity?status=open', 'integrityCount'],
+  ].filter(([tab]) => allowed(document.querySelector(`nav button[data-tab=${tab}]`)))
+  if (watched.length) {
+    pollCounts(watched)
+    setInterval(() => pollCounts(watched), COUNT_POLL_MS)
   }
   tabs.find((b) => !b.hidden)?.click()
+}
+
+/** Wie oft die Zahlen in den Reitern Tickets/Integrität nachgeladen werden */
+const COUNT_POLL_MS = 30000
+/** Zuletzt gesehene Zahl je Reiter (undefined = noch nie geladen) */
+const lastCounts = {}
+
+/** Offene Zahlen laden; wächst eine, wird der Reiter hervorgehoben, bis er geöffnet wird */
+async function pollCounts(watched) {
+  await Promise.all(
+    watched.map(async ([tab, path, countId]) => {
+      let open
+      try {
+        open = (await api(path, { method: 'GET' })).open || 0
+      } catch {
+        return
+      }
+      document.getElementById(countId).textContent = open ? String(open) : ''
+      if (lastCounts[tab] !== undefined && open > lastCounts[tab]) {
+        document.querySelector(`nav button[data-tab=${tab}]`).classList.add('fresh')
+      }
+      lastCounts[tab] = open
+    }),
+  )
+  const total = Object.values(lastCounts).reduce((a, b) => a + b, 0)
+  document.title = (total ? `(${total}) ` : '') + 'pr0arena Dev-Panel'
 }
 
 // ==================== Tickets ====================
@@ -1002,8 +1026,13 @@ document.getElementById('flagUser').addEventListener('click', () => {
   flagUser(id, null, document.getElementById('flagReason').value)
 })
 
-// ==================== Kartenrückseiten & Münzen ====================
+// ==================== Shop (Kartenrückseiten, Hintergründe) & Münzen ====================
 const CB_KINDS = { default: 'Standard', shop: 'Shop', milestone: 'Meilenstein', manual: 'von Hand' }
+/** Kategorien des Shops (`kind` im Katalog; fehlt = Rückseite) */
+const SHOP_CATEGORIES = { card_back: 'Kartenrückseiten', background: 'Hintergründe' }
+const itemKind = (d) => d.kind || 'card_back'
+let shopCategory = 'card_back'
+
 const CB_METRICS = { games: 'Spiele', wins: 'Siege', win_streak: 'Siegesserie', top_rank: 'Platz 1 der Bestenliste' }
 const CB_STATS = { games: 'Spiele', wins: 'Siege', pvp_games: 'PvP-Spiele', pvp_wins: 'PvP-Siege', streak: 'aktuelle Serie', best_streak: 'beste Serie', top_rank: 'war Platz 1' }
 let cbData = null
@@ -1056,10 +1085,16 @@ function catalogRow(def, isNew = false) {
   img.addEventListener('error', () => (img.style.visibility = 'hidden'))
   img.addEventListener('load', () => (img.style.visibility = 'visible'))
   const name = el('input', { value: def.name, maxLength: 40, placeholder: 'Name' })
-  const images = Object.fromEntries([...new Set([def.image, ...cbData.images])].filter(Boolean).map((i) => [i, i.replace(/^.*\//, '')]))
+  const bg = itemKind(def) === 'background'
+  if (bg) img.classList.add('cb-wide')
+  // eingebaute Bilder sind Rückseiten (2:3) – für Hintergründe nur hochgeladene
+  const choices = cbData.images.filter((i) => !bg || !i.startsWith('/cardbacks/'))
+  const images = Object.fromEntries([...new Set([def.image, ...choices])].filter(Boolean).map((i) => [i, i.replace(/^.*\//, '')]))
   const image = select(images, def.image)
   image.addEventListener('change', () => (img.src = image.value))
-  const kind = select(CB_KINDS, u.kind)
+  // Hintergründe haben keinen Standard: ohne Wahl gilt der aus „Assets“
+  const kind = select(bg ? Object.fromEntries(Object.entries(CB_KINDS).filter(([k]) => k !== 'default')) : CB_KINDS, u.kind)
+  const dim = numInput(def.dim ?? 50, 0, 90, 70)
   const price = numInput(u.price ?? 300, 1, 1000000)
   const metric = select(CB_METRICS, u.metric ?? 'games')
   const mode = el('input', { value: u.mode ?? '', placeholder: 'alle Modi', maxLength: 40 })
@@ -1090,7 +1125,10 @@ function catalogRow(def, isNew = false) {
       unlock = { kind: 'milestone', metric: metric.value, count: metric.value === 'top_rank' ? 1 : Number(count.value), pvp_only: pvp.checked }
       if (mode.value.trim() && metric.value !== 'top_rank') unlock.mode = mode.value.trim()
     }
-    return { id: def.id, name: name.value.trim(), image: image.value, unlock, active: active.checked, order: Number(order.value) }
+    return {
+      id: def.id, kind: itemKind(def), name: name.value.trim(), image: image.value, unlock,
+      active: active.checked, order: Number(order.value), dim: bg ? Number(dim.value) : (def.dim ?? 50),
+    }
   }
   const save = button(isNew ? 'Anlegen' : 'Speichern', async () => {
     try {
@@ -1104,7 +1142,7 @@ function catalogRow(def, isNew = false) {
   const del = isNew
     ? button('Verwerfen', () => renderCatalog())
     : button('Löschen', async () => {
-      if (!(await ask('Rückseite „' + def.name + '“ löschen? Spieler, die sie besitzen, verlieren sie (im Katalog ausblenden behält den Besitz).', 'Löschen', true))) return
+      if (!(await ask(SHOP_CATEGORIES[itemKind(def)] + ': „' + def.name + '“ löschen? Spieler, die sie besitzen, verlieren sie (im Katalog ausblenden behält den Besitz).', 'Löschen', true))) return
       try {
         await api('/cardbacks/catalog/' + encodeURIComponent(def.id), { method: 'DELETE' })
         notify(def.id + ' gelöscht')
@@ -1115,11 +1153,14 @@ function catalogRow(def, isNew = false) {
     })
   return el('div', { className: 'row cb-row' + (def.active ? '' : ' cb-off') },
     img, el('code', { textContent: def.id }), name, image, kind, shopBox, msBox,
+    bg ? labeled('Abdunkeln %', dim) : null,
     labeled('aktiv', active), labeled('Reihenfolge', order), save, del)
 }
 
 function renderCatalog(extra = null) {
-  const rows = cbData.catalog.map((d) => catalogRow(d))
+  document.querySelectorAll('#shopCategories button').forEach((b) => b.classList.toggle('on', b.dataset.kind === shopCategory))
+  const rows = cbData.catalog.filter((d) => itemKind(d) === shopCategory).map((d) => catalogRow(d))
+  if (!rows.length && !extra) rows.push(el('div', { className: 'empty', textContent: 'noch nichts in dieser Kategorie' }))
   if (extra) rows.push(catalogRow(extra, true))
   const modes = el('datalist', { id: 'cbModes' }, ...cbData.modes.map((m) => el('option', { value: m })))
   document.getElementById('cbCatalog').replaceChildren(modes, ...rows)
@@ -1131,7 +1172,7 @@ async function loadCardBacks() {
     renderCoinRules()
     renderCatalog()
   } catch (e) {
-    notify('Kartenrückseiten nicht ladbar: ' + e.message, true)
+    notify('Shop nicht ladbar: ' + e.message, true)
   }
 }
 
@@ -1139,8 +1180,15 @@ document.getElementById('cbNew').addEventListener('click', () => {
   const id = document.getElementById('cbNewId').value.trim()
   if (!/^[a-z0-9_-]{1,40}$/.test(id)) return notify('ID: 1–40 Zeichen, nur a–z, 0–9, _ und -', true)
   if (cbData.catalog.some((d) => d.id === id)) return notify('Die ID gibt es schon', true)
-  renderCatalog({ id, name: '', image: cbData.images[0] || '', unlock: { kind: 'manual' }, active: true, order: 1000 })
+  const images = cbData.images.filter((i) => shopCategory !== 'background' || !i.startsWith('/cardbacks/'))
+  renderCatalog({ id, kind: shopCategory, name: '', image: images[0] || '', unlock: { kind: 'manual' }, active: true, order: 1000, dim: 50 })
 })
+document.querySelectorAll('#shopCategories button').forEach((b) =>
+  b.addEventListener('click', () => {
+    shopCategory = b.dataset.kind
+    if (cbData) renderCatalog()
+  }),
+)
 
 function statLabel(key) {
   const [base, mode] = key.split(':')
@@ -1158,6 +1206,7 @@ async function loadCardBackPlayer() {
     return notify('Nicht ladbar: ' + e.message, true)
   }
   const names = Object.fromEntries((cbData?.catalog || []).map((d) => [d.id, d.name]))
+  const kinds = Object.fromEntries((cbData?.catalog || []).map((d) => [d.id, itemKind(d)]))
   const post = async (path, body, okText) => {
     try {
       await api('/cardbacks/players/' + id + path, { method: 'POST', body: JSON.stringify(body) })
@@ -1169,13 +1218,14 @@ async function loadCardBackPlayer() {
   }
   const owned = p.owned.map((b) =>
     el('div', { className: 'row' },
-      el('span', { className: 'label', textContent: (names[b] || b) + ' (' + b + ')' + (b === p.selected ? ' – Standard-Wahl' : '') }),
+      el('span', { className: 'label', textContent: (names[b] || b) + ' (' + b + ')' + (b === p.selected ? ' – Standard-Wahl' : '') + (b === p.background ? ' – gewählt' : '') }),
+      el('span', { className: 'muted', textContent: SHOP_CATEGORIES[kinds[b]] || '' }),
       button('Wegnehmen', async () => {
         if (await ask((names[b] || b) + ' wegnehmen?', 'Wegnehmen', true)) post('/revoke', { id: b }, 'entfernt')
       }),
     ),
   )
-  const grantable = Object.fromEntries((cbData?.catalog || []).filter((d) => d.unlock.kind !== 'default' && !p.owned.includes(d.id)).map((d) => [d.id, d.name + ' (' + CB_KINDS[d.unlock.kind] + ')']))
+  const grantable = Object.fromEntries((cbData?.catalog || []).filter((d) => d.unlock.kind !== 'default' && !p.owned.includes(d.id)).map((d) => [d.id, SHOP_CATEGORIES[itemKind(d)] + ': ' + d.name + ' (' + CB_KINDS[d.unlock.kind] + ')']))
   const grantSel = select(grantable, Object.keys(grantable)[0])
   const delta = numInput(100, -1000000, 1000000, 100)
   const reason = el('input', { placeholder: 'Grund (Pflicht)', maxLength: 200 })
@@ -1192,6 +1242,8 @@ async function loadCardBackPlayer() {
       ? Object.entries(p.deck_backs).map(([deckId, b]) =>
         el('div', { className: 'row' }, el('span', { className: 'label', textContent: 'Deck ' + deckId }), el('span', { textContent: (names[b] || b) + ' (' + b + ')' })))
       : [el('div', { className: 'empty', textContent: 'keine eigene Wahl – alle Decks: ' + (names[p.selected] || p.selected || 'Standard') })]),
+    el('h3', { textContent: 'Hintergrund' }),
+    el('div', { className: 'empty', textContent: p.background ? (names[p.background] || p.background) + ' (' + p.background + ')' : 'keiner – Hintergrund aus „Assets“' }),
     el('h3', { textContent: 'Besitz (ohne Standard)' }),
     ...(owned.length ? owned : [el('div', { className: 'empty', textContent: 'nichts' })]),
     el('div', { className: 'newacc' },

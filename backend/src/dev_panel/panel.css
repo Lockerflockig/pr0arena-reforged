@@ -14,7 +14,14 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 syst
 header { display: flex; gap: 6px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 header h1 { font-size: 16px; margin: 0 16px 0 0; }
 .spacer { flex: 1; }
-nav button.on { border-color: var(--accent); color: var(--accent); }
+nav { display: flex; flex-direction: column; gap: 6px; }
+.nav-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.nav-group:not(:has(button:not([hidden]))) { display: none; }
+.nav-label { width: 110px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+nav button.on, #shopCategories button.on { border-color: var(--accent); color: var(--accent); }
+/* Neues seit dem letzten Öffnen des Reiters (Tickets/Integrität) */
+nav button.fresh:not(.on) { border-color: var(--warn); color: var(--warn); animation: fresh 1.2s ease-in-out 3; }
+@keyframes fresh { 50% { background: rgba(255, 198, 94, 0.18); } }
 main { padding: 16px; max-width: 980px; margin: 0 auto; }
 section { display: none; }
 section.on { display: block; }
@@ -170,3 +177,4 @@ table.cards input.dirty { border-color: var(--warn); }
 .cl-box.preview.active { outline: 1px dashed #ffd34e; }
 .cl-tag { font-size: 10px; color: #fff; text-shadow: 0 0 2px #000; padding-left: 2px; }
 .cl-bad { color: var(--bad); }
+.cb-thumb.cb-wide { width: 64px; aspect-ratio: 16 / 9; }

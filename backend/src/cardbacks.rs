@@ -9,6 +9,9 @@
 //!
 //! Gewählt wird die Rückseite pro Deck (Deck-Editor). Ohne Wahl für ein Deck gilt die frühere
 //! Konto-Wahl (`selected`), sonst die Standard-Rückseite.
+//!
+//! Neben Rückseiten verkauft der Shop weitere Artikel (`ItemKind`), z.B. Hintergründe für die Lobby.
+//! Sie teilen Katalog, Freischaltregeln und Besitz; Hintergründe sieht nur der Spieler selbst.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -62,10 +65,36 @@ fn yes() -> bool {
     true
 }
 
-/// Eine Rückseite im Katalog
+/// Art eines Shop-Artikels
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemKind {
+    /// Kartenrückseite (sehen Gegner und Zuschauer)
+    #[default]
+    CardBack,
+    /// Hintergrund außerhalb von Spielen (sieht nur der Spieler selbst)
+    Background,
+}
+
+impl ItemKind {
+    fn key(self) -> &'static str {
+        match self {
+            ItemKind::CardBack => "card_back",
+            ItemKind::Background => "background",
+        }
+    }
+}
+
+fn half() -> u8 {
+    50
+}
+
+/// Ein Artikel im Katalog (Rückseite oder Hintergrund)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardBackDef {
     pub id: String,
+    #[serde(default)]
+    pub kind: ItemKind,
     pub name: String,
     /// Bild-URL: eingebaut (`/cardbacks/…`) oder hochgeladen (`/live/files/…`)
     pub image: String,
@@ -76,6 +105,9 @@ pub struct CardBackDef {
     /// Reihenfolge in der Liste
     #[serde(default)]
     pub order: i32,
+    /// Nur Hintergründe: Abdunkeln in Prozent (0–90)
+    #[serde(default = "half")]
+    pub dim: u8,
 }
 
 /// Münzregeln (Dev-Panel)
@@ -110,6 +142,7 @@ pub struct Progress {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 pub struct CardBackView {
     pub id: String,
+    pub kind: ItemKind,
     pub name: String,
     pub image: String,
     pub unlock: Unlock,
@@ -117,6 +150,17 @@ pub struct CardBackView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub progress: Option<Progress>,
+    /// Nur Hintergründe: Abdunkeln in Prozent
+    pub dim: u8,
+}
+
+/// Gewählter Hintergrund eines Spielers
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+pub struct EquippedBackground {
+    pub id: String,
+    pub image: String,
+    /// Abdunkeln in Prozent
+    pub dim: u8,
 }
 
 /// Ein gewertetes Spiel aus Sicht eines Spielers
@@ -145,13 +189,13 @@ pub struct LedgerEntry {
 
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum CardBackError {
-    #[error("Diese Rückseite gibt es nicht")]
+    #[error("Diesen Artikel gibt es nicht")]
     Unknown,
-    #[error("Diese Rückseite gehört dir nicht")]
+    #[error("Dieser Artikel gehört dir nicht")]
     NotOwned,
-    #[error("Diese Rückseite gibt es nicht im Shop")]
+    #[error("Diesen Artikel gibt es nicht im Shop")]
     NotForSale,
-    #[error("Diese Rückseite hast du schon")]
+    #[error("Diesen Artikel hast du schon")]
     AlreadyOwned,
     #[error("Nicht genug Dunkle Materie")]
     TooPoor,
@@ -187,6 +231,7 @@ CREATE TABLE IF NOT EXISTS owned (
     PRIMARY KEY (user_id, back_id)
 );
 CREATE TABLE IF NOT EXISTS selected (user_id INTEGER PRIMARY KEY, back_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS equipped (user_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (user_id, kind));
 CREATE TABLE IF NOT EXISTS deck_backs (user_id INTEGER NOT NULL, deck_id INTEGER NOT NULL, back_id TEXT NOT NULL, PRIMARY KEY (user_id, deck_id));
 CREATE TABLE IF NOT EXISTS wallet (user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ledger (
@@ -221,11 +266,13 @@ pub fn builtin_catalog() -> Vec<CardBackDef> {
         .enumerate()
         .map(|(i, (id, name, unlock))| CardBackDef {
             id: id.into(),
+            kind: ItemKind::CardBack,
             name: name.into(),
             image: format!("/cardbacks/{id}.webp"),
             unlock,
             active: true,
             order: i as i32 * 10,
+            dim: half(),
         })
         .collect()
 }
@@ -276,6 +323,12 @@ pub fn validate(def: &CardBackDef) -> Result<(), CardBackError> {
     let image_ok = def.image.strip_prefix("/cardbacks/").or_else(|| def.image.strip_prefix("/live/files/")).is_some_and(safe);
     if !image_ok {
         return bad("Bild: /cardbacks/<datei> oder /live/files/<datei>");
+    }
+    if def.dim > 90 {
+        return bad("Abdunkeln: 0–90 %");
+    }
+    if def.kind == ItemKind::Background && def.unlock == Unlock::Default {
+        return bad("Hintergründe können nicht Standard sein – ohne Wahl gilt der Hintergrund aus „Assets“");
     }
     match &def.unlock {
         Unlock::Shop { price } if *price == 0 || *price > 1_000_000 => bad("Preis: 1–1000000"),
@@ -358,7 +411,7 @@ impl CardBackStore {
         let db = self.lock();
         let mut next: Vec<CardBackDef> = Self::catalog_in(&db).into_iter().filter(|d| d.id != def.id).collect();
         next.push(def.clone());
-        if !next.iter().any(|d| d.active && d.unlock == Unlock::Default) {
+        if !next.iter().any(Self::is_default_back) {
             return Err(CardBackError::Invalid("Es muss eine aktive Standard-Rückseite geben".into()));
         }
         db.execute(
@@ -372,10 +425,19 @@ impl CardBackStore {
     pub fn delete(&self, id: &str) -> Result<bool, CardBackError> {
         let db = self.lock();
         let rest: Vec<CardBackDef> = Self::catalog_in(&db).into_iter().filter(|d| d.id != id).collect();
-        if !rest.iter().any(|d| d.active && d.unlock == Unlock::Default) {
+        if !rest.iter().any(Self::is_default_back) {
             return Err(CardBackError::Invalid("Die letzte Standard-Rückseite kann nicht gelöscht werden".into()));
         }
         Ok(db.execute("DELETE FROM catalog WHERE id = ?1", [id])? > 0)
+    }
+
+    fn is_default_back(d: &CardBackDef) -> bool {
+        d.kind == ItemKind::CardBack && d.active && d.unlock == Unlock::Default
+    }
+
+    /// Aktive Rückseite mit dieser ID
+    fn find_back(catalog: &[CardBackDef], id: &str) -> Option<CardBackDef> {
+        catalog.iter().find(|d| d.id == id && d.active && d.kind == ItemKind::CardBack).cloned()
     }
 
     pub fn coin_rules(&self) -> CoinRules {
@@ -460,9 +522,8 @@ impl CardBackStore {
         let stored: Option<String> =
             db.query_row("SELECT back_id FROM selected WHERE user_id = ?1", [user_id], |r| r.get(0)).optional().ok().flatten();
         stored
-            .and_then(|id| catalog.iter().find(|d| d.id == id && d.active && Self::has(d, &owned)))
-            .or_else(|| catalog.iter().find(|d| d.active && d.unlock == Unlock::Default))
-            .cloned()
+            .and_then(|id| Self::find_back(catalog, &id).filter(|d| Self::has(d, &owned)))
+            .or_else(|| catalog.iter().find(|d| Self::is_default_back(d)).cloned())
     }
 
     pub fn selected(&self, user_id: i64) -> Option<CardBackDef> {
@@ -478,7 +539,7 @@ impl CardBackStore {
 
     pub fn select(&self, user_id: i64, id: &str) -> Result<(), CardBackError> {
         let db = self.lock();
-        let def = Self::catalog_in(&db).into_iter().find(|d| d.id == id && d.active).ok_or(CardBackError::Unknown)?;
+        let def = Self::find_back(&Self::catalog_in(&db), id).ok_or(CardBackError::Unknown)?;
         if !Self::has(&def, &Self::owned_in(&db, user_id)) {
             return Err(CardBackError::NotOwned);
         }
@@ -508,7 +569,7 @@ impl CardBackStore {
             db.execute("DELETE FROM deck_backs WHERE user_id = ?1 AND deck_id = ?2", params![user_id, deck_id])?;
             return Ok(());
         };
-        let def = Self::catalog_in(&db).into_iter().find(|d| d.id == id && d.active).ok_or(CardBackError::Unknown)?;
+        let def = Self::find_back(&Self::catalog_in(&db), id).ok_or(CardBackError::Unknown)?;
         if !Self::has(&def, &Self::owned_in(&db, user_id)) {
             return Err(CardBackError::NotOwned);
         }
@@ -532,8 +593,51 @@ impl CardBackStore {
             .ok()
             .flatten();
         stored
-            .and_then(|id| catalog.iter().find(|d| d.id == id && d.active && Self::has(d, &owned)).cloned())
+            .and_then(|id| Self::find_back(&catalog, &id).filter(|d| Self::has(d, &owned)))
             .or_else(|| Self::selected_in(&db, &catalog, user_id))
+    }
+
+    /// Gewählter Hintergrund, wenn noch aktiv und im Besitz (`None` = Hintergrund aus „Assets“)
+    pub fn background(&self, user_id: i64) -> Option<EquippedBackground> {
+        let db = self.lock();
+        let stored: Option<String> = db
+            .query_row(
+                "SELECT item_id FROM equipped WHERE user_id = ?1 AND kind = ?2",
+                params![user_id, ItemKind::Background.key()],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        let id = stored?;
+        let owned = Self::owned_in(&db, user_id);
+        Self::catalog_in(&db)
+            .into_iter()
+            .find(|d| d.id == id && d.active && d.kind == ItemKind::Background && Self::has(d, &owned))
+            .map(|d| EquippedBackground { id: d.id, image: d.image, dim: d.dim })
+    }
+
+    /// Hintergrund wählen; `None` = keinen eigenen (Hintergrund aus „Assets“)
+    pub fn set_background(&self, user_id: i64, id: Option<&str>) -> Result<(), CardBackError> {
+        let db = self.lock();
+        let kind = ItemKind::Background.key();
+        let Some(id) = id else {
+            db.execute("DELETE FROM equipped WHERE user_id = ?1 AND kind = ?2", params![user_id, kind])?;
+            return Ok(());
+        };
+        let def = Self::catalog_in(&db)
+            .into_iter()
+            .find(|d| d.id == id && d.active && d.kind == ItemKind::Background)
+            .ok_or(CardBackError::Unknown)?;
+        if !Self::has(&def, &Self::owned_in(&db, user_id)) {
+            return Err(CardBackError::NotOwned);
+        }
+        db.execute(
+            "INSERT INTO equipped (user_id, kind, item_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT(user_id, kind) DO UPDATE SET item_id = excluded.item_id",
+            params![user_id, kind, id],
+        )?;
+        Ok(())
     }
 
     /// Im Shop kaufen; gibt den neuen Münzstand zurück
@@ -718,7 +822,7 @@ impl CardBackStore {
                     }),
                     _ => None,
                 };
-                CardBackView { id: d.id, name: d.name, image: d.image, unlock: d.unlock, owned: has, progress }
+                CardBackView { id: d.id, kind: d.kind, name: d.name, image: d.image, unlock: d.unlock, owned: has, progress, dim: d.dim }
             })
             .collect()
     }
@@ -876,16 +980,60 @@ mod tests {
         assert_eq!(nebula.progress, Some(Progress { current: 0, target: 10 }));
     }
 
+    fn background(id: &str, unlock: Unlock) -> CardBackDef {
+        CardBackDef {
+            id: id.into(),
+            kind: ItemKind::Background,
+            name: id.into(),
+            image: format!("/live/files/{id}.webp"),
+            unlock,
+            active: true,
+            order: 0,
+            dim: 30,
+        }
+    }
+
+    #[test]
+    fn backgrounds_are_bought_and_equipped_separately() {
+        let s = CardBackStore::open(None).unwrap();
+        assert!(s.upsert(&background("nebel", Unlock::Default)).is_err(), "Hintergrund kann nicht Standard sein");
+        s.upsert(&background("nebel", Unlock::Shop { price: 100 })).unwrap();
+        // alte Katalogeinträge ohne `kind` sind Rückseiten
+        let old: CardBackDef =
+            serde_json::from_str(r#"{"id":"a","name":"A","image":"/cardbacks/a.webp","unlock":{"kind":"default"}}"#).unwrap();
+        assert_eq!((old.kind, old.dim), (ItemKind::CardBack, 50));
+
+        assert_eq!(s.set_background(1, Some("nebel")), Err(CardBackError::NotOwned));
+        s.add_coins(1, 100, "test").unwrap();
+        assert_eq!(s.buy(1, "nebel").unwrap(), 0);
+        s.set_background(1, Some("nebel")).unwrap();
+        assert_eq!(s.background(1), Some(EquippedBackground { id: "nebel".into(), image: "/live/files/nebel.webp".into(), dim: 30 }));
+        // Hintergrund ist keine Rückseite
+        assert_eq!(s.set_deck_back(1, 7, Some("nebel")), Err(CardBackError::Unknown));
+        assert_eq!(s.select(1, "nebel"), Err(CardBackError::Unknown));
+        assert_eq!(s.set_background(1, Some("standard")), Err(CardBackError::Unknown), "Rückseite ist kein Hintergrund");
+        // ausgeblendet → nicht mehr gewählt, Besitz bleibt
+        s.upsert(&CardBackDef { active: false, ..background("nebel", Unlock::Shop { price: 100 }) }).unwrap();
+        assert_eq!(s.background(1), None);
+        assert!(s.owned(1).contains("nebel"));
+        s.set_background(1, None).unwrap();
+        // die letzte Standard-Rückseite bleibt Pflicht, Hintergründe zählen nicht
+        assert!(s.delete("nebel").unwrap());
+        assert!(s.delete("standard").is_err());
+    }
+
     #[test]
     fn win_streak_and_top_rank() {
         let s = CardBackStore::open(None).unwrap();
         s.upsert(&CardBackDef {
             id: "streak3".into(),
+            kind: ItemKind::CardBack,
             name: "Serie".into(),
             image: "/live/files/x.webp".into(),
             unlock: Unlock::Milestone { metric: Metric::WinStreak, mode: None, pvp_only: false, count: 3 },
             active: true,
             order: 0,
+            dim: 50,
         })
         .unwrap();
         for won in [true, true, false, true, true] {

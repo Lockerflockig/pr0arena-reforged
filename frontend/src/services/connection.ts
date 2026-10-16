@@ -176,6 +176,7 @@ function handle(msg: ServerMsg) {
       saveSession(msg.session)
       session.onSession(msg)
       useCardBackStore().coins = msg.coins
+      useCardBackStore().background = msg.background
       // Abgleich nach (Re-)Connect: Der Server hat Warteschlange/Zuschauen beim Trennen beendet.
       lobby.queuedMode = null
       lobby.startingGame = false

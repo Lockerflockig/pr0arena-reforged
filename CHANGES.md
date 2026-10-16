@@ -5,6 +5,27 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Shop mit Kategorien (Rückseiten, Hintergründe), Dev-Panel gruppiert, Rapidfire-Sound
+
+**Ergebnis:**
+- **Shop statt Kartenrückseiten:** Ein Katalog für alle Artikel, neues Feld `kind` (`card_back` | `background`; alte Einträge ohne Feld = Rückseite, Besitz bleibt). Freischaltung, Dunkle Materie und Meilensteine wie bisher.
+- **Hintergründe:** gelten nur für den Spieler selbst und nur außerhalb von Spielen (Lobby, Deck-Editor); im Spiel bleibt der Hintergrund aus „Assets“. Nicht als „Standard“ möglich, Abdunkeln je Artikel (0–90 %). Gewählt im Shop (`set_background`), gespeichert in neuer Tabelle `equipped`; `session` und `card_backs` liefern den gewählten Hintergrund.
+- **Frontend:** Shop-Dialog mit Kategorien (Kartenrückseiten | Hintergründe), Hintergrund verwenden / Standard verwenden. Lobby-Knopf heißt „Shop & Dunkle Materie“.
+- **Dev-Panel:** Reiter „Shop“ mit Kategorien; Navigation in „Administration“ (Tickets, Integrität, Shop, Konten) und „Entwicklung“ geteilt. Tickets/Integrität laden ihre Zahl alle 30 s nach und leuchten bei Neuem auf; Zahl auch im Tab-Titel.
+- **Sound:** eigener Platz „Rapidfire“ (vorher stumm), Ersatz `explosion.mp3`.
+- Tests: Unit (Hintergründe kaufen/wählen, keine Rückseite, Ausblenden), Vitest (Store), E2E (Hintergrund kaufen und verwenden, Dev-Panel-Kategorien).
+
+| Datei | Änderung |
+|---|---|
+| `backend/src/cardbacks.rs` | `ItemKind`, `dim`, `EquippedBackground`, `background`/`set_background`, Standard-Pflicht nur für Rückseiten |
+| `backend/src/net/protocol.rs`, `net/ws.rs` | `set_background`, `background` in `session`/`card_backs` |
+| `backend/src/dev.rs`, `accounts.rs` | Protokolltexte je Art, Hintergrund in der Spieleransicht, Recht heißt „Shop & Dunkle Materie“ |
+| `backend/src/dev_panel/*` | Nav-Gruppen, Zahlen nachladen/hervorheben, Shop-Kategorien |
+| `backend/src/assets.rs`, `frontend/src/utils/audio.ts`, `stores/game.ts` | Soundplatz Rapidfire |
+| `frontend/src/components/CardBackShop.vue`, `stores/cardbacks.ts`, `App.vue`, `services/connection.ts`, `i18n/*` | Kategorien, Hintergrund wählen und anzeigen |
+
+---
+
 ## Decks auf dem eigenen Server statt bei pr0data
 
 **Ergebnis:**

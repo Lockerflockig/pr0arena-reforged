@@ -207,6 +207,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         deck_rules: snapshot.deck_rules,
         prefs: app.hub.prefs.get(user.id),
         coins: app.hub.cardbacks.coins(user.id),
+        background: app.hub.cardbacks.background(user.id),
         features: snapshot.features.clone(),
         assets: app.hub.assets.manifest(),
         game_id: app.hub.current_game(user.id),
@@ -349,6 +350,7 @@ fn send_card_backs(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
         coin_rules: hub.cardbacks.coin_rules(),
         deck_backs: hub.cardbacks.deck_backs(user.id),
         default_back: hub.cardbacks.selected(user.id).map(|d| d.id).unwrap_or_default(),
+        background: hub.cardbacks.background(user.id),
     });
 }
 
@@ -409,6 +411,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 .map(|_| send_card_backs(hub, user, out)),
             Err(e) => Err(decks::store_err("deck_load_failed", "Deck laden")(e)),
         },
+        ClientMsg::SetBackground { id } => {
+            hub.cardbacks.set_background(user.id, id.as_deref()).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
+        }
         ClientMsg::CheckDeck { deck_id } => {
             let problem = hub.check_deck(user.id, deck_id).await.err();
             out.send(ServerMsg::DeckCheck { deck_id, problem });

@@ -248,8 +248,17 @@ export default {
   },
   // Fehler und Hinweise vom Server (Code → Text); unbekannte Codes zeigen den Text des Servers
   cardbacks: {
-    open: 'Kartenrückseiten & Dunkle Materie',
-    title: 'Kartenrückseiten',
+    open: 'Shop & Dunkle Materie',
+    title: 'Shop',
+    categories: 'Kategorie',
+    catBacks: 'Kartenrückseiten',
+    catBackgrounds: 'Hintergründe',
+    bgHint: 'Dein Hintergrund gilt in Lobby und Deck-Editor, nur für dich. Im Spiel bleibt der Standard-Hintergrund.',
+    bgCurrent: 'Aktueller Hintergrund: {name}',
+    bgNone: 'Standard',
+    bgReset: 'Standard verwenden',
+    bgUse: 'Verwenden',
+    bgActive: '✓ Aktiv',
     coins: 'Dunkle Materie',
     earn: 'Dunkle Materie: {game} pro Spiel, +{win} pro Sieg (ab Runde {rounds}, Tageslimit möglich).',
     hint: 'Welche Rückseite ein Deck zeigt, wählst du im Deck-Editor. Gegner und Zuschauer sehen sie.',
@@ -274,7 +283,7 @@ export default {
     pvpOnly: 'gegen Menschen',
     topRank: 'Einmal Platz 1 der Bestenliste',
     earned: '+{n} Dunkle Materie',
-    unlocked: 'Neue Kartenrückseite: {name}',
+    unlocked: 'Neu freigeschaltet: {name}',
   },
   report: {
     open: 'Problem melden',

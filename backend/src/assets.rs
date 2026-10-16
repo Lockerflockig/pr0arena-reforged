@@ -25,6 +25,7 @@ pub const SFX_SLOTS: &[(&str, &str)] = &[
     ("win", "Sieg"),
     ("loss", "Niederlage"),
     ("scan", "Scan"),
+    ("rapidfire", "Rapidfire"),
     ("shield", "Schild"),
 ];
 pub const MUSIC_SLOTS: &[(&str, &str)] = &[("lobby", "Lobby"), ("game", "Spiel")];

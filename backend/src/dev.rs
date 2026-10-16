@@ -1129,6 +1129,13 @@ async fn cardbacks_rules(State(app): State<Arc<App>>, headers: HeaderMap, Json(r
 }
 
 /// Freischaltregel in Worten (Protokoll)
+fn kind_text(k: crate::cardbacks::ItemKind) -> &'static str {
+    match k {
+        crate::cardbacks::ItemKind::CardBack => "Rückseite",
+        crate::cardbacks::ItemKind::Background => "Hintergrund",
+    }
+}
+
 fn unlock_text(u: &crate::cardbacks::Unlock) -> String {
     use crate::cardbacks::{Metric, Unlock};
     match u {
@@ -1166,7 +1173,7 @@ async fn cardbacks_upsert(
         return cardback_error(e);
     }
     let line = match &old {
-        None => format!("Rückseite neu: {} ({id}) – {}", def.name, unlock_text(&def.unlock)),
+        None => format!("{} neu: {} ({id}) – {}", kind_text(def.kind), def.name, unlock_text(&def.unlock)),
         Some(o) => {
             let mut parts = Vec::new();
             if o.name != def.name {
@@ -1184,10 +1191,16 @@ async fn cardbacks_upsert(
             if o.order != def.order {
                 parts.push(format!("Reihenfolge {} → {}", o.order, def.order));
             }
+            if o.kind != def.kind {
+                parts.push(format!("{} → {}", kind_text(o.kind), kind_text(def.kind)));
+            }
+            if o.dim != def.dim && def.kind == crate::cardbacks::ItemKind::Background {
+                parts.push(format!("Abdunkeln {} % → {} %", o.dim, def.dim));
+            }
             if parts.is_empty() {
                 return Json(json!({ "ok": true })).into_response();
             }
-            format!("Rückseite {id}: {}", parts.join(", "))
+            format!("{} {id}: {}", kind_text(def.kind), parts.join(", "))
         }
     };
     app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "id": id }));
@@ -1204,10 +1217,10 @@ async fn cardbacks_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(
     };
     match app.hub.cardbacks.delete(&id) {
         Ok(true) => {
-            app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Rückseite gelöscht: {id}")], json!({ "id": id }));
+            app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Artikel gelöscht: {id}")], json!({ "id": id }));
             Json(json!({ "ok": true })).into_response()
         }
-        Ok(false) => error(StatusCode::NOT_FOUND, "Diese Rückseite gibt es nicht"),
+        Ok(false) => error(StatusCode::NOT_FOUND, "Diesen Artikel gibt es nicht"),
         Err(e) => cardback_error(e),
     }
 }
@@ -1225,6 +1238,7 @@ async fn cardbacks_player(State(app): State<Arc<App>>, headers: HeaderMap, Path(
         "coins": cb.coins(user_id),
         "owned": owned,
         "selected": cb.selected(user_id).map(|d| d.id),
+        "background": cb.background(user_id).map(|d| d.id),
         "deck_backs": cb.deck_backs(user_id),
         "stats": cb.stats(user_id),
         "ledger": cb.ledger(user_id, 30).unwrap_or_default(),
@@ -1249,7 +1263,7 @@ async fn cardbacks_grant(State(app): State<Arc<App>>, headers: HeaderMap, Path(u
                 app.hub.changelog.record(
                     &me.username,
                     "cardbacks",
-                    vec![format!("Rückseite {} an {user_id} vergeben", r.id)],
+                    vec![format!("Artikel {} an {user_id} vergeben", r.id)],
                     json!({ "user_id": user_id }),
                 );
             }
@@ -1269,12 +1283,12 @@ async fn cardbacks_revoke(State(app): State<Arc<App>>, headers: HeaderMap, Path(
             app.hub.changelog.record(
                 &me.username,
                 "cardbacks",
-                vec![format!("Rückseite {} von {user_id} entfernt", r.id)],
+                vec![format!("Artikel {} von {user_id} entfernt", r.id)],
                 json!({ "user_id": user_id }),
             );
             Json(json!({ "ok": true })).into_response()
         }
-        Ok(false) => error(StatusCode::NOT_FOUND, "Diese Rückseite hat der Spieler nicht (oder sie ist Standard)"),
+        Ok(false) => error(StatusCode::NOT_FOUND, "Diesen Artikel hat der Spieler nicht (oder er ist Standard)"),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
     }
 }

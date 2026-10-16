@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::api::types::GameResult;
-use crate::cardbacks::{CardBackView, CoinRules};
+use crate::cardbacks::{CardBackView, CoinRules, EquippedBackground};
 use crate::data::{DeckInfo, OwnedCard};
 use crate::decks::DeckDetail;
 use crate::engine::{Action, Event, GameView, ModeInfo};
@@ -88,6 +88,10 @@ pub enum ClientMsg {
     /// Rückseite für ein eigenes Deck wählen (gilt ab dem nächsten Spiel); `id: None` = Standard → `card_backs`
     SetDeckCardBack {
         deck_id: i64,
+        id: Option<String>,
+    },
+    /// Hintergrund außerhalb von Spielen wählen; `id: None` = keiner (Hintergrund aus „Assets“) → `card_backs`
+    SetBackground {
         id: Option<String>,
     },
     /// Eigene Meldungen mit Status und Antwort → `my_reports`
@@ -183,6 +187,8 @@ pub enum ServerMsg {
         prefs: PlayerPrefs,
         /// Arena-Münzen
         coins: i64,
+        /// Gekaufter Hintergrund außerhalb von Spielen; fehlt → Hintergrund aus `assets`
+        background: Option<EquippedBackground>,
         /// Funktionen für alle an/aus (Dev-Panel)
         features: BTreeMap<String, bool>,
         /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
@@ -254,6 +260,8 @@ pub enum ServerMsg {
         deck_backs: BTreeMap<i64, String>,
         /// Gilt für Decks ohne eigene Wahl
         default_back: String,
+        /// Gewählter Hintergrund; fehlt → Hintergrund aus `assets`
+        background: Option<EquippedBackground>,
     },
     /// Nach einem Spiel: verdiente Münzen, neuer Stand, neu freigeschaltete Rückseiten
     Rewards {

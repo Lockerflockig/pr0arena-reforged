@@ -4,6 +4,7 @@ import type { CoinRules } from "./CoinRules";
 import type { DeckDetail } from "./DeckDetail";
 import type { DeckInfo } from "./DeckInfo";
 import type { DeckRules } from "./DeckRules";
+import type { EquippedBackground } from "./EquippedBackground";
 import type { Event } from "./Event";
 import type { GameResult } from "./GameResult";
 import type { GameSummary } from "./GameSummary";
@@ -32,6 +33,10 @@ prefs: PlayerPrefs,
  */
 coins: number, 
 /**
+ * Gekaufter Hintergrund außerhalb von Spielen; fehlt → Hintergrund aus `assets`
+ */
+background: EquippedBackground | null, 
+/**
  * Funktionen für alle an/aus (Dev-Panel)
  */
 features: { [key in string]: boolean }, 
@@ -55,7 +60,11 @@ deck_backs: Record<number, string>,
 /**
  * Gilt für Decks ohne eigene Wahl
  */
-default_back: string, } | { "type": "rewards", earned: number, coins: number, unlocked: Array<CardBackView>, } | { "type": "prefs", prefs: PlayerPrefs, } | { "type": "deck_check", deck_id: number, problem?: UserError, } | { "type": "deck", deck: DeckDetail, } | { "type": "deck_saved", deck_id: number, } | { "type": "deck_deleted", deck_id: number, } | { "type": "error", code: string, message: string, params?: { [key in string]: string }, 
+default_back: string, 
+/**
+ * Gewählter Hintergrund; fehlt → Hintergrund aus `assets`
+ */
+background: EquippedBackground | null, } | { "type": "rewards", earned: number, coins: number, unlocked: Array<CardBackView>, } | { "type": "prefs", prefs: PlayerPrefs, } | { "type": "deck_check", deck_id: number, problem?: UserError, } | { "type": "deck", deck: DeckDetail, } | { "type": "deck_saved", deck_id: number, } | { "type": "deck_deleted", deck_id: number, } | { "type": "error", code: string, message: string, params?: { [key in string]: string }, 
 /**
  * Ursache, z.B. warum ein Spiel nicht starten konnte
  */

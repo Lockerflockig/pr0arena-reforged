@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Kartenrückseiten: im Shop kaufen („Shop“) und Fortschritt zu Meilensteinen sehen („Erspielbar“).
-// Gewählt wird pro Deck im Deck-Editor. Besitz und Preise prüft der Server.
+// Shop nach Kategorie (Kartenrückseiten, Hintergründe): kaufen („Shop“) und Fortschritt zu Meilensteinen
+// sehen („Erspielbar“). Rückseiten werden pro Deck im Deck-Editor gewählt, Hintergründe hier.
+// Besitz und Preise prüft der Server.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { CardBackView } from '../protocol'
+import type { CardBackView, ItemKind } from '../protocol'
 import { useCardBackStore } from '../stores/cardbacks'
 import { useSessionStore } from '../stores/session'
 import { send } from '../services/connection'
-import { t, tp } from '../i18n'
+import { t, tp, type Key } from '../i18n'
 import { modeName } from '../modes'
 import { vFocusTrap } from '../utils/focusTrap'
 import { useBackButton } from '../utils/backButton'
@@ -17,6 +18,11 @@ const session = useSessionStore()
 
 type Tab = 'shop' | 'earn'
 const tab = ref<Tab>('shop')
+const category = ref<ItemKind>('card_back')
+const categories: { kind: ItemKind; label: Key }[] = [
+  { kind: 'card_back', label: 'cardbacks.catBacks' },
+  { kind: 'background', label: 'cardbacks.catBackgrounds' },
+]
 watch(
   () => store.open,
   (open) => {
@@ -24,7 +30,11 @@ watch(
   },
 )
 const list = computed(() =>
-  (store.backs ?? []).filter((b) => (tab.value === 'shop' ? b.unlock.kind === 'shop' : b.unlock.kind === 'milestone' || b.unlock.kind === 'manual')),
+  (store.backs ?? []).filter(
+    (b) =>
+      b.kind === category.value &&
+      (tab.value === 'shop' ? b.unlock.kind === 'shop' : b.unlock.kind === 'milestone' || b.unlock.kind === 'manual'),
+  ),
 )
 
 function close() {
@@ -73,6 +83,13 @@ async function buy(b: CardBackView) {
 }
 
 const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 0)
+
+/** Hintergrund wählen; `null` = wieder der aus „Assets“ */
+function useBackground(id: string | null) {
+  if (store.busy || (store.background?.id ?? null) === id) return
+  if (send({ type: 'set_background', id })) store.busy = true
+}
+const activeBackground = computed(() => (store.backs ?? []).find((b) => b.id === store.background?.id) ?? null)
 </script>
 
 <template>
@@ -82,6 +99,19 @@ const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 
         <h2>{{ t('cardbacks.title') }}</h2>
         <span class="coins" :title="t('cardbacks.coins')">🌑 {{ store.coins }}</span>
         <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
+      </div>
+      <div class="tabs categories" role="tablist" :aria-label="t('cardbacks.categories')">
+        <button
+          v-for="c in categories"
+          :key="c.kind"
+          role="tab"
+          class="chip"
+          :class="{ on: category === c.kind }"
+          :aria-selected="category === c.kind"
+          @click="category = c.kind"
+        >
+          {{ t(c.label) }}
+        </button>
       </div>
       <div class="tabs" role="tablist">
         <button role="tab" class="chip" :class="{ on: tab === 'shop' }" :aria-selected="tab === 'shop'" @click="tab = 'shop'">
@@ -94,9 +124,13 @@ const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 
       <p v-if="store.rules && tab === 'shop'" class="muted small">
         {{ t('cardbacks.earn', { game: store.rules.per_game, win: store.rules.per_win, rounds: store.rules.min_rounds }) }}
       </p>
+      <p v-if="category === 'background'" class="current small">
+        <span>{{ t('cardbacks.bgCurrent', { name: activeBackground?.name ?? t('cardbacks.bgNone') }) }}</span>
+        <button v-if="store.background" class="ghost" :disabled="store.busy" @click="useBackground(null)">{{ t('cardbacks.bgReset') }}</button>
+      </p>
       <p v-if="store.backs === null" class="muted">{{ t('common.loading') }}</p>
       <p v-else-if="list.length === 0" class="muted">{{ t('common.empty') }}</p>
-      <ul v-else class="grid" role="tabpanel">
+      <ul v-else class="grid" :class="{ wide: category === 'background' }" role="tabpanel">
         <li v-for="b in list" :key="b.id" :class="{ locked: !b.owned }">
           <div class="pick">
             <img :src="b.image" alt="" loading="lazy" />
@@ -117,9 +151,18 @@ const price = (b: CardBackView) => (b.unlock.kind === 'shop' ? b.unlock.price : 
           >
             {{ t('cardbacks.buy') }} · 🌑 {{ price(b) }}
           </button>
+          <button
+            v-else-if="b.owned && b.kind === 'background'"
+            class="buy"
+            :class="store.background?.id === b.id ? 'ghost' : 'primary'"
+            :disabled="store.busy || store.background?.id === b.id"
+            @click="useBackground(b.id)"
+          >
+            {{ store.background?.id === b.id ? t('cardbacks.bgActive') : t('cardbacks.bgUse') }}
+          </button>
         </li>
       </ul>
-      <p class="muted small">{{ t('cardbacks.hint') }}</p>
+      <p class="muted small">{{ t(category === 'background' ? 'cardbacks.bgHint' : 'cardbacks.hint') }}</p>
     </div>
   </div>
 </template>
@@ -184,6 +227,21 @@ li {
 .tabs {
   display: flex;
   gap: 8px;
+}
+.wide {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.wide .pick {
+  aspect-ratio: 16 / 9;
+}
+.wide .pick img {
+  object-fit: cover;
+}
+.current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
 }
 .pick img {
   width: 100%;

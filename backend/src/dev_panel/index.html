@@ -11,17 +11,23 @@
 <header>
   <h1>pr0arena <span class="muted">Dev-Panel</span></h1>
   <nav>
-    <button data-tab="settings" data-right="settings" hidden>Einstellungen</button>
-    <button data-tab="cards" data-right="settings" hidden>Karten</button>
-    <button data-tab="layouts" data-right="settings" hidden>Kartenlayouts</button>
-    <button data-tab="assets" data-right="assets" hidden>Assets</button>
-    <button data-tab="tickets" data-right="tickets" hidden>Tickets <span id="ticketCount" class="count"></span></button>
-    <button data-tab="integrity" data-right="integrity" hidden>Integrität <span id="integrityCount" class="count"></span></button>
-    <button data-tab="cardbacks" data-right="cardbacks" hidden>Kartenrückseiten</button>
-    <button data-tab="log">Protokoll</button>
-    <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
-    <button data-tab="transfer">Import/Export</button>
-    <button data-tab="accounts" data-right="superadmin" hidden>Konten</button>
+    <div class="nav-group">
+      <span class="nav-label">Administration</span>
+      <button data-tab="tickets" data-right="tickets" hidden>Tickets <span id="ticketCount" class="count"></span></button>
+      <button data-tab="integrity" data-right="integrity" hidden>Integrität <span id="integrityCount" class="count"></span></button>
+      <button data-tab="cardbacks" data-right="cardbacks" hidden>Shop</button>
+      <button data-tab="accounts" data-right="superadmin" hidden>Konten</button>
+    </div>
+    <div class="nav-group">
+      <span class="nav-label">Entwicklung</span>
+      <button data-tab="settings" data-right="settings" hidden>Einstellungen</button>
+      <button data-tab="cards" data-right="settings" hidden>Karten</button>
+      <button data-tab="layouts" data-right="settings" hidden>Kartenlayouts</button>
+      <button data-tab="assets" data-right="assets" hidden>Assets</button>
+      <button data-tab="log">Protokoll</button>
+      <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
+      <button data-tab="transfer">Import/Export</button>
+    </div>
   </nav>
   <div class="spacer"></div>
   <span id="status" class="muted"></span>
@@ -184,10 +190,12 @@
 
   <section id="cardbacks">
     <p class="note">
-      Kartenrückseiten sehen Gegner und Zuschauer. Freischaltung: <b>Standard</b> (hat jeder), <b>Shop</b> (gegen Dunkle Materie),
+      Shop-Artikel nach Kategorie: <b>Kartenrückseiten</b> sehen Gegner und Zuschauer (gewählt pro Deck);
+      <b>Hintergründe</b> sieht nur der Spieler selbst, außerhalb von Spielen – ohne Wahl gilt der Hintergrund aus „Assets“.
+      Freischaltung: <b>Standard</b> (hat jeder), <b>Shop</b> (gegen Dunkle Materie),
       <b>Meilenstein</b> (automatisch nach einem Spiel, wenn der Zähler erreicht ist) oder <b>von Hand</b> (nur hier vergeben).
       Dunkle Materie und Meilensteine gibt es nicht für markierte Konten (ihre Gegner bekommen sie normal) und nicht für Spiele,
-      die vor der Mindest-Rundenzahl enden. Eigene Bilder im Reiter „Assets“ hochladen (Seitenverhältnis 2:3, WebP/PNG).
+      die vor der Mindest-Rundenzahl enden. Eigene Bilder im Reiter „Assets“ hochladen (Rückseiten 2:3, Hintergründe quer; WebP/PNG/JPG).
     </p>
     <div class="group">
       <h2>Dunkle Materie</h2>
@@ -195,10 +203,14 @@
     </div>
     <div class="group">
       <h2>Katalog <span class="muted">– Änderungen gelten sofort; Besitz bleibt beim Ausblenden erhalten</span></h2>
+      <div id="shopCategories" class="newacc">
+        <button data-kind="card_back" class="on">Kartenrückseiten</button>
+        <button data-kind="background">Hintergründe</button>
+      </div>
       <div id="cbCatalog"></div>
       <div class="newacc">
         <input id="cbNewId" placeholder="neue ID (a–z, 0–9, _ -)" maxlength="40">
-        <button id="cbNew">Rückseite anlegen</button>
+        <button id="cbNew">Artikel anlegen</button>
       </div>
     </div>
     <div class="group">
@@ -222,7 +234,7 @@
         <option value="assets">Assets</option>
         <option value="patchnotes">Patchnotes</option>
         <option value="integrity">Integrität</option>
-        <option value="cardbacks">Kartenrückseiten</option>
+        <option value="cardbacks">Shop</option>
         <option value="card_layouts">Kartenlayouts</option>
       </select>
       <button id="logReload">Aktualisieren</button>
