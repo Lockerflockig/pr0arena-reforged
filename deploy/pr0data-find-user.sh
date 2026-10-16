@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Sucht eine User-ID mit Karten (getusercards nicht leer), um das echte Antwortformat zu sehen.
-# Probiert 1–199 der Reihe nach (1 s Pause), hört beim ersten Treffer auf und speichert nur
-# dessen erste Karte – mehr braucht es fürs Format nicht.
+# Probiert die angegebenen Bereiche der Reihe nach (Standard: 1–199, 1 s Pause), hört beim ersten Treffer
+# auf und speichert nur dessen erste Karte – mehr braucht es fürs Format nicht.
 #
-#   bash deploy/pr0data-find-user.sh
+#   bash deploy/pr0data-find-user.sh              # 1–199
+#   bash deploy/pr0data-find-user.sh 1-12 101-112
 #
 # Key aus deploy/pr0data-probe.env (wie pr0data-probe.sh).
 
@@ -18,7 +19,13 @@ fi
 OUT="pr0data-antworten"
 mkdir -p "$OUT"
 
-for id in $(seq 1 199); do
+RANGES=("${@:-1-199}")
+IDS=()
+for r in "${RANGES[@]}"; do
+  IDS+=($(seq "${r%-*}" "${r#*-}"))
+done
+
+for id in "${IDS[@]}"; do
   body=$(curl -s -H "X-ARENA-KEY: $PR0DATA_KEY" "$BASE/getusercards?user_id=$id")
   if printf '%s' "$body" | grep -q '"data":\[\]'; then
     echo "$id: leer"
