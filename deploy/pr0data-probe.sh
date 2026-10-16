@@ -30,6 +30,7 @@ OUT="pr0data-antworten"
 mkdir -p "$OUT"
 
 ENDPOINTS=(
+  "getallcardvalues"
   "getusercards?user_id=$USER_ID"
   "getcards"
   "getcard?id=$CARD_ID"
