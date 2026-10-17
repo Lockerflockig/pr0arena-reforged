@@ -821,10 +821,11 @@ async function start() {
   const allowed = (b) => !b.dataset.right || (b.dataset.right === 'superadmin' ? meInfo.superadmin : meInfo.rights.includes(b.dataset.right))
   const tabs = [...document.querySelectorAll('nav button')]
   tabs.forEach((b) => (b.hidden = !allowed(b)))
-  // Zahl offener Tickets/Verdachtsfälle im Reiter zeigen und regelmäßig nachladen
+  // Zahl offener Tickets/Verdachtsfälle und laufender Spiele im Reiter zeigen und regelmäßig nachladen
   const watched = [
-    ['tickets', '/tickets?status=open', 'ticketCount'],
-    ['integrity', '/integrity?status=open', 'integrityCount'],
+    ['tickets', '/tickets?status=open', 'ticketCount', (d) => d.open || 0],
+    ['integrity', '/integrity?status=open', 'integrityCount', (d) => d.open || 0],
+    ['games', '/games', 'gameCount', (d) => d.games.length],
   ].filter(([tab]) => allowed(document.querySelector(`nav button[data-tab=${tab}]`)))
   if (watched.length) {
     pollCounts(watched)
@@ -833,18 +834,18 @@ async function start() {
   tabs.find((b) => !b.hidden)?.click()
 }
 
-/** Wie oft die Zahlen in den Reitern Tickets/Integrität nachgeladen werden */
+/** Wie oft die Zahlen in den Reitern Tickets/Integrität/Spiele nachgeladen werden */
 const COUNT_POLL_MS = 30000
 /** Zuletzt gesehene Zahl je Reiter (undefined = noch nie geladen) */
 const lastCounts = {}
 
-/** Offene Zahlen laden; wächst eine, wird der Reiter hervorgehoben, bis er geöffnet wird */
+/** Zahlen laden; wächst eine, wird der Reiter hervorgehoben, bis er geöffnet wird */
 async function pollCounts(watched) {
   await Promise.all(
-    watched.map(async ([tab, path, countId]) => {
+    watched.map(async ([tab, path, countId, count]) => {
       let open
       try {
-        open = (await api(path, { method: 'GET' })).open || 0
+        open = count(await api(path, { method: 'GET' }))
       } catch {
         return
       }
@@ -855,7 +856,8 @@ async function pollCounts(watched) {
       lastCounts[tab] = open
     }),
   )
-  const total = Object.values(lastCounts).reduce((a, b) => a + b, 0)
+  // im Fenstertitel nur, was bearbeitet werden muss (laufende Spiele nicht)
+  const total = Object.entries(lastCounts).reduce((a, [tab, n]) => (tab === 'games' ? a : a + n), 0)
   document.title = (total ? `(${total}) ` : '') + 'pr0arena Dev-Panel'
 }
 
@@ -875,6 +877,7 @@ async function loadGames() {
     return notify('Spiele nicht ladbar: ' + e.message, true)
   }
   document.getElementById('gameCount').textContent = d.games.length ? String(d.games.length) : ''
+  lastCounts.games = d.games.length
   document.getElementById('gamesInfo').textContent = d.games.length + ' laufend · Stand ' + new Date().toLocaleTimeString('de-DE')
   const end = (g, result, label) => async () => {
     if (!(await ask('Spiel ' + g.game_id + ' beenden: ' + label + '?', 'Beenden', true))) return
