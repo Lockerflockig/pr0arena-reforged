@@ -81,6 +81,7 @@ function submit() {
           {{ l.label }}
         </button>
       </div>
+      <a class="muted small" href="/datenschutz.html">{{ t('common.privacy') }}</a>
     </div>
   </main>
 </template>

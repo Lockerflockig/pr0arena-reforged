@@ -144,6 +144,7 @@ function formatDate(s?: string) {
           🌑 {{ cardBacks.coins }}
         </button>
         <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
+        <a class="ghost button privacy" href="/datenschutz.html" target="_blank" rel="noopener">{{ t('common.privacy') }}</a>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <span class="user">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
