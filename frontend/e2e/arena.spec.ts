@@ -628,6 +628,7 @@ test('Emotes: GIF hochladen, Standard-Emote im Spiel zeigen, in den Einstellunge
   await page.getByRole('button', { name: 'Classic spielen' }).click()
   await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
   await page.getByRole('button', { name: 'Emote zeigen' }).click()
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'emote-picker.png') })
   await page.getByRole('menuitem', { name: 'GG' }).click()
   await expect(page.locator('.emote-show.bottom img[alt="GG"]')).toBeVisible()
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'emote.png') })

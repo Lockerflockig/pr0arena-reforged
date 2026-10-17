@@ -277,21 +277,6 @@ const endClass = computed(() => {
         </div>
       </div>
       <div class="menu">
-        <div v-if="canEmote" class="emotes">
-          <button class="ghost emote-btn" :aria-expanded="emotePicker" :title="t('game.emote')" :aria-label="t('game.emote')" @click="toggleEmotes">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 5.5h16v10H10l-4.5 3.5v-3.5H4z" />
-            <path d="M9 9.5h.01M15 9.5h.01M9.2 12.3c1.6 1.2 4 1.2 5.6 0" />
-          </svg>
-          </button>
-          <div v-if="emotePicker" class="emote-picker panel pop-in" role="menu">
-            <p v-if="cardBacks.backs === null" class="muted small">{{ t('common.loading') }}</p>
-            <p v-else-if="!cardBacks.slotEmotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
-            <button v-for="e in cardBacks.slotEmotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
-              <img :src="e.image" :alt="e.name" />
-            </button>
-          </div>
-        </div>
         <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="openReport">⚑</button>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <button v-if="game.isSpectator" class="ghost" @click="leave">{{ t('game.leave') }}</button>
@@ -418,6 +403,22 @@ const endClass = computed(() => {
         :muted="game.muted[game.me]"
         @toggle-mute="game.toggleMute(game.me)"
       />
+      <!-- Emotes rechts neben dem eigenen Spielerfeld -->
+      <div v-if="canEmote" class="emotes">
+        <button class="ghost emote-btn" :aria-expanded="emotePicker" :title="t('game.emote')" :aria-label="t('game.emote')" @click="toggleEmotes">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 5.5h16v10H10l-4.5 3.5v-3.5H4z" />
+          <path d="M9 9.5h.01M15 9.5h.01M9.2 12.3c1.6 1.2 4 1.2 5.6 0" />
+        </svg>
+        </button>
+        <div v-if="emotePicker" class="emote-picker panel pop-in" role="menu">
+          <p v-if="cardBacks.backs === null" class="muted small">{{ t('common.loading') }}</p>
+          <p v-else-if="!cardBacks.slotEmotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
+          <button v-for="e in cardBacks.slotEmotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
+            <img :src="e.image" :alt="e.name" />
+          </button>
+        </div>
+      </div>
     </footer>
 
     <!-- Emotes: feste Plätze am linken Rand über allem (Gegner oben, eigene unten) -->
@@ -602,6 +603,8 @@ const endClass = computed(() => {
 .bottom {
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 10px;
 }
 
 /* ---------- Spielende (Test) ----------
@@ -754,11 +757,19 @@ const endClass = computed(() => {
 .emote-btn {
   display: inline-grid;
   place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
 }
+.emote-btn svg {
+  width: 22px;
+  height: 22px;
+}
+/* öffnet nach oben, über der eigenen Hand */
 .emote-picker {
   position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  bottom: calc(100% + 8px);
+  left: 0;
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(4, 72px);
