@@ -12,14 +12,10 @@ import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
 import { vFocusTrap } from '../utils/focusTrap'
 import { send } from '../services/connection'
 import { useBackButton } from '../utils/backButton'
-import { useLobbyStore } from '../stores/lobby'
-import { useGameStore } from '../stores/game'
 
 const props = defineProps<{ inline?: boolean }>()
 const settings = useSettingsStore()
 const session = useSessionStore()
-const lobby = useLobbyStore()
-const game = useGameStore()
 /** Sichtbar: im Profil immer, sonst als Dialog */
 const shown = computed(() => props.inline || settings.open)
 /** Kurzfassung im Dialog: Ton, Rundenergebnis, Emotes */
@@ -72,12 +68,6 @@ function apply() {
   if (accountDirty()) send({ type: 'set_prefs', prefs: { ...session.prefs, hide_hand_from_spectators: account.hideHand } })
   if (props.inline) session.notify(t('settings.saved'))
   else settings.open = false
-}
-
-/** Aus dem Dialog ins Profil (dort alle Einstellungen) */
-function toProfile() {
-  discard()
-  lobby.page = 'profile'
 }
 
 // Zurück-Taste = Verwerfen (wie Esc) – nur als Dialog
@@ -264,7 +254,6 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
         </details>
 
         <p class="muted note">{{ t('settings.deviceNote') }}</p>
-        <button v-if="!inline && !game.current" class="ghost more" @click="toProfile">{{ t('settings.more') }}</button>
         <div class="buttons">
           <button class="ghost" @click="discard">{{ t('settings.discard') }}</button>
           <button class="primary" :disabled="!dirty()" @click="apply">{{ t('settings.apply') }}</button>
@@ -383,7 +372,5 @@ kbd {
   gap: 18px;
   max-width: 420px;
 }
-.more {
-  align-self: flex-start;
-}
+
 </style>

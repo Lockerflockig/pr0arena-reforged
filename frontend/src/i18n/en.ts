@@ -255,7 +255,6 @@ const en: Messages = {
     discard: 'Discard',
     apply: 'Apply',
     saved: 'Saved',
-    more: 'All settings in your profile →',
   },
   toast: {
     noConnection: 'No connection to the server',

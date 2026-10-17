@@ -254,7 +254,6 @@ export default {
     discard: 'Verwerfen',
     apply: 'Übernehmen',
     saved: 'Gespeichert',
-    more: 'Alle Einstellungen im Profil →',
   },
   toast: {
     noConnection: 'Keine Verbindung zum Server',

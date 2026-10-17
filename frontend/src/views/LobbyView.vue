@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { send, logout, serverText } from '../services/connection'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
-import { useSettingsStore } from '../stores/settings'
 import { playSfx } from '../utils/audio'
 import { loadPatchnotes, markPatchnotesSeen, patchnotes, unseen } from '../utils/patchnotes'
 import { loadServerLayouts } from '../cardLayouts'
@@ -17,7 +16,6 @@ import { useCardBackStore } from '../stores/cardbacks'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
-const settings = useSettingsStore()
 const report = useReportStore()
 const cardBacks = useCardBackStore()
 // Rückseiten für die Vorschau neben der Deckwahl (auch nach einer Freischaltung neu)
@@ -143,12 +141,11 @@ function formatDate(s?: string) {
         <button class="ghost coins" :title="t('cardbacks.open')" :aria-label="t('cardbacks.open') + ': ' + cardBacks.coins" @click="cardBacks.open = true">
           🌑 {{ cardBacks.coins }}
         </button>
-        <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
-        <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <button class="ghost user" :title="t('profile.title')" @click="lobby.page = 'profile'">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
           {{ session.user?.name }}
         </button>
+        <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
         <button class="ghost" :title="t('lobby.logout')" :aria-label="t('lobby.logout')" @click="logout">⏻</button>
       </nav>
     </header>

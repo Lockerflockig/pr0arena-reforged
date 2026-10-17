@@ -331,6 +331,9 @@ function handle(msg: ServerMsg) {
 /** Abmelden: Session vergessen, Verbindung trennen. */
 export function logout() {
   saveSession(null)
+  // nichts vom Konto auf der Login-Seite zeigen (z.B. gekaufter Hintergrund)
+  useCardBackStore().background = null
+  useProfileStore().data = null
   stopped = true
   socket?.close()
   useSessionStore().status = 'login_required'

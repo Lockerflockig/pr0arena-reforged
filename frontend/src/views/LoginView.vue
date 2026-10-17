@@ -8,7 +8,7 @@ const name = ref('')
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { loginUrl, ownLogin } from '../runtimeConfig'
 import { loginWithPassword } from '../services/connection'
@@ -17,6 +17,10 @@ import { LOCALES, locale, setLocale, t } from '../i18n'
 
 const session = useSessionStore()
 const profile = useProfileStore()
+// Neu geöffnet (z.B. nach dem Abmelden): „Anmelden“ – nur nach einem Fehler beim Erstellen bleibt der Reiter
+onMounted(() => {
+  if (!session.loginError) mode.value = 'login'
+})
 const replaced = computed(() => session.status === 'replaced')
 const reload = () => window.location.reload()
 

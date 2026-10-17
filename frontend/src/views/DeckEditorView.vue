@@ -432,9 +432,9 @@ header {
 }
 aside,
 section {
-  background: var(--surface);
+  background: var(--panel-bg);
   border: 1px solid var(--line);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(10px);
   border-radius: var(--radius);
   padding: 16px;
 }

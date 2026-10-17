@@ -97,8 +97,8 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8080
-      # „Mit pr0data anmelden“ führt zur devapi (Testspieler); leer = Knopf aus
-      LOGIN_URL: https://${API_DOMAIN}
+      # „Mit pr0data anmelden“ (zur devapi mit Testspielern); leer = Knopf aus – in der Beta nur eigene Konten
+      LOGIN_URL: ""
       OWN_LOGIN: "1"
     depends_on: [backend]
 

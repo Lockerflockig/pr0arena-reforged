@@ -86,13 +86,13 @@ test('Handy: Karte im Deck-Editor antippen öffnet die Großansicht', async ({ p
   await page.getByRole('button', { name: 'Zurück' }).click()
 })
 
-test('Tastatur: Fokus bleibt im Einstellungsdialog und kommt danach zurück', async ({ page }, info) => {
+test('Tastatur: Fokus bleibt im Dialog und kommt danach zurück', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Tastaturbedienung am Desktop')
   await login(page, 1001)
-  const opener = page.getByRole('button', { name: 'Einstellungen' })
+  const opener = page.getByRole('button', { name: 'Problem melden' })
   await opener.focus()
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
+  const dialog = page.getByRole('dialog', { name: 'Problem melden' })
   await expect(dialog).toBeVisible()
 
   const focusInDialog = () => dialog.evaluate((d) => d.contains(document.activeElement))
@@ -291,6 +291,13 @@ test('Shop: Dunkle Materie buchen, Rückseite kaufen und fürs Deck wählen, Hin
   await expect(page.locator('.live-bg')).toHaveAttribute('style', /jupiter\.webp/)
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'shop-backgrounds.png') })
   await shop.getByRole('button', { name: 'Schließen' }).click()
+  if (process.env.SHOT_DIR) {
+    // Lesbarkeit auf hellem Hintergrund
+    await page.getByRole('button', { name: 'Testspieler2' }).click()
+    await page.waitForTimeout(1200)
+    await page.screenshot({ path: join(process.env.SHOT_DIR, 'profile-bg.png') })
+    await page.getByRole('button', { name: '← Lobby' }).click()
+  }
 
   // Deck-Editor: Rückseite für dieses Deck wählen
   await page.getByRole('button', { name: /Kartenrückseite ändern/ }).click()
@@ -331,10 +338,10 @@ test('Handy: Zurück-Taste schließt Dialoge und führt aus dem Deck-Editor zur 
   const lobby = page.getByRole('button', { name: 'Classic', exact: true })
   await expect(lobby).toBeVisible()
 
-  await page.getByRole('button', { name: 'Einstellungen' }).click()
-  await expect(page.getByRole('dialog', { name: 'Einstellungen' })).toBeVisible()
+  await page.getByRole('button', { name: 'Problem melden' }).click()
+  await expect(page.getByRole('dialog', { name: 'Problem melden' })).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('dialog', { name: 'Einstellungen' })).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Problem melden' })).toBeHidden()
   await expect(page).toHaveURL(/localhost:15173/)
 
   await page.getByRole('button', { name: /Shop & Dunkle Materie/ }).click()
@@ -621,9 +628,12 @@ test('Emotes: GIF hochladen, Standard-Emote im Spiel zeigen, in den Einstellunge
   // KI hat keinen Stummschalt-Knopf
   await expect(page.locator('header .mute')).toHaveCount(0)
 
-  // Einstellung „Emotes“ aus → kein Knopf mehr
+  // ⚙ im Spiel: nur das Nötigste; Einstellung „Emotes“ aus → kein Knopf mehr
   await page.getByRole('button', { name: 'Einstellungen' }).click()
   const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
+  await expect(dialog).toContainText('Effekte')
+  await expect(dialog).not.toContainText('Sprache')
+  await expect(dialog).not.toContainText('Karten vor Zuschauern verbergen')
   await dialog.locator('.row', { hasText: 'Emotes' }).getByRole('button').click()
   await dialog.getByRole('button', { name: 'Übernehmen' }).click()
   await expect(page.getByRole('button', { name: 'Emote zeigen' })).toHaveCount(0)
@@ -685,16 +695,9 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
   await form.getByLabel('Passwort').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
 
-  // ⚙ in der Lobby: nur das Nötigste, Link ins Profil
-  await page.getByRole('button', { name: 'Einstellungen' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
-  await expect(dialog).toContainText('Effekte')
-  await expect(dialog).toContainText('Emotes')
-  await expect(dialog).not.toContainText('Sprache')
-  await expect(dialog).not.toContainText('Karten vor Zuschauern verbergen')
-  await dialog.getByRole('button', { name: /Alle Einstellungen/ }).click()
-
-  // Profil
+  // Profil: Klick auf den eigenen Namen (kein ⚙ mehr in der Lobby)
+  await expect(page.getByRole('button', { name: 'Einstellungen' })).toHaveCount(0)
+  await page.getByRole('button', { name: name }).click()
   await expect(page.getByRole('heading', { name: 'Profil' })).toBeVisible()
   await expect(page.getByText('Eigenes Konto')).toBeVisible()
   await expect(page.locator('.stats')).toContainText('Spiele')
@@ -725,4 +728,8 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
   await page.getByRole('button', { name: 'Konto löschen lassen' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Konto löschen lassen' }).click()
   await expect(page.getByText(/Danke! Meldung #\d+ ist angekommen/)).toBeVisible()
+
+  // Abmelden: Login-Seite mit „Anmelden“ (nicht „Konto erstellen“) und ohne pr0data-Knopf aus dem Konto
+  await page.getByRole('button', { name: 'Abmelden' }).click()
+  await expect(page.getByRole('tab', { name: 'Anmelden' })).toHaveAttribute('aria-selected', 'true')
 })

@@ -52,7 +52,8 @@ const screen = computed(() => {
 
 /** Gekaufter Hintergrund gilt außerhalb von Spielen, im Spiel der aus „Assets“ */
 const background = computed(() => {
-  const own = cardBacks.background
+  // eigener Hintergrund nur angemeldet und außerhalb von Spielen (Login-Seite: Standard)
+  const own = session.user ? cardBacks.background : null
   return own && shown.value !== 'game' ? { url: own.image, dim: own.dim / 100 } : liveBackground.value
 })
 
