@@ -5,6 +5,15 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Datenauskunft (DSGVO) im Dev-Panel
+
+**Ergebnis:**
+- Dev-Panel „Spieler“: „Daten (lesbar)“ lädt eine HTML-Seite (zum Verschicken oder als PDF drucken), „Daten (JSON)“ dieselben Daten maschinenlesbar (Datenübertragbarkeit, Art. 20).
+- Enthalten: Konto (ohne Passwort-Hash), online zuerst/zuletzt, Einstellungen, Decks, Spiele, Shop (Dunkle Materie, Buchungen, Besitz, Auswahl, Zähler), eigene Meldungen, Integrität (Art und Zeit der Spuren, Markierung, Verdachtsfälle). Ohne Daten anderer Spieler und ohne interne Notizen.
+- Jede Auskunft steht im Änderungsprotokoll. Recht: „Laufende Spiele & Spielerliste“.
+
+---
+
 ## Emotes im Spiel; Server-Protokolle ohne IP
 
 **Ergebnis:**

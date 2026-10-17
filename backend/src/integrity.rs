@@ -215,6 +215,13 @@ impl IntegrityStore {
         stmt.query_map(params![a, b], |r| r.get(0))?.collect()
     }
 
+    /// Für die Datenauskunft: gespeicherte Spuren (Art, zuletzt gesehen) – die Hashes selbst sagen niemandem etwas
+    pub fn sightings_of(&self, user_id: i64) -> rusqlite::Result<Vec<(String, String)>> {
+        let db = self.lock();
+        let mut stmt = db.prepare("SELECT kind, last_seen FROM sightings WHERE user_id = ?1 ORDER BY last_seen DESC")?;
+        stmt.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    }
+
     /// Alle Konten, die IP oder Gerät mit `user_id` teilen
     pub fn links(&self, user_id: i64) -> rusqlite::Result<Vec<Link>> {
         let db = self.lock();

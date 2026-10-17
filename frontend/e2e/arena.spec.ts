@@ -627,3 +627,39 @@ test('Emotes: GIF hochladen, Standard-Emote im Spiel zeigen, in den Einstellunge
   await page.getByRole('button', { name: 'Aufgeben' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
 })
+
+test('Datenauskunft: Spielerdaten als JSON und als lesbare Seite herunterladen', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-export', password: 'e2e-passwort-123', rights: ['games'] },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  // Testspieler2 war schon da (andere Tests) – sonst einmal anmelden
+  await login(page, 1002)
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-export')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Spieler', exact: true }).click()
+  await page.locator('#playerSearch').fill('1002')
+  const row = page.locator('#playerList tbody tr')
+  await expect(row).toHaveCount(1)
+
+  const [json] = await Promise.all([page.waitForEvent('download'), row.getByRole('button', { name: 'Daten (JSON)' }).click()])
+  expect(json.suggestedFilename()).toMatch(/^datenauskunft-Testspieler2-\d{4}-\d{2}-\d{2}\.json$/)
+  const data = JSON.parse(readFileSync(await json.path(), 'utf8'))
+  expect(data.user_id).toBe(1002)
+  expect(data.konto.art).toBe('pr0data-Konto')
+  expect(Array.isArray(data.decks) && data.decks.length).toBeTruthy()
+  expect(data.shop).toHaveProperty('dunkle_materie')
+  expect(data.integritaet.hinweis).toContain('Hash')
+
+  const [html] = await Promise.all([page.waitForEvent('download'), row.getByRole('button', { name: 'Daten (lesbar)' }).click()])
+  const text = readFileSync(await html.path(), 'utf8')
+  if (process.env.SHOT_DIR) await html.saveAs(join(process.env.SHOT_DIR, 'datenauskunft.html'))
+  expect(text).toContain('Datenauskunft – pr0game Arena')
+  expect(text).toContain('<h2>Shop und Dunkle Materie</h2>')
+  expect(text).toContain('arena@kustodia.de')
+})

@@ -955,7 +955,9 @@ function renderPlayers() {
       el('td', {},
         hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
         hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
-        p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null),
+        p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null,
+        smallButton('Daten (lesbar)', 'Datenauskunft als Seite (zum Verschicken oder als PDF drucken)', () => exportPlayer(p, 'html')),
+        smallButton('Daten (JSON)', 'Datenauskunft maschinenlesbar (Datenübertragbarkeit)', () => exportPlayer(p, 'json'))),
     ))
   const cols = [['user_id', 'ID'], ['name', 'Name'], ['last_seen', 'Zuletzt gesehen'], ['last_game', 'Letztes Spiel'], ['coins', 'Dunkle Materie'], [null, '']]
   const head = cols.map(([k, label]) => {
@@ -975,6 +977,73 @@ function renderPlayers() {
         ? el('table', { className: 'files' }, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))
         : el('div', { className: 'empty', textContent: 'keine Spieler' })),
   )
+}
+
+// ---------- Datenauskunft (DSGVO) ----------
+// Reihenfolge hier = Reihenfolge in der lesbaren Auskunft (der Server liefert die Schlüssel alphabetisch)
+const EXPORT_LABELS = {
+  erstellt: 'Erstellt (UTC)', user_id: 'User-ID', konto: 'Konto', online: 'Online', einstellungen: 'Einstellungen', decks: 'Decks',
+  spiele: 'Spiele', shop: 'Shop und Dunkle Materie', meldungen: 'Meldungen', integritaet: 'Schutz vor Mehrfach-Accounts', id: 'ID',
+  art: 'Art', name: 'Name', angelegt: 'Angelegt', passwort: 'Passwort', verknuepftes_pr0data_konto: 'Verknüpftes pr0data-Konto',
+  zuerst: 'Zuerst', zuletzt: 'Zuletzt', karten_ids: 'Karten (IDs)', zeit: 'Zeit (UTC)', modus: 'Modus', ergebnis: 'Ergebnis',
+  punkte: 'Punkte', gegner: 'Gegner', gegen_mensch: 'Gegen Mensch', dunkle_materie: 'Dunkle Materie', buchungen: 'Buchungen',
+  besitz: 'Besitz', rueckseite_standard: 'Kartenrückseite (Standard)', rueckseite_je_deck: 'Kartenrückseite je Deck (Deck-ID)',
+  hintergrund: 'Hintergrund', zaehler: 'Zähler', nr: 'Nr.', text: 'Text', status: 'Status', antwort: 'Antwort', hinweis: 'Hinweis',
+  spuren: 'Gespeicherte Spuren', markiert: 'Markiert', seit: 'Seit', grund: 'Grund', verdachtsfaelle: 'Verdachtsfälle', spiel: 'Spiel',
+  at: 'Zeit (UTC)', delta: 'Änderung', reason: 'Grund', hide_hand_from_spectators: 'Karten vor Zuschauern verbergen',
+}
+const label = (k) => EXPORT_LABELS[k] || k
+const ORDER = Object.keys(EXPORT_LABELS)
+const rank = (k) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length)
+const ordered = (keys) => [...keys].sort((a, b) => rank(a) - rank(b))
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+function plain(v) {
+  if (v === null || v === undefined || v === '') return '–'
+  if (v === true) return 'ja'
+  if (v === false) return 'nein'
+  if (Array.isArray(v)) return v.length ? v.map(plain).join(', ') : '–'
+  if (typeof v === 'object' && !Object.keys(v).length) return '–'
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => label(k) + ': ' + plain(x)).join('; ')
+  return String(v)
+}
+/** JSON → HTML: Objekte als Liste, Listen von Objekten als Tabelle */
+function toHtml(v) {
+  if (Array.isArray(v) && v.length && v.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+    const cols = ordered(new Set(v.flatMap(Object.keys)))
+    return '<table><thead><tr>' + cols.map((c) => '<th>' + esc(label(c)) + '</th>').join('') + '</tr></thead><tbody>' +
+      v.map((row) => '<tr>' + cols.map((c) => '<td>' + esc(plain(row[c])) + '</td>').join('') + '</tr>').join('') + '</tbody></table>'
+  }
+  if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) {
+    return '<dl>' + ordered(Object.keys(v)).map((k) => [k, v[k]]).map(([k, x]) => '<dt>' + esc(label(k)) + '</dt><dd>' + toHtml(x) + '</dd>').join('') + '</dl>'
+  }
+  return esc(plain(v))
+}
+function download(name, text, type) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name })
+  document.body.append(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+async function exportPlayer(p, format) {
+  let d
+  try {
+    d = await api('/players/' + p.user_id + '/export', { method: 'GET' })
+  } catch (e) {
+    return notify('Datenauskunft nicht erstellt: ' + e.message, true)
+  }
+  const base = 'datenauskunft-' + String(p.name).replace(/[^\w.-]+/g, '_') + '-' + d.erstellt.slice(0, 10)
+  if (format === 'json') return download(base + '.json', JSON.stringify(d, null, 2), 'application/json')
+  const sections = ordered(Object.keys(d)).filter((k) => !['erstellt', 'user_id'].includes(k)).map((k) => [k, d[k]])
+    .map(([k, v]) => '<h2>' + esc(label(k)) + '</h2>' + toHtml(v)).join('')
+  const html = '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Datenauskunft ' + esc(p.name) + '</title>' +
+    '<style>body{font:14px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#111}h1{font-size:1.4rem}' +
+    'h2{font-size:1.1rem;margin-top:28px;border-bottom:1px solid #ccc}table{border-collapse:collapse;width:100%;font-size:13px}' +
+    'th,td{border:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f3f3f3}dt{font-weight:600;margin-top:6px}' +
+    'dd{margin:0 0 4px 16px}</style></head><body><h1>Datenauskunft – pr0game Arena</h1>' +
+    '<p>Gespeicherte Daten zu <b>' + esc(p.name) + '</b> (User-ID ' + esc(d.user_id) + '), erstellt am ' + esc(d.erstellt) + ' UTC.</p>' +
+    sections + '<p style="margin-top:32px;color:#666">Fragen: arena@kustodia.de</p></body></html>'
+  download(base + '.html', html, 'text/html')
 }
 
 /** Eigenes Konto: neues Einmal-Passwort erzeugen und einmal anzeigen */

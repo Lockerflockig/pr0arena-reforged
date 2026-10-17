@@ -218,6 +218,17 @@ impl PlayerAccounts {
         Ok((name, password))
     }
 
+    /// Für die Datenauskunft: (Name, angelegt am, verknüpfte pr0data-ID)
+    pub fn info(&self, id: i64) -> Option<(String, String, Option<i64>)> {
+        self.lock()
+            .query_row("SELECT name, created_at, pr0data_user_id FROM accounts WHERE id = ?1", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .optional()
+            .ok()
+            .flatten()
+    }
+
     /// Aktuelle Version (für die Prüfung von Sitzungen); `None` = Konto gibt es nicht
     pub fn version(&self, id: i64) -> Option<u32> {
         self.lock().query_row("SELECT version FROM accounts WHERE id = ?1", [id], |r| r.get(0)).optional().ok().flatten()
