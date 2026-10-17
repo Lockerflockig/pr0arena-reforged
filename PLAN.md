@@ -383,7 +383,7 @@ zusammenführen.
 ### 5.1 Jetzt (zum Testen)
 | # | Schritt | Inhalt |
 |---|---|---|
-| K1 | **Kartenkatalog** | Karten, Versionen und Werte aus dem Karten-Repo (Codeberg, `cards.json` + Bilder, `CARDS_DIR`). Backend liest beim Start, Dev-Panel „Karten neu laden“. Bilder liefert die Arena selbst aus (`/cards/…`). Set/Edition wie gehabt aus dem Bildpfad. |
+| ~~K1~~ | ~~Kartenkatalog~~ | entfällt: `cards.json` im Karten-Repo hat alle 133 Karten mit 935 Versionen und Werten (gleich `devapi/cards.json`, geprüft 2026-10-17). Nicht enthalten: `promo/` (381 Bilder), `signed/` (236), `unsortierte promokarten/` (10), 22 Bilder im Hauptordner – siehe E3. |
 | K2 | **Konten** | Seite „Anmelden / Konto erstellen“: Name + Passwort. Passwort nur als Hash (Argon2, wie die Admin-Konten). Name eindeutig (Groß-/Kleinschreibung egal), Länge/Zeichen begrenzt, Fehlversuche gedrosselt. Nach dem Login das gewohnte Sitzungs-Token (`session.rs`) – Spiel, Reconnect und Tabs bleiben gleich. Eigene IDs ab 1 000 000, damit sie nie mit pr0data-IDs kollidieren. Profilbild: Standardbild. |
 | K3 | **Passwort zurücksetzen** | Dev-Panel „Spieler“: neues Einmal-Passwort erzeugen (wird einmal angezeigt), alte Sitzungen werden ungültig. Kein E-Mail-Versand. |
 | K4 | **Alle Karten für alle** | Jedes Konto besitzt jede Karte in jeder Version (Exemplar-ID = Versions-ID). Decks, Deck-Editor, KI und Spiel laufen unverändert über `DataSource`. |
