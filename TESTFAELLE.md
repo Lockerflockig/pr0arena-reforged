@@ -83,3 +83,52 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] „KI schummelt“ an → spürbar stärker? (sieht deine Hand und die nächsten Deckkarten)
 - [ ] „KI schummelt“ an, eigenen Zug verpassen → der Autoplay für dich schummelt nicht.
 - [ ] KI-Spiel aufgeben / Verbindung trennen → Spiel endet, kein Ergebnis-Chaos in der Historie.
+
+## Neu seit 16.10. (Shop, Konten, Profil, Emotes) – bitte durchprobieren
+
+### Konten (Name + Passwort)
+- [ ] Konto erstellen: Name zu kurz / mit Leerzeichen / „admin“ → Fehlermeldung; Passwort < 8 Zeichen oder Wiederholung anders → Knopf gesperrt, Hinweis „nicht gleich“.
+- [ ] Gleichen Namen in anderer Groß-/Kleinschreibung nochmal → „Den Namen gibt es schon“.
+- [ ] Anmelden mit falschem Passwort, 5× hintereinander → danach „Zu viele Versuche“ (10 Minuten, nur für dieses Gerät/diese IP).
+- [ ] Nach einem Fehler beim Anmelden bleibt der Name im Feld stehen.
+- [ ] Abmelden → Login-Seite zeigt „Anmelden“ (nicht „Konto erstellen“), kein eigener Hintergrund.
+- [ ] Neues Konto hat alle Karten in allen Versionen (Deck-Editor: Classic 29, Allstars 16, U1L 33, U6 Heroes 36, Unbreakable Bonds 19).
+
+### Profil (Klick auf den eigenen Namen in der Lobby)
+- [ ] Statistik stimmt mit Historie/Bestenliste überein (Spiele, Siege gegen Menschen/KI, Platz, Dunkle Materie).
+- [ ] Passwort ändern: falsches altes → Fehler; neues 2× gleich → „Passwort geändert“; dieses Gerät bleibt angemeldet, ein zweites Gerät wird abgemeldet.
+- [ ] Alle Einstellungen hier (Sprache, Ton, Rundenergebnis, Emotes, Karten vor Zuschauern verbergen) – „Übernehmen“ speichert, „Verwerfen“ setzt zurück.
+- [ ] „Meine Daten“: lesbar und als JSON herunterladen – stehen die eigenen Decks, Spiele, Käufe drin?
+- [ ] „Konto löschen lassen“ → Bestätigung, danach Meldung im Dev-Panel unter „Tickets“.
+- [ ] Datenschutz-Knopf (Profil und Login-Seite) öffnet den Dialog, in Englisch der englische Text.
+
+### Einstellungen
+- [ ] ⚙ im Spiel zeigt nur Effekte/Musik, Rundenergebnis, Emotes. In der Lobby gibt es kein ⚙ mehr.
+- [ ] Animationen und aktuelle Kartenwerte sind immer an (kein Schalter mehr).
+
+### Tastenkürzel (Desktop)
+- [ ] Starthand: Enter bestätigt.
+- [ ] Kontern: Karte anklicken, Enter → Karte wird gespielt.
+- [ ] Angreifen: Karte anklicken, Zahl 1–6 → greift mit dieser Eigenschaft an.
+- [ ] Esc hebt die Auswahl auf.
+
+### Shop
+- [ ] Kategorien Kartenrückseiten / Hintergründe / Emotes; kaufen mit Dunkler Materie, „zu wenig“ wird verhindert.
+- [ ] Hintergrund verwenden → in Lobby, Profil, Deck-Editor sichtbar, im Spiel nicht; Text bleibt lesbar.
+- [ ] Dev-Panel → Shop: „Neuer Artikel“ und in Assets „→ Rückseite / → Hintergrund / → Emote“; ID entsteht aus dem Namen.
+- [ ] Upload: PNG, JPG, WebP, GIF (animiert), AVIF.
+
+### Emotes
+- [ ] Sprechblasen-Symbol oben rechts im Spiel → Auswahl, Emote erscheint am linken Rand (eigene unten, Gegner oben), bei Zuschauern auch.
+- [ ] Mehrfach schnell klicken → höchstens eins alle 3 s.
+- [ ] 🔈 auf der Gegnerleiste stummschaltet nur für dieses Spiel; Einstellung „Emotes“ aus → kein Knopf, keine fremden Emotes.
+
+### Dev-Panel
+- [ ] Reiter in „Administration“ und „Entwicklung“; Tickets/Integrität leuchten bei Neuem auf (ohne Neuladen, ca. 30 s).
+- [ ] „Spiele“: laufende Spiele mit User-IDs; abbrechen / Remis / Sieg 1/2.
+- [ ] „Spieler“: Suche, Filter, Sortierung; „Passwort“ (eigene Konten) zeigt ein neues Einmal-Passwort; „Daten (lesbar/JSON)“.
+- [ ] Neues Recht „Laufende Spiele & Spielerliste“ für Admin-Konten.
+
+### Karten-Overlay
+- [ ] Artworks (z.B. Aalmann/Allstars, Classic-Fullarts, U1L-Artworks) zeigen die aktuellen Werte über den aufgedruckten.
+- [ ] Deck-Editor: Version wählen (Dropdown) geht auch direkt nach dem Hover-Zoom.
