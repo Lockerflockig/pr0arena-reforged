@@ -445,7 +445,7 @@ const en: Messages = {
     not_own_account: 'Change the password of pr0data accounts at pr0data',
     own_accounts_off: 'Accounts are off on this server',
     avatar_off: 'Profile pictures are off on this server',
-    avatar_invalid: 'Images only (PNG, JPG, WebP, GIF)',
+    avatar_invalid: 'Images only (PNG, JPG, WebP, GIF), up to 5 MB',
     avatar_failed: "Picture not saved – try again later",
     server_restarting: 'Server is restarting – back in a moment. Running games were stopped.',
   },

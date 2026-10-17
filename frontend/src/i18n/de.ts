@@ -445,7 +445,7 @@ export default {
     not_own_account: 'Das Passwort von pr0data-Konten änderst du bei pr0data',
     own_accounts_off: 'Konten sind auf diesem Server aus',
     avatar_off: 'Profilbilder sind auf diesem Server aus',
-    avatar_invalid: 'Nur Bilder (PNG, JPG, WebP, GIF)',
+    avatar_invalid: 'Nur Bilder (PNG, JPG, WebP, GIF) bis 5 MB',
     avatar_failed: 'Bild nicht gespeichert – versuch es später nochmal',
     server_restarting: 'Server startet neu – gleich geht’s weiter. Laufende Spiele wurden abgebrochen.',
   },

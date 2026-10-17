@@ -8,7 +8,8 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 ## Profilbild
 
 **Ergebnis:**
-- **Profil:** „Profilbild hochladen“ (PNG, JPG, WebP, GIF bis 5 MB). Der Browser schneidet quadratisch aus der Mitte zu und verkleinert auf 256 × 256 (WebP; GIFs verlieren die Animation), der Server prüft Art und Größe (≤ 1 MB) und legt es unter `DATA_DIR/avatars/` ab (ausgeliefert unter `/avatars/…`, dauerhaft cachebar). Gilt sofort in Lobby und ab dem nächsten Spiel, auch für pr0data-Konten (vor deren Bild). „Bild entfernen“ → wieder das ursprüngliche.
+- **Emote-Knopf** im Spiel jetzt rechts neben dem eigenen Spielerfeld (Auswahl öffnet nach oben), nicht mehr oben im Menü.
+- **Profil:** „Profilbild hochladen“ (PNG, JPG, WebP, GIF bis 5 MB). Der Browser schneidet quadratisch aus der Mitte zu und verkleinert auf 256 × 256 (WebP); GIFs gehen unverändert an den Server, der jedes Bild einzeln verkleinert (Animation bleibt, höchstens 2048 px und 400 Bilder), der Server prüft Art und Größe (≤ 1 MB) und legt es unter `DATA_DIR/avatars/` ab (ausgeliefert unter `/avatars/…`, dauerhaft cachebar). Gilt sofort in Lobby und ab dem nächsten Spiel, auch für pr0data-Konten (vor deren Bild). „Bild entfernen“ → wieder das ursprüngliche.
 - **Dev-Panel → Spieler:** Vorschaubild neben dem Namen, „Bild entfernen“ (Recht „Laufende Spiele & Spielerliste“, steht im Protokoll); der Spieler sieht es sofort.
 - Datenauskunft und Datenschutzerklärung nennen das Profilbild. nginx/Vite leiten `/avatars/` ans Backend.
 - Tests: Unit (ursprüngliches Bild bleibt gemerkt), E2E (hochladen, nach Neuladen da, Admin entfernt es).

@@ -20,7 +20,7 @@ use crate::{App, decks};
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
 /// Größte Nachricht überhaupt: nur `set_avatar` (Bild als Base64) darf größer als `MAX_MESSAGE_BYTES` sein
-const MAX_FRAME_BYTES: usize = crate::avatars::MAX_BYTES * 4 / 3 + 1024;
+const MAX_FRAME_BYTES: usize = crate::avatars::MAX_UPLOAD * 4 / 3 + 1024;
 const HISTORY_LIMIT: usize = 50;
 const LEADERBOARD_LIMIT: usize = 50;
 /// Sendepuffer pro Verbindung (Nachrichten). Voll → Verbindung wird getrennt.
