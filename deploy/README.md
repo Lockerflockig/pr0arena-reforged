@@ -15,7 +15,7 @@ docker compose -f deploy/docker-compose.dev.yml up --build
 
 Dummy-Daten ändern: `devapi/seed.sql` (User, Spieleinstellungen) bzw. `devapi/cards.json` (Karten: Name, Set, Stats, Bildpfade je Version), danach `docker compose … up --build devapi`.
 
-Kartenbilder: Die Bilder (~2 GB) liegen nicht im Repo. Den Ordner `pr0game-TCG-Cards` in `deploy/.env` eintragen, z.B. `CARD_IMAGES_DIR=E:/media/cards/pr0game-TCG-Cards`. Ohne Eintrag wird `devapi/card-images/` verwendet; ist der Ordner leer, zeigt die devapi Platzhalterbilder.
+Kartenbilder: Die Bilder (~2 GB) liegen nicht im Repo. `cp deploy/.env.example deploy/.env` und dort den Ordner `pr0game-TCG-Cards` eintragen, z.B. `CARD_IMAGES_DIR=E:/media/cards/pr0game-TCG-Cards` (Compose aus `deploy/` starten oder `--env-file deploy/.env`). Der Ordner braucht auch `cards.json` – daraus bekommen eigene Konten ihre Karten. Ohne Eintrag wird `devapi/card-images/` verwendet; ist der Ordner leer, zeigt die devapi Platzhalterbilder.
 
 Ohne Docker (schneller beim Entwickeln):
 ```bash
