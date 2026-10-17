@@ -34,12 +34,21 @@ function toggleEmotes() {
   emotePicker.value = !emotePicker.value
   if (emotePicker.value && cardBacks.backs === null) send({ type: 'get_card_backs' })
 }
-/** Gezeigte Emotes mit Platz am Rand: Gegner oben, eigene (bzw. Platz 1 für Zuschauer) unten */
+/** Zufall 0…1, fest je Emote (gleicher Schlüssel → gleiche Stelle, auch wenn neu berechnet wird) */
+function seeded(key: number, salt: number): number {
+  const x = Math.sin(key * 12.9898 + salt * 78.233) * 43758.5453
+  return x - Math.floor(x)
+}
+/** Gezeigte Emotes an einer zufälligen Stelle um die Mitte: Gegner obere, eigene (bzw. Platz 1 für Zuschauer) untere Hälfte */
 const emoteSlots = computed(() =>
   ([game.opp, game.me] as const).flatMap((seat) => {
     const emote = game.emotes[seat]
     const info = players.value[seat]
-    return emote && info ? [{ seat, emote, name: playerName(info), where: seat === game.opp ? 'top' : 'bottom' }] : []
+    if (!emote || !info) return []
+    const top = seat === game.opp
+    const x = 28 + seeded(emote.key, 1) * 44 // 28–72 % der Breite
+    const y = (top ? 24 : 40) + seeded(emote.key, 2) * 12 // Gegner 24–36 %, eigene 40–52 % der Höhe (zwischen den Händen)
+    return [{ seat, emote, name: playerName(info), style: { left: `${x}%`, top: `${y}%` } }]
   }),
 )
 function sendEmote(id: string) {
@@ -421,11 +430,13 @@ const endClass = computed(() => {
       </div>
     </footer>
 
-    <!-- Emotes: feste Plätze am linken Rand über allem (Gegner oben, eigene unten) -->
+    <!-- Emotes: frei schwebend um die Mitte, klickt man durch (Gegner oben, eigene unten) -->
     <div class="emote-stage" aria-live="polite">
-      <div v-for="s in emoteSlots" :key="s.seat + '-' + s.emote.key" class="emote-show pop-in" :class="s.where">
-        <img :src="s.emote.image" :alt="s.emote.name" />
-        <span class="who">{{ s.name }}</span>
+      <div v-for="s in emoteSlots" :key="s.seat + '-' + s.emote.key" class="emote-spot" :style="s.style">
+        <div class="emote-show pop-in">
+          <img :src="s.emote.image" :alt="s.emote.name" />
+          <span class="who">{{ s.name }}</span>
+        </div>
       </div>
     </div>
 
@@ -456,6 +467,11 @@ const endClass = computed(() => {
   .board.panel-panel {
     padding-right: 320px;
     max-width: 1920px;
+  }
+  /* Emotes in der Mitte des Spielfelds, nicht des Fensters */
+  .board.panel-auto .emote-stage,
+  .board.panel-panel .emote-stage {
+    right: 320px;
   }
 }
 /* Während eine Aktion unterwegs ist: kein zweiter Klick */
@@ -793,46 +809,38 @@ const endClass = computed(() => {
   z-index: 70;
   pointer-events: none;
 }
-.emote-show {
+/* Stelle kommt aus emoteSlots; zentriert über den Wrapper, weil die Einblend-Animation transform nutzt */
+.emote-spot {
   position: absolute;
-  left: 16px;
+  transform: translate(-50%, -50%);
+}
+.emote-show {
+  opacity: 0.92;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 14px;
-  background: rgba(10, 12, 22, 0.92);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-}
-.emote-show.top {
-  top: 96px;
-}
-.emote-show.bottom {
-  bottom: 110px;
+  gap: 2px;
 }
 .emote-show img {
-  width: 112px;
-  height: 112px;
+  width: 128px;
+  height: 128px;
   object-fit: contain;
   display: block;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
 }
 .emote-show .who {
   font-size: 0.75rem;
-  color: var(--muted);
-  max-width: 112px;
+  color: var(--text);
+  text-shadow: 0 1px 3px #000, 0 0 8px #000;
+  max-width: 128px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 @media (max-width: 760px) {
-  .emote-show {
-    left: 8px;
-  }
   .emote-show img {
-    width: 80px;
-    height: 80px;
+    width: 96px;
+    height: 96px;
   }
 }
 .emote-picker img {
