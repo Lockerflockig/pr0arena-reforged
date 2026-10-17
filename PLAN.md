@@ -311,36 +311,6 @@ Grenze der Messung: Die Bots spielen einfach und nicht wie Menschen. Die Werte z
 
 ---
 
-## 5. Eigene Konten und Karten (ohne pr0data) – Plan 2026-10-17
-
-**Warum:** pr0data liefert derzeit keine Karten, Sammlungen oder Decks (`getallcardvalues`, `getusercards`,
-`getdeckcards` leer; Adresse, Key und Aufrufe geprüft). Damit Leute jetzt testen können, bekommt die Arena eigene
-Konten und einen eigenen Kartenkatalog. pr0data bleibt anschließbar: später Konten verknüpfen und Sammlungen
-zusammenführen.
-
-### 5.1 Jetzt (zum Testen)
-| # | Schritt | Inhalt |
-|---|---|---|
-| K1 | **Kartenkatalog** | Karten, Versionen und Werte aus dem Karten-Repo (Codeberg, `cards.json` + Bilder, `CARDS_DIR`). Backend liest beim Start, Dev-Panel „Karten neu laden“. Bilder liefert die Arena selbst aus (`/cards/…`). Set/Edition wie gehabt aus dem Bildpfad. |
-| K2 | **Konten** | Seite „Anmelden / Konto erstellen“: Name + Passwort. Passwort nur als Hash (Argon2, wie die Admin-Konten). Name eindeutig (Groß-/Kleinschreibung egal), Länge/Zeichen begrenzt, Fehlversuche gedrosselt. Nach dem Login das gewohnte Sitzungs-Token (`session.rs`) – Spiel, Reconnect und Tabs bleiben gleich. Eigene IDs ab 1 000 000, damit sie nie mit pr0data-IDs kollidieren. Profilbild: Standardbild. |
-| K3 | **Passwort zurücksetzen** | Dev-Panel „Spieler“: neues Einmal-Passwort erzeugen (wird einmal angezeigt), alte Sitzungen werden ungültig. Kein E-Mail-Versand. |
-| K4 | **Alle Karten für alle** | Jedes Konto besitzt jede Karte in jeder Version (Exemplar-ID = Versions-ID). Decks, Deck-Editor, KI und Spiel laufen unverändert über `DataSource`. |
-
-Login über pr0data bleibt einschaltbar (Knopf nur, wenn konfiguriert). Kein OAuth (Discord o.ä.).
-
-### 5.2 Später
-- **Besitz statt „alles für alle“:** eigene Tabelle `user_cards` (Exemplar, Version, Herkunft: Start, Shop, Belohnung, pr0data).
-  Vorschlag aus der Besprechung: Basiskarte = spielbar (Common), weitere Versionen kosmetisch und kaufbar; Gold/Artwork/Tag-Team
-  über Meilensteine/Events; keine Dubletten (gilt schon); Start: Classic-Set gratis.
-- **Booster-Packs:** Favorit, aber erst mit pr0data absprechen – das ist deren Kerngeschäft.
-- **pr0data verknüpfen:** Feld `pr0data_user_id` am Konto; beim ersten pr0data-Login mit einem bestehenden Konto verbinden,
-  Sammlungen zusammenführen (Vereinigung, Dubletten fallen weg).
-- **Verdienst:** Dunkle Materie im Dev-Panel höher setzen (wird gemacht).
-
-### 5.3 Offen
-- Codeberg-Repo: Adresse und Aktualisierung (git pull per Cron wie das Auto-Deploy oder Knopf im Dev-Panel).
-- Namensregeln (erlaubte Zeichen, reservierte Namen wie „admin“).
-
 ## 4. Offene Punkte und nächste Schritte (Stand 2026-10-15)
 
 Sammelt alles, was noch fehlt: aus diesem Plan, `AUDIT.md` und den letzten Änderungen. Reihenfolge = Vorschlag.
@@ -402,3 +372,33 @@ Offen mit pr0data: Signed-Karten in der Sammlung kennzeichnen; Karten/Sets/Bilde
 - Persistente Spielstände (Neustart ohne Spielabbruch)
 - Sitzungen widerrufbar (Sperrliste)
 - Mehrfach-Accounts: Markierung später ggf. aus pr0data übernehmen (dort gibt es noch keinen Endpunkt)
+
+## 5. Eigene Konten und Karten (ohne pr0data) – Plan 2026-10-17
+
+**Warum:** pr0data liefert derzeit keine Karten, Sammlungen oder Decks (`getallcardvalues`, `getusercards`,
+`getdeckcards` leer; Adresse, Key und Aufrufe geprüft). Damit Leute jetzt testen können, bekommt die Arena eigene
+Konten und einen eigenen Kartenkatalog. pr0data bleibt anschließbar: später Konten verknüpfen und Sammlungen
+zusammenführen.
+
+### 5.1 Jetzt (zum Testen)
+| # | Schritt | Inhalt |
+|---|---|---|
+| K1 | **Kartenkatalog** | Karten, Versionen und Werte aus dem Karten-Repo (Codeberg, `cards.json` + Bilder, `CARDS_DIR`). Backend liest beim Start, Dev-Panel „Karten neu laden“. Bilder liefert die Arena selbst aus (`/cards/…`). Set/Edition wie gehabt aus dem Bildpfad. |
+| K2 | **Konten** | Seite „Anmelden / Konto erstellen“: Name + Passwort. Passwort nur als Hash (Argon2, wie die Admin-Konten). Name eindeutig (Groß-/Kleinschreibung egal), Länge/Zeichen begrenzt, Fehlversuche gedrosselt. Nach dem Login das gewohnte Sitzungs-Token (`session.rs`) – Spiel, Reconnect und Tabs bleiben gleich. Eigene IDs ab 1 000 000, damit sie nie mit pr0data-IDs kollidieren. Profilbild: Standardbild. |
+| K3 | **Passwort zurücksetzen** | Dev-Panel „Spieler“: neues Einmal-Passwort erzeugen (wird einmal angezeigt), alte Sitzungen werden ungültig. Kein E-Mail-Versand. |
+| K4 | **Alle Karten für alle** | Jedes Konto besitzt jede Karte in jeder Version (Exemplar-ID = Versions-ID). Decks, Deck-Editor, KI und Spiel laufen unverändert über `DataSource`. |
+
+Login über pr0data bleibt einschaltbar (Knopf nur, wenn konfiguriert). Kein OAuth (Discord o.ä.).
+
+### 5.2 Später
+- **Besitz statt „alles für alle“:** eigene Tabelle `user_cards` (Exemplar, Version, Herkunft: Start, Shop, Belohnung, pr0data).
+  Vorschlag aus der Besprechung: Basiskarte = spielbar (Common), weitere Versionen kosmetisch und kaufbar; Gold/Artwork/Tag-Team
+  über Meilensteine/Events; keine Dubletten (gilt schon); Start: Classic-Set gratis.
+- **Booster-Packs:** Favorit, aber erst mit pr0data absprechen – das ist deren Kerngeschäft.
+- **pr0data verknüpfen:** Feld `pr0data_user_id` am Konto; beim ersten pr0data-Login mit einem bestehenden Konto verbinden,
+  Sammlungen zusammenführen (Vereinigung, Dubletten fallen weg).
+- **Verdienst:** Dunkle Materie im Dev-Panel höher setzen (wird gemacht).
+
+### 5.3 Offen
+- Codeberg-Repo: Adresse und Aktualisierung (git pull per Cron wie das Auto-Deploy oder Knopf im Dev-Panel).
+- Namensregeln (erlaubte Zeichen, reservierte Namen wie „admin“).
