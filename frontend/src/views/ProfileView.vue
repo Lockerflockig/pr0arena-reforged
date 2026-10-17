@@ -43,14 +43,20 @@ const stats = computed(() => {
 // Passwort ändern (nur eigene Konten)
 const oldPw = ref('')
 const newPw = ref('')
+const newPw2 = ref('')
 const MIN_PASSWORD = 8
-const canChange = computed(() => oldPw.value.length > 0 && newPw.value.length >= MIN_PASSWORD && !profile.busy)
+/** Wiederholung passt nicht (erst zeigen, wenn etwas drinsteht) */
+const mismatch = computed(() => newPw2.value.length > 0 && newPw2.value !== newPw.value)
+const canChange = computed(
+  () => oldPw.value.length > 0 && newPw.value.length >= MIN_PASSWORD && newPw2.value === newPw.value && !profile.busy,
+)
 function changePassword() {
   if (!canChange.value) return
   if (send({ type: 'change_password', old: oldPw.value, new: newPw.value })) {
     profile.busy = true
     oldPw.value = ''
     newPw.value = ''
+    newPw2.value = ''
   }
 }
 
@@ -106,6 +112,11 @@ async function requestDeletion() {
           <span>{{ t('profile.newPassword') }}</span>
           <input v-model="newPw" type="password" autocomplete="new-password" maxlength="200" />
         </label>
+        <label>
+          <span>{{ t('profile.repeatPassword') }}</span>
+          <input v-model="newPw2" type="password" autocomplete="new-password" maxlength="200" :aria-invalid="mismatch" />
+        </label>
+        <p v-if="mismatch" class="mismatch small" role="alert">{{ t('profile.passwordMismatch') }}</p>
         <button class="primary" :disabled="!canChange">{{ t('profile.changePassword') }}</button>
       </form>
       <div class="row">
@@ -213,6 +224,11 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.mismatch {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--bad);
 }
 .danger {
   align-self: flex-start;

@@ -33,8 +33,6 @@ const current = () => ({
   musicVolume: settings.musicVolume,
   sfxOn: settings.sfxOn,
   musicOn: settings.musicOn,
-  fx: settings.fx,
-  statOverlay: settings.statOverlay,
   emotes: settings.emotes,
 })
 const draft = reactive(current())
@@ -191,29 +189,6 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
         <button class="ghost next" :disabled="!draft.musicOn || draft.musicVolume <= 0" @click="nextTrack()">
           {{ t('settings.nextTrack') }}
         </button>
-
-        <div v-if="full" class="row">
-          <div class="label">
-            <span>{{ t('settings.animations') }} <span class="muted">{{ t('common.test') }}</span></span>
-            <button class="chip toggle" :class="{ on: draft.fx }" :aria-pressed="draft.fx" @click="draft.fx = !draft.fx">
-              {{ draft.fx ? t('common.on') : t('common.off') }}
-            </button>
-          </div>
-        </div>
-
-        <div v-if="full && session.feature('stat_overlay')" class="row">
-          <div class="label">
-            <span>{{ t('settings.statOverlay') }} <span class="muted">{{ t('common.test') }}</span></span>
-            <button
-              class="chip toggle"
-              :class="{ on: draft.statOverlay }"
-              :aria-pressed="draft.statOverlay"
-              @click="draft.statOverlay = !draft.statOverlay"
-            >
-              {{ draft.statOverlay ? t('common.on') : t('common.off') }}
-            </button>
-          </div>
-        </div>
 
         <div class="row">
           <div class="label">

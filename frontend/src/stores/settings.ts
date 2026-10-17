@@ -44,8 +44,9 @@ export const useSettingsStore = defineStore('settings', () => {
   const musicVolume = ref(clamp(saved.musicVolume, 0.4))
   const sfxOn = ref(saved.sfxOn !== false)
   const musicOn = ref(saved.musicOn !== false)
-  const fx = ref((saved.fx ?? saved.warp) !== false)
-  const statOverlay = ref(saved.statOverlay !== false)
+  // Animationen und aktuelle Kartenwerte sind immer an (abschaltbar nur fürs Testen über die Funktionen im Dev-Panel)
+  const fx = ref(true)
+  const statOverlay = ref(true)
   /** Emotes im Spiel: aus = keine zeigen und keine schicken */
   const emotes = ref(saved.emotes !== false)
   const open = ref(false)

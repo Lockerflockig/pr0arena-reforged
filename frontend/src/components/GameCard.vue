@@ -25,7 +25,8 @@ const props = defineProps<{
   zoom?: 'up' | 'down' | 'center'
 }>()
 
-const emit = defineEmits<{ click: [] }>()
+/** `enter`: Enter auf der Karte (bestätigen statt nur wählen – entscheidet die Spielansicht) */
+const emit = defineEmits<{ click: []; enter: [] }>()
 const session = useSessionStore()
 
 // ---------- Touch: halten / wischen = Vorschau, kurz tippen = wählen ----------
@@ -97,7 +98,7 @@ const value = computed(() => (base.value !== null && props.bonus ? Math.min(99, 
     :aria-label="card.name"
     :aria-pressed="interactive ? !!selected : undefined"
     @click="onClick"
-    @keydown.enter.prevent="interactive && emit('click')"
+    @keydown.enter.prevent="interactive && emit('enter')"
     @keydown.space.prevent="interactive && emit('click')"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"

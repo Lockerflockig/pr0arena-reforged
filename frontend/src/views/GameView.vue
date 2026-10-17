@@ -147,6 +147,14 @@ function onCardClick(card: Card) {
   }
 }
 
+/** Enter auf einer Handkarte: Starthand bestätigen; gewählte Karte beim Kontern ausspielen; sonst wählen */
+function onCardEnter(card: Card) {
+  const kind = main.value?.kind
+  if (kind === 'mulligan') confirmMulligan()
+  else if (kind === 'defend' && picked.value === card.id) defend()
+  else onCardClick(card)
+}
+
 function toggleAbility(a: Ability) {
   ability.value = ability.value === a ? null : a
 }
@@ -395,6 +403,7 @@ const endClass = computed(() => {
         :small="game.isSpectator"
         :highlighted-stat="main?.kind === 'defend' ? view.stat : null"
         @click="onCardClick(c)"
+        @enter="onCardEnter(c)"
       />
     </section>
 

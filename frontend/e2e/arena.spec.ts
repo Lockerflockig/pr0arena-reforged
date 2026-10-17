@@ -175,7 +175,7 @@ test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request
   expect([200, 201, 409]).toContain(created.status()) // 409: schon angelegt (Server wiederverwendet)
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-tickets')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
 
   const tab = page.getByRole('button', { name: /^Tickets/ })
@@ -231,7 +231,7 @@ test('Integrität: Verdachtsfall entsteht, Konto im Dev-Panel markieren und Mark
   expect([200, 201, 409]).toContain(created.status())
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-integritaet')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await page.getByRole('button', { name: /^Integrität/ }).click()
 
@@ -318,7 +318,7 @@ test('Shop: Dunkle Materie buchen, Rückseite kaufen und fürs Deck wählen, Hin
   expect([200, 201, 409]).toContain(created.status())
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-cardbacks')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await page.getByRole('button', { name: 'Shop', exact: true }).click()
   await expect(page.locator('.cb-row')).toHaveCount(9)
@@ -367,7 +367,7 @@ test('Kartenlayouts: Wertfelder im Dev-Panel aufziehen und speichern', async ({ 
   expect([200, 201, 409]).toContain(created.status())
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-layouts')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await page.getByRole('button', { name: 'Kartenlayouts' }).click()
 
@@ -414,7 +414,7 @@ test('Dev-Panel: Einstellung ändern und speichern', async ({ page, request }, i
   const before = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-settings')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await page.getByRole('button', { name: 'Einstellungen', exact: true }).click()
 
@@ -448,7 +448,7 @@ test('Shop: neuen Artikel mit hochgeladenem Bild im Dev-Panel anlegen', async ({
   expect([200, 201, 409]).toContain(created.status())
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-shop')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
   // Abkürzung aus „Assets“: Bild als Rückseite in den Shop
   await page.getByRole('button', { name: 'Assets' }).click()
@@ -487,7 +487,7 @@ test('Dev-Panel: Spieler in der Spielerliste, laufendes Spiel sehen und beenden'
   expect([200, 201, 409]).toContain(created.status())
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-games')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
 
   // Spielerliste: per ID finden, „im Spiel“
@@ -540,9 +540,13 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await page.goto('http://localhost:15173/')
   await page.getByRole('tab', { name: 'Konto erstellen' }).click()
   await form.getByLabel('Name').fill(name)
-  await form.getByLabel('Passwort').fill('kurz')
+  await form.getByLabel('Passwort', { exact: true }).fill('kurz')
   await expect(form.getByRole('button', { name: 'Konto erstellen' })).toBeDisabled()
-  await form.getByLabel('Passwort').fill('geheim123')
+  await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
+  await form.getByLabel('Passwort wiederholen').fill('geheim12')
+  await expect(form.getByText('Die Passwörter sind nicht gleich')).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Konto erstellen' })).toBeDisabled()
+  await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
 
   // Alle Karten aus dem Karten-Repo: Deck bauen und gegen die KI spielen
@@ -562,7 +566,8 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await other.goto('http://localhost:15173/')
   await other.getByRole('tab', { name: 'Konto erstellen' }).click()
   await other.locator('form.form').getByLabel('Name').fill(name.toUpperCase())
-  await other.locator('form.form').getByLabel('Passwort').fill('geheim123')
+  await other.locator('form.form').getByLabel('Passwort', { exact: true }).fill('geheim123')
+  await other.locator('form.form').getByLabel('Passwort wiederholen').fill('geheim123')
   await other.locator('form.form').getByRole('button', { name: 'Konto erstellen' }).click()
   await expect(other.getByRole('alert')).toHaveText('Den Namen gibt es schon')
 
@@ -576,7 +581,7 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   const admin = other
   await admin.goto('http://localhost:18080/dev/login')
   await admin.getByLabel('Name').fill('e2e-reset')
-  await admin.getByLabel('Passwort').fill('e2e-passwort-123')
+  await admin.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await admin.getByRole('button', { name: 'Anmelden' }).click()
   await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
   await admin.locator('#playerSearch').fill(name)
@@ -590,10 +595,10 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await page.reload()
   await expect(form).toBeVisible()
   await form.getByLabel('Name').fill(name)
-  await form.getByLabel('Passwort').fill('geheim123')
+  await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
   await form.getByRole('button', { name: 'Anmelden' }).click()
   await expect(page.getByRole('alert')).toHaveText('Name oder Passwort falsch')
-  await form.getByLabel('Passwort').fill(newPassword)
+  await form.getByLabel('Passwort', { exact: true }).fill(newPassword)
   await form.getByRole('button', { name: 'Anmelden' }).click()
   await expect(page.getByRole('button', { name: 'Classic spielen' })).toBeVisible()
 })
@@ -653,7 +658,7 @@ test('Datenauskunft: Spielerdaten als JSON und als lesbare Seite herunterladen',
   await login(page, 1002)
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-export')
-  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
   await page.getByRole('button', { name: 'Anmelden' }).click()
   await page.getByRole('button', { name: 'Spieler', exact: true }).click()
   await page.locator('#playerSearch').fill('1002')
@@ -692,7 +697,8 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
 
   await page.getByRole('tab', { name: 'Konto erstellen' }).click()
   await form.getByLabel('Name').fill(name)
-  await form.getByLabel('Passwort').fill('geheim123')
+  await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
+  await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
 
   // Profil: Klick auf den eigenen Namen (kein ⚙ mehr in der Lobby)
@@ -706,11 +712,13 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
 
   // Passwort ändern: falsches altes abgelehnt, richtiges geht
   await page.getByLabel('Altes Passwort').fill('falsch!!!')
-  await page.getByLabel(/Neues Passwort/).fill('neues-pw-123')
+  await page.getByLabel('Neues Passwort (mind. 8 Zeichen)').fill('neues-pw-123')
+  await page.getByLabel('Neues Passwort wiederholen').fill('neues-pw-123')
   await page.getByRole('button', { name: 'Passwort ändern' }).click()
   await expect(page.getByText('Altes Passwort falsch')).toBeVisible()
   await page.getByLabel('Altes Passwort').fill('geheim123')
-  await page.getByLabel(/Neues Passwort/).fill('neues-pw-123')
+  await page.getByLabel('Neues Passwort (mind. 8 Zeichen)').fill('neues-pw-123')
+  await page.getByLabel('Neues Passwort wiederholen').fill('neues-pw-123')
   await page.getByRole('button', { name: 'Passwort ändern' }).click()
   await expect(page.getByText(/Passwort geändert/)).toBeVisible()
   // dieses Gerät bleibt angemeldet (neue Sitzung)
@@ -732,4 +740,46 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
   // Abmelden: Login-Seite mit „Anmelden“ (nicht „Konto erstellen“) und ohne pr0data-Knopf aus dem Konto
   await page.getByRole('button', { name: 'Abmelden' }).click()
   await expect(page.getByRole('tab', { name: 'Anmelden' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('Tastenkürzel: Enter bestätigt Starthand und kontert, Zahl greift mit der gewählten Karte an', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Tastatur am Desktop')
+  await login(page, 1002)
+  await page.getByRole('button', { name: 'KI', exact: true }).click()
+  await page.getByRole('button', { name: 'Classic spielen' }).click()
+  await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+  const hint = page.locator('.hint').first()
+  // Rundenzähler: steigt, sobald eine Runde aufgelöst ist (Handgröße taugt nicht – es wird nachgezogen)
+  const round = async () => Number(/Runde (\d+)/.exec((await page.locator('.center-info .info').textContent()) ?? '')?.[1] ?? 0)
+  await expect(hint).toHaveText('Starthand tauschen?')
+  await page.keyboard.press('Enter')
+  await expect(hint).not.toHaveText('Starthand tauschen?')
+
+  const done = { countered: false, attacked: false }
+  for (let i = 0; i < 60 && !(done.countered && done.attacked); i++) {
+    if (await page.getByRole('button', { name: 'Zur Lobby' }).isVisible()) break
+    const text = (await hint.textContent()) ?? ''
+    const before = await round()
+    if (text === 'Kontern' && !done.countered) {
+      await page.locator('section.hand.mine .card.interactive').first().click()
+      await page.keyboard.press('Enter') // Fokus liegt auf der gewählten Karte
+      // Runde aufgelöst: Zähler steigt oder das Spiel ist schon vorbei
+      const resolved = async () => (await round()) > before || (await page.getByRole('button', { name: 'Zur Lobby' }).isVisible())
+      await expect.poll(resolved, { timeout: 10_000 }).toBe(true)
+      done.countered = true
+    } else if (text === 'Dein Zug' && !done.attacked) {
+      await page.locator('section.hand.mine .card.interactive').first().click()
+      await page.keyboard.press('1')
+      await expect(hint).not.toHaveText('Dein Zug', { timeout: 10_000 })
+      done.attacked = true
+    } else {
+      await page.waitForTimeout(300)
+    }
+  }
+  // je nach Spielverlauf kommt nicht beides vor – mindestens eins muss per Tastatur geklappt haben
+  expect(done.countered || done.attacked).toBe(true)
+  if (!(await page.getByRole('button', { name: 'Zur Lobby' }).isVisible())) {
+    await page.getByRole('button', { name: 'Aufgeben' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
+  }
 })

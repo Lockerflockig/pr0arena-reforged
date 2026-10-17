@@ -26,8 +26,15 @@ const reload = () => window.location.reload()
 
 // Eigenes Konto: anmelden oder neu anlegen (Passwort nach einem Fehler leer)
 const password = ref('')
+const password2 = ref('')
+/** Beim Erstellen: Wiederholung passt nicht (erst zeigen, wenn etwas drinsteht) */
+const mismatch = computed(() => mode.value === 'register' && password2.value.length > 0 && password2.value !== password.value)
 const MIN_PASSWORD = 8
-const canSend = computed(() => name.value.trim().length >= 3 && password.value.length >= (mode.value === 'register' ? MIN_PASSWORD : 1))
+const canSend = computed(
+  () =>
+    name.value.trim().length >= 3 &&
+    (mode.value === 'register' ? password.value.length >= MIN_PASSWORD && password2.value === password.value : password.value.length > 0),
+)
 function submit() {
   if (canSend.value) loginWithPassword(mode.value, name.value.trim(), password.value)
 }
@@ -67,6 +74,11 @@ function submit() {
               required
             />
           </label>
+          <label v-if="mode === 'register'">
+            <span>{{ t('login.repeatPassword') }}</span>
+            <input v-model="password2" type="password" autocomplete="new-password" maxlength="200" required :aria-invalid="mismatch" />
+          </label>
+          <p v-if="mismatch" class="error small" role="alert">{{ t('profile.passwordMismatch') }}</p>
           <p v-if="mode === 'register'" class="muted small">{{ t('login.registerHint', { min: MIN_PASSWORD }) }}</p>
           <button class="primary" :disabled="!canSend">{{ mode === 'register' ? t('login.create') : t('login.login') }}</button>
         </form>
