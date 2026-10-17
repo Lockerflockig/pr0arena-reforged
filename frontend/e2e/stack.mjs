@@ -87,6 +87,9 @@ if (!cardsDir) {
   cardsDir = join(data, 'cards')
   mkdirSync(cardsDir, { recursive: true })
   copyFileSync(join(root, 'devapi', 'cards.json'), join(cardsDir, 'cards.json'))
+  // zwei noch nicht eingeordnete Bilder (Dev-Panel → Karten → Karten-Repo)
+  mkdirSync(join(cardsDir, 'promo'), { recursive: true })
+  for (const name of ['e2e-neu.webp', 'e2e-version.webp']) copyFileSync(join(root, 'frontend', 'public', 'cardbacks', 'jupiter.webp'), join(cardsDir, 'promo', name))
 }
 
 start('backend', 'cargo', cargo('backend'), {

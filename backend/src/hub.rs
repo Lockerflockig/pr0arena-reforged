@@ -103,6 +103,8 @@ pub struct Hub {
     pub prefs: PrefsStore,
     /// Eigene Spielerkonten (Name + Passwort)
     pub player_accounts: crate::player_accounts::PlayerAccounts,
+    /// Kartenkatalog für eigene Konten (gesetzt beim Start, wenn `CARDS_DIR` da ist)
+    pub card_repo: std::sync::OnceLock<Arc<crate::card_repo::CardRepo>>,
     /// Meldungen von Spielern (Dev-Panel „Tickets“)
     pub tickets: TicketStore,
     /// Hinweise auf Mehrfach-Accounts, Verdachtsfälle, markierte Konten
@@ -185,6 +187,7 @@ impl Hub {
             results,
             prefs,
             player_accounts,
+            card_repo: std::sync::OnceLock::new(),
             tickets,
             integrity,
             cardbacks,

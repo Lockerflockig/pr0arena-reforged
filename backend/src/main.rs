@@ -59,16 +59,18 @@ async fn main() {
     // Karten-Repo für eigene Konten (Name + Passwort); ohne CARDS_DIR nur pr0data-Login
     // Ohne lesbares cards.json läuft der Server trotzdem – nur eben ohne eigene Konten
     let own = match cfg.cards_dir.as_deref() {
-        Some(dir) => match CardRepo::load(std::path::Path::new(dir)) {
-            Ok(repo) => {
-                tracing::info!("Karten-Repo {dir}: {} Karten-Versionen – eigene Konten an", repo.len());
-                Some(Arc::new(repo))
+        Some(dir) => {
+            match CardRepo::open(std::path::Path::new(dir), cfg.data_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::Path::new)) {
+                Ok(repo) => {
+                    tracing::info!("Karten-Repo {dir}: {} Karten-Versionen – eigene Konten an", repo.len());
+                    Some(Arc::new(repo))
+                }
+                Err(e) => {
+                    tracing::error!("{e} – eigene Konten aus");
+                    None
+                }
             }
-            Err(e) => {
-                tracing::error!("{e} – eigene Konten aus");
-                None
-            }
-        },
+        }
         None => {
             tracing::info!("CARDS_DIR nicht gesetzt – eigene Konten aus, nur pr0data-Login");
             None
@@ -77,9 +79,12 @@ async fn main() {
     if own.is_none() {
         cfg.cards_dir = None;
     }
-    let data: Arc<dyn DataSource> = Arc::new(Combined { pr0data, own });
+    let data: Arc<dyn DataSource> = Arc::new(Combined { pr0data, own: own.clone() });
 
     let hub = Hub::new(data.clone(), settings.clone(), cfg.clone());
+    if let Some(repo) = own {
+        let _ = hub.card_repo.set(repo);
+    }
     // IP-/Geräte-Hashes über Neustarts vergleichbar halten (Schlüssel liegt nicht in der DB)
     hub.integrity.set_key(secrets.jwt_secret.expose().as_bytes());
     {

@@ -103,3 +103,9 @@ Sie kommen aus `backend/settings.toml` (im Stack als Docker-Config eingebunden) 
 
 ### Eigene Konten (ohne pr0data)
 Spieler können sich mit Name + Passwort anmelden und ein Konto erstellen (Passwort nur als Argon2-Hash, `DATA_DIR/player_accounts.sqlite`, IDs ab 1 000 000). Dafür braucht das Backend das Karten-Repo (`cards.json` + Bilder) unter `CARDS_DIR` (z.B. derselbe Ordner wie `CARD_IMAGES_DIR`, eingehängt als `/cards`); das Frontend zeigt das Formular mit `OWN_LOGIN=1`. Solange es keinen Besitz gibt, hat jedes Konto alle Karten in allen Versionen. Passwort vergessen: Dev-Panel → „Spieler“ → „Passwort“ erzeugt ein neues Einmal-Passwort (Recht „Laufende Spiele & Spielerliste“), alte Sitzungen werden abgemeldet. „Mit pr0data anmelden“ bleibt, solange `LOGIN_URL` gesetzt ist (leer = Knopf aus).
+
+### Karten (Bilder aus dem Karten-Repo, Werte in cards.json)
+- **Bilder:** Klon von `https://codeberg.org/unnamed1/pr0game-TCG-Cards` (nur Bilder). Einrichten und aktualisieren mit `deploy/update-cards.sh` (beim ersten Mal Klon, danach `git pull`; für cron gedacht). Den Ordner als `CARD_IMAGES_DIR` in die `.env` eintragen.
+- **Karten und Grundwerte:** `DATA_DIR/cards.json` (unsere Datei, feste IDs je Karte). Beim ersten Start übernommen aus `CARD_IMAGES_DIR/cards.json`, falls vorhanden, sonst aus der mitgelieferten Liste (`backend/src/cards.default.json` = `devapi/cards.json`).
+- **Neue Bilder einordnen:** Dev-Panel → Karten → Karten-Repo: Bild wählen → Version einer bestehenden Karte oder neue Karte (Name, Set, Werte). „Karten neu laden“ liest `cards.json` neu, falls sie von Hand geändert wurde.
+- **Eigene Werte (Balancing):** wie bisher in `DATA_DIR/card_overrides.json` – Grundwerte bleiben unberührt, zurücksetzen jederzeit.

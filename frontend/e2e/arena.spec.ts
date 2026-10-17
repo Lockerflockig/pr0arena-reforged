@@ -836,3 +836,47 @@ test('Profil: Hintergrund wählen, Emote-Plätze belegen (Anzahl aus dem Dev-Pan
     await request.put('http://localhost:18080/dev/api/cardbacks/emote-slots', { headers: admin, data: { count: 6 } })
   }
 })
+
+test('Karten-Repo: neues Bild als neue Karte und als Version einordnen, Zuordnung lösen', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.skip(!!process.env.CARD_IMAGES_DIR, 'nur mit dem Test-Kartenordner')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: admin,
+    data: { username: 'e2e-cards', password: 'e2e-passwort-123', rights: ['settings'] },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-cards')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Karten', exact: true }).click()
+
+  const grid = page.locator('#repoGrid')
+  await expect(page.locator('#repoCount')).toHaveText('2 nicht eingeordnet')
+  // neue Karte
+  await grid.getByTitle('promo/e2e-neu.webp').click()
+  const editor = page.locator('#repoEditor')
+  await editor.locator('label', { hasText: /^Art/ }).locator('select').selectOption('new')
+  await editor.getByPlaceholder('Name').fill('E2E Promo')
+  await editor.getByPlaceholder(/Set/).fill('promo')
+  await editor.getByRole('button', { name: 'Einordnen' }).click()
+  await expect(page.locator('#repoCount')).toHaveText('1 nicht eingeordnet')
+  // als Version einer bestehenden Karte (Cornag = #1), danach wieder lösen
+  await grid.getByTitle('promo/e2e-version.webp').click()
+  await editor.locator('label', { hasText: /^Version/ }).locator('select').selectOption('artwork_holo')
+  await editor.locator('label', { hasText: /^Karte/ }).locator('select').selectOption('1')
+  await editor.getByRole('button', { name: 'Einordnen' }).click()
+  await expect(page.locator('#repoCount')).toHaveText('0 nicht eingeordnet')
+
+  const repo = await (await request.get('http://localhost:18080/dev/api/cardrepo', { headers: admin })).json()
+  const promo = repo.cards.find((c: { name: string }) => c.name === 'E2E Promo')
+  expect(promo.set).toBe('promo')
+  expect(promo.id).toBe(134)
+  expect(repo.cards.find((c: { id: number }) => c.id === 1).versions.artwork_holo).toBe('promo/e2e-version.webp')
+  const removed = await request.delete('http://localhost:18080/dev/api/cardrepo/cards/1/versions/artwork_holo', { headers: admin })
+  expect(removed.status()).toBe(200)
+  await page.getByRole('button', { name: 'Karten neu laden' }).click()
+  await expect(page.locator('#repoCount')).toHaveText('1 nicht eingeordnet')
+})

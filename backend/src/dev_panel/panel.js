@@ -272,7 +272,10 @@ const tabLoaders = {
   settings: () => data || load(),
   assets: () => assets || loadAssets(),
   log: () => loadLog(),
-  cards: () => cardsData || loadCards(),
+  cards: () => {
+    if (!cardsData) loadCards()
+    loadRepo()
+  },
   notes: () => loadNotes(),
   tickets: () => loadTickets(),
   games: () => loadGames(),
@@ -1991,6 +1994,125 @@ async function saveCard(c, stats) {
     notify(e.message, true)
   }
 }
+
+// ---------- Karten-Repo: nicht eingeordnete Bilder ----------
+let repoData = null
+let repoPick = null
+const REPO_PAGE = 60
+
+async function loadRepo() {
+  try {
+    repoData = await api('/cardrepo', { method: 'GET' })
+  } catch (e) {
+    // ohne CARDS_DIR gibt es keinen Katalog – Bereich ausblenden
+    document.getElementById('repoGroup').hidden = true
+    return
+  }
+  document.getElementById('repoGroup').hidden = false
+  const folders = [...new Set(repoData.uncategorized.map((p) => (p.includes('/') ? p.split('/')[0] : '(Hauptordner)')))].sort()
+  const sel = document.getElementById('repoFolder')
+  const keep = sel.value
+  sel.replaceChildren(el('option', { value: '', textContent: 'Alle Ordner' }), ...folders.map((f) => el('option', { value: f, textContent: f, selected: f === keep })))
+  document.getElementById('repoInfo').textContent = '– ' + repoData.cards.length + ' Karten'
+  renderRepo()
+}
+
+function renderRepo() {
+  const folder = document.getElementById('repoFolder').value
+  const list = repoData.uncategorized.filter((p) => !folder || (p.includes('/') ? p.split('/')[0] : '(Hauptordner)') === folder)
+  document.getElementById('repoCount').textContent = list.length + ' nicht eingeordnet' + (list.length > REPO_PAGE ? ' (die ersten ' + REPO_PAGE + ')' : '')
+  document.getElementById('repoGrid').replaceChildren(
+    ...list.slice(0, REPO_PAGE).map((p) => {
+      const b = el('button', { className: p === repoPick ? 'on' : '', title: p },
+        el('img', { src: cardUrl(p), alt: '', loading: 'lazy' }), el('span', { textContent: p.replace(/^.*\//, '') }))
+      b.addEventListener('click', () => {
+        repoPick = p
+        renderRepo()
+      })
+      return b
+    }),
+  )
+  renderRepoEditor()
+}
+
+/** Pfad im Repo → URL unter /cards/ (jedes Segment kodiert, wie im Backend) */
+const cardUrl = (p) => '/cards/' + p.split('/').map(encodeURIComponent).join('/')
+
+function renderRepoEditor() {
+  const box = document.getElementById('repoEditor')
+  if (!repoPick || !repoData.uncategorized.includes(repoPick)) return box.replaceChildren()
+  const versions = Object.fromEntries(repoData.versions.map((v) => [v, v]))
+  const version = select(versions, repoPick.includes('-holo/') ? 'common_holo' : 'common')
+  // bestehende Karte
+  const cards = Object.fromEntries([['', '– Karte wählen –'], ...repoData.cards.map((c) => [String(c.id), c.name + ' (' + c.set + ') #' + c.id])])
+  const card = select(cards, '')
+  const versionsOf = el('div', { className: 'muted' })
+  const showVersions = () => {
+    const c = repoData.cards.find((x) => String(x.id) === card.value)
+    versionsOf.replaceChildren(...(c ? Object.entries(c.versions).map(([v, path]) =>
+      el('div', { className: 'row' }, el('span', { textContent: v + ': ' + path }),
+        Object.keys(c.versions).length > 1 ? smallButton('entfernen', 'Zuordnung lösen (Bild wird wieder „nicht eingeordnet“)', async () => {
+          if (!(await ask(c.name + ': ' + v + ' entfernen?', 'Entfernen', true))) return
+          try {
+            await api('/cardrepo/cards/' + c.id + '/versions/' + encodeURIComponent(v), { method: 'DELETE' })
+            notify('Entfernt')
+            loadRepo()
+          } catch (e) {
+            notify('Nicht entfernt: ' + e.message, true)
+          }
+        }) : null)) : []))
+  }
+  card.addEventListener('change', showVersions)
+  // neue Karte
+  const name = el('input', { placeholder: 'Name', maxLength: 60 })
+  const set = el('input', { placeholder: 'Set (z.B. promo)', maxLength: 40 })
+  set.setAttribute('list', 'repoSets')
+  const sets = el('datalist', { id: 'repoSets' }, ...repoData.sets.map((s) => el('option', { value: s })))
+  const stats = Object.fromEntries(repoData.stats.map((k) => [k, numInput(50, 0, 99, 80)]))
+  const mode = select({ existing: 'Version einer bestehenden Karte', new: 'Neue Karte' }, 'existing')
+  const existingBox = el('div', { className: 'fields' }, labeled('Karte', card), versionsOf)
+  const newBox = el('div', { className: 'fields' }, labeled('Name', name), labeled('Set', set), sets,
+    el('div', { className: 'stats' }, ...repoData.stats.map((k) => labeled(k.toUpperCase(), stats[k]))))
+  const sync = () => {
+    existingBox.hidden = mode.value !== 'existing'
+    newBox.hidden = mode.value !== 'new'
+  }
+  mode.addEventListener('change', sync)
+  sync()
+  const save = button('Einordnen', async () => {
+    const body = { path: repoPick, version: version.value }
+    if (mode.value === 'existing') {
+      if (!card.value) return notify('Erst eine Karte wählen', true)
+      body.card_id = Number(card.value)
+    } else {
+      body.new_card = { name: name.value.trim(), set: set.value.trim(), stats: Object.fromEntries(Object.entries(stats).map(([k, i]) => [k, Number(i.value)])) }
+    }
+    try {
+      await api('/cardrepo/assign', { method: 'POST', body: JSON.stringify(body) })
+      notify('Eingeordnet: ' + repoPick)
+      repoPick = null
+      loadRepo()
+    } catch (e) {
+      notify('Nicht eingeordnet: ' + e.message, true)
+    }
+  }, 'primary')
+  box.replaceChildren(el('div', { className: 'repo-edit' },
+    el('img', { src: cardUrl(repoPick), alt: '' }),
+    el('div', { className: 'fields' },
+      el('div', { className: 'mono', textContent: repoPick }),
+      labeled('Art', mode), labeled('Version', version), existingBox, newBox, el('div', {}, save))))
+}
+
+document.getElementById('repoFolder').addEventListener('change', () => repoData && renderRepo())
+document.getElementById('repoReload').addEventListener('click', async () => {
+  try {
+    const r = await api('/cardrepo/reload', { method: 'POST' })
+    notify('Neu geladen: ' + r.versions + ' Karten-Versionen')
+    loadRepo()
+  } catch (e) {
+    notify('Nicht geladen: ' + e.message, true)
+  }
+})
 
 async function loadCards() {
   try {

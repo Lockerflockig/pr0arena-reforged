@@ -47,6 +47,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/assets/manifest", put(save_manifest))
         .route("/dev/api/cards", get(cards_list))
         .route("/dev/api/cards/reset", post(cards_reset))
+        .route("/dev/api/cardrepo", get(cardrepo_overview))
+        .route("/dev/api/cardrepo/reload", post(cardrepo_reload))
+        .route("/dev/api/cardrepo/assign", post(cardrepo_assign))
+        .route("/dev/api/cardrepo/cards/:id/versions/:version", delete(cardrepo_remove_version))
         .route("/dev/api/cards/:id", put(card_set))
         .route("/dev/api/export", get(export))
         .route("/dev/api/import", post(import).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
@@ -704,6 +708,113 @@ async fn card_set(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Pat
             Json(app.hub.cards.view()).into_response()
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+// ==================== Kartenkatalog (Karten-Repo, eigene Konten) ====================
+
+#[allow(clippy::result_large_err)]
+fn card_repo(app: &App) -> Result<Arc<crate::card_repo::CardRepo>, Response> {
+    app.hub.card_repo.get().cloned().ok_or_else(|| error(StatusCode::SERVICE_UNAVAILABLE, "Kein Karten-Repo (CARDS_DIR fehlt)"))
+}
+
+/// Alle Karten mit Versionen und die Bilder im Repo, die noch keiner Karte zugeordnet sind
+async fn cardrepo_overview(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("settings")) {
+        return r;
+    }
+    let repo = match card_repo(&app) {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    let (cards, uncategorized) = tokio::task::spawn_blocking(move || (repo.defs(), repo.uncategorized())).await.unwrap_or_default();
+    let sets: std::collections::BTreeSet<&str> = cards.iter().map(|c| c.set.as_str()).collect();
+    let list: Vec<Value> =
+        cards.iter().map(|c| json!({ "id": c.id, "name": c.name, "set": c.set, "stats": c.stats, "versions": c.versions })).collect();
+    let body = json!({
+        "cards": list,
+        "uncategorized": uncategorized,
+        "versions": crate::card_repo::VERSIONS,
+        "stats": crate::card_repo::STATS,
+        "sets": sets,
+    });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+async fn cardrepo_reload(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let repo = match card_repo(&app) {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    match tokio::task::spawn_blocking(move || repo.reload()).await {
+        Ok(Ok(n)) => {
+            app.hub.changelog.record(&me.username, "cards", vec![format!("Kartenliste neu geladen ({n} Versionen)")], json!({}));
+            Json(json!({ "ok": true, "versions": n })).into_response()
+        }
+        Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+#[derive(Deserialize)]
+struct AssignReq {
+    path: String,
+    version: String,
+    /// bestehende Karte – oder `new_card` für eine neue
+    card_id: Option<i64>,
+    new_card: Option<crate::card_repo::NewCard>,
+}
+
+/// Bild aus dem Repo einordnen: neue Version einer Karte oder neue Karte
+async fn cardrepo_assign(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<AssignReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let repo = match card_repo(&app) {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    let path = req.path.clone();
+    let result = tokio::task::spawn_blocking(move || match (req.card_id, &req.new_card) {
+        (Some(id), None) => repo.add_version(id, &req.version, &req.path).map(|name| format!("{name}: {} = {}", req.version, req.path)),
+        (None, Some(card)) => repo
+            .add_card(card, &req.version, &req.path)
+            .map(|id| format!("neue Karte {} ({}, ID {id}) mit {}", card.name.trim(), card.set, req.path)),
+        _ => Err("Entweder eine bestehende Karte oder eine neue angeben".into()),
+    })
+    .await;
+    match result {
+        Ok(Ok(line)) => {
+            app.hub.changelog.record(&me.username, "cards", vec![format!("Karte eingeordnet – {line}")], json!({ "path": path }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+async fn cardrepo_remove_version(State(app): State<Arc<App>>, headers: HeaderMap, Path((id, version)): Path<(i64, String)>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let repo = match card_repo(&app) {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    let v = version.clone();
+    match tokio::task::spawn_blocking(move || repo.remove_version(id, &v)).await {
+        Ok(Ok(name)) => {
+            app.hub.changelog.record(&me.username, "cards", vec![format!("Zuordnung entfernt: {name} {version}")], json!({ "id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
     }
 }
 

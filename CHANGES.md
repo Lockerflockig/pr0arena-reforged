@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kartenkatalog: feste IDs, Bilder aus dem Karten-Repo einordnen
+
+**Ergebnis:**
+- `DATA_DIR/cards.json` ist jetzt unsere editierbare Kartenliste mit **festen IDs** (einmalig aus der Position vergeben – bestehende Decks bleiben gültig). Beim ersten Start aus `CARDS_DIR/cards.json` oder der mitgelieferten Liste. Das Karten-Repo auf Codeberg enthält nur Bilder.
+- **Dev-Panel → Karten → Karten-Repo:** Bilder ohne Eintrag (z.B. Promos, Signed) mit Vorschau, nach Ordner gefiltert; einordnen als Version einer bestehenden Karte oder als neue Karte (Name, Set, Werte); Zuordnung wieder lösen; „Karten neu laden“ ohne Neustart. Steht im Protokoll.
+- `deploy/update-cards.sh`: Karten-Repo klonen bzw. per `git pull` aktualisieren (cron).
+- Tests: Unit (IDs, erster Start, Einordnen/Lösen, Pfadprüfung, mitgelieferte Liste = devapi), E2E (einordnen als neue Karte und als Version, lösen, neu laden).
+
+---
+
 ## Profil: Hintergrund und Emote-Plätze; Tastenkürzel, Passwort-Wiederholung
 
 **Ergebnis:**

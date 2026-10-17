@@ -1,0 +1,2932 @@
+[
+  {
+    "name": "Cornag",
+    "set": "classic",
+    "overall": 93,
+    "stats": {
+      "rep": 98,
+      "dip": 98,
+      "agg": 92,
+      "end": 72,
+      "tac": 94,
+      "act": 96
+    },
+    "versions": {
+      "common": "common/Folie1.PNG",
+      "common_holo": "common-holo/Folie1.gif",
+      "rainbow_rare": "rainbow/Folie1.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie1.gif",
+      "semi_rare": "semi-rare/Folie1.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie1.gif",
+      "artwork": "artworks/fullart-41.PNG"
+    }
+  },
+  {
+    "name": "S2PID",
+    "set": "classic",
+    "overall": 88,
+    "stats": {
+      "rep": 87,
+      "dip": 80,
+      "agg": 95,
+      "end": 76,
+      "tac": 94,
+      "act": 98
+    },
+    "versions": {
+      "common": "common/Folie10.PNG",
+      "common_holo": "common-holo/Folie10.gif",
+      "rainbow_rare": "rainbow/Folie10.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie10.gif",
+      "semi_rare": "semi-rare/Folie10.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie10.gif",
+      "artwork": "artworks/fullart-21.PNG"
+    }
+  },
+  {
+    "name": "Cheesus",
+    "set": "classic",
+    "overall": 82,
+    "stats": {
+      "rep": 86,
+      "dip": 84,
+      "agg": 50,
+      "end": 90,
+      "tac": 91,
+      "act": 89
+    },
+    "versions": {
+      "common": "common/Folie11.PNG",
+      "common_holo": "common-holo/Folie11.gif",
+      "rainbow_rare": "rainbow/Folie11.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie11.gif",
+      "semi_rare": "semi-rare/Folie11.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie11.gif",
+      "artwork": "artworks/fullart-20.PNG"
+    }
+  },
+  {
+    "name": "Messias",
+    "set": "classic",
+    "overall": 92,
+    "stats": {
+      "rep": 96,
+      "dip": 90,
+      "agg": 98,
+      "end": 80,
+      "tac": 93,
+      "act": 95
+    },
+    "versions": {
+      "common": "common/Folie12.PNG",
+      "common_holo": "common-holo/Folie12.gif",
+      "rainbow_rare": "rainbow/Folie12.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie12.gif",
+      "semi_rare": "semi-rare/Folie12.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie12.gif",
+      "artwork": "artworks/fullart-19.PNG"
+    }
+  },
+  {
+    "name": "Ballermann",
+    "set": "classic",
+    "overall": 92,
+    "stats": {
+      "rep": 92,
+      "dip": 90,
+      "agg": 87,
+      "end": 96,
+      "tac": 95,
+      "act": 92
+    },
+    "versions": {
+      "common": "common/Folie13.PNG",
+      "common_holo": "common-holo/Folie13.gif",
+      "rainbow_rare": "rainbow/Folie13.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie13.gif",
+      "semi_rare": "semi-rare/Folie13.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie13.gif",
+      "artwork": "artworks/fullart-18.PNG"
+    }
+  },
+  {
+    "name": "Greathful Death",
+    "set": "classic",
+    "overall": 80,
+    "stats": {
+      "rep": 86,
+      "dip": 67,
+      "agg": 80,
+      "end": 79,
+      "tac": 80,
+      "act": 85
+    },
+    "versions": {
+      "common": "common/Folie14.PNG",
+      "common_holo": "common-holo/Folie14.gif",
+      "rainbow_rare": "rainbow/Folie14.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie14.gif",
+      "semi_rare": "semi-rare/Folie14.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie14.gif",
+      "artwork": "artworks/fullart-17.PNG"
+    }
+  },
+  {
+    "name": "DMANROLF",
+    "set": "classic",
+    "overall": 94,
+    "stats": {
+      "rep": 99,
+      "dip": 95,
+      "agg": 99,
+      "end": 72,
+      "tac": 99,
+      "act": 98
+    },
+    "versions": {
+      "common": "common/Folie15.PNG",
+      "common_holo": "common-holo/Folie15.gif",
+      "rainbow_rare": "rainbow/Folie15.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie15.gif",
+      "semi_rare": "semi-rare/Folie15.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie15.gif",
+      "artwork": "artworks/fullart-16.PNG"
+    }
+  },
+  {
+    "name": "Hackbrett",
+    "set": "classic",
+    "overall": 78,
+    "stats": {
+      "rep": 88,
+      "dip": 82,
+      "agg": 71,
+      "end": 84,
+      "tac": 82,
+      "act": 60
+    },
+    "versions": {
+      "common": "common/Folie16.PNG",
+      "common_holo": "common-holo/Folie16.gif",
+      "rainbow_rare": "rainbow/Folie16.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie16.gif",
+      "semi_rare": "semi-rare/Folie16.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie16.gif",
+      "artwork": "artworks/fullart-15.PNG"
+    }
+  },
+  {
+    "name": "Reflexrecon",
+    "set": "classic",
+    "overall": 72,
+    "stats": {
+      "rep": 88,
+      "dip": 80,
+      "agg": 30,
+      "end": 85,
+      "tac": 86,
+      "act": 60
+    },
+    "versions": {
+      "common": "common/Folie17.PNG",
+      "common_holo": "common-holo/Folie17.gif",
+      "rainbow_rare": "rainbow/Folie17.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie17.gif",
+      "semi_rare": "semi-rare/Folie17.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie17.gif",
+      "artwork": "artworks/fullart-14.PNG"
+    }
+  },
+  {
+    "name": "BonzaiBoy",
+    "set": "classic",
+    "overall": 71,
+    "stats": {
+      "rep": 74,
+      "dip": 65,
+      "agg": 68,
+      "end": 82,
+      "tac": 70,
+      "act": 65
+    },
+    "versions": {
+      "common": "common/Folie18.PNG",
+      "common_holo": "common-holo/Folie18.gif",
+      "rainbow_rare": "rainbow/Folie18.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie18.gif",
+      "semi_rare": "semi-rare/Folie18.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie18.gif",
+      "artwork": "artworks/fullart-13.PNG"
+    }
+  },
+  {
+    "name": "SirCumalot",
+    "set": "classic",
+    "overall": 83,
+    "stats": {
+      "rep": 85,
+      "dip": 60,
+      "agg": 89,
+      "end": 91,
+      "tac": 75,
+      "act": 95
+    },
+    "versions": {
+      "common": "common/Folie19.PNG",
+      "common_holo": "common-holo/Folie19.gif",
+      "rainbow_rare": "rainbow/Folie19.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie19.gif",
+      "semi_rare": "semi-rare/Folie19.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie19.gif",
+      "artwork": "artworks/fullart-12.PNG"
+    }
+  },
+  {
+    "name": "Hyman",
+    "set": "classic",
+    "overall": 82,
+    "stats": {
+      "rep": 89,
+      "dip": 80,
+      "agg": 70,
+      "end": 76,
+      "tac": 89,
+      "act": 86
+    },
+    "versions": {
+      "common": "common/Folie2.PNG",
+      "common_holo": "common-holo/Folie2.gif",
+      "rainbow_rare": "rainbow/Folie2.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie2.gif",
+      "semi_rare": "semi-rare/Folie2.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie2.gif",
+      "artwork": "artworks/fullart-42.PNG"
+    }
+  },
+  {
+    "name": "DerOffz",
+    "set": "classic",
+    "overall": 89,
+    "stats": {
+      "rep": 93,
+      "dip": 98,
+      "agg": 93,
+      "end": 68,
+      "tac": 90,
+      "act": 94
+    },
+    "versions": {
+      "common": "common/Folie20.PNG",
+      "common_holo": "common-holo/Folie20.gif",
+      "rainbow_rare": "rainbow/Folie20.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie20.gif",
+      "semi_rare": "semi-rare/Folie20.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie20.gif",
+      "artwork": "artworks/fullart-11.PNG"
+    }
+  },
+  {
+    "name": "Lausor",
+    "set": "classic",
+    "overall": 77,
+    "stats": {
+      "rep": 83,
+      "dip": 78,
+      "agg": 75,
+      "end": 73,
+      "tac": 76,
+      "act": 78
+    },
+    "versions": {
+      "common": "common/Folie21.PNG",
+      "common_holo": "common-holo/Folie21.gif",
+      "rainbow_rare": "rainbow/Folie21.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie21.gif",
+      "semi_rare": "semi-rare/Folie21.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie21.gif",
+      "artwork": "artworks/fullart-10.PNG"
+    }
+  },
+  {
+    "name": "Coinflip",
+    "set": "classic",
+    "overall": 88,
+    "stats": {
+      "rep": 93,
+      "dip": 67,
+      "agg": 93,
+      "end": 78,
+      "tac": 95,
+      "act": 99
+    },
+    "versions": {
+      "common": "common/Folie22.PNG",
+      "common_holo": "common-holo/Folie22.gif",
+      "rainbow_rare": "rainbow/Folie22.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie22.gif",
+      "semi_rare": "semi-rare/Folie22.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie22.gif",
+      "artwork": "artworks/fullart-9.PNG"
+    }
+  },
+  {
+    "name": "B0b",
+    "set": "classic",
+    "overall": 89,
+    "stats": {
+      "rep": 99,
+      "dip": 85,
+      "agg": 95,
+      "end": 95,
+      "tac": 85,
+      "act": 75
+    },
+    "versions": {
+      "common": "common/Folie23.PNG",
+      "common_holo": "common-holo/Folie23.gif",
+      "rainbow_rare": "rainbow/Folie23.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie23.gif",
+      "semi_rare": "semi-rare/Folie23.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie23.gif",
+      "artwork": "artworks/fullart-8.PNG"
+    }
+  },
+  {
+    "name": "Matze",
+    "set": "classic",
+    "overall": 82,
+    "stats": {
+      "rep": 90,
+      "dip": 80,
+      "agg": 91,
+      "end": 50,
+      "tac": 92,
+      "act": 89
+    },
+    "versions": {
+      "common": "common/Folie24.PNG",
+      "common_holo": "common-holo/Folie24.gif",
+      "rainbow_rare": "rainbow/Folie24.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie24.gif",
+      "semi_rare": "semi-rare/Folie24.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie24.gif",
+      "artwork": "artworks/fullart-7.PNG"
+    }
+  },
+  {
+    "name": "schealla",
+    "set": "classic",
+    "overall": 93,
+    "stats": {
+      "rep": 93,
+      "dip": 92,
+      "agg": 90,
+      "end": 89,
+      "tac": 92,
+      "act": 99
+    },
+    "versions": {
+      "common": "common/Folie25.PNG",
+      "common_holo": "common-holo/Folie25.gif",
+      "rainbow_rare": "rainbow/Folie25.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie25.gif",
+      "semi_rare": "semi-rare/Folie25.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie25.gif",
+      "artwork": "artworks/fullart-215.PNG"
+    }
+  },
+  {
+    "name": "unnamed_1",
+    "set": "classic",
+    "overall": 85,
+    "stats": {
+      "rep": 90,
+      "dip": 93,
+      "agg": 70,
+      "end": 85,
+      "tac": 89,
+      "act": 85
+    },
+    "versions": {
+      "common": "common/Folie26.PNG",
+      "rainbow_rare": "rainbow/Folie26.PNG",
+      "semi_rare": "semi-rare/Folie26.PNG",
+      "artwork": "artworks/fullart-322.PNG"
+    }
+  },
+  {
+    "name": "Bananenfürst",
+    "set": "classic",
+    "overall": 70,
+    "stats": {
+      "rep": 82,
+      "dip": 61,
+      "agg": 50,
+      "end": 64,
+      "tac": 82,
+      "act": 80
+    },
+    "versions": {
+      "common": "common/Folie3.PNG",
+      "common_holo": "common-holo/Folie3.gif",
+      "rainbow_rare": "rainbow/Folie3.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie3.gif",
+      "semi_rare": "semi-rare/Folie3.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie3.gif",
+      "artwork": "artworks/fullart-28.PNG"
+    }
+  },
+  {
+    "name": "Calyahua",
+    "set": "classic",
+    "overall": 86,
+    "stats": {
+      "rep": 98,
+      "dip": 65,
+      "agg": 99,
+      "end": 63,
+      "tac": 90,
+      "act": 99
+    },
+    "versions": {
+      "common": "common/Folie4.PNG",
+      "common_holo": "common-holo/Folie4.gif",
+      "rainbow_rare": "rainbow/Folie4.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie4.gif",
+      "semi_rare": "semi-rare/Folie4.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie4.gif",
+      "artwork": "artworks/fullart-27.PNG"
+    }
+  },
+  {
+    "name": "Marvin",
+    "set": "classic",
+    "overall": 73,
+    "stats": {
+      "rep": 83,
+      "dip": 65,
+      "agg": 70,
+      "end": 55,
+      "tac": 80,
+      "act": 84
+    },
+    "versions": {
+      "common": "common/Folie5.PNG",
+      "common_holo": "common-holo/Folie5.gif",
+      "rainbow_rare": "rainbow/Folie5.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie5.gif",
+      "semi_rare": "semi-rare/Folie5.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie5.gif",
+      "artwork": "artworks/fullart-26.PNG"
+    }
+  },
+  {
+    "name": "Captain Mrgl",
+    "set": "classic",
+    "overall": 67,
+    "stats": {
+      "rep": 84,
+      "dip": 65,
+      "agg": 30,
+      "end": 88,
+      "tac": 75,
+      "act": 60
+    },
+    "versions": {
+      "common": "common/Folie6.PNG",
+      "common_holo": "common-holo/Folie6.gif",
+      "rainbow_rare": "rainbow/Folie6.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie6.gif",
+      "semi_rare": "semi-rare/Folie6.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie6.gif",
+      "artwork": "artworks/fullart-25.PNG"
+    }
+  },
+  {
+    "name": "Timo_KA",
+    "set": "classic",
+    "overall": 88,
+    "stats": {
+      "rep": 90,
+      "dip": 90,
+      "agg": 74,
+      "end": 93,
+      "tac": 91,
+      "act": 89
+    },
+    "versions": {
+      "common": "common/Folie7.PNG",
+      "common_holo": "common-holo/Folie7.gif",
+      "rainbow_rare": "rainbow/Folie7.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie7.gif",
+      "semi_rare": "semi-rare/Folie7.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie7.gif",
+      "artwork": "artworks/fullart-24.PNG"
+    }
+  },
+  {
+    "name": "Mijhiatar",
+    "set": "classic",
+    "overall": 88,
+    "stats": {
+      "rep": 92,
+      "dip": 80,
+      "agg": 70,
+      "end": 90,
+      "tac": 93,
+      "act": 97
+    },
+    "versions": {
+      "common": "common/Folie8.PNG",
+      "common_holo": "common-holo/Folie8.gif",
+      "rainbow_rare": "rainbow/Folie8.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie8.gif",
+      "semi_rare": "semi-rare/Folie8.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie8.gif",
+      "artwork": "artworks/fullart-23.PNG"
+    }
+  },
+  {
+    "name": "Nero",
+    "set": "classic",
+    "overall": 88,
+    "stats": {
+      "rep": 95,
+      "dip": 88,
+      "agg": 96,
+      "end": 59,
+      "tac": 96,
+      "act": 95
+    },
+    "versions": {
+      "common": "common/Folie9.PNG",
+      "common_holo": "common-holo/Folie9.gif",
+      "rainbow_rare": "rainbow/Folie9.PNG",
+      "rainbow_rare_holo": "rainbow-holo/Folie9.gif",
+      "semi_rare": "semi-rare/Folie9.PNG",
+      "semi_rare_holo": "semi-rare-holo/Folie9.gif",
+      "artwork": "artworks/fullart-22.PNG"
+    }
+  },
+  {
+    "name": "SirCumalot (Variante _Folie19)",
+    "set": "classic",
+    "overall": 83,
+    "stats": {
+      "rep": 85,
+      "dip": 60,
+      "agg": 89,
+      "end": 89,
+      "tac": 92,
+      "act": 99
+    },
+    "versions": {
+      "common": "common/_Folie19.PNG",
+      "common_holo": "common-holo/_Folie19.gif",
+      "rainbow_rare": "rainbow/_Folie19.PNG",
+      "rainbow_rare_holo": "rainbow-holo/_Folie19.gif",
+      "semi_rare": "semi-rare/_Folie19.PNG",
+      "semi_rare_holo": "semi-rare-holo/_Folie19.gif"
+    }
+  },
+  {
+    "name": "Cornag & derOffz",
+    "set": "classic",
+    "overall": 91,
+    "stats": {
+      "rep": 96,
+      "dip": 98,
+      "agg": 93,
+      "end": 70,
+      "tac": 92,
+      "act": 95
+    },
+    "versions": {
+      "common": "common/cornag+offz.PNG",
+      "artwork": "artworks/cornag+offz-fullart.PNG"
+    }
+  },
+  {
+    "name": "Cornag & Nero",
+    "set": "classic",
+    "overall": 91,
+    "stats": {
+      "rep": 97,
+      "dip": 93,
+      "agg": 94,
+      "end": 66,
+      "tac": 95,
+      "act": 96
+    },
+    "versions": {
+      "common": "common/nero+cornag.PNG"
+    }
+  },
+  {
+    "name": "Aalmann",
+    "set": "allstars",
+    "overall": 85,
+    "stats": {
+      "rep": 98,
+      "dip": 83,
+      "agg": 70,
+      "end": 87,
+      "tac": 82,
+      "act": 90
+    },
+    "versions": {
+      "artwork": "allstars/723.PNG",
+      "common": "allstars/Aalmann_common.png",
+      "rainbow_rare": "allstars/Aalmann_rainbow_rare.png",
+      "semi_rare": "allstars/Aalmann_semi_rare.png",
+      "common_holo": "allstars-holo/Aalmann_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Aalmann_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Aalmann_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/723_holo.gif"
+    }
+  },
+  {
+    "name": "Architekt",
+    "set": "allstars",
+    "overall": 71,
+    "stats": {
+      "rep": 50,
+      "dip": 70,
+      "agg": 90,
+      "end": 99,
+      "tac": 50,
+      "act": 65
+    },
+    "versions": {
+      "artwork": "allstars/729.PNG",
+      "common": "allstars/Architekt_common.png",
+      "rainbow_rare": "allstars/Architekt_rainbow_rare.png",
+      "semi_rare": "allstars/Architekt_semi_rare.png",
+      "common_holo": "allstars-holo/Architekt_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Architekt_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Architekt_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/729_holo.gif"
+    }
+  },
+  {
+    "name": "Bambi",
+    "set": "allstars",
+    "overall": 0,
+    "stats": {
+      "rep": 0,
+      "dip": 0,
+      "agg": 0,
+      "end": 0,
+      "tac": 0,
+      "act": 0
+    },
+    "versions": {
+      "artwork": "allstars/735.PNG",
+      "common": "allstars/Bambi_common.png",
+      "rainbow_rare": "allstars/Bambi_rainbow_rare.png",
+      "semi_rare": "allstars/Bambi_semi_rare.png",
+      "common_holo": "allstars-holo/Bambi_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Bambi_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Bambi_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/735_holo.gif"
+    }
+  },
+  {
+    "name": "Bennidevito",
+    "set": "allstars",
+    "overall": 85,
+    "stats": {
+      "rep": 90,
+      "dip": 83,
+      "agg": 80,
+      "end": 90,
+      "tac": 81,
+      "act": 86
+    },
+    "versions": {
+      "artwork": "allstars/741.PNG",
+      "common": "allstars/Bennidevito_common.png",
+      "rainbow_rare": "allstars/Bennidevito_rainbow_rare.png",
+      "semi_rare": "allstars/Bennidevito_semi_rare.png",
+      "common_holo": "allstars-holo/Bennidevito_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Bennidevito_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Bennidevito_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/741_holo.gif"
+    }
+  },
+  {
+    "name": "Cethix",
+    "set": "allstars",
+    "overall": 92,
+    "stats": {
+      "rep": 96,
+      "dip": 84,
+      "agg": 99,
+      "end": 89,
+      "tac": 84,
+      "act": 98
+    },
+    "versions": {
+      "artwork": "allstars/747.PNG",
+      "common": "allstars/Cethix_common.png",
+      "rainbow_rare": "allstars/Cethix_rainbow_rare.png",
+      "semi_rare": "allstars/Cethix_semi_rare.png",
+      "common_holo": "allstars-holo/Cethix_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Cethix_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Cethix_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/747_holo.gif"
+    }
+  },
+  {
+    "name": "DeepNorth",
+    "set": "allstars",
+    "overall": 84,
+    "stats": {
+      "rep": 90,
+      "dip": 82,
+      "agg": 77,
+      "end": 81,
+      "tac": 88,
+      "act": 88
+    },
+    "versions": {
+      "artwork": "allstars/753.PNG",
+      "common": "allstars/DeepNorth_common.png",
+      "rainbow_rare": "allstars/DeepNorth_rainbow_rare.png",
+      "semi_rare": "allstars/DeepNorth_semi_rare.png",
+      "common_holo": "allstars-holo/DeepNorth_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/DeepNorth_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/DeepNorth_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/753_holo.gif"
+    }
+  },
+  {
+    "name": "OmaETK",
+    "set": "allstars",
+    "overall": 87,
+    "stats": {
+      "rep": 91,
+      "dip": 87,
+      "agg": 80,
+      "end": 90,
+      "tac": 84,
+      "act": 89
+    },
+    "versions": {
+      "artwork": "allstars/759.PNG",
+      "common": "allstars/OmaETK_common.png",
+      "rainbow_rare": "allstars/OmaETK_rainbow_rare.png",
+      "semi_rare": "allstars/OmaETK_semi_rare.png",
+      "common_holo": "allstars-holo/OmaETK_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/OmaETK_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/OmaETK_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/759_holo.gif"
+    }
+  },
+  {
+    "name": "GT3X",
+    "set": "allstars",
+    "overall": 64,
+    "stats": {
+      "rep": 52,
+      "dip": 61,
+      "agg": 86,
+      "end": 62,
+      "tac": 59,
+      "act": 63
+    },
+    "versions": {
+      "artwork": "allstars/765.PNG",
+      "common": "allstars/GT3X_common.png",
+      "rainbow_rare": "allstars/GT3X_rainbow_rare.png",
+      "semi_rare": "allstars/GT3X_semi_rare.png",
+      "common_holo": "allstars-holo/GT3X_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/GT3X_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/GT3X_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/765_holo.gif"
+    }
+  },
+  {
+    "name": "Kreischfluch",
+    "set": "allstars",
+    "overall": 1,
+    "stats": {
+      "rep": 1,
+      "dip": 1,
+      "agg": 1,
+      "end": 1,
+      "tac": 1,
+      "act": 1
+    },
+    "versions": {
+      "artwork": "allstars/771.PNG",
+      "common": "allstars/Kreischfluch_common.png",
+      "rainbow_rare": "allstars/Kreischfluch_rainbow_rare.png",
+      "semi_rare": "allstars/Kreischfluch_semi_rare.png",
+      "common_holo": "allstars-holo/Kreischfluch_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Kreischfluch_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Kreischfluch_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/771_holo.gif"
+    }
+  },
+  {
+    "name": "Mjoellnir",
+    "set": "allstars",
+    "overall": 84,
+    "stats": {
+      "rep": 89,
+      "dip": 83,
+      "agg": 76,
+      "end": 82,
+      "tac": 87,
+      "act": 89
+    },
+    "versions": {
+      "artwork": "allstars/777.PNG",
+      "common": "allstars/Mjoellnir_common.png",
+      "rainbow_rare": "allstars/Mjoellnir_rainbow_rare.png",
+      "semi_rare": "allstars/Mjoellnir_semi_rare.png",
+      "common_holo": "allstars-holo/Mjoellnir_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Mjoellnir_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Mjoellnir_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/777_holo.gif"
+    }
+  },
+  {
+    "name": "Multialarm",
+    "set": "allstars",
+    "overall": 89,
+    "stats": {
+      "rep": 86,
+      "dip": 94,
+      "agg": 80,
+      "end": 98,
+      "tac": 85,
+      "act": 92
+    },
+    "versions": {
+      "artwork": "allstars/783.PNG",
+      "common": "allstars/Multialarm_common.png",
+      "rainbow_rare": "allstars/Multialarm_rainbow_rare.png",
+      "semi_rare": "allstars/Multialarm_semi_rare.png",
+      "common_holo": "allstars-holo/Multialarm_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Multialarm_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Multialarm_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/783_holo.gif"
+    }
+  },
+  {
+    "name": "Nanix",
+    "set": "allstars",
+    "overall": 72,
+    "stats": {
+      "rep": 69,
+      "dip": 90,
+      "agg": 53,
+      "end": 63,
+      "tac": 77,
+      "act": 81
+    },
+    "versions": {
+      "artwork": "allstars/789.PNG",
+      "common": "allstars/Nanix_common.png",
+      "rainbow_rare": "allstars/Nanix_rainbow_rare.png",
+      "semi_rare": "allstars/Nanix_semi_rare.png",
+      "common_holo": "allstars-holo/Nanix_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Nanix_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Nanix_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/789_holo.gif"
+    }
+  },
+  {
+    "name": "Qualle",
+    "set": "allstars",
+    "overall": 87,
+    "stats": {
+      "rep": 90,
+      "dip": 87,
+      "agg": 80,
+      "end": 90,
+      "tac": 84,
+      "act": 89
+    },
+    "versions": {
+      "artwork": "allstars/795.PNG",
+      "common": "allstars/Qualle_common.png",
+      "rainbow_rare": "allstars/Qualle_rainbow_rare.png",
+      "semi_rare": "allstars/Qualle_semi_rare.png",
+      "common_holo": "allstars-holo/Qualle_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Qualle_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Qualle_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/795_holo.gif"
+    }
+  },
+  {
+    "name": "R0tl1chtv13rt3l",
+    "set": "allstars",
+    "overall": 86,
+    "stats": {
+      "rep": 87,
+      "dip": 81,
+      "agg": 93,
+      "end": 80,
+      "tac": 84,
+      "act": 92
+    },
+    "versions": {
+      "artwork": "allstars/801.PNG",
+      "common": "allstars/R0tl1chtv13rt3l_common.png",
+      "rainbow_rare": "allstars/R0tl1chtv13rt3l_rainbow_rare.png",
+      "semi_rare": "allstars/R0tl1chtv13rt3l_semi_rare.png",
+      "common_holo": "allstars-holo/R0tl1chtv13rt3l_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/R0tl1chtv13rt3l_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/R0tl1chtv13rt3l_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/801_holo.gif"
+    }
+  },
+  {
+    "name": "Schmopfi",
+    "set": "allstars",
+    "overall": 86,
+    "stats": {
+      "rep": 84,
+      "dip": 99,
+      "agg": 80,
+      "end": 89,
+      "tac": 81,
+      "act": 82
+    },
+    "versions": {
+      "artwork": "allstars/807.PNG",
+      "common": "allstars/Schmopfi_common.png",
+      "rainbow_rare": "allstars/Schmopfi_rainbow_rare.png",
+      "semi_rare": "allstars/Schmopfi_semi_rare.png",
+      "common_holo": "allstars-holo/Schmopfi_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/Schmopfi_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/Schmopfi_semi_rare_holo.gif",
+      "artwork_holo": "allstars-holo/807_holo.gif"
+    }
+  },
+  {
+    "name": "koerkii",
+    "set": "allstars",
+    "overall": 83,
+    "stats": {
+      "rep": 91,
+      "dip": 81,
+      "agg": 92,
+      "end": 51,
+      "tac": 93,
+      "act": 90
+    },
+    "versions": {
+      "common": "allstars/koerkii_common.png",
+      "rainbow_rare": "allstars/koerkii_rainbow_rare.png",
+      "semi_rare": "allstars/koerkii_semi_rare.png",
+      "common_holo": "allstars-holo/koerkii_common_holo.gif",
+      "rainbow_rare_holo": "allstars-holo/koerkii_rainbow_rare_holo.gif",
+      "semi_rare_holo": "allstars-holo/koerkii_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Atain",
+    "set": "u1l",
+    "overall": 80,
+    "stats": {
+      "rep": 92,
+      "dip": 90,
+      "agg": 30,
+      "end": 89,
+      "tac": 91,
+      "act": 87
+    },
+    "versions": {
+      "common": "u1l/Atain_common.png",
+      "rainbow_rare": "u1l/Atain_rainbow_rare.png",
+      "semi_rare": "u1l/Atain_semi_rare.png",
+      "common_holo": "u1l-holo/Atain_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Atain_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Atain_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Atain_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Ava",
+    "set": "u1l",
+    "overall": 84,
+    "stats": {
+      "rep": 92,
+      "dip": 85,
+      "agg": 51,
+      "end": 89,
+      "tac": 92,
+      "act": 93
+    },
+    "versions": {
+      "common": "u1l/Ava_common.png",
+      "rainbow_rare": "u1l/Ava_rainbow_rare.png",
+      "semi_rare": "u1l/Ava_semi_rare.png",
+      "common_animated": "u1l-holo/Ava_common.gif",
+      "common_holo": "u1l-holo/Ava_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Ava_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Ava_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Belfy",
+    "set": "u1l",
+    "overall": 87,
+    "stats": {
+      "rep": 89,
+      "dip": 85,
+      "agg": 79,
+      "end": 87,
+      "tac": 91,
+      "act": 93
+    },
+    "versions": {
+      "common": "u1l/Belfy_common.png",
+      "rainbow_rare": "u1l/Belfy_rainbow_rare.png",
+      "semi_rare": "u1l/Belfy_semi_rare.png",
+      "common_holo": "u1l-holo/Belfy_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Belfy_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Belfy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Belfy_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Chilli",
+    "set": "u1l",
+    "overall": 87,
+    "stats": {
+      "rep": 91,
+      "dip": 80,
+      "agg": 89,
+      "end": 90,
+      "tac": 82,
+      "act": 88
+    },
+    "versions": {
+      "common": "u1l/Chilli_common.png",
+      "rainbow_rare": "u1l/Chilli_rainbow_rare.png",
+      "semi_rare": "u1l/Chilli_semi_rare.png",
+      "common_animated": "u1l-holo/Chilli_common.gif",
+      "common_holo": "u1l-holo/Chilli_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Chilli_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Chilli_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Chilli_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "DawnOfTheUwe",
+    "set": "u1l",
+    "overall": 90,
+    "stats": {
+      "rep": 91,
+      "dip": 92,
+      "agg": 87,
+      "end": 96,
+      "tac": 85,
+      "act": 87
+    },
+    "versions": {
+      "common": "u1l/DawnOfTheUwe_common.png",
+      "rainbow_rare": "u1l/DawnOfTheUwe_rainbow_rare.png",
+      "semi_rare": "u1l/DawnOfTheUwe_semi_rare.png",
+      "common_holo": "u1l-holo/DawnOfTheUwe_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/DawnOfTheUwe_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/DawnOfTheUwe_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/DawnOfTheUwe_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Eichhorn",
+    "set": "u1l",
+    "overall": 89,
+    "stats": {
+      "rep": 89,
+      "dip": 90,
+      "agg": 92,
+      "end": 75,
+      "tac": 89,
+      "act": 99
+    },
+    "versions": {
+      "common": "u1l/Eichhorn_common.png",
+      "rainbow_rare": "u1l/Eichhorn_rainbow_rare.png",
+      "semi_rare": "u1l/Eichhorn_semi_rare.png",
+      "common_holo": "u1l-holo/Eichhorn_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Eichhorn_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Eichhorn_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Eichhorn_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "FatyMcSweatBalls",
+    "set": "u1l",
+    "overall": 84,
+    "stats": {
+      "rep": 91,
+      "dip": 78,
+      "agg": 83,
+      "end": 89,
+      "tac": 83,
+      "act": 79
+    },
+    "versions": {
+      "common": "u1l/FatyMcSweatBalls_common.png",
+      "rainbow_rare": "u1l/FatyMcSweatBalls_rainbow_rare.png",
+      "semi_rare": "u1l/FatyMcSweatBalls_semi_rare.png",
+      "common_holo": "u1l-holo/FatyMcSweatBalls_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/FatyMcSweatBalls_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/FatyMcSweatBalls_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Klarname",
+    "set": "u1l",
+    "overall": 86,
+    "stats": {
+      "rep": 92,
+      "dip": 89,
+      "agg": 70,
+      "end": 88,
+      "tac": 89,
+      "act": 91
+    },
+    "versions": {
+      "common": "u1l/Klarname_common.png",
+      "rainbow_rare": "u1l/Klarname_rainbow_rare.png",
+      "semi_rare": "u1l/Klarname_semi_rare.png",
+      "common_animated": "u1l-holo/Klarname_common.gif",
+      "common_holo": "u1l-holo/Klarname_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Klarname_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Klarname_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Klarname_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/513.PNG"
+    }
+  },
+  {
+    "name": "Kolldor",
+    "set": "u1l",
+    "overall": 87,
+    "stats": {
+      "rep": 83,
+      "dip": 89,
+      "agg": 90,
+      "end": 91,
+      "tac": 81,
+      "act": 90
+    },
+    "versions": {
+      "common": "u1l/Kolldor_common.png",
+      "rainbow_rare": "u1l/Kolldor_rainbow_rare.png",
+      "semi_rare": "u1l/Kolldor_semi_rare.png",
+      "common_holo": "u1l-holo/Kolldor_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Kolldor_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Kolldor_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Kolldor_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/573.PNG"
+    }
+  },
+  {
+    "name": "Lalle",
+    "set": "u1l",
+    "overall": 87,
+    "stats": {
+      "rep": 95,
+      "dip": 92,
+      "agg": 69,
+      "end": 83,
+      "tac": 94,
+      "act": 91
+    },
+    "versions": {
+      "common": "u1l/Lalle_common.png",
+      "rainbow_rare": "u1l/Lalle_rainbow_rare.png",
+      "semi_rare": "u1l/Lalle_semi_rare.png",
+      "common_holo": "u1l-holo/Lalle_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Lalle_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Lalle_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Lord Timothy",
+    "set": "u1l",
+    "overall": 74,
+    "stats": {
+      "rep": 88,
+      "dip": 97,
+      "agg": 51,
+      "end": 58,
+      "tac": 77,
+      "act": 75
+    },
+    "versions": {
+      "common": "u1l/Lord_Timothy_common.png",
+      "rainbow_rare": "u1l/Lord_Timothy_rainbow_rare.png",
+      "semi_rare": "u1l/Lord_Timothy_semi_rare.png",
+      "common_holo": "u1l-holo/Lord_Timothy_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Lord_Timothy_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Lord_Timothy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Lord_Timothy_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Masterspiel & Reed",
+    "set": "u1l",
+    "overall": 86,
+    "stats": {
+      "rep": 93,
+      "dip": 80,
+      "agg": 59,
+      "end": 99,
+      "tac": 90,
+      "act": 97
+    },
+    "versions": {
+      "common": "u1l/Masterspiel_&_Reed_common.png",
+      "rainbow_rare": "u1l/Masterspiel_&_Reed_rainbow_rare.png",
+      "semi_rare": "u1l/Masterspiel_&_Reed_semi_rare.png",
+      "common_animated": "u1l-holo/Masterspiel_&_Reed_common.gif",
+      "common_holo": "u1l-holo/Masterspiel_&_Reed_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Masterspiel_&_Reed_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Masterspiel_&_Reed_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Masterspiel_&_Reed_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Masterspiel_&_Reed_semi_rare_holo.gif",
+      "tagteam_common_animated": "u1l-holo/Tag-Team:_Masterspiel_&_Reed_common.gif",
+      "tagteam_rainbow_rare_animated": "u1l-holo/Tag-Team:_Masterspiel_&_Reed_rainbow_rare.gif"
+    }
+  },
+  {
+    "name": "Masterspiel",
+    "set": "u1l",
+    "overall": 85,
+    "stats": {
+      "rep": 93,
+      "dip": 80,
+      "agg": 59,
+      "end": 99,
+      "tac": 89,
+      "act": 92
+    },
+    "versions": {
+      "common": "u1l/Masterspiel_common.png",
+      "rainbow_rare": "u1l/Masterspiel_rainbow_rare.png",
+      "semi_rare": "u1l/Masterspiel_semi_rare.png",
+      "common_animated": "u1l-holo/Masterspiel_common.gif",
+      "common_holo": "u1l-holo/Masterspiel_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Masterspiel_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Masterspiel_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Masterspiel_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Miesernachtsmann",
+    "set": "u1l",
+    "overall": 82,
+    "stats": {
+      "rep": 83,
+      "dip": 59,
+      "agg": 99,
+      "end": 72,
+      "tac": 89,
+      "act": 92
+    },
+    "versions": {
+      "common": "u1l/Miesernachtsmann_common.png",
+      "rainbow_rare": "u1l/Miesernachtsmann_rainbow_rare.png",
+      "semi_rare": "u1l/Miesernachtsmann_semi_rare.png",
+      "common_animated": "u1l-holo/Miesernachtsmann_common.gif",
+      "common_holo": "u1l-holo/Miesernachtsmann_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Miesernachtsmann_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Miesernachtsmann_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Miesernachtsmann_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Oconna",
+    "set": "u1l",
+    "overall": 82,
+    "stats": {
+      "rep": 85,
+      "dip": 84,
+      "agg": 56,
+      "end": 89,
+      "tac": 90,
+      "act": 88
+    },
+    "versions": {
+      "common": "u1l/Oconna_common.png",
+      "rainbow_rare": "u1l/Oconna_rainbow_rare.png",
+      "semi_rare": "u1l/Oconna_semi_rare.png",
+      "common_holo": "u1l-holo/Oconna_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Oconna_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Oconna_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Oconna_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/645.PNG"
+    }
+  },
+  {
+    "name": "Original 5.0",
+    "set": "u1l",
+    "overall": 80,
+    "stats": {
+      "rep": 85,
+      "dip": 80,
+      "agg": 75,
+      "end": 75,
+      "tac": 80,
+      "act": 85
+    },
+    "versions": {
+      "common": "u1l/Original_5.0_common.png",
+      "rainbow_rare": "u1l/Original_5.0_rainbow_rare.png",
+      "semi_rare": "u1l/Original_5.0_semi_rare.png",
+      "common_holo": "u1l-holo/Original_5.0_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Original_5.0_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Original_5.0_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Original_5.0_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/543.PNG"
+    }
+  },
+  {
+    "name": "Peppy",
+    "set": "u1l",
+    "overall": 89,
+    "stats": {
+      "rep": 87,
+      "dip": 82,
+      "agg": 91,
+      "end": 86,
+      "tac": 96,
+      "act": 90
+    },
+    "versions": {
+      "common": "u1l/Peppy_common.png",
+      "rainbow_rare": "u1l/Peppy_rainbow_rare.png",
+      "semi_rare": "u1l/Peppy_semi_rare.png",
+      "common_holo": "u1l-holo/Peppy_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Peppy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Peppy_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/537.PNG"
+    }
+  },
+  {
+    "name": "Putzvarruckt",
+    "set": "u1l",
+    "overall": 88,
+    "stats": {
+      "rep": 90,
+      "dip": 78,
+      "agg": 94,
+      "end": 88,
+      "tac": 92,
+      "act": 89
+    },
+    "versions": {
+      "common": "u1l/Putzvarruckt_common.png",
+      "rainbow_rare": "u1l/Putzvarruckt_rainbow_rare.png",
+      "semi_rare": "u1l/Putzvarruckt_semi_rare.png",
+      "common_animated": "u1l-holo/Putzvarruckt_common.gif",
+      "common_holo": "u1l-holo/Putzvarruckt_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Putzvarruckt_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Putzvarruckt_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Putzvarruckt_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Reed",
+    "set": "u1l",
+    "overall": 84,
+    "stats": {
+      "rep": 89,
+      "dip": 82,
+      "agg": 50,
+      "end": 99,
+      "tac": 90,
+      "act": 97
+    },
+    "versions": {
+      "common": "u1l/Reed_common.png",
+      "rainbow_rare": "u1l/Reed_rainbow_rare.png",
+      "semi_rare": "u1l/Reed_semi_rare.png",
+      "common_holo": "u1l-holo/Reed_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Reed_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Reed_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Reed_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Reed_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/585.PNG"
+    }
+  },
+  {
+    "name": "Rosenreemann",
+    "set": "u1l",
+    "overall": 68,
+    "stats": {
+      "rep": 99,
+      "dip": 91,
+      "agg": 30,
+      "end": 50,
+      "tac": 75,
+      "act": 65
+    },
+    "versions": {
+      "common": "u1l/Rosenreemann_common.png",
+      "rainbow_rare": "u1l/Rosenreemann_rainbow_rare.png",
+      "semi_rare": "u1l/Rosenreemann_semi_rare.png",
+      "common_animated": "u1l-holo/Rosenreemann_common.gif",
+      "common_holo": "u1l-holo/Rosenreemann_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Rosenreemann_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Rosenreemann_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/501.PNG"
+    }
+  },
+  {
+    "name": "Slippy",
+    "set": "u1l",
+    "overall": 91,
+    "stats": {
+      "rep": 92,
+      "dip": 93,
+      "agg": 92,
+      "end": 81,
+      "tac": 90,
+      "act": 99
+    },
+    "versions": {
+      "common": "u1l/Slippy_common.png",
+      "rainbow_rare": "u1l/Slippy_rainbow_rare.png",
+      "semi_rare": "u1l/Slippy_semi_rare.png",
+      "common_holo": "u1l-holo/Slippy_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Slippy_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Slippy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Slippy_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/471.PNG"
+    }
+  },
+  {
+    "name": "Stressor",
+    "set": "u1l",
+    "overall": 89,
+    "stats": {
+      "rep": 93,
+      "dip": 88,
+      "agg": 95,
+      "end": 84,
+      "tac": 92,
+      "act": 83
+    },
+    "versions": {
+      "common": "u1l/Stressor_common.png",
+      "rainbow_rare": "u1l/Stressor_rainbow_rare.png",
+      "semi_rare": "u1l/Stressor_semi_rare.png",
+      "common_holo": "u1l-holo/Stressor_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Stressor_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Stressor_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Stressor_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/531.PNG"
+    }
+  },
+  {
+    "name": "Supermopf",
+    "set": "u1l",
+    "overall": 83,
+    "stats": {
+      "rep": 83,
+      "dip": 88,
+      "agg": 69,
+      "end": 82,
+      "tac": 82,
+      "act": 95
+    },
+    "versions": {
+      "common": "u1l/Supermopf_common.png",
+      "rainbow_rare": "u1l/Supermopf_rainbow_rare.png",
+      "semi_rare": "u1l/Supermopf_semi_rare.png",
+      "common_holo": "u1l-holo/Supermopf_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Supermopf_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Supermopf_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Supermopf_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Supermopf_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Teaboy",
+    "set": "u1l",
+    "overall": 88,
+    "stats": {
+      "rep": 80,
+      "dip": 69,
+      "agg": 98,
+      "end": 90,
+      "tac": 95,
+      "act": 99
+    },
+    "versions": {
+      "common": "u1l/Teaboy_common.png",
+      "rainbow_rare": "u1l/Teaboy_rainbow_rare.png",
+      "semi_rare": "u1l/Teaboy_semi_rare.png",
+      "common_animated": "u1l-holo/Teaboy_common.gif",
+      "common_holo": "u1l-holo/Teaboy_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Teaboy_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Teaboy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Teaboy_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/567.PNG"
+    }
+  },
+  {
+    "name": "Voxchao",
+    "set": "u1l",
+    "overall": 82,
+    "stats": {
+      "rep": 91,
+      "dip": 82,
+      "agg": 65,
+      "end": 90,
+      "tac": 80,
+      "act": 84
+    },
+    "versions": {
+      "common": "u1l/Voxchao_common.png",
+      "rainbow_rare": "u1l/Voxchao_rainbow_rare.png",
+      "semi_rare": "u1l/Voxchao_semi_rare.png",
+      "common_holo": "u1l-holo/Voxchao_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Voxchao_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/Voxchao_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/Voxchao_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/519.PNG"
+    }
+  },
+  {
+    "name": "Waldpenner",
+    "set": "u1l",
+    "overall": 79,
+    "stats": {
+      "rep": 70,
+      "dip": 78,
+      "agg": 75,
+      "end": 80,
+      "tac": 82,
+      "act": 90
+    },
+    "versions": {
+      "common": "u1l/Waldpenner_common.png",
+      "rainbow_rare": "u1l/Waldpenner_rainbow_rare.png",
+      "semi_rare": "u1l/Waldpenner_semi_rare.png",
+      "common_holo": "u1l-holo/Waldpenner_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/Waldpenner_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Waldpenner_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Weirdnet",
+    "set": "u1l",
+    "overall": 82,
+    "stats": {
+      "rep": 89,
+      "dip": 80,
+      "agg": 70,
+      "end": 84,
+      "tac": 83,
+      "act": 89
+    },
+    "versions": {
+      "common": "u1l/Weirdnet_common.png",
+      "rainbow_rare": "u1l/Weirdnet_rainbow_rare.png",
+      "semi_rare": "u1l/Weirdnet_semi_rare.png",
+      "common_holo": "u1l-holo/Weirdnet_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/Weirdnet_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/Weirdnet_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/Weirdnet_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "bananaramaaah",
+    "set": "u1l",
+    "overall": 82,
+    "stats": {
+      "rep": 85,
+      "dip": 81,
+      "agg": 72,
+      "end": 89,
+      "tac": 82,
+      "act": 85
+    },
+    "versions": {
+      "common": "u1l/bananaramaaah_common.png",
+      "rainbow_rare": "u1l/bananaramaaah_rainbow_rare.png",
+      "semi_rare": "u1l/bananaramaaah_semi_rare.png",
+      "common_animated": "u1l-holo/bananaramaaah_common.gif",
+      "common_holo": "u1l-holo/bananaramaaah_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/bananaramaaah_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/bananaramaaah_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/bananaramaaah_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/609.PNG"
+    }
+  },
+  {
+    "name": "einlowbob",
+    "set": "u1l",
+    "overall": 90,
+    "stats": {
+      "rep": 90,
+      "dip": 95,
+      "agg": 75,
+      "end": 97,
+      "tac": 85,
+      "act": 96
+    },
+    "versions": {
+      "common": "u1l/einlowbob_common.png",
+      "rainbow_rare": "u1l/einlowbob_rainbow_rare.png",
+      "semi_rare": "u1l/einlowbob_semi_rare.png",
+      "common_holo": "u1l-holo/einlowbob_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/einlowbob_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/einlowbob_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/621.PNG"
+    }
+  },
+  {
+    "name": "joghurtrucksack",
+    "set": "u1l",
+    "overall": 80,
+    "stats": {
+      "rep": 85,
+      "dip": 80,
+      "agg": 75,
+      "end": 75,
+      "tac": 80,
+      "act": 85
+    },
+    "versions": {
+      "common": "u1l/joghurtrucksack_common.png",
+      "rainbow_rare": "u1l/joghurtrucksack_rainbow_rare.png",
+      "semi_rare": "u1l/joghurtrucksack_semi_rare.png",
+      "common_holo": "u1l-holo/joghurtrucksack_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/joghurtrucksack_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/joghurtrucksack_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "klk",
+    "set": "u1l",
+    "overall": 87,
+    "stats": {
+      "rep": 97,
+      "dip": 85,
+      "agg": 79,
+      "end": 96,
+      "tac": 82,
+      "act": 84
+    },
+    "versions": {
+      "common": "u1l/klk_common.png",
+      "rainbow_rare": "u1l/klk_rainbow_rare.png",
+      "semi_rare": "u1l/klk_semi_rare.png",
+      "common_animated": "u1l-holo/klk_common.gif",
+      "common_holo": "u1l-holo/klk_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/klk_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/klk_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/603.PNG"
+    }
+  },
+  {
+    "name": "ue40whatsapp",
+    "set": "u1l",
+    "overall": 81,
+    "stats": {
+      "rep": 76,
+      "dip": 65,
+      "agg": 90,
+      "end": 89,
+      "tac": 80,
+      "act": 88
+    },
+    "versions": {
+      "common": "u1l/ue40whatsapp_common.png",
+      "rainbow_rare": "u1l/ue40whatsapp_rainbow_rare.png",
+      "semi_rare": "u1l/ue40whatsapp_semi_rare.png",
+      "common_holo": "u1l-holo/ue40whatsapp_common_holo.gif",
+      "rainbow_rare_holo": "u1l-holo/ue40whatsapp_rainbow_rare_holo.gif",
+      "semi_rare_animated": "u1l-holo/ue40whatsapp_semi_rare.gif",
+      "semi_rare_holo": "u1l-holo/ue40whatsapp_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/651.PNG"
+    }
+  },
+  {
+    "name": "vretippt",
+    "set": "u1l",
+    "overall": 0,
+    "stats": {
+      "rep": 0,
+      "dip": 0,
+      "agg": 0,
+      "end": 0,
+      "tac": 0,
+      "act": 0
+    },
+    "versions": {
+      "common": "u1l/vretippt_common.png",
+      "rainbow_rare": "u1l/vretippt_rainbow_rare.png",
+      "semi_rare": "u1l/vretippt_semi_rare.png",
+      "common_animated": "u1l-holo/vretippt_common.gif",
+      "common_holo": "u1l-holo/vretippt_common_holo.gif",
+      "rainbow_rare_animated": "u1l-holo/vretippt_rainbow_rare.gif",
+      "rainbow_rare_holo": "u1l-holo/vretippt_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u1l-holo/vretippt_semi_rare_holo.gif",
+      "artwork": "u1l/artworks/657.PNG"
+    }
+  },
+  {
+    "name": "Aalundzu",
+    "set": "u6heroes",
+    "overall": 82,
+    "stats": {
+      "rep": 78,
+      "dip": 89,
+      "agg": 80,
+      "end": 83,
+      "tac": 78,
+      "act": 85
+    },
+    "versions": {
+      "common": "u6heroes/Aalundzu_common.png",
+      "rainbow_rare": "u6heroes/Aalundzu_rainbow_rare.png",
+      "semi_rare": "u6heroes/Aalundzu_semi_rare.png",
+      "common_holo": "u6heroes-holo/Aalundzu_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Aalundzu_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Aalundzu_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Aalundzu_gold.png"
+    }
+  },
+  {
+    "name": "Anda",
+    "set": "u6heroes",
+    "overall": 95,
+    "stats": {
+      "rep": 96,
+      "dip": 90,
+      "agg": 96,
+      "end": 99,
+      "tac": 92,
+      "act": 96
+    },
+    "versions": {
+      "common": "u6heroes/Anda_common.png",
+      "rainbow_rare": "u6heroes/Anda_rainbow_rare.png",
+      "semi_rare": "u6heroes/Anda_semi_rare.png",
+      "common_holo": "u6heroes-holo/Anda_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Anda_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Anda_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Anda_gold.png"
+    }
+  },
+  {
+    "name": "Ares",
+    "set": "u6heroes",
+    "overall": 93,
+    "stats": {
+      "rep": 92,
+      "dip": 87,
+      "agg": 96,
+      "end": 99,
+      "tac": 90,
+      "act": 94
+    },
+    "versions": {
+      "common": "u6heroes/Ares_common.png",
+      "rainbow_rare": "u6heroes/Ares_rainbow_rare.png",
+      "semi_rare": "u6heroes/Ares_semi_rare.png",
+      "common_holo": "u6heroes-holo/Ares_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Ares_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Ares_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Ares_gold.png"
+    }
+  },
+  {
+    "name": "Bacchus",
+    "set": "u6heroes",
+    "overall": 24,
+    "stats": {
+      "rep": 28,
+      "dip": 19,
+      "agg": 0,
+      "end": 67,
+      "tac": 11,
+      "act": 18
+    },
+    "versions": {
+      "common": "u6heroes/Bacchus_common.png",
+      "rainbow_rare": "u6heroes/Bacchus_rainbow_rare.png",
+      "semi_rare": "u6heroes/Bacchus_semi_rare.png",
+      "common_holo": "u6heroes-holo/Bacchus_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Bacchus_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Bacchus_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Bacchus_gold.png"
+    }
+  },
+  {
+    "name": "Baumi",
+    "set": "u6heroes",
+    "overall": 67,
+    "stats": {
+      "rep": 66,
+      "dip": 50,
+      "agg": 55,
+      "end": 72,
+      "tac": 78,
+      "act": 81
+    },
+    "versions": {
+      "common": "u6heroes/Baumi_common.png",
+      "rainbow_rare": "u6heroes/Baumi_rainbow_rare.png",
+      "semi_rare": "u6heroes/Baumi_semi_rare.png",
+      "common_holo": "u6heroes-holo/Baumi_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Baumi_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Baumi_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Baumi_gold.png"
+    }
+  },
+  {
+    "name": "Coramoor",
+    "set": "u6heroes",
+    "overall": 86,
+    "stats": {
+      "rep": 95,
+      "dip": 90,
+      "agg": 75,
+      "end": 96,
+      "tac": 72,
+      "act": 87
+    },
+    "versions": {
+      "common": "u6heroes/Coramoor_common.png",
+      "rainbow_rare": "u6heroes/Coramoor_rainbow_rare.png",
+      "semi_rare": "u6heroes/Coramoor_semi_rare.png",
+      "common_holo": "u6heroes-holo/Coramoor_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Coramoor_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Coramoor_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Coramoor_gold.png"
+    }
+  },
+  {
+    "name": "Daan",
+    "set": "u6heroes",
+    "overall": 78,
+    "stats": {
+      "rep": 71,
+      "dip": 80,
+      "agg": 44,
+      "end": 98,
+      "tac": 76,
+      "act": 99
+    },
+    "versions": {
+      "common": "u6heroes/Daan_common.png",
+      "rainbow_rare": "u6heroes/Daan_rainbow_rare.png",
+      "semi_rare": "u6heroes/Daan_semi_rare.png",
+      "common_holo": "u6heroes-holo/Daan_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Daan_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Daan_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Daan_gold.png"
+    }
+  },
+  {
+    "name": "Dionysos",
+    "set": "u6heroes",
+    "overall": 45,
+    "stats": {
+      "rep": 44,
+      "dip": 30,
+      "agg": 21,
+      "end": 67,
+      "tac": 43,
+      "act": 65
+    },
+    "versions": {
+      "common": "u6heroes/Dionysos_common.png",
+      "rainbow_rare": "u6heroes/Dionysos_rainbow_rare.png",
+      "semi_rare": "u6heroes/Dionysos_semi_rare.png",
+      "common_holo": "u6heroes-holo/Dionysos_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Dionysos_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Dionysos_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Dionysos_gold.png"
+    }
+  },
+  {
+    "name": "Dolos",
+    "set": "u6heroes",
+    "overall": 88,
+    "stats": {
+      "rep": 92,
+      "dip": 85,
+      "agg": 84,
+      "end": 88,
+      "tac": 90,
+      "act": 90
+    },
+    "versions": {
+      "common": "u6heroes/Dolos_common.png",
+      "rainbow_rare": "u6heroes/Dolos_rainbow_rare.png",
+      "semi_rare": "u6heroes/Dolos_semi_rare.png",
+      "common_holo": "u6heroes-holo/Dolos_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Dolos_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Dolos_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Dolos_gold.png"
+    }
+  },
+  {
+    "name": "Domestos",
+    "set": "u6heroes",
+    "overall": 53,
+    "stats": {
+      "rep": 92,
+      "dip": 80,
+      "agg": 20,
+      "end": 41,
+      "tac": 35,
+      "act": 50
+    },
+    "versions": {
+      "common": "u6heroes/Domestos_common.png",
+      "rainbow_rare": "u6heroes/Domestos_rainbow_rare.png",
+      "semi_rare": "u6heroes/Domestos_semi_rare.png",
+      "common_holo": "u6heroes-holo/Domestos_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Domestos_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Domestos_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Domestos_gold.png"
+    }
+  },
+  {
+    "name": "Fortuna",
+    "set": "u6heroes",
+    "overall": 75,
+    "stats": {
+      "rep": 89,
+      "dip": 78,
+      "agg": 82,
+      "end": 33,
+      "tac": 81,
+      "act": 85
+    },
+    "versions": {
+      "common": "u6heroes/Fortuna_common.png",
+      "rainbow_rare": "u6heroes/Fortuna_rainbow_rare.png",
+      "semi_rare": "u6heroes/Fortuna_semi_rare.png",
+      "common_holo": "u6heroes-holo/Fortuna_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Fortuna_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Fortuna_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Fortuna_gold.png"
+    }
+  },
+  {
+    "name": "Haldol",
+    "set": "u6heroes",
+    "overall": 82,
+    "stats": {
+      "rep": 80,
+      "dip": 76,
+      "agg": 74,
+      "end": 97,
+      "tac": 80,
+      "act": 86
+    },
+    "versions": {
+      "common": "u6heroes/Haldol_common.png",
+      "rainbow_rare": "u6heroes/Haldol_rainbow_rare.png",
+      "semi_rare": "u6heroes/Haldol_semi_rare.png",
+      "common_holo": "u6heroes-holo/Haldol_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Haldol_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Haldol_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Haldol_gold.png"
+    }
+  },
+  {
+    "name": "Hans Werner Sinn",
+    "set": "u6heroes",
+    "overall": 83,
+    "stats": {
+      "rep": 93,
+      "dip": 95,
+      "agg": 78,
+      "end": 80,
+      "tac": 73,
+      "act": 81
+    },
+    "versions": {
+      "common": "u6heroes/Hans_Werner_Sinn_common.png",
+      "rainbow_rare": "u6heroes/Hans_Werner_Sinn_rainbow_rare.png",
+      "semi_rare": "u6heroes/Hans_Werner_Sinn_semi_rare.png",
+      "common_holo": "u6heroes-holo/Hans_Werner_Sinn_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Hans_Werner_Sinn_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Hans_Werner_Sinn_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Hans_Werner_Sinn_gold.png"
+    }
+  },
+  {
+    "name": "Hephaistos",
+    "set": "u6heroes",
+    "overall": 82,
+    "stats": {
+      "rep": 85,
+      "dip": 84,
+      "agg": 76,
+      "end": 99,
+      "tac": 71,
+      "act": 79
+    },
+    "versions": {
+      "common": "u6heroes/Hephaistos_common.png",
+      "rainbow_rare": "u6heroes/Hephaistos_rainbow_rare.png",
+      "semi_rare": "u6heroes/Hephaistos_semi_rare.png",
+      "common_holo": "u6heroes-holo/Hephaistos_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Hephaistos_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Hephaistos_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Hephaistos_gold.png"
+    }
+  },
+  {
+    "name": "Jamork",
+    "set": "u6heroes",
+    "overall": 42,
+    "stats": {
+      "rep": 68,
+      "dip": 12,
+      "agg": 19,
+      "end": 84,
+      "tac": 10,
+      "act": 57
+    },
+    "versions": {
+      "common": "u6heroes/Jamork_common.png",
+      "rainbow_rare": "u6heroes/Jamork_rainbow_rare.png",
+      "semi_rare": "u6heroes/Jamork_semi_rare.png",
+      "common_holo": "u6heroes-holo/Jamork_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Jamork_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Jamork_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Jamork_gold.png"
+    }
+  },
+  {
+    "name": "Kerosin Kalle",
+    "set": "u6heroes",
+    "overall": 80,
+    "stats": {
+      "rep": 88,
+      "dip": 95,
+      "agg": 51,
+      "end": 90,
+      "tac": 78,
+      "act": 79
+    },
+    "versions": {
+      "common": "u6heroes/Kerosin_Kalle_common.png",
+      "rainbow_rare": "u6heroes/Kerosin_Kalle_rainbow_rare.png",
+      "semi_rare": "u6heroes/Kerosin_Kalle_semi_rare.png",
+      "common_holo": "u6heroes-holo/Kerosin_Kalle_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Kerosin_Kalle_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Kerosin_Kalle_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Kerosin_Kalle_gold.png"
+    }
+  },
+  {
+    "name": "Loki",
+    "set": "u6heroes",
+    "overall": 58,
+    "stats": {
+      "rep": 52,
+      "dip": 51,
+      "agg": 35,
+      "end": 84,
+      "tac": 59,
+      "act": 66
+    },
+    "versions": {
+      "common": "u6heroes/Loki_common.png",
+      "rainbow_rare": "u6heroes/Loki_rainbow_rare.png",
+      "semi_rare": "u6heroes/Loki_semi_rare.png",
+      "common_holo": "u6heroes-holo/Loki_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Loki_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Loki_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Loki_gold.png"
+    }
+  },
+  {
+    "name": "Moloch",
+    "set": "u6heroes",
+    "overall": 29,
+    "stats": {
+      "rep": 38,
+      "dip": 20,
+      "agg": 10,
+      "end": 39,
+      "tac": 28,
+      "act": 37
+    },
+    "versions": {
+      "common": "u6heroes/Moloch_common.png",
+      "rainbow_rare": "u6heroes/Moloch_rainbow_rare.png",
+      "semi_rare": "u6heroes/Moloch_semi_rare.png",
+      "common_holo": "u6heroes-holo/Moloch_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Moloch_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Moloch_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Moloch_gold.png"
+    }
+  },
+  {
+    "name": "Nemesis",
+    "set": "u6heroes",
+    "overall": 78,
+    "stats": {
+      "rep": 79,
+      "dip": 77,
+      "agg": 87,
+      "end": 62,
+      "tac": 82,
+      "act": 79
+    },
+    "versions": {
+      "common": "u6heroes/Nemesis_common.png",
+      "rainbow_rare": "u6heroes/Nemesis_rainbow_rare.png",
+      "semi_rare": "u6heroes/Nemesis_semi_rare.png",
+      "common_holo": "u6heroes-holo/Nemesis_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Nemesis_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Nemesis_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Nemesis_gold.png"
+    }
+  },
+  {
+    "name": "Osiris",
+    "set": "u6heroes",
+    "overall": 85,
+    "stats": {
+      "rep": 96,
+      "dip": 86,
+      "agg": 95,
+      "end": 41,
+      "tac": 96,
+      "act": 98
+    },
+    "versions": {
+      "common": "u6heroes/Osiris_common.png",
+      "rainbow_rare": "u6heroes/Osiris_rainbow_rare.png",
+      "semi_rare": "u6heroes/Osiris_semi_rare.png",
+      "common_holo": "u6heroes-holo/Osiris_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Osiris_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Osiris_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Osiris_gold.png"
+    }
+  },
+  {
+    "name": "Quetzalcoatl",
+    "set": "u6heroes",
+    "overall": 86,
+    "stats": {
+      "rep": 87,
+      "dip": 70,
+      "agg": 85,
+      "end": 99,
+      "tac": 90,
+      "act": 85
+    },
+    "versions": {
+      "common": "u6heroes/Quetzalcoatl_common.png",
+      "rainbow_rare": "u6heroes/Quetzalcoatl_rainbow_rare.png",
+      "semi_rare": "u6heroes/Quetzalcoatl_semi_rare.png",
+      "common_holo": "u6heroes-holo/Quetzalcoatl_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Quetzalcoatl_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Quetzalcoatl_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Quetzalcoatl_gold.png"
+    }
+  },
+  {
+    "name": "Ra",
+    "set": "u6heroes",
+    "overall": 73,
+    "stats": {
+      "rep": 70,
+      "dip": 68,
+      "agg": 88,
+      "end": 30,
+      "tac": 90,
+      "act": 90
+    },
+    "versions": {
+      "common": "u6heroes/Ra_common.png",
+      "rainbow_rare": "u6heroes/Ra_rainbow_rare.png",
+      "semi_rare": "u6heroes/Ra_semi_rare.png",
+      "common_holo": "u6heroes-holo/Ra_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Ra_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Ra_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Ra_gold.png"
+    }
+  },
+  {
+    "name": "RockY",
+    "set": "u6heroes",
+    "overall": 82,
+    "stats": {
+      "rep": 92,
+      "dip": 78,
+      "agg": 61,
+      "end": 95,
+      "tac": 80,
+      "act": 89
+    },
+    "versions": {
+      "common": "u6heroes/RockY_common.png",
+      "rainbow_rare": "u6heroes/RockY_rainbow_rare.png",
+      "semi_rare": "u6heroes/RockY_semi_rare.png",
+      "common_holo": "u6heroes-holo/RockY_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/RockY_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/RockY_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/RockY_gold.png"
+    }
+  },
+  {
+    "name": "Sandmann",
+    "set": "u6heroes",
+    "overall": 83,
+    "stats": {
+      "rep": 67,
+      "dip": 72,
+      "agg": 86,
+      "end": 98,
+      "tac": 89,
+      "act": 87
+    },
+    "versions": {
+      "common": "u6heroes/Sandmann_common.png",
+      "rainbow_rare": "u6heroes/Sandmann_rainbow_rare.png",
+      "semi_rare": "u6heroes/Sandmann_semi_rare.png",
+      "common_holo": "u6heroes-holo/Sandmann_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Sandmann_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Sandmann_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Sandmann_gold.png"
+    }
+  },
+  {
+    "name": "Shiva",
+    "set": "u6heroes",
+    "overall": 79,
+    "stats": {
+      "rep": 94,
+      "dip": 82,
+      "agg": 94,
+      "end": 58,
+      "tac": 56,
+      "act": 89
+    },
+    "versions": {
+      "common": "u6heroes/Shiva_common.png",
+      "rainbow_rare": "u6heroes/Shiva_rainbow_rare.png",
+      "semi_rare": "u6heroes/Shiva_semi_rare.png",
+      "common_holo": "u6heroes-holo/Shiva_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Shiva_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Shiva_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Shiva_gold.png"
+    }
+  },
+  {
+    "name": "Sironer",
+    "set": "u6heroes",
+    "overall": 61,
+    "stats": {
+      "rep": 80,
+      "dip": 30,
+      "agg": 91,
+      "end": 48,
+      "tac": 55,
+      "act": 64
+    },
+    "versions": {
+      "common": "u6heroes/Sironer_common.png",
+      "rainbow_rare": "u6heroes/Sironer_rainbow_rare.png",
+      "semi_rare": "u6heroes/Sironer_semi_rare.png",
+      "common_holo": "u6heroes-holo/Sironer_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Sironer_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Sironer_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Sironer_gold.png"
+    }
+  },
+  {
+    "name": "Soulless",
+    "set": "u6heroes",
+    "overall": 86,
+    "stats": {
+      "rep": 80,
+      "dip": 95,
+      "agg": 97,
+      "end": 78,
+      "tac": 80,
+      "act": 86
+    },
+    "versions": {
+      "common": "u6heroes/Soulless_common.png",
+      "rainbow_rare": "u6heroes/Soulless_rainbow_rare.png",
+      "semi_rare": "u6heroes/Soulless_semi_rare.png",
+      "common_holo": "u6heroes-holo/Soulless_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Soulless_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Soulless_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Soulless_gold.png"
+    }
+  },
+  {
+    "name": "Ted",
+    "set": "u6heroes",
+    "overall": 83,
+    "stats": {
+      "rep": 81,
+      "dip": 90,
+      "agg": 74,
+      "end": 81,
+      "tac": 89,
+      "act": 85
+    },
+    "versions": {
+      "common": "u6heroes/Ted_common.png",
+      "rainbow_rare": "u6heroes/Ted_rainbow_rare.png",
+      "semi_rare": "u6heroes/Ted_semi_rare.png",
+      "common_holo": "u6heroes-holo/Ted_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Ted_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Ted_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Ted_gold.png"
+    }
+  },
+  {
+    "name": "Virus",
+    "set": "u6heroes",
+    "overall": 76,
+    "stats": {
+      "rep": 70,
+      "dip": 78,
+      "agg": 72,
+      "end": 99,
+      "tac": 70,
+      "act": 68
+    },
+    "versions": {
+      "common": "u6heroes/Virus_common.png",
+      "rainbow_rare": "u6heroes/Virus_rainbow_rare.png",
+      "semi_rare": "u6heroes/Virus_semi_rare.png",
+      "common_holo": "u6heroes-holo/Virus_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/Virus_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/Virus_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/Virus_gold.png"
+    }
+  },
+  {
+    "name": "der Tankjunge",
+    "set": "u6heroes",
+    "overall": 77,
+    "stats": {
+      "rep": 97,
+      "dip": 90,
+      "agg": 11,
+      "end": 99,
+      "tac": 76,
+      "act": 89
+    },
+    "versions": {
+      "common": "u6heroes/der_Tankjunge_common.png",
+      "rainbow_rare": "u6heroes/der_Tankjunge_rainbow_rare.png",
+      "semi_rare": "u6heroes/der_Tankjunge_semi_rare.png",
+      "common_holo": "u6heroes-holo/der_Tankjunge_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/der_Tankjunge_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/der_Tankjunge_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/der_Tankjunge_gold.png"
+    }
+  },
+  {
+    "name": "koerkii",
+    "set": "u6heroes",
+    "overall": 83,
+    "stats": {
+      "rep": 91,
+      "dip": 81,
+      "agg": 92,
+      "end": 51,
+      "tac": 93,
+      "act": 90
+    },
+    "versions": {
+      "common": "u6heroes/koerkii_common.png",
+      "rainbow_rare": "u6heroes/koerkii_rainbow_rare.png",
+      "semi_rare": "u6heroes/koerkii_semi_rare.png",
+      "common_holo": "u6heroes-holo/koerkii_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/koerkii_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/koerkii_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/koerkii_gold.png"
+    }
+  },
+  {
+    "name": "tech-PrieST-R",
+    "set": "u6heroes",
+    "overall": 87,
+    "stats": {
+      "rep": 84,
+      "dip": 87,
+      "agg": 82,
+      "end": 81,
+      "tac": 95,
+      "act": 94
+    },
+    "versions": {
+      "common": "u6heroes/tech-PrieST-R_common.png",
+      "rainbow_rare": "u6heroes/tech-PrieST-R_rainbow_rare.png",
+      "semi_rare": "u6heroes/tech-PrieST-R_semi_rare.png",
+      "common_holo": "u6heroes-holo/tech-PrieST-R_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/tech-PrieST-R_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/tech-PrieST-R_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/tech-PrieST-R_gold.png"
+    }
+  },
+  {
+    "name": "u3berflu3ssig",
+    "set": "u6heroes",
+    "overall": 82,
+    "stats": {
+      "rep": 82,
+      "dip": 74,
+      "agg": 76,
+      "end": 96,
+      "tac": 82,
+      "act": 79
+    },
+    "versions": {
+      "common": "u6heroes/u3berflu3ssig_common.png",
+      "rainbow_rare": "u6heroes/u3berflu3ssig_rainbow_rare.png",
+      "semi_rare": "u6heroes/u3berflu3ssig_semi_rare.png",
+      "common_holo": "u6heroes-holo/u3berflu3ssig_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/u3berflu3ssig_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/u3berflu3ssig_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/u3berflu3ssig_gold.png"
+    }
+  },
+  {
+    "name": "vasan",
+    "set": "u6heroes",
+    "overall": 84,
+    "stats": {
+      "rep": 85,
+      "dip": 78,
+      "agg": 95,
+      "end": 72,
+      "tac": 83,
+      "act": 89
+    },
+    "versions": {
+      "common": "u6heroes/vasan_common.png",
+      "rainbow_rare": "u6heroes/vasan_rainbow_rare.png",
+      "semi_rare": "u6heroes/vasan_semi_rare.png",
+      "common_holo": "u6heroes-holo/vasan_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/vasan_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/vasan_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/vasan_gold.png"
+    }
+  },
+  {
+    "name": "whorus",
+    "set": "u6heroes",
+    "overall": 78,
+    "stats": {
+      "rep": 78,
+      "dip": 76,
+      "agg": 85,
+      "end": 62,
+      "tac": 84,
+      "act": 80
+    },
+    "versions": {
+      "common": "u6heroes/whorus_common.png",
+      "rainbow_rare": "u6heroes/whorus_rainbow_rare.png",
+      "semi_rare": "u6heroes/whorus_semi_rare.png",
+      "common_holo": "u6heroes-holo/whorus_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/whorus_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/whorus_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/whorus_gold.png"
+    }
+  },
+  {
+    "name": "wixiwa",
+    "set": "u6heroes",
+    "overall": 84,
+    "stats": {
+      "rep": 88,
+      "dip": 63,
+      "agg": 97,
+      "end": 78,
+      "tac": 90,
+      "act": 90
+    },
+    "versions": {
+      "common": "u6heroes/wixiwa_common.png",
+      "rainbow_rare": "u6heroes/wixiwa_rainbow_rare.png",
+      "semi_rare": "u6heroes/wixiwa_semi_rare.png",
+      "common_holo": "u6heroes-holo/wixiwa_common_holo.gif",
+      "rainbow_rare_holo": "u6heroes-holo/wixiwa_rainbow_rare_holo.gif",
+      "semi_rare_holo": "u6heroes-holo/wixiwa_semi_rare_holo.gif",
+      "gold": "u6heroes-gold/wixiwa_gold.png"
+    }
+  },
+  {
+    "name": "Bananenfürst & klk",
+    "set": "unbreakable_bonds",
+    "overall": 89,
+    "stats": {
+      "rep": 97,
+      "dip": 85,
+      "agg": 79,
+      "end": 96,
+      "tac": 92,
+      "act": 84
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Bananenfürst_&_klk_common.png",
+      "rainbow_rare": "unbreakable_bonds/Bananenfürst_&_klk_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Bananenfürst_&_klk_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Bananenfürst_&_klk_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Bananenfürst_&_klk_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Bananenfürst_&_klk_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Bennidevito & Aalmann",
+    "set": "unbreakable_bonds",
+    "overall": 87,
+    "stats": {
+      "rep": 98,
+      "dip": 83,
+      "agg": 80,
+      "end": 90,
+      "tac": 82,
+      "act": 90
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Bennidevito_&_Aalmann_common.png",
+      "rainbow_rare": "unbreakable_bonds/Bennidevito_&_Aalmann_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Bennidevito_&_Aalmann_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Bennidevito_&_Aalmann_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Bennidevito_&_Aalmann_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Bennidevito_&_Aalmann_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Caly & Messias",
+    "set": "unbreakable_bonds",
+    "overall": 93,
+    "stats": {
+      "rep": 98,
+      "dip": 90,
+      "agg": 99,
+      "end": 80,
+      "tac": 93,
+      "act": 99
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Caly_&_Messias_common.png",
+      "rainbow_rare": "unbreakable_bonds/Caly_&_Messias_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Caly_&_Messias_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Caly_&_Messias_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Caly_&_Messias_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Caly_&_Messias_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Cornag & Rolf",
+    "set": "unbreakable_bonds",
+    "overall": 94,
+    "stats": {
+      "rep": 99,
+      "dip": 98,
+      "agg": 99,
+      "end": 72,
+      "tac": 99,
+      "act": 98
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Cornag_&_Rolf_common.png",
+      "rainbow_rare": "unbreakable_bonds/Cornag_&_Rolf_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Cornag_&_Rolf_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Cornag_&_Rolf_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Cornag_&_Rolf_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Cornag_&_Rolf_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "DeepNorth & Hyman",
+    "set": "unbreakable_bonds",
+    "overall": 84,
+    "stats": {
+      "rep": 90,
+      "dip": 82,
+      "agg": 77,
+      "end": 81,
+      "tac": 89,
+      "act": 88
+    },
+    "versions": {
+      "common": "unbreakable_bonds/DeepNorth_&_Hyman_common.png",
+      "rainbow_rare": "unbreakable_bonds/DeepNorth_&_Hyman_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/DeepNorth_&_Hyman_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/DeepNorth_&_Hyman_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/DeepNorth_&_Hyman_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/DeepNorth_&_Hyman_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Doxxy & Timo",
+    "set": "unbreakable_bonds",
+    "overall": 88,
+    "stats": {
+      "rep": 90,
+      "dip": 90,
+      "agg": 75,
+      "end": 93,
+      "tac": 91,
+      "act": 89
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Doxxy_&_Timo_common.png",
+      "rainbow_rare": "unbreakable_bonds/Doxxy_&_Timo_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Doxxy_&_Timo_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Doxxy_&_Timo_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Doxxy_&_Timo_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Doxxy_&_Timo_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Hyman & Reflexi",
+    "set": "unbreakable_bonds",
+    "overall": 83,
+    "stats": {
+      "rep": 89,
+      "dip": 80,
+      "agg": 70,
+      "end": 85,
+      "tac": 89,
+      "act": 86
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Hyman_&_Reflexi_common.png",
+      "rainbow_rare": "unbreakable_bonds/Hyman_&_Reflexi_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Hyman_&_Reflexi_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Hyman_&_Reflexi_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Hyman_&_Reflexi_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Hyman_&_Reflexi_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Lausor & Matze",
+    "set": "unbreakable_bonds",
+    "overall": 80,
+    "stats": {
+      "rep": 86,
+      "dip": 79,
+      "agg": 83,
+      "end": 63,
+      "tac": 84,
+      "act": 83
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Lausor_&_Matze_common.png",
+      "rainbow_rare": "unbreakable_bonds/Lausor_&_Matze_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Lausor_&_Matze_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Lausor_&_Matze_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Lausor_&_Matze_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Lausor_&_Matze_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Nanix & unnamed",
+    "set": "unbreakable_bonds",
+    "overall": 85,
+    "stats": {
+      "rep": 90,
+      "dip": 93,
+      "agg": 70,
+      "end": 85,
+      "tac": 89,
+      "act": 85
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Nanix_&_unnamed_common.png",
+      "rainbow_rare": "unbreakable_bonds/Nanix_&_unnamed_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Nanix_&_unnamed_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Nanix_&_unnamed_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Nanix_&_unnamed_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Nanix_&_unnamed_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Nero & Matze",
+    "set": "unbreakable_bonds",
+    "overall": 88,
+    "stats": {
+      "rep": 95,
+      "dip": 88,
+      "agg": 96,
+      "end": 59,
+      "tac": 96,
+      "act": 95
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Nero_&_Matze_common.png",
+      "rainbow_rare": "unbreakable_bonds/Nero_&_Matze_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Nero_&_Matze_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Nero_&_Matze_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Nero_&_Matze_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Nero_&_Matze_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Nero & Timothy",
+    "set": "unbreakable_bonds",
+    "overall": 90,
+    "stats": {
+      "rep": 95,
+      "dip": 97,
+      "agg": 96,
+      "end": 60,
+      "tac": 96,
+      "act": 95
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Nero_&_Timothy_common.png",
+      "rainbow_rare": "unbreakable_bonds/Nero_&_Timothy_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Nero_&_Timothy_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Nero_&_Timothy_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Nero_&_Timothy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Nero_&_Timothy_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Slippy & Bambi",
+    "set": "unbreakable_bonds",
+    "overall": 91,
+    "stats": {
+      "rep": 92,
+      "dip": 93,
+      "agg": 92,
+      "end": 81,
+      "tac": 90,
+      "act": 99
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Slippy_&_Bambi_common.png",
+      "rainbow_rare": "unbreakable_bonds/Slippy_&_Bambi_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Slippy_&_Bambi_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Slippy_&_Bambi_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Slippy_&_Bambi_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Slippy_&_Bambi_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Slippy & Peppy",
+    "set": "unbreakable_bonds",
+    "overall": 93,
+    "stats": {
+      "rep": 92,
+      "dip": 93,
+      "agg": 92,
+      "end": 86,
+      "tac": 96,
+      "act": 99
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Slippy_&_Peppy_common.png",
+      "rainbow_rare": "unbreakable_bonds/Slippy_&_Peppy_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Slippy_&_Peppy_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Slippy_&_Peppy_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Slippy_&_Peppy_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Slippy_&_Peppy_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Slippy & einlowbob",
+    "set": "unbreakable_bonds",
+    "overall": 92,
+    "stats": {
+      "rep": 92,
+      "dip": 95,
+      "agg": 92,
+      "end": 81,
+      "tac": 90,
+      "act": 99
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Slippy_&_einlowbob_common.png",
+      "rainbow_rare": "unbreakable_bonds/Slippy_&_einlowbob_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Slippy_&_einlowbob_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Slippy_&_einlowbob_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Slippy_&_einlowbob_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Slippy_&_einlowbob_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "Timo & Mijhi",
+    "set": "unbreakable_bonds",
+    "overall": 90,
+    "stats": {
+      "rep": 92,
+      "dip": 90,
+      "agg": 74,
+      "end": 93,
+      "tac": 93,
+      "act": 97
+    },
+    "versions": {
+      "common": "unbreakable_bonds/Timo_&_Mijhi_common.png",
+      "rainbow_rare": "unbreakable_bonds/Timo_&_Mijhi_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/Timo_&_Mijhi_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/Timo_&_Mijhi_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/Timo_&_Mijhi_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/Timo_&_Mijhi_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "klk & Stressor",
+    "set": "unbreakable_bonds",
+    "overall": 92,
+    "stats": {
+      "rep": 97,
+      "dip": 88,
+      "agg": 95,
+      "end": 96,
+      "tac": 92,
+      "act": 84
+    },
+    "versions": {
+      "common": "unbreakable_bonds/klk_&_Stressor_common.png",
+      "rainbow_rare": "unbreakable_bonds/klk_&_Stressor_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/klk_&_Stressor_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/klk_&_Stressor_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/klk_&_Stressor_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/klk_&_Stressor_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "koerkii & Matze",
+    "set": "unbreakable_bonds",
+    "overall": 83,
+    "stats": {
+      "rep": 91,
+      "dip": 81,
+      "agg": 92,
+      "end": 51,
+      "tac": 93,
+      "act": 90
+    },
+    "versions": {
+      "common": "unbreakable_bonds/koerkii_&_Matze_common.png",
+      "rainbow_rare": "unbreakable_bonds/koerkii_&_Matze_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/koerkii_&_Matze_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/koerkii_&_Matze_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/koerkii_&_Matze_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/koerkii_&_Matze_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "körkii & Mjoellnir",
+    "set": "unbreakable_bonds",
+    "overall": 88,
+    "stats": {
+      "rep": 91,
+      "dip": 83,
+      "agg": 92,
+      "end": 82,
+      "tac": 93,
+      "act": 90
+    },
+    "versions": {
+      "common": "unbreakable_bonds/körkii_&_Mjoellnir_common.png",
+      "rainbow_rare": "unbreakable_bonds/körkii_&_Mjoellnir_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/körkii_&_Mjoellnir_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/körkii_&_Mjoellnir_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/körkii_&_Mjoellnir_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/körkii_&_Mjoellnir_semi_rare_holo.gif"
+    }
+  },
+  {
+    "name": "unnamed & einlowbob",
+    "set": "unbreakable_bonds",
+    "overall": 90,
+    "stats": {
+      "rep": 90,
+      "dip": 95,
+      "agg": 75,
+      "end": 97,
+      "tac": 89,
+      "act": 96
+    },
+    "versions": {
+      "common": "unbreakable_bonds/unnamed_&_einlowbob_common.png",
+      "rainbow_rare": "unbreakable_bonds/unnamed_&_einlowbob_rainbow_rare.png",
+      "semi_rare": "unbreakable_bonds/unnamed_&_einlowbob_semi_rare.png",
+      "common_holo": "unbreakable_bonds-holo/unnamed_&_einlowbob_common_holo.gif",
+      "rainbow_rare_holo": "unbreakable_bonds-holo/unnamed_&_einlowbob_rainbow_rare_holo.gif",
+      "semi_rare_holo": "unbreakable_bonds-holo/unnamed_&_einlowbob_semi_rare_holo.gif"
+    }
+  }
+]

@@ -61,6 +61,19 @@
       <button id="cardsReset">Alle auf pr0data zurücksetzen</button>
     </div>
     <div id="cardList"></div>
+
+    <div class="group" id="repoGroup">
+      <h2>Karten-Repo <span id="repoInfo" class="muted"></span></h2>
+      <p class="note">Bilder kommen aus dem Karten-Repo (Codeberg), Karten und Grundwerte aus unserer cards.json.
+        Neue Bilder hier einer Karte zuordnen oder als neue Karte anlegen.</p>
+      <div class="newacc">
+        <button id="repoReload">Karten neu laden</button>
+        <select id="repoFolder"><option value="">Alle Ordner</option></select>
+        <span id="repoCount" class="muted"></span>
+      </div>
+      <div id="repoGrid" class="repo-grid"></div>
+      <div id="repoEditor"></div>
+    </div>
   </section>
 
   <section id="assets">
