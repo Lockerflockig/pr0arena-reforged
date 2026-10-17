@@ -783,3 +783,56 @@ test('Tastenkürzel: Enter bestätigt Starthand und kontert, Zahl greift mit der
     await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
   }
 })
+
+test('Profil: Hintergrund wählen, Emote-Plätze belegen (Anzahl aus dem Dev-Panel), Auswahl im Spiel', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const put = (id: string, kind: string, name: string) =>
+    request.put(`http://localhost:18080/dev/api/cardbacks/catalog/${id}`, {
+      headers: admin,
+      data: { id, kind, name, image: '/cardbacks/jupiter.webp', unlock: { kind: 'default' }, active: true, order: 0, dim: 50 },
+    })
+  for (const [id, name] of [['e2e_s1', 'Slot1'], ['e2e_s2', 'Slot2'], ['e2e_s3', 'Slot3']]) expect((await put(id, 'emote', name)).status()).toBe(200)
+  // Hintergrund zum Auswählen (von Hand vergeben)
+  await request.put('http://localhost:18080/dev/api/cardbacks/catalog/e2e_bg2', {
+    headers: admin,
+    data: { id: 'e2e_bg2', kind: 'background', name: 'Profil-BG', image: '/cardbacks/jupiter.webp', unlock: { kind: 'manual' }, active: true, order: 0, dim: 30 },
+  })
+  await request.post('http://localhost:18080/dev/api/cardbacks/players/1001/grant', { headers: admin, data: { id: 'e2e_bg2' } })
+  expect((await request.put('http://localhost:18080/dev/api/cardbacks/emote-slots', { headers: admin, data: { count: 2 } })).status()).toBe(200)
+  try {
+    await login(page, 1001)
+    await page.getByRole('button', { name: 'Testspieler1' }).click()
+    // Hintergrund
+    await page.getByRole('button', { name: 'Profil-BG' }).click()
+    await expect(page.getByRole('button', { name: 'Profil-BG' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.live-bg')).toHaveAttribute('style', /jupiter\.webp/)
+    // Plätze: 2 von 2 (ohne eigene Wahl die ersten Emotes); einen raus, Slot3 rein
+    const heading = page.getByRole('heading', { name: /Emotes im Spiel/ })
+    await expect(heading).toContainText('2 / 2')
+    const slots = page.locator('.picks.slots .pick-item:not(.empty)')
+    const first = (await slots.first().getAttribute('title'))!.replace(' entfernen', '')
+    await slots.first().click()
+    await expect(heading).toContainText('1 / 2')
+    await page.getByRole('button', { name: 'Slot3 hinzufügen' }).click()
+    await expect(heading).toContainText('2 / 2')
+    // voll → weitere gesperrt
+    await expect(page.getByRole('button', { name: `${first} hinzufügen` })).toBeDisabled()
+
+    // Spiel: Auswahl zeigt genau die Plätze, in dieser Reihenfolge
+    await page.getByRole('button', { name: '← Lobby' }).click()
+    await page.getByRole('button', { name: 'KI', exact: true }).click()
+    await page.getByRole('button', { name: 'Classic spielen' }).click()
+    await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Emote zeigen' }).click()
+    const items = page.getByRole('menuitem')
+    await expect(items).toHaveCount(2)
+    await expect(items.last()).toHaveAttribute('title', 'Slot3')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Aufgeben' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
+  } finally {
+    await request.put('http://localhost:18080/dev/api/cardbacks/emote-slots', { headers: admin, data: { count: 6 } })
+  }
+})

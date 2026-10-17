@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Profil: Hintergrund und Emote-Plätze; Tastenkürzel, Passwort-Wiederholung
+
+**Ergebnis:**
+- **Profil → Aussehen:** Hintergrund wählen (eigene + Standard) und **Emote-Plätze** belegen: Antippen nimmt ein Emote raus bzw. legt es hinten rein; die Reihenfolge ist die Reihenfolge in der Auswahl im Spiel. Ohne eigene Wahl die ersten eigenen Emotes. „Mehr im Shop →“.
+- **Dev-Panel → Shop → „Emotes im Spiel“:** Anzahl der Plätze (1–24, Standard 6). Weniger Plätze → zu viele werden im Spiel abgeschnitten.
+- **Tastenkürzel:** Enter auf der gewählten Karte kontert (vorher: Karte wieder abgewählt); Starthand mit Enter bestätigen.
+- **Neues Passwort zweimal** beim Erstellen und Ändern; „Animationen“ und „Aktuelle Werte“ immer an.
+- Tests: Unit (Plätze: Reihenfolge, Grenze, Besitz, Rückfall), E2E (Profil-Aussehen, Plätze im Spiel, Tastenkürzel, Passwort-Wiederholung).
+
+---
+
 ## Profilseite, kurze Einstellungen, Datenschutz als Dialog
 
 **Ergebnis:**

@@ -24,12 +24,19 @@ export const useCardBackStore = defineStore('cardbacks', () => {
   const busy = ref(false)
   /** Gewählter Hintergrund (`null` = der aus „Assets“) */
   const background = ref<EquippedBackground | null>(null)
+  /** Emotes in der Auswahl im Spiel (IDs, Reihenfolge = Plätze) und wie viele Plätze es gibt */
+  const emoteSlots = ref<string[]>([])
+  const emoteSlotCount = ref(6)
 
   /** Nur Kartenrückseiten (der Katalog enthält auch Hintergründe) */
   const cardBacks = computed(() => (backs.value ?? []).filter((b) => b.kind === 'card_back'))
   const owned = computed(() => cardBacks.value.filter((b) => b.owned))
   /** Emotes, die der Spieler zeigen darf */
   const emotes = computed(() => (backs.value ?? []).filter((b) => b.kind === 'emote' && b.owned))
+  /** Emotes in den Plätzen (Auswahl im Spiel) */
+  const slotEmotes = computed(() => emoteSlots.value.flatMap((id) => emotes.value.filter((e) => e.id === id)))
+  /** Hintergründe im Besitz */
+  const backgrounds = computed(() => (backs.value ?? []).filter((b) => b.kind === 'background' && b.owned))
 
   /** Rückseite, mit der ein Deck spielt (nur besessene zählen – wie im Server) */
   function backFor(deckId: number | null): CardBackView | null {
@@ -45,6 +52,8 @@ export const useCardBackStore = defineStore('cardbacks', () => {
     deckBacks.value = msg.deck_backs
     defaultBack.value = msg.default_back
     background.value = msg.background
+    emoteSlots.value = msg.emote_slots
+    emoteSlotCount.value = msg.emote_slot_count
     busy.value = false
   }
 
@@ -56,5 +65,5 @@ export const useCardBackStore = defineStore('cardbacks', () => {
     return { earned: msg.earned, unlocked: msg.unlocked }
   }
 
-  return { coins, backs, rules, deckBacks, defaultBack, open, busy, background, cardBacks, owned, emotes, backFor, onCardBacks, onRewards }
+  return { coins, backs, rules, deckBacks, defaultBack, open, busy, background, emoteSlots, emoteSlotCount, cardBacks, owned, emotes, slotEmotes, backgrounds, backFor, onCardBacks, onRewards }
 })

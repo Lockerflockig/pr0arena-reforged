@@ -67,6 +67,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/integrity/links/:user_id", get(integrity_links))
         .route("/dev/api/cardbacks", get(cardbacks_overview))
         .route("/dev/api/cardbacks/rules", put(cardbacks_rules))
+        .route("/dev/api/cardbacks/emote-slots", put(cardbacks_emote_slots))
         .route("/dev/api/cardbacks/catalog/:id", put(cardbacks_upsert).delete(cardbacks_delete))
         .route("/dev/api/cardbacks/players/:user_id", get(cardbacks_player))
         .route("/dev/api/cardbacks/players/:user_id/grant", post(cardbacks_grant))
@@ -1222,7 +1223,13 @@ async fn cardbacks_overview(State(app): State<Arc<App>>, headers: HeaderMap) -> 
         images.extend(uploaded.into_iter().filter(|f| f.kind == crate::assets::Kind::Image).map(|f| format!("/live/files/{}", f.name)));
     }
     let modes: Vec<&str> = app.hub.settings.get().modes().iter().map(|m| m.id).collect();
-    let body = json!({ "catalog": cb.catalog(), "coin_rules": cb.coin_rules(), "images": images, "modes": modes });
+    let body = json!({
+        "catalog": cb.catalog(),
+        "coin_rules": cb.coin_rules(),
+        "emote_slots": cb.emote_slot_count(),
+        "images": images,
+        "modes": modes,
+    });
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
@@ -1247,6 +1254,30 @@ async fn cardbacks_rules(State(app): State<Arc<App>>, headers: HeaderMap, Json(r
             Json(json!({ "ok": true })).into_response()
         }
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+#[derive(Deserialize)]
+struct EmoteSlotsReq {
+    count: u32,
+}
+
+/// Wie viele Emotes jeder im Spiel zur Auswahl hat
+async fn cardbacks_emote_slots(State(app): State<Arc<App>>, headers: HeaderMap, Json(req): Json<EmoteSlotsReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let old = app.hub.cardbacks.emote_slot_count();
+    match app.hub.cardbacks.set_emote_slot_count(req.count) {
+        Ok(()) => {
+            if old != req.count {
+                let line = format!("Emote-Plätze: {old} → {}", req.count);
+                app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "emote_slots": req.count }));
+            }
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => cardback_error(e),
     }
 }
 

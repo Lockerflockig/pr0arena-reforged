@@ -119,6 +119,9 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Upload: PNG, JPG, WebP, GIF (animiert), AVIF.
 
 ### Emotes
+- [ ] Profil → Aussehen: Emotes in die Plätze legen/herausnehmen, Reihenfolge = Auswahl im Spiel; volle Plätze sperren weitere.
+- [ ] Dev-Panel → Shop → „Emotes im Spiel“: Plätze ändern (z.B. 2) → Profil und Spiel zeigen höchstens so viele.
+- [ ] Profil → Aussehen: Hintergrund wechseln und „Standard“.
 - [ ] Sprechblasen-Symbol oben rechts im Spiel → Auswahl, Emote erscheint am linken Rand (eigene unten, Gegner oben), bei Zuschauern auch.
 - [ ] Mehrfach schnell klicken → höchstens eins alle 3 s.
 - [ ] 🔈 auf der Gegnerleiste stummschaltet nur für dieses Spiel; Einstellung „Emotes“ aus → kein Knopf, keine fremden Emotes.

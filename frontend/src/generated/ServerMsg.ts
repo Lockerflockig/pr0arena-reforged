@@ -77,7 +77,15 @@ default_back: string,
 /**
  * Gewählter Hintergrund; fehlt → Hintergrund aus `assets`
  */
-background: EquippedBackground | null, } | { "type": "rewards", earned: number, coins: number, unlocked: Array<CardBackView>, } | { "type": "prefs", prefs: PlayerPrefs, } | { "type": "deck_check", deck_id: number, problem?: UserError, } | { "type": "deck", deck: DeckDetail, } | { "type": "deck_saved", deck_id: number, } | { "type": "deck_deleted", deck_id: number, } | { "type": "error", code: string, message: string, params?: { [key in string]: string }, 
+background: EquippedBackground | null, 
+/**
+ * Emotes in der Auswahl im Spiel (IDs, Reihenfolge = Plätze)
+ */
+emote_slots: Array<string>, 
+/**
+ * So viele Plätze hat jeder (Dev-Panel)
+ */
+emote_slot_count: number, } | { "type": "rewards", earned: number, coins: number, unlocked: Array<CardBackView>, } | { "type": "prefs", prefs: PlayerPrefs, } | { "type": "deck_check", deck_id: number, problem?: UserError, } | { "type": "deck", deck: DeckDetail, } | { "type": "deck_saved", deck_id: number, } | { "type": "deck_deleted", deck_id: number, } | { "type": "error", code: string, message: string, params?: { [key in string]: string }, 
 /**
  * Ursache, z.B. warum ein Spiel nicht starten konnte
  */

@@ -286,8 +286,8 @@ const endClass = computed(() => {
           </button>
           <div v-if="emotePicker" class="emote-picker panel pop-in" role="menu">
             <p v-if="cardBacks.backs === null" class="muted small">{{ t('common.loading') }}</p>
-            <p v-else-if="!cardBacks.emotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
-            <button v-for="e in cardBacks.emotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
+            <p v-else-if="!cardBacks.slotEmotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
+            <button v-for="e in cardBacks.slotEmotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
               <img :src="e.image" :alt="e.name" />
             </button>
           </div>

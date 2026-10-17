@@ -1299,6 +1299,20 @@ function renderCoinRules() {
   )
 }
 
+function renderEmoteSlots() {
+  const count = numInput(cbData.emote_slots, 1, 24)
+  const save = button('Speichern', async () => {
+    try {
+      await api('/cardbacks/emote-slots', { method: 'PUT', body: JSON.stringify({ count: Number(count.value) }) })
+      cbData.emote_slots = Number(count.value)
+      notify('Emote-Plätze gespeichert')
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }, 'primary')
+  document.getElementById('emoteSlots').replaceChildren(labeled('Plätze', count), save)
+}
+
 function select(options, value) {
   const s = el('select')
   for (const [v, label] of Object.entries(options)) s.append(el('option', { value: v, textContent: label, selected: v === value }))
@@ -1434,6 +1448,7 @@ async function loadCardBacks() {
   try {
     cbData = await api('/cardbacks', { method: 'GET' })
     renderCoinRules()
+    renderEmoteSlots()
     renderCatalog()
   } catch (e) {
     notify('Shop nicht ladbar: ' + e.message, true)

@@ -433,6 +433,8 @@ fn send_card_backs(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
         deck_backs: hub.cardbacks.deck_backs(user.id),
         default_back: hub.cardbacks.selected(user.id).map(|d| d.id).unwrap_or_default(),
         background: hub.cardbacks.background(user.id),
+        emote_slots: hub.cardbacks.emote_slots(user.id),
+        emote_slot_count: hub.cardbacks.emote_slot_count(),
     });
 }
 
@@ -510,6 +512,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
         ClientMsg::Emote { id } => hub.emote(user.id, &id),
+        ClientMsg::SetEmoteSlots { ids } => {
+            hub.cardbacks.set_emote_slots(user.id, &ids).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
+        }
         ClientMsg::GetProfile => {
             out.send(profile(hub, user.id));
             Ok(())

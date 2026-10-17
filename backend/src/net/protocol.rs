@@ -121,6 +121,10 @@ pub enum ClientMsg {
     GetMyData,
     /// Löschung des Kontos beantragen (Meldung an die Admins) → `report_received`
     RequestDeletion,
+    /// Emotes für die Auswahl im Spiel festlegen (Profil) → `card_backs`
+    SetEmoteSlots {
+        ids: Vec<String>,
+    },
     /// Emote im laufenden Spiel zeigen (Gegner und Zuschauer sehen es) → `emote`
     Emote {
         id: String,
@@ -328,6 +332,10 @@ pub enum ServerMsg {
         default_back: String,
         /// Gewählter Hintergrund; fehlt → Hintergrund aus `assets`
         background: Option<EquippedBackground>,
+        /// Emotes in der Auswahl im Spiel (IDs, Reihenfolge = Plätze)
+        emote_slots: Vec<String>,
+        /// So viele Plätze hat jeder (Dev-Panel)
+        emote_slot_count: u32,
     },
     /// Nach einem Spiel: verdiente Münzen, neuer Stand, neu freigeschaltete Rückseiten
     Rewards {

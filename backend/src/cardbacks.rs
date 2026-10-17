@@ -235,6 +235,7 @@ CREATE TABLE IF NOT EXISTS owned (
 );
 CREATE TABLE IF NOT EXISTS selected (user_id INTEGER PRIMARY KEY, back_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS equipped (user_id INTEGER NOT NULL, kind TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (user_id, kind));
+CREATE TABLE IF NOT EXISTS emote_slots (user_id INTEGER NOT NULL, slot INTEGER NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY (user_id, slot));
 CREATE TABLE IF NOT EXISTS deck_backs (user_id INTEGER NOT NULL, deck_id INTEGER NOT NULL, back_id TEXT NOT NULL, PRIMARY KEY (user_id, deck_id));
 CREATE TABLE IF NOT EXISTS wallet (user_id INTEGER PRIMARY KEY, coins INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS ledger (
@@ -247,6 +248,10 @@ CREATE TABLE IF NOT EXISTS ledger (
 CREATE INDEX IF NOT EXISTS ledger_user ON ledger (user_id, at);
 CREATE TABLE IF NOT EXISTS stats (user_id INTEGER NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (user_id, key));
 ";
+
+/// Emote-Plätze im Spiel: Standard und Obergrenze (Dev-Panel)
+pub const DEFAULT_EMOTE_SLOTS: u32 = 6;
+pub const MAX_EMOTE_SLOTS: u32 = 24;
 
 /// Grund im Münzbuch für Spiel-Münzen (zählt fürs Tageslimit)
 const REASON_GAME: &str = "game";
@@ -441,6 +446,77 @@ impl CardBackStore {
     /// Aktive Rückseite mit dieser ID
     fn find_back(catalog: &[CardBackDef], id: &str) -> Option<CardBackDef> {
         catalog.iter().find(|d| d.id == id && d.active && d.kind == ItemKind::CardBack).cloned()
+    }
+
+    /// Wie viele Emotes ein Spieler im Spiel zur Auswahl hat (Dev-Panel)
+    pub fn emote_slot_count(&self) -> u32 {
+        self.lock()
+            .query_row("SELECT value FROM meta WHERE key = 'emote_slots'", [], |r| r.get::<_, String>(0))
+            .optional()
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(DEFAULT_EMOTE_SLOTS)
+    }
+
+    pub fn set_emote_slot_count(&self, count: u32) -> Result<(), CardBackError> {
+        if !(1..=MAX_EMOTE_SLOTS).contains(&count) {
+            return Err(CardBackError::Invalid(format!("Emote-Plätze: 1–{MAX_EMOTE_SLOTS}")));
+        }
+        self.lock().execute(
+            "INSERT INTO meta (key, value) VALUES ('emote_slots', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [count.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// Emotes in der Auswahl im Spiel (Reihenfolge = Plätze). Nur aktive, besessene; zu viele werden gekürzt.
+    /// Nichts gewählt → die ersten besessenen Emotes.
+    pub fn emote_slots(&self, user_id: i64) -> Vec<String> {
+        let max = self.emote_slot_count() as usize;
+        let db = self.lock();
+        let owned = Self::owned_in(&db, user_id);
+        let usable: Vec<CardBackDef> =
+            Self::catalog_in(&db).into_iter().filter(|d| d.kind == ItemKind::Emote && d.active && Self::has(d, &owned)).collect();
+        let read = || -> rusqlite::Result<Vec<String>> {
+            let mut stmt = db.prepare("SELECT item_id FROM emote_slots WHERE user_id = ?1 ORDER BY slot")?;
+            let rows = stmt.query_map([user_id], |r| r.get(0))?;
+            rows.collect()
+        };
+        let stored = read().unwrap_or_default();
+        let chosen: Vec<String> = if stored.is_empty() {
+            usable.iter().map(|d| d.id.clone()).collect()
+        } else {
+            stored.into_iter().filter(|id| usable.iter().any(|d| &d.id == id)).collect()
+        };
+        chosen.into_iter().take(max).collect()
+    }
+
+    /// Emote-Plätze setzen (Profil): nur eigene, aktive Emotes, keine doppelten, höchstens so viele wie Plätze
+    pub fn set_emote_slots(&self, user_id: i64, ids: &[String]) -> Result<(), CardBackError> {
+        let max = self.emote_slot_count() as usize;
+        if ids.len() > max {
+            return Err(CardBackError::Invalid(format!("Höchstens {max} Emotes")));
+        }
+        let mut db = self.lock();
+        let owned = Self::owned_in(&db, user_id);
+        let catalog = Self::catalog_in(&db);
+        for (i, id) in ids.iter().enumerate() {
+            if ids[..i].contains(id) {
+                return Err(CardBackError::Invalid("Emote doppelt".into()));
+            }
+            let def = catalog.iter().find(|d| &d.id == id && d.active && d.kind == ItemKind::Emote).ok_or(CardBackError::Unknown)?;
+            if !Self::has(def, &owned) {
+                return Err(CardBackError::NotOwned);
+            }
+        }
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM emote_slots WHERE user_id = ?1", [user_id])?;
+        for (slot, id) in ids.iter().enumerate() {
+            tx.execute("INSERT INTO emote_slots (user_id, slot, item_id) VALUES (?1, ?2, ?3)", params![user_id, slot as i64, id])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn coin_rules(&self) -> CoinRules {
@@ -1042,6 +1118,29 @@ mod tests {
         // die letzte Standard-Rückseite bleibt Pflicht, Hintergründe zählen nicht
         assert!(s.delete("nebel").unwrap());
         assert!(s.delete("standard").is_err());
+    }
+
+    #[test]
+    fn emote_slots_order_limit_and_fallback() {
+        let s = CardBackStore::open(None).unwrap();
+        let emote = |id: &str| CardBackDef { kind: ItemKind::Emote, ..background(id, Unlock::Default) };
+        for id in ["a", "b", "c"] {
+            s.upsert(&emote(id)).unwrap();
+        }
+        s.upsert(&CardBackDef { kind: ItemKind::Emote, ..background("teuer", Unlock::Shop { price: 99 }) }).unwrap();
+        // nichts gewählt → die ersten besessenen
+        assert_eq!(s.emote_slots(1), vec!["a", "b", "c"]);
+        s.set_emote_slots(1, &["c".into(), "a".into()]).unwrap();
+        assert_eq!(s.emote_slots(1), vec!["c", "a"], "Reihenfolge bleibt");
+        assert_eq!(s.set_emote_slots(1, &["teuer".into()]), Err(CardBackError::NotOwned));
+        assert!(s.set_emote_slots(1, &["a".into(), "a".into()]).is_err(), "doppelt");
+        assert_eq!(s.set_emote_slots(1, &["standard".into()]), Err(CardBackError::Unknown), "Rückseite ist kein Emote");
+        // Plätze verkleinern → gekürzt; zu viele setzen → abgelehnt
+        s.set_emote_slot_count(1).unwrap();
+        assert_eq!(s.emote_slots(1), vec!["c"]);
+        assert!(s.set_emote_slots(1, &["a".into(), "b".into()]).is_err());
+        assert!(s.set_emote_slot_count(0).is_err());
+        assert!(s.set_emote_slot_count(MAX_EMOTE_SLOTS + 1).is_err());
     }
 
     #[test]

@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { useLobbyStore } from '../stores/lobby'
 import { useProfileStore } from '../stores/profile'
+import { useCardBackStore } from '../stores/cardbacks'
 import { logout, send } from '../services/connection'
 import { askConfirm } from '../utils/confirm'
 import { useBackButton } from '../utils/backButton'
@@ -13,8 +14,29 @@ import { t } from '../i18n'
 const session = useSessionStore()
 const lobby = useLobbyStore()
 const profile = useProfileStore()
+const cardBacks = useCardBackStore()
 
-onMounted(() => send({ type: 'get_profile' }))
+onMounted(() => {
+  send({ type: 'get_profile' })
+  send({ type: 'get_card_backs' })
+})
+
+// ---------- Aussehen: Hintergrund und Emote-Plätze ----------
+function useBackground(id: string | null) {
+  if (cardBacks.busy || (cardBacks.background?.id ?? null) === id) return
+  if (send({ type: 'set_background', id })) cardBacks.busy = true
+}
+const slotsFull = computed(() => cardBacks.emoteSlots.length >= cardBacks.emoteSlotCount)
+function setSlots(ids: string[]) {
+  if (send({ type: 'set_emote_slots', ids })) cardBacks.busy = true
+}
+/** Emote in einen Platz legen (hinten) oder aus den Plätzen nehmen */
+function toggleSlot(id: string) {
+  if (cardBacks.busy) return
+  const slots = cardBacks.emoteSlots
+  if (slots.includes(id)) setSlots(slots.filter((s) => s !== id))
+  else if (!slotsFull.value) setSlots([...slots, id])
+}
 
 const back = () => (lobby.page = 'main')
 useBackButton(
@@ -126,6 +148,65 @@ async function requestDeletion() {
     </section>
 
     <section class="panel">
+      <h2>{{ t('profile.look') }}</h2>
+      <p v-if="cardBacks.backs === null" class="muted">{{ t('common.loading') }}</p>
+      <template v-else>
+        <h3>{{ t('cardbacks.catBackgrounds') }}</h3>
+        <div class="picks wide">
+          <button class="pick-item" :class="{ on: !cardBacks.background }" :aria-pressed="!cardBacks.background" @click="useBackground(null)">
+            <span class="plain">{{ t('cardbacks.bgNone') }}</span>
+          </button>
+          <button
+            v-for="b in cardBacks.backgrounds"
+            :key="b.id"
+            class="pick-item"
+            :class="{ on: cardBacks.background?.id === b.id }"
+            :aria-pressed="cardBacks.background?.id === b.id"
+            :title="b.name"
+            @click="useBackground(b.id)"
+          >
+            <img :src="b.image" :alt="b.name" />
+          </button>
+        </div>
+
+        <h3>
+          {{ t('profile.emoteSlots') }}
+          <span class="muted">{{ cardBacks.emoteSlots.length }} / {{ cardBacks.emoteSlotCount }}</span>
+        </h3>
+        <p class="muted small">{{ t('profile.emoteSlotsHint') }}</p>
+        <div class="picks slots">
+          <button
+            v-for="(e, i) in cardBacks.slotEmotes"
+            :key="e.id"
+            class="pick-item on"
+            :title="t('profile.emoteRemove', { name: e.name })"
+            :aria-label="t('profile.emoteRemove', { name: e.name })"
+            @click="toggleSlot(e.id)"
+          >
+            <img :src="e.image" :alt="e.name" />
+            <span class="num">{{ i + 1 }}</span>
+          </button>
+          <span v-for="n in Math.max(0, cardBacks.emoteSlotCount - cardBacks.slotEmotes.length)" :key="'leer' + n" class="pick-item empty" />
+        </div>
+        <div v-if="cardBacks.emotes.length" class="picks">
+          <button
+            v-for="e in cardBacks.emotes.filter((x) => !cardBacks.emoteSlots.includes(x.id))"
+            :key="e.id"
+            class="pick-item"
+            :disabled="slotsFull"
+            :title="t('profile.emoteAdd', { name: e.name })"
+            :aria-label="t('profile.emoteAdd', { name: e.name })"
+            @click="toggleSlot(e.id)"
+          >
+            <img :src="e.image" :alt="e.name" />
+          </button>
+        </div>
+        <p v-else class="muted small">{{ t('game.noEmotes') }}</p>
+        <button class="ghost shop" @click="cardBacks.open = true">{{ t('profile.toShop') }}</button>
+      </template>
+    </section>
+
+    <section class="panel">
       <h2>{{ t('common.settings') }}</h2>
       <SettingsDialog inline />
     </section>
@@ -224,6 +305,62 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+h3 {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 4px 0 0;
+}
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pick-item {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.pick-item.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.pick-item.empty {
+  border-style: dashed;
+  opacity: 0.5;
+}
+.pick-item img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.pick-item .num {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 0.7rem;
+  color: var(--accent);
+}
+.wide .pick-item {
+  width: 112px;
+}
+.wide .pick-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.plain {
+  font-size: 0.85rem;
+}
+.shop {
+  align-self: flex-start;
 }
 .mismatch {
   flex-basis: 100%;
