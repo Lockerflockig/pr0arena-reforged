@@ -609,11 +609,9 @@ impl CardBackStore {
     pub fn background(&self, user_id: i64) -> Option<EquippedBackground> {
         let db = self.lock();
         let stored: Option<String> = db
-            .query_row(
-                "SELECT item_id FROM equipped WHERE user_id = ?1 AND kind = ?2",
-                params![user_id, ItemKind::Background.key()],
-                |r| r.get(0),
-            )
+            .query_row("SELECT item_id FROM equipped WHERE user_id = ?1 AND kind = ?2", params![user_id, ItemKind::Background.key()], |r| {
+                r.get(0)
+            })
             .optional()
             .ok()
             .flatten();

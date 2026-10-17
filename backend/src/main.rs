@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use pr0_arena::api::Pr0DataClient;
 use pr0_arena::auth::JwtValidator;
-use pr0_arena::config::{Config, Secrets};
 use pr0_arena::card_repo::CardRepo;
+use pr0_arena::config::{Config, Secrets};
 use pr0_arena::data::{Combined, DataSource, Pr0Data};
 use pr0_arena::hub::Hub;
 use pr0_arena::session::SessionSigner;
@@ -43,7 +43,7 @@ async fn main() {
     dotenvy::dotenv().ok();
     tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into())).init();
 
-    let cfg = Config::from_env().unwrap_or_else(|e| fail(e));
+    let mut cfg = Config::from_env().unwrap_or_else(|e| fail(e));
     let secrets = Secrets::from_files().unwrap_or_else(|e| fail(e));
     let settings_file = std::env::var("SETTINGS_FILE").unwrap_or_else(|_| "settings.toml".into());
     let mut settings = SettingsStore::new(Some(&settings_file)).unwrap_or_else(|e| fail(e));
@@ -54,15 +54,28 @@ async fn main() {
     }
     let settings = Arc::new(settings);
 
-    let pr0data: Arc<dyn DataSource> = Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
+    let pr0data: Arc<dyn DataSource> =
+        Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
     // Karten-Repo für eigene Konten (Name + Passwort); ohne CARDS_DIR nur pr0data-Login
-    let own = cfg.cards_dir.as_deref().map(|dir| {
-        let repo = CardRepo::load(std::path::Path::new(dir)).unwrap_or_else(|e| fail(e));
-        tracing::info!("Karten-Repo {dir}: {} Karten-Versionen – eigene Konten an", repo.len());
-        Arc::new(repo)
-    });
+    // Ohne lesbares cards.json läuft der Server trotzdem – nur eben ohne eigene Konten
+    let own = match cfg.cards_dir.as_deref() {
+        Some(dir) => match CardRepo::load(std::path::Path::new(dir)) {
+            Ok(repo) => {
+                tracing::info!("Karten-Repo {dir}: {} Karten-Versionen – eigene Konten an", repo.len());
+                Some(Arc::new(repo))
+            }
+            Err(e) => {
+                tracing::error!("{e} – eigene Konten aus");
+                None
+            }
+        },
+        None => {
+            tracing::info!("CARDS_DIR nicht gesetzt – eigene Konten aus, nur pr0data-Login");
+            None
+        }
+    };
     if own.is_none() {
-        tracing::info!("CARDS_DIR nicht gesetzt – eigene Konten aus, nur pr0data-Login");
+        cfg.cards_dir = None;
     }
     let data: Arc<dyn DataSource> = Arc::new(Combined { pr0data, own });
 

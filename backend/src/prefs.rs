@@ -83,7 +83,8 @@ impl PrefsStore {
     pub fn seen(&self) -> rusqlite::Result<Vec<SeenPlayer>> {
         let db = self.db.lock().expect("Prefs-DB vergiftet");
         let mut stmt = db.prepare("SELECT user_id, name, first_seen, last_seen FROM players ORDER BY last_seen DESC")?;
-        let rows = stmt.query_map([], |r| Ok(SeenPlayer { user_id: r.get(0)?, name: r.get(1)?, first_seen: r.get(2)?, last_seen: r.get(3)? }))?;
+        let rows =
+            stmt.query_map([], |r| Ok(SeenPlayer { user_id: r.get(0)?, name: r.get(1)?, first_seen: r.get(2)?, last_seen: r.get(3)? }))?;
         rows.collect()
     }
 }
@@ -113,7 +114,10 @@ mod tests {
     fn touch_keeps_first_seen_and_updates_name() {
         let s = PrefsStore::open(None).unwrap();
         s.touch(7, "Alt").unwrap();
-        s.db.lock().unwrap().execute("UPDATE players SET first_seen = '2020-01-01 00:00:00', last_seen = '2020-01-01 00:00:00'", []).unwrap();
+        s.db.lock()
+            .unwrap()
+            .execute("UPDATE players SET first_seen = '2020-01-01 00:00:00', last_seen = '2020-01-01 00:00:00'", [])
+            .unwrap();
         s.touch(7, "Neu").unwrap();
         s.touch(8, "Zweiter").unwrap();
         let seen = s.seen().unwrap();

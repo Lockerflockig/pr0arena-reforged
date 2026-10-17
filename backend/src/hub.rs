@@ -788,7 +788,10 @@ impl Hub {
         if let [a, b] = humans.as_slice() {
             self.check_linked_players(&game_id, a, b);
         }
-        st.games.insert(game_id, GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans, started: Instant::now() });
+        st.games.insert(
+            game_id,
+            GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans, started: Instant::now() },
+        );
         self.broadcast_lobby(&st);
     }
 

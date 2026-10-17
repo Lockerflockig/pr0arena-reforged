@@ -970,7 +970,12 @@ async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, 
     let hub = app.hub.clone();
     match tokio::task::spawn_blocking(move || hub.player_accounts.reset_password(id)).await {
         Ok(Ok((name, password))) => {
-            app.hub.changelog.record(&me.username, "games", vec![format!("Passwort zurückgesetzt: {name} ({id})")], json!({ "user_id": id }));
+            app.hub.changelog.record(
+                &me.username,
+                "games",
+                vec![format!("Passwort zurückgesetzt: {name} ({id})")],
+                json!({ "user_id": id }),
+            );
             ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "name": name, "password": password }))).into_response()
         }
         Ok(Err(crate::player_accounts::PlayerAccountError::Unknown)) => error(StatusCode::NOT_FOUND, "Konto gibt es nicht"),
@@ -989,7 +994,8 @@ fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
         players.insert(p.user_id, json!({ "user_id": p.user_id, "name": p.name, "first_seen": p.first_seen, "last_seen": p.last_seen }));
     }
     let games = hub.results.last_games().unwrap_or_default();
-    let flags: std::collections::HashMap<i64, String> = hub.integrity.flags().unwrap_or_default().into_iter().map(|f| (f.user_id, f.reason)).collect();
+    let flags: std::collections::HashMap<i64, String> =
+        hub.integrity.flags().unwrap_or_default().into_iter().map(|f| (f.user_id, f.reason)).collect();
     let online = hub.online();
     let coins = hub.cardbacks.all_coins().unwrap_or_default();
     let mut list: Vec<Value> = players

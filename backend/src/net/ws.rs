@@ -140,7 +140,11 @@ async fn own_login(app: &App, name: String, password: String, register: bool, ip
     }
     let hub = app.hub.clone();
     let result = tokio::task::spawn_blocking(move || {
-        if register { hub.player_accounts.register(&name, &password, ip.as_deref()) } else { hub.player_accounts.login(&name, &password, ip.as_deref()) }
+        if register {
+            hub.player_accounts.register(&name, &password, ip.as_deref())
+        } else {
+            hub.player_accounts.login(&name, &password, ip.as_deref())
+        }
     })
     .await
     .map_err(|_| UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen"))?;

@@ -3,8 +3,8 @@ pub mod api;
 pub mod assets;
 pub mod auth;
 pub mod bots;
-pub mod card_repo;
 pub mod card_layouts;
+pub mod card_repo;
 pub mod cardbacks;
 pub mod cards;
 pub mod changelog;
@@ -185,5 +185,9 @@ async fn admin_end(
     if !is_admin(&app, &headers) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    if app.hub.end_game(&game_id, result.outcome()) { StatusCode::NO_CONTENT.into_response() } else { StatusCode::NOT_FOUND.into_response() }
+    if app.hub.end_game(&game_id, result.outcome()) {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
 }

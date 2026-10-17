@@ -91,7 +91,7 @@ fn hash(password: &str) -> String {
 
 fn check_password(password: &str) -> Result<(), PlayerAccountError> {
     let n = password.chars().count();
-    if n < MIN_PASSWORD || n > MAX_PASSWORD { Err(PlayerAccountError::PasswordTooShort) } else { Ok(()) }
+    if (MIN_PASSWORD..=MAX_PASSWORD).contains(&n) { Ok(()) } else { Err(PlayerAccountError::PasswordTooShort) }
 }
 
 /// Lesbares Einmal-Passwort (ohne verwechselbare Zeichen wie 0/O, 1/l)
