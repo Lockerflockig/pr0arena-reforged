@@ -20,6 +20,7 @@ import CardPreview from '../components/CardPreview.vue'
 import { t } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { playerName } from '../utils/players'
+import { pickSpot } from '../utils/emoteSpot'
 import { useReportStore } from '../stores/report'
 import { useCardBackStore } from '../stores/cardbacks'
 
@@ -34,21 +35,53 @@ function toggleEmotes() {
   emotePicker.value = !emotePicker.value
   if (emotePicker.value && cardBacks.backs === null) send({ type: 'get_card_backs' })
 }
-/** Zufall 0…1, fest je Emote (gleicher Schlüssel → gleiche Stelle, auch wenn neu berechnet wird) */
-function seeded(key: number, salt: number): number {
-  const x = Math.sin(key * 12.9898 + salt * 78.233) * 43758.5453
-  return x - Math.floor(x)
+/** Was ein Emote nicht verdecken soll: gespielte Karte, Fähigkeiten/Knöpfe, Hände, Spielerleisten, Rundenpanel */
+const EMOTE_AVOID = '.table .played, .actions > *, .hand > *, header.top > *, footer.bottom > *, .battle .side, .battle .drawer-toggle'
+const emoteStage = ref<HTMLElement | null>(null)
+/** Stelle je gezeigtem Emote (Mittelpunkt in px relativ zur Bühne, Verkleinerung), beim Erscheinen einmal ausgewürfelt */
+const emoteSpots = ref<Record<string, { x: number; y: number; scale: number }>>({})
+/** Ohne freie Stelle (v.a. am Handy) wird das Emote kleiner, bis es in eine Lücke passt */
+const EMOTE_SCALES = [1, 0.8, 0.65, 0.5]
+const spotKey = (seat: number, key: number) => `${seat}-${key}`
+function placeEmote(seat: number, key: number) {
+  const stage = emoteStage.value
+  if (!stage?.parentElement) return
+  const area = stage.getBoundingClientRect()
+  const obstacles = [...stage.parentElement.querySelectorAll(EMOTE_AVOID)]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0)
+    .map((r) => ({ left: r.left - area.left, top: r.top - area.top, width: r.width, height: r.height }))
+  const full = area.width < 760 ? { width: 110, height: 125 } : { width: 145, height: 160 }
+  // Gegner eher oben, eigene eher unten; Bänder überlappen, damit sich meist eine freie Stelle findet
+  const band: [number, number] = seat === game.opp ? [0.08, 0.6] : [0.3, 0.92]
+  let best: { x: number; y: number; cover: number; scale: number } | null = null
+  for (const scale of EMOTE_SCALES) {
+    const spot = pickSpot(area, band, { width: full.width * scale, height: full.height * scale }, obstacles)
+    if (!best || spot.cover < best.cover) best = { ...spot, scale }
+    if (spot.cover === 0) break
+  }
+  if (best) emoteSpots.value[spotKey(seat, key)] = { x: best.x, y: best.y, scale: best.scale }
 }
-/** Gezeigte Emotes an einer zufälligen Stelle um die Mitte: Gegner obere, eigene (bzw. Platz 1 für Zuschauer) untere Hälfte */
+watch(
+  () => game.emotes.map((e) => e?.key ?? null),
+  (keys, old) => {
+    keys.forEach((key, seat) => key !== null && key !== old?.[seat] && placeEmote(seat, key))
+    // alte Stellen vergessen
+    const live = new Set(keys.flatMap((key, seat) => (key === null ? [] : [spotKey(seat, key)])))
+    for (const k of Object.keys(emoteSpots.value)) if (!live.has(k)) delete emoteSpots.value[k]
+  },
+)
+/** Gezeigte Emotes an einer zufälligen freien Stelle um die Mitte */
 const emoteSlots = computed(() =>
   ([game.opp, game.me] as const).flatMap((seat) => {
     const emote = game.emotes[seat]
     const info = players.value[seat]
     if (!emote || !info) return []
-    const top = seat === game.opp
-    const x = 28 + seeded(emote.key, 1) * 44 // 28–72 % der Breite
-    const y = (top ? 24 : 40) + seeded(emote.key, 2) * 12 // Gegner 24–36 %, eigene 40–52 % der Höhe (zwischen den Händen)
-    return [{ seat, emote, name: playerName(info), style: { left: `${x}%`, top: `${y}%` } }]
+    const spot = emoteSpots.value[spotKey(seat, emote.key)]
+    const style = spot
+      ? { left: `${spot.x}px`, top: `${spot.y}px`, '--emote-scale': spot.scale }
+      : { left: '50%', top: '50%' }
+    return [{ seat, emote, name: playerName(info), style }]
   }),
 )
 function sendEmote(id: string) {
@@ -430,8 +463,8 @@ const endClass = computed(() => {
       </div>
     </footer>
 
-    <!-- Emotes: frei schwebend um die Mitte, klickt man durch (Gegner oben, eigene unten) -->
-    <div class="emote-stage" aria-live="polite">
+    <!-- Emotes: zufällige freie Stelle um die Mitte, klickt man durch (Gegner oben, eigene unten) -->
+    <div ref="emoteStage" class="emote-stage" aria-live="polite">
       <div v-for="s in emoteSlots" :key="s.seat + '-' + s.emote.key" class="emote-spot" :style="s.style">
         <div class="emote-show pop-in">
           <img :src="s.emote.image" :alt="s.emote.name" />
@@ -812,7 +845,7 @@ const endClass = computed(() => {
 /* Stelle kommt aus emoteSlots; zentriert über den Wrapper, weil die Einblend-Animation transform nutzt */
 .emote-spot {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(var(--emote-scale, 1));
 }
 .emote-show {
   opacity: 0.92;
