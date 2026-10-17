@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod api;
 pub mod assets;
 pub mod auth;
+pub mod avatars;
 pub mod bots;
 pub mod card_layouts;
 pub mod card_repo;
@@ -77,6 +78,17 @@ pub fn router(app: Arc<App>) -> Router {
             .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))),
         None => Router::new(),
     };
+    // eigene Profilbilder: Namen enthalten einen Zufallsteil → dauerhaft cachebar
+    let avatars = match app.hub.cfg.data_dir.as_deref().filter(|d| !d.is_empty()) {
+        Some(d) => Router::new()
+            .nest_service("/avatars", ServeDir::new(std::path::Path::new(d).join("avatars")))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))),
+        None => Router::new(),
+    };
     Router::new()
         .route("/ws", get(net::ws::handler))
         .route("/health", get(|| async { "OK" }))
@@ -91,6 +103,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(dev)
         .merge(live)
         .merge(cards)
+        .merge(avatars)
         .route("/live/patchnotes.json", get(live_patchnotes))
         .route("/live/card-layouts.json", get(live_card_layouts))
         .route("/api/export/matchresults", get(export_matchresults))

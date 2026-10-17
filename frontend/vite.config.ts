@@ -21,6 +21,8 @@ export default defineConfig({
       '/live': { target: (process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080').replace(/^ws/, 'http') },
       // Kartenbilder eigener Konten
       '/cards': { target: (process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080').replace(/^ws/, 'http') },
+      // eigene Profilbilder
+      '/avatars': { target: (process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080').replace(/^ws/, 'http') },
     },
   },
 })

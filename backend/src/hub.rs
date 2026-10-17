@@ -684,6 +684,20 @@ impl Hub {
     }
 
     /// Nachricht an einen User, wenn er verbunden ist
+    /// Profilbild, das gerade gilt (nur für angemeldete Spieler)
+    pub fn user_avatar(&self, user_id: i64) -> Option<String> {
+        self.lock().users.get(&user_id).map(|u| u.info.avatar.clone())
+    }
+
+    /// Neues Profilbild für Lobby und kommende Spiele
+    pub fn set_user_avatar(&self, user_id: i64, url: &str) {
+        let mut st = self.lock();
+        if let Some(u) = st.users.get_mut(&user_id) {
+            u.info.avatar = url.to_string();
+        }
+        self.broadcast_lobby(&st);
+    }
+
     pub fn send_to(&self, user_id: i64, msg: ServerMsg) {
         if let Some(c) = self.lock().users.get(&user_id).and_then(|u| u.conn.as_ref()) {
             c.send(msg);

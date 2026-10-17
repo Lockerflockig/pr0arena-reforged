@@ -125,6 +125,12 @@ pub enum ClientMsg {
     SetEmoteSlots {
         ids: Vec<String>,
     },
+    /// Eigenes Profilbild (Base64, im Browser schon verkleinert) → `avatar_changed`
+    SetAvatar {
+        data: String,
+    },
+    /// Eigenes Profilbild entfernen → `avatar_changed`
+    RemoveAvatar,
     /// Emote im laufenden Spiel zeigen (Gegner und Zuschauer sehen es) → `emote`
     Emote {
         id: String,
@@ -275,6 +281,10 @@ pub enum ServerMsg {
         #[ts(optional)]
         rank: Option<u32>,
         coins: i64,
+    },
+    /// Profilbild geändert (auch wenn ein Admin es entfernt hat); leer = keins
+    AvatarChanged {
+        avatar: String,
     },
     /// Passwort geändert: neue Sitzung für dieses Gerät
     PasswordChanged {

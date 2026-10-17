@@ -65,6 +65,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/players", get(players_list))
         .route("/dev/api/players/:id/reset-password", post(player_reset_password))
         .route("/dev/api/players/:id/export", get(player_export))
+        .route("/dev/api/players/:id/avatar", delete(player_remove_avatar))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -1097,6 +1098,22 @@ async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, 
     }
 }
 
+/// Eigenes Profilbild eines Spielers entfernen (z.B. unpassend); er bekommt wieder das ursprüngliche
+async fn player_remove_avatar(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match crate::avatars::remove(&app.hub, id) {
+        Ok(true) => {
+            app.hub.changelog.record(&me.username, "games", vec![format!("Profilbild entfernt: {id}")], json!({ "user_id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::NOT_FOUND, "Kein eigenes Profilbild"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 /// Datenauskunft (Art. 15/20 DSGVO): alles, was zu einem Spieler gespeichert ist, als JSON.
 /// Daten anderer Spieler (Namen in Verdachtsfällen) und interne Notizen bleiben draußen.
 async fn player_export(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
@@ -1138,6 +1155,7 @@ fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
             p["in_game"] = json!(online.get(&id).cloned().flatten());
             p["coins"] = json!(coins.get(&id).copied().unwrap_or(0));
             p["own_account"] = json!(crate::player_accounts::is_own(id));
+            p["avatar"] = json!(crate::avatars::url_of(hub, id));
             p
         })
         .collect();

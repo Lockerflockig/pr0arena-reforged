@@ -880,3 +880,55 @@ test('Karten-Repo: neues Bild als neue Karte und als Version einordnen, Zuordnun
   await page.getByRole('button', { name: 'Karten neu laden' }).click()
   await expect(page.locator('#repoCount')).toHaveText('1 nicht eingeordnet')
 })
+
+test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const name = 'e2e_av' + Date.now().toString(36)
+  const form = page.locator('form.form')
+  await page.goto('http://localhost:15173/')
+  await page.getByRole('tab', { name: 'Konto erstellen' }).click()
+  await form.getByLabel('Name').fill(name)
+  await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
+  await form.getByLabel('Passwort wiederholen').fill('geheim123')
+  await form.getByRole('button', { name: 'Konto erstellen' }).click()
+  await page.getByRole('button', { name: name }).click()
+
+  // 2 × 1 Pixel (rot/blau) – wird im Browser quadratisch und 256 × 256
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==', 'base64')
+  await page.locator('.who input[type=file]').setInputFiles({ name: 'ich.png', mimeType: 'image/png', buffer: png })
+  await expect(page.getByText('Profilbild gespeichert')).toBeVisible()
+  const img = page.locator('.who .avatar img')
+  await expect(img).toHaveAttribute('src', /^\/avatars\/\d+-[0-9a-f]+\.(webp|png)$/)
+  expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256)
+  // bleibt nach dem Neuladen
+  await page.reload()
+  await page.getByRole('button', { name: name }).click()
+  await expect(img).toHaveAttribute('src', /^\/avatars\//)
+
+  // Admin entfernt es
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-export', password: 'e2e-passwort-123', rights: ['games'] },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  const admin = await browser.newPage()
+  await admin.goto('http://localhost:18080/dev/login')
+  await admin.getByLabel('Name').fill('e2e-export')
+  await admin.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
+  await admin.getByRole('button', { name: 'Anmelden' }).click()
+  await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
+  await admin.locator('#playerSearch').fill(name)
+  const row = admin.locator('#playerList tbody tr')
+  await expect(row).toHaveCount(1)
+  await expect(row.locator('img.avatar')).toBeVisible()
+  if (process.env.SHOT_DIR) await admin.screenshot({ path: join(process.env.SHOT_DIR, 'dev-avatar.png') })
+  await row.getByRole('button', { name: 'Bild entfernen' }).click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click()
+  await expect(row.locator('img.avatar')).toHaveCount(0)
+  await admin.close()
+
+  // der Spieler sieht es sofort
+  await expect(img).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Profilbild hochladen' })).toBeVisible()
+})

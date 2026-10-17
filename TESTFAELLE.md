@@ -95,6 +95,8 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Neues Konto hat alle Karten in allen Versionen (Deck-Editor: Classic 29, Allstars 16, U1L 33, U6 Heroes 36, Unbreakable Bonds 19).
 
 ### Profil (Klick auf den eigenen Namen in der Lobby)
+- [ ] Profilbild hochladen (PNG/JPG/WebP/GIF bis 5 MB, z.B. ein Handyfoto) → quadratisch zugeschnitten, sofort oben im Profil, in der Lobby und beim Gegner im nächsten Spiel; bleibt nach Neuladen. „Bild ändern“ ersetzt es, „Bild entfernen“ → wieder das ursprüngliche (pr0data) bzw. der Anfangsbuchstabe.
+- [ ] Dev-Panel → Spieler: kleines Bild neben dem Namen; „Bild entfernen“ → der Spieler sieht es sofort ohne Neuladen.
 - [ ] Statistik stimmt mit Historie/Bestenliste überein (Spiele, Siege gegen Menschen/KI, Platz, Dunkle Materie).
 - [ ] Passwort ändern: falsches altes → Fehler; neues 2× gleich → „Passwort geändert“; dieses Gerät bleibt angemeldet, ein zweites Gerät wird abgemeldet.
 - [ ] Alle Einstellungen hier (Sprache, Ton, Rundenergebnis, Emotes, Karten vor Zuschauern verbergen) – „Übernehmen“ speichert, „Verwerfen“ setzt zurück.

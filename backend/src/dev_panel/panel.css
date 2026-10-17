@@ -196,3 +196,4 @@ table.cards input.dirty { border-color: var(--warn); }
 .repo-edit > img { width: 200px; aspect-ratio: 2 / 3; object-fit: contain; background: var(--bg); }
 .repo-edit .fields { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 280px; }
 .repo-edit .stats { display: grid; grid-template-columns: repeat(3, 90px); gap: 6px; }
+img.avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 6px; }

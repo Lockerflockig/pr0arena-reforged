@@ -9,6 +9,7 @@ import { logout, send } from '../services/connection'
 import { askConfirm } from '../utils/confirm'
 import { useBackButton } from '../utils/backButton'
 import SettingsDialog from '../components/SettingsDialog.vue'
+import { AVATAR_MAX_FILE, isOwnAvatar, prepareAvatar } from '../utils/avatar'
 import { t } from '../i18n'
 
 const session = useSessionStore()
@@ -20,6 +21,32 @@ onMounted(() => {
   send({ type: 'get_profile' })
   send({ type: 'get_card_backs' })
 })
+
+// ---------- Profilbild ----------
+const avatarInput = ref<HTMLInputElement | null>(null)
+const ownAvatar = computed(() => isOwnAvatar(session.user?.avatar))
+async function pickAvatar(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || profile.avatarBusy) return
+  if (!file.type.startsWith('image/') || file.size > AVATAR_MAX_FILE) {
+    session.notify(t('profile.avatarTooBig'), 'error')
+    return
+  }
+  profile.avatarBusy = true
+  try {
+    const data = await prepareAvatar(file)
+    if (!send({ type: 'set_avatar', data })) profile.avatarBusy = false
+  } catch {
+    profile.avatarBusy = false
+    session.notify(t('profile.avatarUnreadable'), 'error')
+  }
+}
+async function removeAvatar() {
+  if (profile.avatarBusy || !(await askConfirm(t('profile.avatarRemoveConfirm'), { ok: t('profile.avatarRemove'), danger: true }))) return
+  if (send({ type: 'remove_avatar' })) profile.avatarBusy = true
+}
 
 // ---------- Aussehen: Hintergrund und Emote-Plätze ----------
 function useBackground(id: string | null) {
@@ -108,6 +135,22 @@ async function requestDeletion() {
         <div class="muted small">
           {{ p?.own_account ? t('profile.ownAccount') : t('profile.pr0dataAccount') }}
           <template v-if="p?.created_at"> · {{ t('profile.since', { date: p.created_at.slice(0, 10) }) }}</template>
+        </div>
+        <div class="row avatar-actions">
+          <button class="ghost small" :disabled="profile.avatarBusy" @click="avatarInput?.click()">
+            {{ ownAvatar ? t('profile.avatarChange') : t('profile.avatarUpload') }}
+          </button>
+          <button v-if="ownAvatar" class="ghost small" :disabled="profile.avatarBusy" @click="removeAvatar">
+            {{ t('profile.avatarRemove') }}
+          </button>
+          <input
+            ref="avatarInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            hidden
+            :aria-label="t('profile.avatarUpload')"
+            @change="pickAvatar"
+          />
         </div>
       </div>
     </section>
@@ -266,6 +309,9 @@ h2 {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.avatar-actions {
+  margin-top: 6px;
 }
 .name {
   font-size: 1.2rem;

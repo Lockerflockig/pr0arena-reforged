@@ -950,6 +950,7 @@ function renderPlayers() {
       el('td', { className: 'mono', textContent: String(p.user_id) }),
       el('td', {},
         el('span', { className: 'dot' + (p.in_game ? ' play' : p.online ? ' on' : ''), title: p.in_game ? 'im Spiel' : p.online ? 'online' : 'offline' }),
+        p.avatar ? el('img', { className: 'avatar', src: p.avatar, alt: '', title: 'eigenes Profilbild' }) : null,
         p.name,
         p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null),
       el('td', { className: 'muted', textContent: p.online ? (p.in_game ? 'im Spiel' : 'online') : (p.last_seen || '–') }),
@@ -959,6 +960,7 @@ function renderPlayers() {
         hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
         hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
         p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null,
+        p.avatar ? smallButton('Bild entfernen', 'Eigenes Profilbild löschen (z.B. unpassend)', () => removePlayerAvatar(p)) : null,
         smallButton('Daten (lesbar)', 'Datenauskunft als Seite (zum Verschicken oder als PDF drucken)', () => exportPlayer(p, 'html')),
         smallButton('Daten (JSON)', 'Datenauskunft maschinenlesbar (Datenübertragbarkeit)', () => exportPlayer(p, 'json'))),
     ))
@@ -982,6 +984,18 @@ function renderPlayers() {
   )
 }
 
+async function removePlayerAvatar(p) {
+  if (!(await ask('Profilbild von ' + p.name + ' entfernen?', 'Entfernen', true))) return
+  try {
+    await api('/players/' + p.user_id + '/avatar', { method: 'DELETE' })
+    notify('Profilbild entfernt')
+    p.avatar = null
+    renderPlayers()
+  } catch (e) {
+    notify('Nicht entfernt: ' + e.message, true)
+  }
+}
+
 // ---------- Datenauskunft (DSGVO) ----------
 // Reihenfolge hier = Reihenfolge in der lesbaren Auskunft (der Server liefert die Schlüssel alphabetisch)
 const EXPORT_LABELS = {
@@ -991,7 +1005,7 @@ const EXPORT_LABELS = {
   zuerst: 'Zuerst', zuletzt: 'Zuletzt', karten_ids: 'Karten (IDs)', zeit: 'Zeit (UTC)', modus: 'Modus', ergebnis: 'Ergebnis',
   punkte: 'Punkte', gegner: 'Gegner', gegen_mensch: 'Gegen Mensch', dunkle_materie: 'Dunkle Materie', buchungen: 'Buchungen',
   besitz: 'Besitz', rueckseite_standard: 'Kartenrückseite (Standard)', rueckseite_je_deck: 'Kartenrückseite je Deck (Deck-ID)',
-  hintergrund: 'Hintergrund', zaehler: 'Zähler', nr: 'Nr.', text: 'Text', status: 'Status', antwort: 'Antwort', hinweis: 'Hinweis',
+  hintergrund: 'Hintergrund', profilbild: 'Profilbild', zaehler: 'Zähler', nr: 'Nr.', text: 'Text', status: 'Status', antwort: 'Antwort', hinweis: 'Hinweis',
   spuren: 'Gespeicherte Spuren', markiert: 'Markiert', seit: 'Seit', grund: 'Grund', verdachtsfaelle: 'Verdachtsfälle', spiel: 'Spiel',
   at: 'Zeit (UTC)', delta: 'Änderung', reason: 'Grund', hide_hand_from_spectators: 'Karten vor Zuschauern verbergen',
 }

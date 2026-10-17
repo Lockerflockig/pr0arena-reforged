@@ -290,6 +290,11 @@ function handle(msg: ServerMsg) {
       useProfileStore().busy = false
       session.notify(t('profile.passwordChanged'))
       break
+    case 'avatar_changed':
+      if (session.user) session.user.avatar = msg.avatar
+      if (useProfileStore().avatarBusy) session.notify(t(msg.avatar ? 'profile.avatarSaved' : 'profile.avatarRemoved'))
+      useProfileStore().avatarBusy = false
+      break
     case 'my_data':
       useProfileStore().onMyData(msg)
       break
@@ -313,6 +318,7 @@ function handle(msg: ServerMsg) {
       lobby.startingGame = false
       useDeckStore().busy = false
       useProfileStore().busy = false
+      useProfileStore().avatarBusy = false
       useProfileStore().pendingExport = null
       session.notify(serverText(msg), 'error')
       break

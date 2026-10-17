@@ -15,6 +15,8 @@ export const useProfileStore = defineStore('profile', () => {
   const pendingExport = ref<'html' | 'json' | null>(null)
   /** Passwort-Änderung gesendet, Antwort steht aus */
   const busy = ref(false)
+  /** Profilbild gesendet, Antwort steht aus */
+  const avatarBusy = ref(false)
   /** Datenschutz-Dialog offen */
   const privacyOpen = ref(false)
 
@@ -28,5 +30,5 @@ export const useProfileStore = defineStore('profile', () => {
     if (format) downloadData(msg.data, useSessionStore().user?.name ?? 'spieler', format)
   }
 
-  return { data, pendingExport, busy, privacyOpen, onProfile, onMyData }
+  return { data, pendingExport, busy, avatarBusy, privacyOpen, onProfile, onMyData }
 })

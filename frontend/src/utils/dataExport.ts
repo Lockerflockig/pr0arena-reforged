@@ -34,6 +34,7 @@ const LABELS: Record<string, string> = {
   rueckseite_standard: 'Kartenrückseite (Standard)',
   rueckseite_je_deck: 'Kartenrückseite je Deck (Deck-ID)',
   hintergrund: 'Hintergrund',
+  profilbild: 'Profilbild',
   zaehler: 'Zähler',
   nr: 'Nr.',
   text: 'Text',

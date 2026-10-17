@@ -208,7 +208,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         ) => device.as_ref().filter(|d| d.len() <= 64).cloned(),
         _ => None,
     };
-    let (user, session) = match first {
+    let (mut user, session) = match first {
         Ok(msg) => match authenticate(&app, msg, ip.clone()).await {
             Ok(x) => x,
             Err(e) => {
@@ -222,6 +222,11 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
             return;
         }
     };
+
+    // eigenes Profilbild geht vor (das ursprüngliche bleibt im Sitzungs-Token)
+    if let Some(url) = crate::avatars::url_of(&app.hub, user.id) {
+        user.avatar = url;
+    }
 
     // Hinweise auf Mehrfach-Accounts (nur als Hash gespeichert, siehe integrity.rs)
     if let Err(e) = app.hub.integrity.record(user.id, &user.name, ip.as_deref(), device.as_deref()) {
@@ -512,6 +517,23 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
         ClientMsg::Emote { id } => hub.emote(user.id, &id),
+        ClientMsg::SetAvatar { data } => {
+            use base64::Engine;
+            let avatar_err = |e: crate::avatars::AvatarError| UserError::new(e.code(), e.to_string());
+            match base64::engine::general_purpose::STANDARD.decode(data.as_bytes()) {
+                Err(_) => Err(avatar_err(crate::avatars::AvatarError::Invalid)),
+                Ok(bytes) => {
+                    // aktuelles Bild aus dem Hub (nach einem Entfernen wieder das ursprüngliche)
+                    let current = hub.user_avatar(user.id).unwrap_or_else(|| user.avatar.clone());
+                    let (h, id) = (app.hub.clone(), user.id);
+                    match tokio::task::spawn_blocking(move || crate::avatars::set(&h, id, &current, &bytes)).await {
+                        Ok(r) => r.map(|_| ()).map_err(avatar_err),
+                        Err(_) => Err(avatar_err(crate::avatars::AvatarError::Io("abgebrochen".into()))),
+                    }
+                }
+            }
+        }
+        ClientMsg::RemoveAvatar => crate::avatars::remove(hub, user.id).map(|_| ()).map_err(|e| UserError::new(e.code(), e.to_string())),
         ClientMsg::SetEmoteSlots { ids } => {
             hub.cardbacks.set_emote_slots(user.id, &ids).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
         }

@@ -36,6 +36,12 @@ impl PrefsStore {
         };
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS player_prefs (user_id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS avatars (
+                 user_id  INTEGER PRIMARY KEY,
+                 file     TEXT NOT NULL,
+                 -- Bild vor dem ersten eigenen (pr0data) – gilt nach dem Entfernen wieder
+                 original TEXT NOT NULL DEFAULT ''
+             );
              CREATE TABLE IF NOT EXISTS players (
                  user_id    INTEGER PRIMARY KEY,
                  name       TEXT NOT NULL,
@@ -77,6 +83,36 @@ impl PrefsStore {
             params![user_id, name],
         )?;
         Ok(())
+    }
+
+    /// Eigenes Profilbild (Dateiname in `DATA_DIR/avatars`)
+    pub fn avatar(&self, user_id: i64) -> rusqlite::Result<Option<String>> {
+        self.db
+            .lock()
+            .expect("Prefs-DB vergiftet")
+            .query_row("SELECT file FROM avatars WHERE user_id = ?1", [user_id], |r| r.get(0))
+            .optional()
+    }
+
+    /// Eigenes Profilbild setzen; `original` nur beim ersten (sonst bleibt das gemerkte). Gibt die alte Datei zurück.
+    pub fn set_avatar(&self, user_id: i64, file: &str, original: Option<&str>) -> rusqlite::Result<Option<String>> {
+        let db = self.db.lock().expect("Prefs-DB vergiftet");
+        let old: Option<String> = db.query_row("SELECT file FROM avatars WHERE user_id = ?1", [user_id], |r| r.get(0)).optional()?;
+        db.execute(
+            "INSERT INTO avatars (user_id, file, original) VALUES (?1, ?2, coalesce(?3, ''))
+             ON CONFLICT(user_id) DO UPDATE SET file = excluded.file",
+            params![user_id, file, original],
+        )?;
+        Ok(old)
+    }
+
+    /// Eigenes Profilbild entfernen; gibt (Datei, ursprüngliches Bild) zurück
+    pub fn remove_avatar(&self, user_id: i64) -> rusqlite::Result<Option<(String, String)>> {
+        let db = self.db.lock().expect("Prefs-DB vergiftet");
+        let row: Option<(String, String)> =
+            db.query_row("SELECT file, original FROM avatars WHERE user_id = ?1", [user_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        db.execute("DELETE FROM avatars WHERE user_id = ?1", [user_id])?;
+        Ok(row)
     }
 
     /// Alle bekannten Spieler, zuletzt gesehene zuerst
@@ -125,6 +161,17 @@ mod tests {
         let p = seen.iter().find(|p| p.user_id == 7).unwrap();
         assert_eq!((p.name.as_str(), p.first_seen.as_str()), ("Neu", "2020-01-01 00:00:00"));
         assert!(p.last_seen.as_str() > "2020-01-01 00:00:00");
+    }
+
+    #[test]
+    fn avatar_keeps_first_original() {
+        let s = PrefsStore::open(None).unwrap();
+        assert_eq!(s.set_avatar(1, "a.webp", Some("https://pr0data/alt.png")).unwrap(), None);
+        assert_eq!(s.set_avatar(1, "b.webp", Some("/avatars/a.webp")).unwrap(), Some("a.webp".into()));
+        assert_eq!(s.avatar(1).unwrap(), Some("b.webp".into()));
+        assert_eq!(s.remove_avatar(1).unwrap(), Some(("b.webp".into(), "https://pr0data/alt.png".into())), "ursprüngliches bleibt");
+        assert_eq!(s.avatar(1).unwrap(), None);
+        assert_eq!(s.remove_avatar(1).unwrap(), None);
     }
 
     #[test]

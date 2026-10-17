@@ -62,7 +62,7 @@ pub struct AssetStore {
 }
 
 /// Dateityp am Inhalt erkennen (nicht an der Endung) – es wird nur ausgeliefert, was wirklich Audio/Bild ist
-fn sniff(b: &[u8]) -> Option<(Kind, &'static str)> {
+pub(crate) fn sniff(b: &[u8]) -> Option<(Kind, &'static str)> {
     let at = |i: usize, s: &[u8]| b.len() >= i + s.len() && &b[i..i + s.len()] == s;
     if at(0, b"\x89PNG\r\n\x1a\n") {
         Some((Kind::Image, "png"))
@@ -314,10 +314,10 @@ mod tests {
 
     #[test]
     fn sniffs_image_types() {
-        let avif = b"    ftypavif    avifmif1";
+        let avif = b"\0\0\0 ftypavif\0\0\0\0avifmif1";
         assert_eq!(sniff(avif), Some((Kind::Image, "avif")), "nicht als m4a");
-        assert_eq!(sniff(b"    ftypM4A     "), Some((Kind::Audio, "m4a")));
-        assert_eq!(sniff(b"GIF89a  "), Some((Kind::Image, "gif")));
+        assert_eq!(sniff(b"\0\0\0 ftypM4A \0\0\0\0"), Some((Kind::Audio, "m4a")));
+        assert_eq!(sniff(b"GIF89a\0\0"), Some((Kind::Image, "gif")));
         assert_eq!(kind_of("x-123abc.avif"), Some(Kind::Image));
     }
 
