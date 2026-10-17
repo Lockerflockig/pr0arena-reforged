@@ -494,6 +494,9 @@ function renderAssets() {
         f.kind === 'image' && hasRight('cardbacks')
           ? smallButton('→ Hintergrund', 'Als Hintergrund in den Shop', () => newShopItem(LIVE + f.name, 'background'))
           : null,
+        f.kind === 'image' && hasRight('cardbacks')
+          ? smallButton('→ Emote', 'Als Emote in den Shop', () => newShopItem(LIVE + f.name, 'emote'))
+          : null,
         smallButton('Löschen', '', () => deleteAsset(f.name))),
     )
   })
@@ -1183,7 +1186,7 @@ document.getElementById('flagUser').addEventListener('click', () => {
 // ==================== Shop (Kartenrückseiten, Hintergründe) & Münzen ====================
 const CB_KINDS = { default: 'Standard', shop: 'Shop', milestone: 'Meilenstein', manual: 'von Hand' }
 /** Kategorien des Shops (`kind` im Katalog; fehlt = Rückseite) */
-const SHOP_CATEGORIES = { card_back: 'Kartenrückseiten', background: 'Hintergründe' }
+const SHOP_CATEGORIES = { card_back: 'Kartenrückseiten', background: 'Hintergründe', emote: 'Emotes' }
 const itemKind = (d) => d.kind || 'card_back'
 let shopCategory = 'card_back'
 
@@ -1241,9 +1244,11 @@ function catalogRow(def, isNew = false) {
   const name = el('input', { value: def.name, maxLength: 40, placeholder: 'Name' })
   const newId = isNew ? el('input', { value: def.id, maxLength: 40, placeholder: 'ID (aus dem Namen)' }) : null
   const bg = itemKind(def) === 'background'
+  const emote = itemKind(def) === 'emote'
   if (bg) img.classList.add('cb-wide')
-  // eingebaute Bilder sind Rückseiten (2:3) – für Hintergründe nur hochgeladene
-  const choices = cbData.images.filter((i) => !bg || !i.startsWith('/cardbacks/'))
+  if (emote) img.classList.add('cb-square')
+  // eingebaute Bilder sind Rückseiten (2:3) – für Hintergründe und Emotes nur hochgeladene
+  const choices = cbData.images.filter((i) => !(bg || emote) || !i.startsWith('/cardbacks/'))
   const images = Object.fromEntries([...new Set([def.image, ...choices])].filter(Boolean).map((i) => [i, i.replace(/^.*\//, '')]))
   const image = select(images, def.image)
   image.addEventListener('change', () => (img.src = image.value))
@@ -1351,7 +1356,7 @@ async function newShopItem(image = null, kind = null) {
     shopCategory = kind
   }
   const uploaded = cbData.images.filter((i) => i.startsWith('/live/files/'))
-  const choices = shopCategory === 'background' ? uploaded : cbData.images
+  const choices = shopCategory === 'card_back' ? cbData.images : uploaded
   const pick = image || uploaded[uploaded.length - 1] || choices[0] || ''
   renderCatalog({ id: '', kind: shopCategory, name: '', image: pick, unlock: { kind: 'manual' }, active: true, order: 1000, dim: 50 })
 }

@@ -16,6 +16,7 @@ import type { PlayerInfo } from "./PlayerInfo";
 import type { PlayerPrefs } from "./PlayerPrefs";
 import type { PlayerTicket } from "./PlayerTicket";
 import type { QueueEntry } from "./QueueEntry";
+import type { Seat } from "./Seat";
 import type { UserError } from "./UserError";
 import type { UserInfo } from "./UserInfo";
 
@@ -48,7 +49,7 @@ assets: unknown,
  * Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
  * einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
  */
-game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_enabled: boolean, deck_rules: DeckRules, features: { [key in string]: boolean }, assets: unknown, } | { "type": "lobby", queue: Array<QueueEntry>, games: Array<GameSummary>, } | { "type": "queued", mode: string, } | { "type": "queue_left" } | { "type": "game", game_id: string, version: number, players: [PlayerInfo, PlayerInfo], view: GameView, events: Array<Event>, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
+game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_enabled: boolean, deck_rules: DeckRules, features: { [key in string]: boolean }, assets: unknown, } | { "type": "lobby", queue: Array<QueueEntry>, games: Array<GameSummary>, } | { "type": "queued", mode: string, } | { "type": "queue_left" } | { "type": "game", game_id: string, version: number, players: [PlayerInfo, PlayerInfo], view: GameView, events: Array<Event>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */

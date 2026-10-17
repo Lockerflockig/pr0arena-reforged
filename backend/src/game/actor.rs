@@ -156,9 +156,18 @@ pub enum GameCmd {
     Unspectate {
         conn_id: u64,
     },
+    /// Emote an beide Spieler und alle Zuschauer (Besitz prüft der Hub)
+    Emote {
+        user_id: i64,
+        image: String,
+        name: String,
+    },
     /// Spiel von außen beenden (Admin, Herunterfahren)
     End(Outcome),
 }
+
+/// So oft darf ein Spieler höchstens ein Emote zeigen
+const EMOTE_COOLDOWN: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone)]
 pub struct ActorConfig {
@@ -181,6 +190,7 @@ struct SeatState {
     turn_total: Duration,
     /// Letzten Zug verpasst → verkürzter Timer, bis er wieder selbst handelt
     missed: bool,
+    last_emote: Option<Instant>,
 }
 
 pub struct GameActor {
@@ -217,6 +227,7 @@ impl GameActor {
             turn_due: None,
             turn_total: Duration::ZERO,
             missed: false,
+            last_emote: None,
         };
         let actor = GameActor {
             id,
@@ -327,6 +338,19 @@ impl GameActor {
             GameCmd::Unspectate { conn_id } => {
                 self.spectators.retain(|s| s.conn_id != conn_id);
                 self.blind.remove(&conn_id);
+            }
+            GameCmd::Emote { user_id, image, name } => {
+                let Some(seat) = self.seat_of(user_id) else { return };
+                let s = &mut self.seats[seat.index()];
+                if s.last_emote.is_some_and(|t| t.elapsed() < EMOTE_COOLDOWN) {
+                    return;
+                }
+                s.last_emote = Some(Instant::now());
+                let msg = ServerMsg::Emote { game_id: self.id.clone(), seat, image, name };
+                for conn in self.seats.iter().filter_map(|s| s.conn.as_ref()) {
+                    conn.send(msg.clone());
+                }
+                self.spectators.retain(|s| s.send(msg.clone()));
             }
             GameCmd::End(outcome) => self.end(outcome),
         }

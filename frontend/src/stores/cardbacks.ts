@@ -28,6 +28,8 @@ export const useCardBackStore = defineStore('cardbacks', () => {
   /** Nur Kartenrückseiten (der Katalog enthält auch Hintergründe) */
   const cardBacks = computed(() => (backs.value ?? []).filter((b) => b.kind === 'card_back'))
   const owned = computed(() => cardBacks.value.filter((b) => b.owned))
+  /** Emotes, die der Spieler zeigen darf */
+  const emotes = computed(() => (backs.value ?? []).filter((b) => b.kind === 'emote' && b.owned))
 
   /** Rückseite, mit der ein Deck spielt (nur besessene zählen – wie im Server) */
   function backFor(deckId: number | null): CardBackView | null {
@@ -54,5 +56,5 @@ export const useCardBackStore = defineStore('cardbacks', () => {
     return { earned: msg.earned, unlocked: msg.unlocked }
   }
 
-  return { coins, backs, rules, deckBacks, defaultBack, open, busy, background, cardBacks, owned, backFor, onCardBacks, onRewards }
+  return { coins, backs, rules, deckBacks, defaultBack, open, busy, background, cardBacks, owned, emotes, backFor, onCardBacks, onRewards }
 })

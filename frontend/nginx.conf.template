@@ -1,6 +1,10 @@
 # Wird beim Containerstart mit envsubst gefüllt (${BACKEND_URL}, ${WS_CONN_LIMIT}, ${WS_CONN_RATE};
 # nginx-Variablen bleiben unberührt).
 
+# ---------- Zugriffsprotokoll ohne IP-Adresse (Datenschutz) ----------
+log_format arena '[$time_local] "$request" $status $body_bytes_sent "$http_user_agent"';
+access_log /var/log/nginx/access.log arena;
+
 # ---------- Schutz vor Verbindungsfluten auf /ws ----------
 # Echte Client-IP: von Proxys im privaten Netz (Caddy/Traefik/Docker davor) aus X-Forwarded-For,
 # sonst die direkte Gegenstelle. Ohne das hätten hinter einem Proxy alle Spieler dieselbe IP.

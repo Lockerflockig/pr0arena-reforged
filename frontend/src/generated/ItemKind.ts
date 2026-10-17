@@ -3,4 +3,4 @@
 /**
  * Art eines Shop-Artikels
  */
-export type ItemKind = "card_back" | "background";
+export type ItemKind = "card_back" | "background" | "emote";

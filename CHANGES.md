@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Emotes im Spiel; Server-Protokolle ohne IP
+
+**Ergebnis:**
+- **Emotes:** neue Shop-Kategorie „Emotes“ (Standard = hat jeder, Shop, Meilenstein, von Hand). Bilder in „Assets“ hochladen (jetzt auch GIF, animiert) und mit „→ Emote“ anlegen.
+- **Im Spiel:** 😊-Knopf neben der eigenen Leiste → Auswahl der eigenen Emotes; Gegner und Zuschauer sehen eine Sprechblase für 3 s neben der Leiste (Handy: darüber/darunter). Höchstens eins alle 3 s je Spieler, nur eigene Emotes (prüft der Server).
+- **Stummschalten:** 🔈 auf der Gegnerleiste für dieses Spiel (Zuschauer auf beiden Leisten); Einstellung „Emotes“ aus = keine zeigen und keine schicken.
+- **Datenschutz:** nginx protokolliert ohne IP-Adresse; alle Container-Protokolle auf 3 × 5 MB begrenzt (Testserver, Produktion, lokal).
+- Tests: Unit (Standard-/gekaufte Emotes), E2E (GIF hochladen, Emote im Spiel zeigen, Einstellung aus).
+
+---
+
 ## Eigene Konten: Name + Passwort, alle Karten für alle
 
 **Ergebnis:**

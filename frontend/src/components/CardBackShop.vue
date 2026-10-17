@@ -22,6 +22,7 @@ const category = ref<ItemKind>('card_back')
 const categories: { kind: ItemKind; label: Key }[] = [
   { kind: 'card_back', label: 'cardbacks.catBacks' },
   { kind: 'background', label: 'cardbacks.catBackgrounds' },
+  { kind: 'emote', label: 'cardbacks.catEmotes' },
 ]
 watch(
   () => store.open,
@@ -130,7 +131,7 @@ const activeBackground = computed(() => (store.backs ?? []).find((b) => b.id ===
       </p>
       <p v-if="store.backs === null" class="muted">{{ t('common.loading') }}</p>
       <p v-else-if="list.length === 0" class="muted">{{ t('common.empty') }}</p>
-      <ul v-else class="grid" :class="{ wide: category === 'background' }" role="tabpanel">
+      <ul v-else class="grid" :class="{ wide: category === 'background', square: category === 'emote' }" role="tabpanel">
         <li v-for="b in list" :key="b.id" :class="{ locked: !b.owned }">
           <div class="pick">
             <img :src="b.image" alt="" loading="lazy" />
@@ -162,7 +163,9 @@ const activeBackground = computed(() => (store.backs ?? []).find((b) => b.id ===
           </button>
         </li>
       </ul>
-      <p class="muted small">{{ t(category === 'background' ? 'cardbacks.bgHint' : 'cardbacks.hint') }}</p>
+      <p class="muted small">
+        {{ t(category === 'background' ? 'cardbacks.bgHint' : category === 'emote' ? 'cardbacks.emoteHint' : 'cardbacks.hint') }}
+      </p>
     </div>
   </div>
 </template>
@@ -236,6 +239,12 @@ li {
 }
 .wide .pick img {
   object-fit: cover;
+}
+.square {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+.square .pick {
+  aspect-ratio: 1;
 }
 .current {
   display: flex;

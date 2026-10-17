@@ -29,6 +29,7 @@ const current = () => ({
   musicOn: settings.musicOn,
   fx: settings.fx,
   statOverlay: settings.statOverlay,
+  emotes: settings.emotes,
 })
 const draft = reactive(current())
 /** Konto-Einstellung (Server), getrennt von den Geräte-Einstellungen */
@@ -196,6 +197,15 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               @click="draft.statOverlay = !draft.statOverlay"
             >
               {{ draft.statOverlay ? t('common.on') : t('common.off') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="label">
+            <span>{{ t('settings.emotes') }}</span>
+            <button class="chip toggle" :class="{ on: draft.emotes }" :aria-pressed="draft.emotes" @click="draft.emotes = !draft.emotes">
+              {{ draft.emotes ? t('common.on') : t('common.off') }}
             </button>
           </div>
         </div>

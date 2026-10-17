@@ -70,6 +70,8 @@ fn sniff(b: &[u8]) -> Option<(Kind, &'static str)> {
         Some((Kind::Image, "jpg"))
     } else if at(0, b"RIFF") && at(8, b"WEBP") {
         Some((Kind::Image, "webp"))
+    } else if at(0, b"GIF87a") || at(0, b"GIF89a") {
+        Some((Kind::Image, "gif"))
     } else if at(0, b"RIFF") && at(8, b"WAVE") {
         Some((Kind::Audio, "wav"))
     } else if at(0, b"OggS") {
@@ -87,7 +89,7 @@ fn sniff(b: &[u8]) -> Option<(Kind, &'static str)> {
 
 fn kind_of(name: &str) -> Option<Kind> {
     match name.rsplit_once('.')?.1 {
-        "png" | "jpg" | "webp" => Some(Kind::Image),
+        "png" | "jpg" | "webp" | "gif" => Some(Kind::Image),
         "wav" | "ogg" | "flac" | "m4a" | "mp3" => Some(Kind::Audio),
         _ => None,
     }
@@ -190,8 +192,8 @@ impl AssetStore {
         if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
             return Err(AssetError::Invalid(format!("Datei leer oder größer als {} MB", MAX_FILE_BYTES / 1024 / 1024)));
         }
-        let (kind, ext) =
-            sniff(bytes).ok_or_else(|| AssetError::Invalid("nur Audio (mp3, ogg, wav, m4a, flac) und Bilder (png, jpg, webp)".into()))?;
+        let (kind, ext) = sniff(bytes)
+            .ok_or_else(|| AssetError::Invalid("nur Audio (mp3, ogg, wav, m4a, flac) und Bilder (png, jpg, webp, gif)".into()))?;
         let used: u64 = self.files()?.iter().map(|f| f.size).sum();
         if used + bytes.len() as u64 > MAX_TOTAL_BYTES {
             return Err(AssetError::Invalid("Speicher voll (1 GB) – erst Dateien löschen".into()));

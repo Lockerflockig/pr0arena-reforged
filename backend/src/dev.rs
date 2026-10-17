@@ -1239,6 +1239,7 @@ fn kind_text(k: crate::cardbacks::ItemKind) -> &'static str {
     match k {
         crate::cardbacks::ItemKind::CardBack => "Rückseite",
         crate::cardbacks::ItemKind::Background => "Hintergrund",
+        crate::cardbacks::ItemKind::Emote => "Emote",
     }
 }
 

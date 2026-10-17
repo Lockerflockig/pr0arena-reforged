@@ -21,9 +21,23 @@ import { t } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { playerName } from '../utils/players'
 import { useReportStore } from '../stores/report'
+import { useCardBackStore } from '../stores/cardbacks'
 
 const game = useGameStore()
 const settings = useSettingsStore()
+const cardBacks = useCardBackStore()
+
+// ---------- Emotes ----------
+const canEmote = computed(() => settings.emotes && !game.isSpectator && !view.value.outcome)
+const emotePicker = ref(false)
+function toggleEmotes() {
+  emotePicker.value = !emotePicker.value
+  if (emotePicker.value && cardBacks.backs === null) send({ type: 'get_card_backs' })
+}
+function sendEmote(id: string) {
+  emotePicker.value = false
+  send({ type: 'emote', id })
+}
 const session = useSessionStore()
 const report = useReportStore()
 /** Melden aus dem Spiel: menschlichen Gegner als Vorschlag für „Spieler melden“ */
@@ -235,6 +249,11 @@ const endClass = computed(() => {
         :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.opp"
         :energy="energyOf(game.opp)"
+        :emote="game.emotes[game.opp]"
+        emote-below
+        :mutable="settings.emotes && !players[game.opp]?.bot"
+        :muted="game.muted[game.opp]"
+        @toggle-mute="game.toggleMute(game.opp)"
       />
       <div class="center-info">
         <div class="hint" :class="{ yours: yourMove }">{{ hint }}</div>
@@ -365,7 +384,23 @@ const endClass = computed(() => {
         :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.me"
         :energy="energyOf(game.me)"
+        :emote="game.emotes[game.me]"
+        :mutable="settings.emotes && game.isSpectator && !players[game.me]?.bot"
+        :muted="game.muted[game.me]"
+        @toggle-mute="game.toggleMute(game.me)"
       />
+      <div v-if="canEmote" class="emotes">
+        <button class="ghost emote-btn" :aria-expanded="emotePicker" :title="t('game.emote')" :aria-label="t('game.emote')" @click="toggleEmotes">
+          😊
+        </button>
+        <div v-if="emotePicker" class="emote-picker panel pop-in" role="menu">
+          <p v-if="cardBacks.backs === null" class="muted small">{{ t('common.loading') }}</p>
+          <p v-else-if="!cardBacks.emotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
+          <button v-for="e in cardBacks.emotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
+            <img :src="e.image" :alt="e.name" />
+          </button>
+        </div>
+      </div>
     </footer>
 
     <BattlePanel />
@@ -686,5 +721,40 @@ const endClass = computed(() => {
     min-width: 0;
     width: min(100%, 320px);
   }
+}
+.emotes {
+  position: relative;
+  align-self: center;
+}
+.emote-btn {
+  font-size: 1.3rem;
+  padding: 6px 10px;
+}
+.emote-picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(4, 56px);
+  gap: 6px;
+  padding: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+  background: rgba(10, 12, 22, 0.97);
+}
+.emote-picker p {
+  grid-column: 1 / -1;
+  width: 200px;
+  margin: 0;
+}
+.emote-picker button {
+  padding: 4px;
+}
+.emote-picker img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  display: block;
 }
 </style>

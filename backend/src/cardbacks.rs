@@ -74,6 +74,8 @@ pub enum ItemKind {
     CardBack,
     /// Hintergrund außerhalb von Spielen (sieht nur der Spieler selbst)
     Background,
+    /// Emote im Spiel (sehen Gegner und Zuschauer)
+    Emote,
 }
 
 impl ItemKind {
@@ -81,6 +83,7 @@ impl ItemKind {
         match self {
             ItemKind::CardBack => "card_back",
             ItemKind::Background => "background",
+            ItemKind::Emote => "emote",
         }
     }
 }
@@ -605,6 +608,19 @@ impl CardBackStore {
             .or_else(|| Self::selected_in(&db, &catalog, user_id))
     }
 
+    /// Emote zum Senden im Spiel: (Bild, Name), wenn aktiv und im Besitz
+    pub fn emote(&self, user_id: i64, id: &str) -> Result<(String, String), CardBackError> {
+        let db = self.lock();
+        let def = Self::catalog_in(&db)
+            .into_iter()
+            .find(|d| d.id == id && d.active && d.kind == ItemKind::Emote)
+            .ok_or(CardBackError::Unknown)?;
+        if !Self::has(&def, &Self::owned_in(&db, user_id)) {
+            return Err(CardBackError::NotOwned);
+        }
+        Ok((def.image, def.name))
+    }
+
     /// Gewählter Hintergrund, wenn noch aktiv und im Besitz (`None` = Hintergrund aus „Assets“)
     pub fn background(&self, user_id: i64) -> Option<EquippedBackground> {
         let db = self.lock();
@@ -1025,6 +1041,22 @@ mod tests {
         s.set_background(1, None).unwrap();
         // die letzte Standard-Rückseite bleibt Pflicht, Hintergründe zählen nicht
         assert!(s.delete("nebel").unwrap());
+        assert!(s.delete("standard").is_err());
+    }
+
+    #[test]
+    fn emotes_standard_and_bought() {
+        let s = CardBackStore::open(None).unwrap();
+        let emote = |id: &str, unlock| CardBackDef { kind: ItemKind::Emote, ..background(id, unlock) };
+        s.upsert(&emote("gg", Unlock::Default)).unwrap();
+        s.upsert(&emote("lol", Unlock::Shop { price: 50 })).unwrap();
+        assert_eq!(s.emote(1, "gg"), Ok(("/live/files/gg.webp".into(), "gg".into())), "Standard hat jeder");
+        assert_eq!(s.emote(1, "lol"), Err(CardBackError::NotOwned));
+        s.add_coins(1, 50, "test").unwrap();
+        s.buy(1, "lol").unwrap();
+        assert!(s.emote(1, "lol").is_ok());
+        assert_eq!(s.emote(1, "standard"), Err(CardBackError::Unknown), "Rückseite ist kein Emote");
+        // Standard-Emotes zählen nicht als Standard-Rückseite
         assert!(s.delete("standard").is_err());
     }
 

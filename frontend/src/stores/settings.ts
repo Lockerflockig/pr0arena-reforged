@@ -22,6 +22,7 @@ interface Saved {
   warp?: boolean
   /** Test: aktuelle Kartenwerte über die aufgedruckten legen */
   statOverlay?: boolean
+  emotes?: boolean
   /** alt: Sounds an/aus */
   sound?: boolean
 }
@@ -45,13 +46,15 @@ export const useSettingsStore = defineStore('settings', () => {
   const musicOn = ref(saved.musicOn !== false)
   const fx = ref((saved.fx ?? saved.warp) !== false)
   const statOverlay = ref(saved.statOverlay !== false)
+  /** Emotes im Spiel: aus = keine zeigen und keine schicken */
+  const emotes = ref(saved.emotes !== false)
   const open = ref(false)
 
   /** Lautstärken, die tatsächlich gelten (ausgeschaltet = 0) */
   const applyVolumes = () => setVolumes(sfxOn.value ? sfxVolume.value : 0, musicOn.value ? musicVolume.value : 0)
   applyVolumes()
 
-  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay], () => {
+  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, emotes], () => {
     applyVolumes()
     try {
       localStorage.setItem(
@@ -64,6 +67,7 @@ export const useSettingsStore = defineStore('settings', () => {
           musicOn: musicOn.value,
           fx: fx.value,
           statOverlay: statOverlay.value,
+          emotes: emotes.value,
         }),
       )
     } catch {
@@ -71,5 +75,5 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   })
 
-  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, open, applyVolumes }
+  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, emotes, open, applyVolumes }
 })

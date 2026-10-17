@@ -8,8 +8,16 @@
 
 name: pr0arena-test
 
+# Container-Protokolle begrenzen (Datenschutz): je Dienst höchstens 3 × 5 MB, ältere Einträge werden überschrieben
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+
 services:
   caddy:
+    logging: *logging
     image: caddy:2-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     restart: unless-stopped
     ports:
@@ -31,6 +39,7 @@ services:
     depends_on: [frontend, devapi]
 
   devapi:
+    logging: *logging
     build: ../../devapi
     restart: unless-stopped
     # Root nur für den Schreibzugriff auf das Daten-Volume (SQLite); reines Testwerkzeug
@@ -55,6 +64,7 @@ services:
       - ${CARD_IMAGES_DIR:-./card-images}:/cards:ro
 
   backend:
+    logging: *logging
     build: ../../backend
     restart: unless-stopped
     environment:
@@ -82,6 +92,7 @@ services:
     depends_on: [devapi]
 
   frontend:
+    logging: *logging
     build: ../../frontend
     restart: unless-stopped
     environment:

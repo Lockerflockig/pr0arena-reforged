@@ -470,6 +470,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         }
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
+        ClientMsg::Emote { id } => hub.emote(user.id, &id),
         ClientMsg::Spectate { game_id } => hub.spectate(user.id, &game_id),
         ClientMsg::SpectateLeave => {
             hub.spectate_leave(user.id);

@@ -6,8 +6,16 @@
 
 version: "3.8"
 
+# Container-Protokolle begrenzen (Datenschutz): je Dienst höchstens 3 × 5 MB, ältere Einträge werden überschrieben
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+
 services:
   backend:
+    logging: *logging
     image: ${REGISTRY:-}pr0arena-backend:${TAG:-latest}
     environment:
       API_BASE_URL: https://tcg.pr0data.com
@@ -46,6 +54,7 @@ services:
         order: stop-first
 
   frontend:
+    logging: *logging
     image: ${REGISTRY:-}pr0arena-frontend:${TAG:-latest}
     environment:
       BACKEND_URL: http://backend:8080

@@ -110,6 +110,10 @@ pub enum ClientMsg {
     SetBackground {
         id: Option<String>,
     },
+    /// Emote im laufenden Spiel zeigen (Gegner und Zuschauer sehen es) → `emote`
+    Emote {
+        id: String,
+    },
     /// Eigene Meldungen mit Status und Antwort → `my_reports`
     GetMyReports,
     /// Problem melden (Fehler, Spieler, Sonstiges) → `report_received`
@@ -237,6 +241,13 @@ pub enum ServerMsg {
         players: [PlayerInfo; 2],
         view: Box<GameView>,
         events: Vec<Event>,
+    },
+    /// Emote eines Spielers im laufenden Spiel
+    Emote {
+        game_id: String,
+        seat: crate::engine::Seat,
+        image: String,
+        name: String,
     },
     /// Spiel ist beendet und abgeschlossen – Client kann zur Lobby
     GameClosed {

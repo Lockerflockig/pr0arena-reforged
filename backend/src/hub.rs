@@ -845,6 +845,13 @@ impl Hub {
         Ok(())
     }
 
+    /// Emote im eigenen laufenden Spiel zeigen (nur Spieler, nur eigene Emotes)
+    pub fn emote(&self, user_id: i64, id: &str) -> Result<(), UserError> {
+        let (image, name) = self.cardbacks.emote(user_id, id).map_err(|e| UserError::new(e.code(), e.to_string()))?;
+        let _ = self.game_tx(user_id)?.send(GameCmd::Emote { user_id, image, name });
+        Ok(())
+    }
+
     /// Spiel per Admin beenden (abbrechen oder mit festgelegtem Ergebnis).
     pub fn end_game(&self, game_id: &str, outcome: Outcome) -> bool {
         self.lock().games.get(game_id).is_some_and(|g| g.tx.send(GameCmd::End(outcome)).is_ok())

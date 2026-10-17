@@ -186,3 +186,4 @@ table.cards input.dirty { border-color: var(--warn); }
 .cl-bad { color: var(--bad); }
 .cb-thumb.cb-wide { width: 64px; aspect-ratio: 16 / 9; }
 .cb-new { outline: 1px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.cb-thumb.cb-square { width: 40px; aspect-ratio: 1; object-fit: contain; }

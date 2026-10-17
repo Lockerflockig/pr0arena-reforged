@@ -2,9 +2,20 @@
 // Ältere Versionen werden verworfen; Events werden nur für Kampf-Anzeige und Sounds genutzt.
 
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
-import { isAbility, type Ability, type Card, type GameEvent, type GameMsg, type Seat } from '../protocol'
+import { computed, ref, watch } from 'vue'
+import { isAbility, type Ability, type Card, type GameEvent, type GameMsg, type Seat, type ServerMsg } from '../protocol'
 import { playSfx, type SfxHandle, type SfxName } from '../utils/audio'
+import { useSettingsStore } from './settings'
+
+/** So lange bleibt ein Emote sichtbar */
+const EMOTE_MS = 3000
+
+export interface ShownEmote {
+  image: string
+  name: string
+  /** neu starten der Animation, wenn dasselbe Emote nochmal kommt */
+  key: number
+}
 
 export type BattleEvent = Extract<GameEvent, { kind: 'battle' }> & {
   /** In dieser Runde eingesetzte Fähigkeiten je Sitzplatz (Chaos) */
@@ -137,6 +148,35 @@ export const useGameStore = defineStore('game', () => {
     if (current.value?.game_id === gameId) closed.value = true
   }
 
+  // ---------- Emotes ----------
+  /** Gerade gezeigtes Emote je Platz (verschwindet nach ein paar Sekunden) */
+  const emotes = ref<[ShownEmote | null, ShownEmote | null]>([null, null])
+  /** Platz für dieses Spiel stummgeschaltet */
+  const muted = ref<[boolean, boolean]>([false, false])
+  const emoteTimers: [ReturnType<typeof setTimeout> | null, ReturnType<typeof setTimeout> | null] = [null, null]
+
+  function onEmote(msg: Extract<ServerMsg, { type: 'emote' }>) {
+    if (current.value?.game_id !== msg.game_id || !useSettingsStore().emotes || muted.value[msg.seat]) return
+    emotes.value[msg.seat] = { image: msg.image, name: msg.name, key: Date.now() }
+    const timer = emoteTimers[msg.seat]
+    if (timer) clearTimeout(timer)
+    emoteTimers[msg.seat] = setTimeout(() => (emotes.value[msg.seat] = null), EMOTE_MS)
+  }
+
+  function toggleMute(seat: 0 | 1) {
+    muted.value[seat] = !muted.value[seat]
+    if (muted.value[seat]) emotes.value[seat] = null
+  }
+
+  // neues Spiel → Stummschaltung und Emotes zurücksetzen
+  watch(
+    () => current.value?.game_id,
+    () => {
+      muted.value = [false, false]
+      emotes.value = [null, null]
+    },
+  )
+
   function clear() {
     waiting.value = false
     current.value = null
@@ -145,5 +185,28 @@ export const useGameStore = defineStore('game', () => {
     endSfx.value = null
   }
 
-  return { current, closed, lastBattle, battleSeq, endSfx, waiting, view, players, me, opp, isSpectator, startedAt, abilityCounts, cardByBase, apply, playOwnAbility, markClosed, clear }
+  return {
+    current,
+    closed,
+    lastBattle,
+    battleSeq,
+    endSfx,
+    waiting,
+    view,
+    players,
+    me,
+    opp,
+    isSpectator,
+    startedAt,
+    abilityCounts,
+    cardByBase,
+    emotes,
+    muted,
+    apply,
+    playOwnAbility,
+    markClosed,
+    onEmote,
+    toggleMute,
+    clear,
+  }
 })

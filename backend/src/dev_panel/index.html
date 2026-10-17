@@ -65,11 +65,11 @@
 
   <section id="assets">
     <p class="note">
-      Ersetzt eingebaute Sounds, Musik und Hintergrund – sofort für alle. Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp.
+      Ersetzt eingebaute Sounds, Musik und Hintergrund – sofort für alle. Audio: mp3/ogg/wav/m4a/flac, Bilder: png/jpg/webp/gif.
     </p>
     <p id="assetsOff" class="warn" hidden>ASSETS_DIR fehlt – Hochladen ist aus.</p>
     <div class="toolbar">
-      <input id="uploadInput" type="file" multiple accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,image/png,image/jpeg,image/webp">
+      <input id="uploadInput" type="file" multiple accept="audio/*,.mp3,.ogg,.wav,.m4a,.flac,image/png,image/jpeg,image/webp,image/gif">
       <button id="upload">Hochladen</button>
       <span id="uploadStatus" class="muted"></span>
       <span class="spacer"></span>
@@ -196,7 +196,7 @@
 
   <section id="cardbacks">
     <p class="note">
-      Bilder unter „Assets“ hochladen (Rückseite 2:3, Hintergrund quer; WebP/PNG), dann hier „Neuer Artikel“ oder in „Assets“ → Rückseite/Hintergrund.
+      Bilder unter „Assets“ hochladen (Rückseite 2:3, Hintergrund quer, Emote quadratisch; WebP/PNG/GIF), dann hier „Neuer Artikel“ oder in „Assets“ → Rückseite/Hintergrund/Emote. Emotes mit „Standard“ hat jeder.
     </p>
     <div class="group">
       <h2>Dunkle Materie</h2>
@@ -207,6 +207,7 @@
       <div id="shopCategories" class="newacc">
         <button data-kind="card_back" class="on">Kartenrückseiten</button>
         <button data-kind="background">Hintergründe</button>
+        <button data-kind="emote">Emotes</button>
         <span class="spacer"></span>
         <button id="cbNew" class="primary">Neuer Artikel</button>
       </div>

@@ -587,3 +587,43 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await form.getByRole('button', { name: 'Anmelden' }).click()
   await expect(page.getByRole('button', { name: 'Classic spielen' })).toBeVisible()
 })
+
+test('Emotes: GIF hochladen, Standard-Emote im Spiel zeigen, in den Einstellungen ausschalten', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  // animiertes GIF wird angenommen
+  const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+  const up = await request.post('http://localhost:18080/dev/api/assets/upload?name=gg.gif', {
+    headers: { ...admin, 'Content-Type': 'application/octet-stream' },
+    data: gif,
+  })
+  expect(up.status()).toBe(201)
+  expect((await up.json()).name).toMatch(/\.gif$/)
+  // Standard-Emote (hat jeder)
+  const put = await request.put('http://localhost:18080/dev/api/cardbacks/catalog/e2e_gg', {
+    headers: admin,
+    data: { id: 'e2e_gg', kind: 'emote', name: 'GG', image: '/cardbacks/jupiter.webp', unlock: { kind: 'default' }, active: true, order: 0, dim: 50 },
+  })
+  expect(put.status()).toBe(200)
+
+  await login(page, 1002)
+  await page.getByRole('button', { name: 'KI', exact: true }).click()
+  await page.getByRole('button', { name: 'Classic spielen' }).click()
+  await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Emote zeigen' }).click()
+  await page.getByRole('menuitem', { name: 'GG' }).click()
+  await expect(page.locator('footer .emote img[alt="GG"]')).toBeVisible()
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'emote.png') })
+  // KI hat keinen Stummschalt-Knopf
+  await expect(page.locator('header .mute')).toHaveCount(0)
+
+  // Einstellung „Emotes“ aus → kein Knopf mehr
+  await page.getByRole('button', { name: 'Einstellungen' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
+  await dialog.locator('.row', { hasText: 'Emotes' }).getByRole('button').click()
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click()
+  await expect(page.getByRole('button', { name: 'Emote zeigen' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Aufgeben' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
+})

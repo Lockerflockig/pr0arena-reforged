@@ -232,6 +232,9 @@ function handle(msg: ServerMsg) {
       lobby.startingGame = false
       game.apply(msg)
       break
+    case 'emote':
+      game.onEmote(msg)
+      break
     case 'game_closed':
       game.markClosed(msg.game_id)
       // Ohne Ergebnis geschlossen (z.B. Serverfehler): direkt zurück zur Lobby statt festzuhängen

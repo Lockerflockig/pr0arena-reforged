@@ -2,8 +2,16 @@
 
 name: pr0arena-dev
 
+# Container-Protokolle begrenzen (Datenschutz): je Dienst höchstens 3 × 5 MB, ältere Einträge werden überschrieben
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "3"
+
 services:
   devapi:
+    logging: *logging
     build: ../devapi
     environment:
       PUBLIC_URL: http://localhost:8090
@@ -21,6 +29,7 @@ services:
     ports: ["8090:8090"]
 
   backend:
+    logging: *logging
     build: ../backend
     environment:
       API_BASE_URL: http://devapi:8090
@@ -41,6 +50,7 @@ services:
     depends_on: [devapi]
 
   frontend:
+    logging: *logging
     build: ../frontend
     environment:
       BACKEND_URL: http://backend:8080
