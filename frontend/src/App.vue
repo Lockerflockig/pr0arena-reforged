@@ -18,6 +18,8 @@ import SettingsDialog from './components/SettingsDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ReportDialog from './components/ReportDialog.vue'
 import CardBackShop from './components/CardBackShop.vue'
+import PrivacyDialog from './components/PrivacyDialog.vue'
+import ProfileView from './views/ProfileView.vue'
 import { t } from './i18n'
 import { useCardBackStore } from './stores/cardbacks'
 
@@ -45,7 +47,7 @@ const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
   if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return 'game'
-  return lobby.page === 'decks' ? 'decks' : 'lobby'
+  return lobby.page === 'decks' ? 'decks' : lobby.page === 'profile' ? 'profile' : 'lobby'
 })
 
 /** Gekaufter Hintergrund gilt außerhalb von Spielen, im Spiel der aus „Assets“ */
@@ -56,7 +58,7 @@ const background = computed(() => {
 
 watch(
   screen,
-  (s) => setMusic(s === 'game' ? 'game' : s === 'lobby' || s === 'decks' ? 'lobby' : null),
+  (s) => setMusic(s === 'game' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' ? 'lobby' : null),
   { immediate: true },
 )
 
@@ -124,6 +126,7 @@ onMounted(() => {
       </main>
       <GameView v-else-if="shown === 'game'" />
       <DeckEditorView v-else-if="shown === 'decks'" />
+      <ProfileView v-else-if="shown === 'profile'" />
       <LobbyView v-else />
     </div>
 
@@ -131,6 +134,7 @@ onMounted(() => {
     <ConfirmDialog />
     <ReportDialog />
     <CardBackShop />
+    <PrivacyDialog />
     <ToastHost />
   </div>
 </template>

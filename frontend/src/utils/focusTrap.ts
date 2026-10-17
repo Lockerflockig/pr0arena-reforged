@@ -1,7 +1,7 @@
 // `v-focus-trap` für Dialoge: Beim Öffnen springt der Fokus in den Dialog (Element mit
 // `autofocus`, sonst das erste bedienbare), Tab/Umschalt+Tab bleiben im Dialog, und beim
 // Schließen kommt der Fokus dorthin zurück, wo er vorher war (z.B. der Button, der ihn öffnete).
-// Gedacht für Dialoge mit `v-if` – Einhängen = öffnen, Aushängen = schließen.
+// Gedacht für Dialoge mit `v-if` – Einhängen = öffnen, Aushängen = schließen. `v-focus-trap="false"` = aus.
 //
 //   <div v-focus-trap class="box panel" role="dialog" aria-modal="true">…</div>
 
@@ -32,8 +32,10 @@ const traps = new WeakMap<HTMLElement, TrapState>()
 /** Offene Dialoge, oberster zuletzt – nur der oberste fängt Tab ab (z.B. Bestätigung über den Einstellungen) */
 const stack: HTMLElement[] = []
 
-export const vFocusTrap: Directive<HTMLElement> = {
-  mounted(el) {
+export const vFocusTrap: Directive<HTMLElement, boolean | undefined> = {
+  mounted(el, binding) {
+    // `v-focus-trap="false"`: aus (z.B. dieselbe Komponente eingebettet statt als Dialog)
+    if (binding.value === false) return
     const previous = document.activeElement
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || stack[stack.length - 1] !== el) return

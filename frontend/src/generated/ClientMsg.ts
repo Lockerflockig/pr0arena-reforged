@@ -12,7 +12,7 @@ device?: string, } | { "type": "login", name: string, password: string, device?:
 /**
  * `None` = neues Deck
  */
-deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "delete_deck", deck_id: number, } | { "type": "check_deck", deck_id: number, } | { "type": "set_prefs", prefs: PlayerPrefs, } | { "type": "get_card_backs" } | { "type": "buy_card_back", id: string, } | { "type": "set_deck_card_back", deck_id: number, id: string | null, } | { "type": "set_background", id: string | null, } | { "type": "emote", id: string, } | { "type": "get_my_reports" } | { "type": "report", category: TicketCategory, text: string, 
+deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "delete_deck", deck_id: number, } | { "type": "check_deck", deck_id: number, } | { "type": "set_prefs", prefs: PlayerPrefs, } | { "type": "get_card_backs" } | { "type": "buy_card_back", id: string, } | { "type": "set_deck_card_back", deck_id: number, id: string | null, } | { "type": "set_background", id: string | null, } | { "type": "get_profile" } | { "type": "change_password", old: string, new: string, } | { "type": "get_my_data" } | { "type": "request_deletion" } | { "type": "emote", id: string, } | { "type": "get_my_reports" } | { "type": "report", category: TicketCategory, text: string, 
 /**
  * Bei „Spieler melden“: Name des Spielers
  */

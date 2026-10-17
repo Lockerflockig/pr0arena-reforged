@@ -15,6 +15,7 @@ pub mod decks;
 pub mod dev;
 pub mod engine;
 pub mod game;
+pub mod gdpr;
 pub mod hub;
 pub mod integrity;
 pub mod leaderboard;

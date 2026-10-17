@@ -2,7 +2,8 @@
 // Einstellungen werden als Entwurf bearbeitet: „Übernehmen“ speichert, „Verwerfen“
 // (oder Esc / Klick daneben) stellt den alten Stand wieder her. Lautstärken wirken
 // während des Einstellens vorläufig, damit man sie hört.
-import { onUnmounted, reactive, watch } from 'vue'
+// Als Dialog (⚙) nur das Nötigste; `inline` im Profil alles.
+import { computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import type { BattleDisplay } from '../stores/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useSessionStore } from '../stores/session'
@@ -11,9 +12,18 @@ import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
 import { vFocusTrap } from '../utils/focusTrap'
 import { send } from '../services/connection'
 import { useBackButton } from '../utils/backButton'
+import { useLobbyStore } from '../stores/lobby'
+import { useGameStore } from '../stores/game'
 
+const props = defineProps<{ inline?: boolean }>()
 const settings = useSettingsStore()
 const session = useSessionStore()
+const lobby = useLobbyStore()
+const game = useGameStore()
+/** Sichtbar: im Profil immer, sonst als Dialog */
+const shown = computed(() => props.inline || settings.open)
+/** Kurzfassung im Dialog: Ton, Rundenergebnis, Emotes */
+const full = computed(() => !!props.inline)
 
 const displays: { id: BattleDisplay; label: Key }[] = [
   { id: 'auto', label: 'settings.displayAuto' },
@@ -36,21 +46,21 @@ const draft = reactive(current())
 const account = reactive({ hideHand: false })
 
 // Beim Öffnen: Entwurf = aktueller Stand
+function reset() {
+  Object.assign(draft, current())
+  account.hideHand = session.prefs.hide_hand_from_spectators
+}
 watch(
   () => settings.open,
-  (open) => {
-    if (open) {
-      Object.assign(draft, current())
-      account.hideHand = session.prefs.hide_hand_from_spectators
-    }
-  },
+  (open) => open && !props.inline && reset(),
 )
+onMounted(() => props.inline && reset())
 
 // Vorhören
 watch(
   () => [draft.sfxVolume, draft.musicVolume, draft.sfxOn, draft.musicOn],
   () =>
-    settings.open &&
+    shown.value &&
     setVolumes(draft.sfxOn ? draft.sfxVolume : 0, draft.musicOn ? draft.musicVolume : 0),
 )
 
@@ -60,12 +70,19 @@ const dirty = () => accountDirty() || (Object.keys(draft) as (keyof typeof draft
 function apply() {
   Object.assign(settings, { ...draft })
   if (accountDirty()) send({ type: 'set_prefs', prefs: { ...session.prefs, hide_hand_from_spectators: account.hideHand } })
-  settings.open = false
+  if (props.inline) session.notify(t('settings.saved'))
+  else settings.open = false
 }
 
-// Zurück-Taste = Verwerfen (wie Esc)
+/** Aus dem Dialog ins Profil (dort alle Einstellungen) */
+function toProfile() {
+  discard()
+  lobby.page = 'profile'
+}
+
+// Zurück-Taste = Verwerfen (wie Esc) – nur als Dialog
 useBackButton(
-  () => settings.open,
+  () => settings.open && !props.inline,
   () => {
     discard()
     return true
@@ -74,11 +91,12 @@ useBackButton(
 
 function discard() {
   settings.applyVolumes()
-  settings.open = false
+  if (props.inline) reset()
+  else settings.open = false
 }
 
 function onKey(e: KeyboardEvent) {
-  if (settings.open && e.key === 'Escape') discard()
+  if (!props.inline && settings.open && e.key === 'Escape') discard()
 }
 window.addEventListener('keydown', onKey)
 onUnmounted(() => window.removeEventListener('keydown', onKey))
@@ -87,11 +105,17 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
 </script>
 
 <template>
-  <div v-if="settings.open" class="modal pop-in" @click.self="discard">
-      <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('common.settings')">
-        <h2>{{ t('common.settings') }}</h2>
+  <div v-if="shown" :class="inline ? 'inline' : 'modal pop-in'" @click.self="!inline && discard()">
+      <div
+        v-focus-trap="!inline"
+        :class="inline ? 'form' : 'box panel'"
+        :role="inline ? undefined : 'dialog'"
+        :aria-modal="inline ? undefined : 'true'"
+        :aria-label="t('common.settings')"
+      >
+        <h2 v-if="!inline">{{ t('common.settings') }}</h2>
 
-        <div class="row">
+        <div v-if="full" class="row">
           <span class="label">{{ t('common.language') }}</span>
           <div class="seg">
             <button
@@ -178,7 +202,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
           {{ t('settings.nextTrack') }}
         </button>
 
-        <div class="row">
+        <div v-if="full" class="row">
           <div class="label">
             <span>{{ t('settings.animations') }} <span class="muted">{{ t('common.test') }}</span></span>
             <button class="chip toggle" :class="{ on: draft.fx }" :aria-pressed="draft.fx" @click="draft.fx = !draft.fx">
@@ -187,7 +211,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
           </div>
         </div>
 
-        <div v-if="session.feature('stat_overlay')" class="row">
+        <div v-if="full && session.feature('stat_overlay')" class="row">
           <div class="label">
             <span>{{ t('settings.statOverlay') }} <span class="muted">{{ t('common.test') }}</span></span>
             <button
@@ -211,7 +235,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
         </div>
 
         <!-- Konto: gilt auf allen Geräten, gespeichert auf dem Server -->
-        <div v-if="session.user" class="row">
+        <div v-if="full && session.user" class="row">
           <div class="label">
             <span>{{ t('settings.hideHand') }}</span>
             <button
@@ -227,7 +251,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
         </div>
 
         <!-- Tastenkürzel (siehe GameView.vue `onKey`); auf reinen Touch-Geräten ausgeblendet -->
-        <details class="keys">
+        <details v-if="full" class="keys">
           <summary>{{ t('settings.shortcuts') }}</summary>
           <dl>
             <dt><kbd>1</kbd>–<kbd>9</kbd></dt>
@@ -240,6 +264,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
         </details>
 
         <p class="muted note">{{ t('settings.deviceNote') }}</p>
+        <button v-if="!inline && !game.current" class="ghost more" @click="toProfile">{{ t('settings.more') }}</button>
         <div class="buttons">
           <button class="ghost" @click="discard">{{ t('settings.discard') }}</button>
           <button class="primary" :disabled="!dirty()" @click="apply">{{ t('settings.apply') }}</button>
@@ -351,5 +376,14 @@ kbd {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 420px;
+}
+.more {
+  align-self: flex-start;
 }
 </style>

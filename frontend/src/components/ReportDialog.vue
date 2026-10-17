@@ -61,7 +61,7 @@ const canSend = computed(() => length.value >= MIN && length.value <= MAX && !re
 
 function submit() {
   if (!canSend.value) return
-  const screen = game.current ? 'game' : lobby.page === 'decks' ? 'decks' : 'lobby'
+  const screen = game.current ? 'game' : lobby.page === 'main' ? 'lobby' : lobby.page
   const sent = send({
     type: 'report',
     category: category.value,

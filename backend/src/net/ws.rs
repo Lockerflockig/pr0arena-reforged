@@ -386,6 +386,45 @@ fn report(
     Ok(())
 }
 
+/// Profil: Statistik aus den Ergebnissen (wie die Bestenliste), Serie aus den Zählern
+fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
+    let all = hub.results.all().unwrap_or_default();
+    let me = crate::leaderboard::compute(&all).into_iter().find(|e| e.user_id == user_id);
+    // Platz wie in der angezeigten Bestenliste (ohne markierte Konten)
+    let rank = hub.leaderboard(&all).iter().position(|e| e.user_id == user_id).map(|i| i as u32 + 1);
+    let own = crate::player_accounts::is_own(user_id);
+    ServerMsg::Profile {
+        own_account: own,
+        created_at: own.then(|| hub.player_accounts.info(user_id).map(|(_, at, _)| at)).flatten(),
+        games: me.as_ref().map_or(0, |e| e.games),
+        wins: me.as_ref().map_or(0, |e| e.wins),
+        wins_vs_human: me.as_ref().map_or(0, |e| e.wins_vs_human),
+        wins_vs_ai: me.as_ref().map_or(0, |e| e.wins_vs_ai),
+        best_streak: hub.cardbacks.stats(user_id).get("best_streak").copied().unwrap_or(0),
+        rank,
+        coins: hub.cardbacks.coins(user_id),
+    }
+}
+
+/// Passwort ändern; dieses Gerät bekommt eine neue Sitzung, andere werden abgemeldet
+async fn change_password(app: &App, user: &UserInfo, out: &Outbox, old: String, new: String) -> Result<(), UserError> {
+    if !crate::player_accounts::is_own(user.id) {
+        return Err(UserError::new("not_own_account", "Das Passwort von pr0data-Konten änderst du bei pr0data"));
+    }
+    let hub = app.hub.clone();
+    let id = user.id;
+    let version = tokio::task::spawn_blocking(move || hub.player_accounts.change_password(id, &old, &new))
+        .await
+        .map_err(|_| UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen"))?
+        .map_err(|e| match e {
+            crate::player_accounts::PlayerAccountError::BadLogin => UserError::new("password_wrong", "Altes Passwort falsch"),
+            other => UserError::new(other.code(), other.to_string()),
+        })?;
+    let session = app.sessions.issue_versioned(user, app.hub.cfg.session_ttl, version);
+    out.send(ServerMsg::PasswordChanged { session });
+    Ok(())
+}
+
 fn send_card_backs(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
     out.send(ServerMsg::CardBacks {
         backs: hub.cardbacks.views(user.id),
@@ -471,6 +510,31 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
         ClientMsg::Emote { id } => hub.emote(user.id, &id),
+        ClientMsg::GetProfile => {
+            out.send(profile(hub, user.id));
+            Ok(())
+        }
+        ClientMsg::ChangePassword { old, new } => change_password(app, user, out, old, new).await,
+        ClientMsg::GetMyData => {
+            let h = app.hub.clone();
+            let id = user.id;
+            match tokio::task::spawn_blocking(move || crate::gdpr::player_data(&h, id)).await {
+                Ok(data) => {
+                    out.send(ServerMsg::MyData { data });
+                    Ok(())
+                }
+                Err(_) => Err(UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen")),
+            }
+        }
+        ClientMsg::RequestDeletion => report(
+            hub,
+            user,
+            out,
+            crate::tickets::TicketCategory::Other,
+            "Ich möchte mein Konto und meine Daten löschen lassen (Antrag über das Profil).",
+            None,
+            crate::tickets::TicketContext { screen: "profile".into(), ..Default::default() },
+        ),
         ClientMsg::Spectate { game_id } => hub.spectate(user.id, &game_id),
         ClientMsg::SpectateLeave => {
             hub.spectate_leave(user.id);

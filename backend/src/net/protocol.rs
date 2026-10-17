@@ -110,6 +110,17 @@ pub enum ClientMsg {
     SetBackground {
         id: Option<String>,
     },
+    /// Profil: Statistik und Konto → `profile`
+    GetProfile,
+    /// Eigenes Konto: Passwort ändern → `password_changed` (neue Sitzung; andere Geräte abgemeldet)
+    ChangePassword {
+        old: String,
+        new: String,
+    },
+    /// Alle eigenen Daten (Datenauskunft) → `my_data`
+    GetMyData,
+    /// Löschung des Kontos beantragen (Meldung an die Admins) → `report_received`
+    RequestDeletion,
     /// Emote im laufenden Spiel zeigen (Gegner und Zuschauer sehen es) → `emote`
     Emote {
         id: String,
@@ -241,6 +252,34 @@ pub enum ServerMsg {
         players: [PlayerInfo; 2],
         view: Box<GameView>,
         events: Vec<Event>,
+    },
+    /// Profil des angemeldeten Spielers
+    Profile {
+        /// Eigenes Konto (Name + Passwort) – sonst pr0data
+        own_account: bool,
+        /// Konto angelegt (eigene Konten)
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        created_at: Option<String>,
+        games: u32,
+        wins: u32,
+        wins_vs_human: u32,
+        wins_vs_ai: u32,
+        best_streak: i64,
+        /// Platz in der Bestenliste; fehlt = nicht drin
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        rank: Option<u32>,
+        coins: i64,
+    },
+    /// Passwort geändert: neue Sitzung für dieses Gerät
+    PasswordChanged {
+        session: String,
+    },
+    /// Eigene Daten (Datenauskunft, wie im Dev-Panel)
+    MyData {
+        #[ts(type = "Record<string, unknown>")]
+        data: serde_json::Value,
     },
     /// Emote eines Spielers im laufenden Spiel
     Emote {

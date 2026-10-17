@@ -206,6 +206,22 @@ impl PlayerAccounts {
         }
     }
 
+    /// Passwort selbst ändern (altes Passwort nötig). Gibt die neue Version zurück – ältere Sitzungen
+    /// (andere Geräte) gelten danach nicht mehr. Langsam (Argon2).
+    pub fn change_password(&self, id: i64, old: &str, new: &str) -> Result<u32, PlayerAccountError> {
+        check_password(new)?;
+        let hash_now: Option<String> = self.lock().query_row("SELECT hash FROM accounts WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        let hash_now = hash_now.ok_or(PlayerAccountError::Unknown)?;
+        let ok = PasswordHash::new(&hash_now).is_ok_and(|ph| Argon2::default().verify_password(old.as_bytes(), &ph).is_ok());
+        if !ok {
+            return Err(PlayerAccountError::BadLogin);
+        }
+        let new_hash = hash(new);
+        let db = self.lock();
+        db.execute("UPDATE accounts SET hash = ?2, version = version + 1 WHERE id = ?1", params![id, new_hash])?;
+        Ok(db.query_row("SELECT version FROM accounts WHERE id = ?1", [id], |r| r.get(0))?)
+    }
+
     /// Passwort zurücksetzen (Dev-Panel): neues Einmal-Passwort, alte Sitzungen werden ungültig.
     /// Langsam (Argon2).
     pub fn reset_password(&self, id: i64) -> Result<(String, String), PlayerAccountError> {
@@ -277,6 +293,17 @@ mod tests {
         }
         assert_eq!(a.register("Noch1", "geheim123", Some("1.2.3.4")), Err(PlayerAccountError::TooManyRegistrations));
         assert!(a.register("Noch1", "geheim123", Some("5.6.7.8")).is_ok());
+    }
+
+    #[test]
+    fn change_password_needs_old_one() {
+        let a = PlayerAccounts::open(None).unwrap();
+        let anna = a.register("Anna", "geheim123", None).unwrap();
+        assert_eq!(a.change_password(anna.id, "falsch!!!", "neues-pw-1"), Err(PlayerAccountError::BadLogin));
+        assert_eq!(a.change_password(anna.id, "geheim123", "kurz"), Err(PlayerAccountError::PasswordTooShort));
+        assert_eq!(a.change_password(anna.id, "geheim123", "neues-pw-1"), Ok(2));
+        assert!(a.login("Anna", "neues-pw-1", None).is_ok());
+        assert_eq!(a.change_password(42, "x", "neues-pw-1"), Err(PlayerAccountError::Unknown));
     }
 
     #[test]

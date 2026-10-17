@@ -12,9 +12,11 @@ import { computed } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { loginUrl, ownLogin } from '../runtimeConfig'
 import { loginWithPassword } from '../services/connection'
+import { useProfileStore } from '../stores/profile'
 import { LOCALES, locale, setLocale, t } from '../i18n'
 
 const session = useSessionStore()
+const profile = useProfileStore()
 const replaced = computed(() => session.status === 'replaced')
 const reload = () => window.location.reload()
 
@@ -81,7 +83,7 @@ function submit() {
           {{ l.label }}
         </button>
       </div>
-      <a class="muted small" href="/datenschutz.html">{{ t('common.privacy') }}</a>
+      <button class="ghost muted small" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
     </div>
   </main>
 </template>

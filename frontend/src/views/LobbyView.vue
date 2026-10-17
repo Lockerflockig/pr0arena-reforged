@@ -144,12 +144,11 @@ function formatDate(s?: string) {
           🌑 {{ cardBacks.coins }}
         </button>
         <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="report.show()">⚑</button>
-        <a class="ghost button privacy" href="/datenschutz.html" target="_blank" rel="noopener">{{ t('common.privacy') }}</a>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
-        <span class="user">
+        <button class="ghost user" :title="t('profile.title')" @click="lobby.page = 'profile'">
           <img v-if="session.user?.avatar" :src="session.user.avatar" alt="" />
           {{ session.user?.name }}
-        </span>
+        </button>
         <button class="ghost" :title="t('lobby.logout')" :aria-label="t('lobby.logout')" @click="logout">⏻</button>
       </nav>
     </header>

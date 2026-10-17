@@ -14,6 +14,7 @@ import { useDeckStore } from '../stores/decks'
 import { logger } from '../utils/logger'
 import { t, tMaybe } from '../i18n'
 import { useReportStore } from '../stores/report'
+import { useProfileStore } from '../stores/profile'
 import { useCardBackStore } from '../stores/cardbacks'
 
 const SESSION_KEY = 'pr0arena.session'
@@ -281,6 +282,17 @@ function handle(msg: ServerMsg) {
       useDeckStore().deleted(msg.deck_id)
       session.notify(t('toast.deckDeleted'))
       break
+    case 'profile':
+      useProfileStore().onProfile(msg)
+      break
+    case 'password_changed':
+      saveSession(msg.session)
+      useProfileStore().busy = false
+      session.notify(t('profile.passwordChanged'))
+      break
+    case 'my_data':
+      useProfileStore().onMyData(msg)
+      break
     case 'report_received': {
       const report = useReportStore()
       report.busy = false
@@ -300,6 +312,8 @@ function handle(msg: ServerMsg) {
       game.waiting = false
       lobby.startingGame = false
       useDeckStore().busy = false
+      useProfileStore().busy = false
+      useProfileStore().pendingExport = null
       session.notify(serverText(msg), 'error')
       break
     case 'notice':

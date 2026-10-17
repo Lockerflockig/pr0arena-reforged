@@ -5,6 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Profilseite, kurze Einstellungen, Datenschutz als Dialog
+
+**Ergebnis:**
+- **Profil** (Klick auf den eigenen Namen in der Lobby): Statistik (Spiele, Siege gegen Menschen/KI, beste Serie, Platz, Dunkle Materie), Konto (Passwort ändern für eigene Konten, Abmelden, Datenschutz), alle Einstellungen, „Meine Daten“ (lesbar oder JSON herunterladen) und „Konto löschen lassen“ (Meldung an die Admins).
+- **⚙ (Spiel und Lobby)** nur noch Ton/Musik, Rundenergebnis und Emotes; Link „Alle Einstellungen im Profil“.
+- **Passwort ändern:** altes Passwort nötig; dieses Gerät bleibt angemeldet, andere werden abgemeldet.
+- **Datenschutz** als Dialog im Stil des Spiels (Login-Seite und Profil), je nach Sprache Deutsch/Englisch; `/datenschutz.html` bleibt als Seite.
+- Behoben: nach einem Fehler blieb „Passwort ändern“ gesperrt. Datenauskunft gemeinsam für Dev-Panel und Profil (`backend/src/gdpr.rs`).
+- Tests: Unit (Passwort ändern), E2E (Profil, Datenschutz-Dialog, kurze Einstellungen, Passwort, eigene Daten, Löschantrag; Zuschauer-Test über das Profil).
+
+---
+
 ## Datenauskunft (DSGVO) im Dev-Panel
 
 **Ergebnis:**

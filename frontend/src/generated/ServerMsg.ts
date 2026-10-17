@@ -49,7 +49,19 @@ assets: unknown,
  * Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
  * einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
  */
-game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_enabled: boolean, deck_rules: DeckRules, features: { [key in string]: boolean }, assets: unknown, } | { "type": "lobby", queue: Array<QueueEntry>, games: Array<GameSummary>, } | { "type": "queued", mode: string, } | { "type": "queue_left" } | { "type": "game", game_id: string, version: number, players: [PlayerInfo, PlayerInfo], view: GameView, events: Array<Event>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
+game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_enabled: boolean, deck_rules: DeckRules, features: { [key in string]: boolean }, assets: unknown, } | { "type": "lobby", queue: Array<QueueEntry>, games: Array<GameSummary>, } | { "type": "queued", mode: string, } | { "type": "queue_left" } | { "type": "game", game_id: string, version: number, players: [PlayerInfo, PlayerInfo], view: GameView, events: Array<Event>, } | { "type": "profile", 
+/**
+ * Eigenes Konto (Name + Passwort) – sonst pr0data
+ */
+own_account: boolean, 
+/**
+ * Konto angelegt (eigene Konten)
+ */
+created_at?: string, games: number, wins: number, wins_vs_human: number, wins_vs_ai: number, best_streak: number, 
+/**
+ * Platz in der Bestenliste; fehlt = nicht drin
+ */
+rank?: number, coins: number, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */

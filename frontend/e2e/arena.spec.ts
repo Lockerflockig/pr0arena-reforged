@@ -118,10 +118,13 @@ test('Zuschauer sehen verborgene Hände nicht (Einstellung „Karten vor Zuschau
   const s = await session() // Claude-Test schaut zu
   try {
     await login(a.page, 1001)
-    await a.page.getByRole('button', { name: 'Einstellungen' }).click()
+    // Konto-Einstellung steht im Profil (Klick auf den eigenen Namen)
+    await a.page.getByRole('button', { name: 'Testspieler1' }).click()
     const row = a.page.locator('.row', { hasText: 'Karten vor Zuschauern verbergen' })
     await row.getByRole('button').click()
     await a.page.getByRole('button', { name: 'Übernehmen' }).click()
+    await expect(a.page.getByText('Gespeichert', { exact: true })).toBeVisible()
+    await a.page.getByRole('button', { name: '← Lobby' }).click()
 
     await a.page.getByRole('button', { name: 'Mensch', exact: true }).click()
     await a.page.getByRole('button', { name: 'Classic spielen' }).click()
@@ -662,4 +665,64 @@ test('Datenauskunft: Spielerdaten als JSON und als lesbare Seite herunterladen',
   expect(text).toContain('Datenauskunft – pr0game Arena')
   expect(text).toContain('<h2>Shop und Dunkle Materie</h2>')
   expect(text).toContain('arena@kustodia.de')
+})
+
+test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Datenschutz', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const name = 'e2e_p' + Date.now().toString(36)
+  const form = page.locator('form.form')
+  await page.goto('http://localhost:15173/')
+  // Datenschutz als Dialog schon auf der Login-Seite
+  await page.getByRole('button', { name: 'Datenschutz' }).click()
+  const privacy = page.getByRole('dialog', { name: 'Datenschutz' })
+  await expect(privacy).toContainText('Wer ist verantwortlich?')
+  await expect(privacy).toContainText('arena@kustodia.de')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'privacy.png') })
+  await privacy.getByRole('button', { name: 'Schließen' }).click()
+
+  await page.getByRole('tab', { name: 'Konto erstellen' }).click()
+  await form.getByLabel('Name').fill(name)
+  await form.getByLabel('Passwort').fill('geheim123')
+  await form.getByRole('button', { name: 'Konto erstellen' }).click()
+
+  // ⚙ in der Lobby: nur das Nötigste, Link ins Profil
+  await page.getByRole('button', { name: 'Einstellungen' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Einstellungen' })
+  await expect(dialog).toContainText('Effekte')
+  await expect(dialog).toContainText('Emotes')
+  await expect(dialog).not.toContainText('Sprache')
+  await expect(dialog).not.toContainText('Karten vor Zuschauern verbergen')
+  await dialog.getByRole('button', { name: /Alle Einstellungen/ }).click()
+
+  // Profil
+  await expect(page.getByRole('heading', { name: 'Profil' })).toBeVisible()
+  await expect(page.getByText('Eigenes Konto')).toBeVisible()
+  await expect(page.locator('.stats')).toContainText('Spiele')
+  await expect(page.locator('.profile')).toContainText('Sprache')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'profile.png'), fullPage: true })
+
+  // Passwort ändern: falsches altes abgelehnt, richtiges geht
+  await page.getByLabel('Altes Passwort').fill('falsch!!!')
+  await page.getByLabel(/Neues Passwort/).fill('neues-pw-123')
+  await page.getByRole('button', { name: 'Passwort ändern' }).click()
+  await expect(page.getByText('Altes Passwort falsch')).toBeVisible()
+  await page.getByLabel('Altes Passwort').fill('geheim123')
+  await page.getByLabel(/Neues Passwort/).fill('neues-pw-123')
+  await page.getByRole('button', { name: 'Passwort ändern' }).click()
+  await expect(page.getByText(/Passwort geändert/)).toBeVisible()
+  // dieses Gerät bleibt angemeldet (neue Sitzung)
+  await page.reload()
+  await expect(page.getByRole('button', { name: name })).toBeVisible()
+
+  // eigene Daten
+  await page.getByRole('button', { name: name }).click()
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Herunterladen (JSON)' }).click()])
+  const data = JSON.parse(readFileSync(await dl.path(), 'utf8'))
+  expect(data.konto.name).toBe(name)
+  expect(data.konto.passwort).toContain('Hash')
+
+  // Löschung beantragen → Meldung an die Admins
+  await page.getByRole('button', { name: 'Konto löschen lassen' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Konto löschen lassen' }).click()
+  await expect(page.getByText(/Danke! Meldung #\d+ ist angekommen/)).toBeVisible()
 })
