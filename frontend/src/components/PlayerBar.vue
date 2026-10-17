@@ -173,8 +173,8 @@ const deckTitle = computed(() => {
 }
 .emote img {
   display: block;
-  width: 72px;
-  height: 72px;
+  width: 112px;
+  height: 112px;
   object-fit: contain;
 }
 .mute {

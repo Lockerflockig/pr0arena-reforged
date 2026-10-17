@@ -736,7 +736,7 @@ const endClass = computed(() => {
   right: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(4, 56px);
+  grid-template-columns: repeat(4, 72px);
   gap: 6px;
   padding: 10px;
   max-height: 260px;
@@ -745,15 +745,15 @@ const endClass = computed(() => {
 }
 .emote-picker p {
   grid-column: 1 / -1;
-  width: 200px;
+  width: 260px;
   margin: 0;
 }
 .emote-picker button {
   padding: 4px;
 }
 .emote-picker img {
-  width: 48px;
-  height: 48px;
+  width: 64px;
+  height: 64px;
   object-fit: contain;
   display: block;
 }
