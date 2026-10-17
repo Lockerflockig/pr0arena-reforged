@@ -3,7 +3,6 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import type { PlayerInfo, PlayerView } from '../protocol'
 import { t } from '../i18n'
 import { playerName } from '../utils/players'
-import type { ShownEmote } from '../stores/game'
 
 const props = defineProps<{
   info: PlayerInfo
@@ -13,10 +12,6 @@ const props = defineProps<{
   active: boolean
   /** Chaos: Energie (sonst weglassen) */
   energy?: { value: number; max: number } | null
-  /** Gerade gezeigtes Emote */
-  emote?: ShownEmote | null
-  /** Sprechblase über (unten) oder unter (oben) der Leiste */
-  emoteBelow?: boolean
   /** Stummschalt-Knopf zeigen (Gegner/Zuschauer) */
   mutable?: boolean
   muted?: boolean
@@ -116,10 +111,6 @@ const deckTitle = computed(() => {
       {{ muted ? '🔇' : '🔈' }}
     </button>
 
-    <div v-if="emote" :key="emote.key" class="emote pop-in" :class="{ below: emoteBelow }">
-      <img :src="emote.image" :alt="emote.name" :title="emote.name" />
-    </div>
-
     <div class="score num">
       <strong>{{ player.score }}</strong>
       <span class="label">{{ scoreLabel }}</span>
@@ -140,42 +131,6 @@ const deckTitle = computed(() => {
   transition:
     border-color var(--med),
     box-shadow var(--med);
-}
-/* neben der Leiste: darüber/darunter liegen Handkarten */
-.emote {
-  position: absolute;
-  /* rechts neben dem 😊-Knopf */
-  left: calc(100% + 64px);
-  bottom: 0;
-  z-index: 60;
-  padding: 6px;
-  border-radius: 14px;
-  background: rgba(10, 12, 22, 0.92);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-}
-.emote.below {
-  bottom: auto;
-  top: 0;
-}
-/* Handy: neben der Leiste ist kein Platz → darüber bzw. darunter */
-@media (max-width: 760px) {
-  .emote {
-    left: auto;
-    right: 0;
-    bottom: calc(100% + 8px);
-  }
-  .emote.below {
-    bottom: auto;
-    top: calc(100% + 8px);
-  }
-}
-.emote img {
-  display: block;
-  width: 112px;
-  height: 112px;
-  object-fit: contain;
 }
 .mute {
   padding: 2px 6px;

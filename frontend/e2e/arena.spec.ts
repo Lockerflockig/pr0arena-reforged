@@ -613,7 +613,7 @@ test('Emotes: GIF hochladen, Standard-Emote im Spiel zeigen, in den Einstellunge
   await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
   await page.getByRole('button', { name: 'Emote zeigen' }).click()
   await page.getByRole('menuitem', { name: 'GG' }).click()
-  await expect(page.locator('footer .emote img[alt="GG"]')).toBeVisible()
+  await expect(page.locator('.emote-show.bottom img[alt="GG"]')).toBeVisible()
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'emote.png') })
   // KI hat keinen Stummschalt-Knopf
   await expect(page.locator('header .mute')).toHaveCount(0)

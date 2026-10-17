@@ -267,7 +267,7 @@ export default {
     catBacks: 'Kartenrückseiten',
     catBackgrounds: 'Hintergründe',
     catEmotes: 'Emotes',
-    emoteHint: 'Emotes zeigst du im Spiel mit 😊.',
+    emoteHint: 'Emotes zeigst du im Spiel über das Sprechblasen-Symbol oben rechts.',
     bgHint: 'Nur du siehst ihn – in Lobby und Deck-Editor.',
     bgCurrent: 'Aktueller Hintergrund: {name}',
     bgNone: 'Standard',

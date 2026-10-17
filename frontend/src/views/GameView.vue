@@ -34,6 +34,14 @@ function toggleEmotes() {
   emotePicker.value = !emotePicker.value
   if (emotePicker.value && cardBacks.backs === null) send({ type: 'get_card_backs' })
 }
+/** Gezeigte Emotes mit Platz am Rand: Gegner oben, eigene (bzw. Platz 1 für Zuschauer) unten */
+const emoteSlots = computed(() =>
+  ([game.opp, game.me] as const).flatMap((seat) => {
+    const emote = game.emotes[seat]
+    const info = players.value[seat]
+    return emote && info ? [{ seat, emote, name: playerName(info), where: seat === game.opp ? 'top' : 'bottom' }] : []
+  }),
+)
 function sendEmote(id: string) {
   emotePicker.value = false
   send({ type: 'emote', id })
@@ -249,8 +257,6 @@ const endClass = computed(() => {
         :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.opp"
         :energy="energyOf(game.opp)"
-        :emote="game.emotes[game.opp]"
-        emote-below
         :mutable="settings.emotes && !players[game.opp]?.bot"
         :muted="game.muted[game.opp]"
         @toggle-mute="game.toggleMute(game.opp)"
@@ -263,6 +269,21 @@ const endClass = computed(() => {
         </div>
       </div>
       <div class="menu">
+        <div v-if="canEmote" class="emotes">
+          <button class="ghost emote-btn" :aria-expanded="emotePicker" :title="t('game.emote')" :aria-label="t('game.emote')" @click="toggleEmotes">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 5.5h16v10H10l-4.5 3.5v-3.5H4z" />
+            <path d="M9 9.5h.01M15 9.5h.01M9.2 12.3c1.6 1.2 4 1.2 5.6 0" />
+          </svg>
+          </button>
+          <div v-if="emotePicker" class="emote-picker panel pop-in" role="menu">
+            <p v-if="cardBacks.backs === null" class="muted small">{{ t('common.loading') }}</p>
+            <p v-else-if="!cardBacks.emotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
+            <button v-for="e in cardBacks.emotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
+              <img :src="e.image" :alt="e.name" />
+            </button>
+          </div>
+        </div>
         <button class="ghost" :title="t('report.open')" :aria-label="t('report.open')" @click="openReport">⚑</button>
         <button class="ghost" :title="t('common.settings')" :aria-label="t('common.settings')" @click="settings.open = true">⚙</button>
         <button v-if="game.isSpectator" class="ghost" @click="leave">{{ t('game.leave') }}</button>
@@ -384,24 +405,19 @@ const endClass = computed(() => {
         :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.me"
         :energy="energyOf(game.me)"
-        :emote="game.emotes[game.me]"
         :mutable="settings.emotes && game.isSpectator && !players[game.me]?.bot"
         :muted="game.muted[game.me]"
         @toggle-mute="game.toggleMute(game.me)"
       />
-      <div v-if="canEmote" class="emotes">
-        <button class="ghost emote-btn" :aria-expanded="emotePicker" :title="t('game.emote')" :aria-label="t('game.emote')" @click="toggleEmotes">
-          😊
-        </button>
-        <div v-if="emotePicker" class="emote-picker panel pop-in" role="menu">
-          <p v-if="cardBacks.backs === null" class="muted small">{{ t('common.loading') }}</p>
-          <p v-else-if="!cardBacks.emotes.length" class="muted small">{{ t('game.noEmotes') }}</p>
-          <button v-for="e in cardBacks.emotes" :key="e.id" class="ghost" role="menuitem" :title="e.name" @click="sendEmote(e.id)">
-            <img :src="e.image" :alt="e.name" />
-          </button>
-        </div>
-      </div>
     </footer>
+
+    <!-- Emotes: feste Plätze am linken Rand über allem (Gegner oben, eigene unten) -->
+    <div class="emote-stage" aria-live="polite">
+      <div v-for="s in emoteSlots" :key="s.seat + '-' + s.emote.key" class="emote-show pop-in" :class="s.where">
+        <img :src="s.emote.image" :alt="s.emote.name" />
+        <span class="who">{{ s.name }}</span>
+      </div>
+    </div>
 
     <BattlePanel />
     <ResultOverlay @leave="leave" />
@@ -724,15 +740,15 @@ const endClass = computed(() => {
 }
 .emotes {
   position: relative;
-  align-self: center;
+  display: inline-flex;
 }
 .emote-btn {
-  font-size: 1.3rem;
-  padding: 6px 10px;
+  display: inline-grid;
+  place-items: center;
 }
 .emote-picker {
   position: absolute;
-  bottom: calc(100% + 8px);
+  top: calc(100% + 8px);
   right: 0;
   z-index: 40;
   display: grid;
@@ -750,6 +766,54 @@ const endClass = computed(() => {
 }
 .emote-picker button {
   padding: 4px;
+}
+.emote-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+}
+.emote-show {
+  position: absolute;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(10, 12, 22, 0.92);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.emote-show.top {
+  top: 96px;
+}
+.emote-show.bottom {
+  bottom: 110px;
+}
+.emote-show img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  display: block;
+}
+.emote-show .who {
+  font-size: 0.75rem;
+  color: var(--muted);
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .emote-show {
+    left: 8px;
+  }
+  .emote-show img {
+    width: 80px;
+    height: 80px;
+  }
 }
 .emote-picker img {
   width: 64px;

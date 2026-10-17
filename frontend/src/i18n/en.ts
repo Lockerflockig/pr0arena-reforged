@@ -267,7 +267,7 @@ const en: Messages = {
     catBacks: 'Card backs',
     catBackgrounds: 'Backgrounds',
     catEmotes: 'Emotes',
-    emoteHint: 'Show emotes in a game with 😊.',
+    emoteHint: 'Show emotes in a game with the speech bubble icon at the top right.',
     bgHint: 'Only you see it – in the lobby and deck editor.',
     bgCurrent: 'Current background: {name}',
     bgNone: 'Default',
