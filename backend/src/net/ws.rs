@@ -19,6 +19,8 @@ use crate::{App, decks};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
+/// Größte Nachricht überhaupt: nur `set_avatar` (Bild als Base64) darf größer als `MAX_MESSAGE_BYTES` sein
+const MAX_FRAME_BYTES: usize = crate::avatars::MAX_BYTES * 4 / 3 + 1024;
 const HISTORY_LIMIT: usize = 50;
 const LEADERBOARD_LIMIT: usize = 50;
 /// Sendepuffer pro Verbindung (Nachrichten). Voll → Verbindung wird getrennt.
@@ -78,6 +80,7 @@ fn is_expensive(msg: &ClientMsg) -> bool {
             | ClientMsg::GetHistory
             | ClientMsg::GetLeaderboard
             | ClientMsg::GetCollection
+            | ClientMsg::SetAvatar { .. }
             | ClientMsg::GetDeck { .. }
             | ClientMsg::SaveDeck { .. }
             | ClientMsg::DeleteDeck { .. }
@@ -116,7 +119,7 @@ pub async fn handler(
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    ws.max_message_size(MAX_MESSAGE_BYTES).on_upgrade(move |socket| run(socket, app, ip))
+    ws.max_message_size(MAX_FRAME_BYTES).on_upgrade(move |socket| run(socket, app, ip))
 }
 
 async fn send(sink: &mut futures::stream::SplitSink<WebSocket, Message>, msg: &ServerMsg) -> bool {
@@ -195,7 +198,9 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     let (mut sink, mut stream) = socket.split();
 
     let first = match tokio::time::timeout(AUTH_TIMEOUT, stream.next()).await {
-        Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<ClientMsg>(&text).map_err(|_| invalid_message()),
+        Ok(Some(Ok(Message::Text(text)))) if text.len() <= MAX_MESSAGE_BYTES => {
+            serde_json::from_str::<ClientMsg>(&text).map_err(|_| invalid_message())
+        }
         Ok(_) => return,
         Err(_) => Err(UserError::new("login_timeout", "Zeitüberschreitung bei der Anmeldung")),
     };
@@ -285,6 +290,9 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
                         continue;
                     }
                     match serde_json::from_str::<ClientMsg>(&text) {
+                        Ok(msg) if text.len() > MAX_MESSAGE_BYTES && !matches!(msg, ClientMsg::SetAvatar { .. }) => {
+                            outbox.send(ServerMsg::error(invalid_message()));
+                        }
                         Ok(ClientMsg::CheckDeck { .. }) if !check_limit.allow_expensive() => {}
                         Ok(ClientMsg::QueueJoin { .. }) if !queue_limit.allow_expensive() => {
                             outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));

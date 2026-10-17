@@ -167,6 +167,8 @@ export function connect() {
   ws.onclose = () => {
     if (socket === ws) socket = null
     authenticated = false
+    // gesendete Anfragen ohne Antwort nicht ewig „beschäftigt“ lassen
+    useProfileStore().avatarBusy = false
     if (stopped) return
     session.status = 'reconnecting'
     const delay = Math.min(1000 * 2 ** retry, MAX_BACKOFF_MS)

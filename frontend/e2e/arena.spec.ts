@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 
 // Ende-zu-Ende: Dummy-Login (devapi) → Lobby → Deck-Editor → Spiel gegen die KI → Ergebnis → Historie.
@@ -881,6 +882,36 @@ test('Karten-Repo: neues Bild als neue Karte und als Version einordnen, Zuordnun
   await expect(page.locator('#repoCount')).toHaveText('1 nicht eingeordnet')
 })
 
+/** PNG mit zufälligen Pixeln (lässt sich kaum komprimieren) */
+function noisePng(w: number, h: number): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    return c >>> 0
+  })
+  const crc = (b: Buffer) => {
+    let c = 0xffffffff
+    for (const x of b) c = crcTable[(c ^ x) & 0xff]! ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type), data])
+    const sum = Buffer.alloc(4)
+    sum.writeUInt32BE(crc(body))
+    return Buffer.concat([len, body, sum])
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr.set([8, 2, 0, 0, 0], 8)
+  const raw = Buffer.alloc((w * 3 + 1) * h)
+  for (let i = 0; i < raw.length; i++) raw[i] = i % (w * 3 + 1) === 0 ? 0 : Math.floor(Math.random() * 256)
+  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
 test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel', async ({ browser, page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const name = 'e2e_av' + Date.now().toString(36)
@@ -893,13 +924,15 @@ test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel'
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
   await page.getByRole('button', { name: name }).click()
 
-  // 2 × 1 Pixel (rot/blau) – wird im Browser quadratisch und 256 × 256
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==', 'base64')
+  // Rauschen 600 × 400 – auch verkleinert deutlich größer als normale Nachrichten (16 KB)
+  const png = noisePng(600, 400)
   await page.locator('.who input[type=file]').setInputFiles({ name: 'ich.png', mimeType: 'image/png', buffer: png })
   await expect(page.getByText('Profilbild gespeichert')).toBeVisible()
   const img = page.locator('.who .avatar img')
   await expect(img).toHaveAttribute('src', /^\/avatars\/\d+-[0-9a-f]+\.(webp|png)$/)
   expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256)
+  const saved = await request.get('http://localhost:15173' + (await img.getAttribute('src')))
+  expect((await saved.body()).length, 'größer als eine normale Nachricht').toBeGreaterThan(16 * 1024)
   // bleibt nach dem Neuladen
   await page.reload()
   await page.getByRole('button', { name: name }).click()
