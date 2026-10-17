@@ -522,3 +522,68 @@ test('Deck-Editor: Versionsauswahl bleibt bedienbar, auch direkt nach dem Hover-
   await variant.selectOption(artwork!)
   await expect(variant).toHaveValue(artwork!)
 })
+
+test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev-Panel zurücksetzen', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const name = 'e2e_' + Date.now().toString(36)
+  const form = page.locator('form.form')
+  await page.goto('http://localhost:15173/')
+  await page.getByRole('tab', { name: 'Konto erstellen' }).click()
+  await form.getByLabel('Name').fill(name)
+  await form.getByLabel('Passwort').fill('kurz')
+  await expect(form.getByRole('button', { name: 'Konto erstellen' })).toBeDisabled()
+  await form.getByLabel('Passwort').fill('geheim123')
+  await form.getByRole('button', { name: 'Konto erstellen' }).click()
+
+  // Alle Karten aus dem Karten-Repo: Deck bauen und gegen die KI spielen
+  await page.getByRole('button', { name: 'Jetzt erstellen →' }).click()
+  await expect(page.getByRole('heading', { name: /^Classic · 29/ })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: /^U6 Heroes · 36/ })).toBeVisible()
+  await page.getByPlaceholder('Name des Decks').fill('Mein Deck')
+  const tiles = page.locator('.tile button.pick:not([disabled])')
+  for (let i = 0; i < 8; i++) await tiles.nth(i).click()
+  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByText('Deck gespeichert')).toBeVisible()
+  await page.getByRole('button', { name: '← Lobby' }).click()
+  await playAgainstAi(page)
+
+  // gleicher Name nochmal → abgelehnt
+  const other = await (await browser.newContext({ locale: 'de-DE' })).newPage()
+  await other.goto('http://localhost:15173/')
+  await other.getByRole('tab', { name: 'Konto erstellen' }).click()
+  await other.locator('form.form').getByLabel('Name').fill(name.toUpperCase())
+  await other.locator('form.form').getByLabel('Passwort').fill('geheim123')
+  await other.locator('form.form').getByRole('button', { name: 'Konto erstellen' }).click()
+  await expect(other.getByRole('alert')).toHaveText('Den Namen gibt es schon')
+
+  // Dev-Panel: Passwort zurücksetzen
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-reset', password: 'e2e-passwort-123', rights: ['games'] },
+  })
+  expect([200, 201, 409]).toContain(created.status())
+  const admin = other
+  await admin.goto('http://localhost:18080/dev/login')
+  await admin.getByLabel('Name').fill('e2e-reset')
+  await admin.getByLabel('Passwort').fill('e2e-passwort-123')
+  await admin.getByRole('button', { name: 'Anmelden' }).click()
+  await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
+  await admin.locator('#playerSearch').fill(name)
+  await admin.locator('#playerList tbody tr').getByRole('button', { name: 'Passwort' }).click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Zurücksetzen' }).click()
+  const shown = admin.getByRole('dialog').locator('.ask-text')
+  await expect(shown).toContainText('Neues Passwort für ' + name)
+  const newPassword = /: (\S+) –/.exec((await shown.textContent()) ?? '')![1]!
+
+  // alte Sitzung gilt nicht mehr, altes Passwort auch nicht; das neue schon
+  await page.reload()
+  await expect(form).toBeVisible()
+  await form.getByLabel('Name').fill(name)
+  await form.getByLabel('Passwort').fill('geheim123')
+  await form.getByRole('button', { name: 'Anmelden' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Name oder Passwort falsch')
+  await form.getByLabel('Passwort').fill(newPassword)
+  await form.getByRole('button', { name: 'Anmelden' }).click()
+  await expect(page.getByRole('button', { name: 'Classic spielen' })).toBeVisible()
+})

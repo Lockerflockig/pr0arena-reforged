@@ -59,6 +59,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/games", get(games_list))
         .route("/dev/api/games/:id/end", post(game_end))
         .route("/dev/api/players", get(players_list))
+        .route("/dev/api/players/:id/reset-password", post(player_reset_password))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -956,6 +957,28 @@ async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Respon
     }
 }
 
+/// Passwort eines eigenen Kontos zurücksetzen: neues Einmal-Passwort (wird nur hier einmal angezeigt),
+/// alte Sitzungen gelten nicht mehr
+async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !crate::player_accounts::is_own(id) {
+        return error(StatusCode::BAD_REQUEST, "Nur eigene Konten – pr0data-Konten haben hier kein Passwort");
+    }
+    let hub = app.hub.clone();
+    match tokio::task::spawn_blocking(move || hub.player_accounts.reset_password(id)).await {
+        Ok(Ok((name, password))) => {
+            app.hub.changelog.record(&me.username, "games", vec![format!("Passwort zurückgesetzt: {name} ({id})")], json!({ "user_id": id }));
+            ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "name": name, "password": password }))).into_response()
+        }
+        Ok(Err(crate::player_accounts::PlayerAccountError::Unknown)) => error(StatusCode::NOT_FOUND, "Konto gibt es nicht"),
+        Ok(Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
 /// Zeilen der Spielerliste, zuletzt gesehene zuerst
 fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
     let mut players: std::collections::HashMap<i64, Value> = std::collections::HashMap::new();
@@ -980,6 +1003,7 @@ fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
             p["online"] = json!(online.contains_key(&id));
             p["in_game"] = json!(online.get(&id).cloned().flatten());
             p["coins"] = json!(coins.get(&id).copied().unwrap_or(0));
+            p["own_account"] = json!(crate::player_accounts::is_own(id));
             p
         })
         .collect();

@@ -13,10 +13,11 @@ FROM nginxinc/nginx-unprivileged:1-alpine@sha256:378d0c32f6562f7fd9629170797f57d
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 # Wohin /ws weitergeleitet wird (Service-Name im Docker-Netz)
-# LOGIN_URL: wohin „Anmelden“ führt (wird als /config.js ausgeliefert)
+# LOGIN_URL: wohin „Mit pr0data anmelden“ führt (leer = Knopf aus); OWN_LOGIN=1: Name + Passwort (beides in /config.js)
 # WS_CONN_LIMIT / WS_CONN_RATE: offene WebSockets je IP / neue Verbindungen je IP (Schutz vor Fluten)
 ENV BACKEND_URL=http://backend:8080 \
     LOGIN_URL=https://tcg.pr0data.com \
+    OWN_LOGIN=1 \
     WS_CONN_LIMIT=50 \
     WS_CONN_RATE=60r/m
 EXPOSE 8080

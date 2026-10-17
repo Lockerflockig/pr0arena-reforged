@@ -64,6 +64,23 @@ pub trait DataSource: Send + Sync {
     async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError>;
 }
 
+/// pr0data für pr0data-Konten, das Karten-Repo für eigene Konten (IDs ab `player_accounts::FIRST_ID`)
+pub struct Combined {
+    pub pr0data: std::sync::Arc<dyn DataSource>,
+    pub own: Option<std::sync::Arc<crate::card_repo::CardRepo>>,
+}
+
+#[async_trait]
+impl DataSource for Combined {
+    async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
+        if !crate::player_accounts::is_own(user_id) {
+            return self.pr0data.user_cards(user_id).await;
+        }
+        // eigene Konten: bis es Besitz gibt, alle Karten in allen Versionen
+        self.own.as_ref().map(|repo| repo.all()).ok_or(ApiError::NoData)
+    }
+}
+
 pub struct Pr0Data {
     client: Pr0DataClient,
 }

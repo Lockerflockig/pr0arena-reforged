@@ -5,6 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Eigene Konten: Name + Passwort, alle Karten für alle
+
+**Ergebnis:**
+- **Anmelden / Konto erstellen** auf der Startseite (Name 3–24 Zeichen, Passwort mind. 8). Läuft über die bestehende WebSocket-Verbindung (`login`/`register` als erste Nachricht), danach das gewohnte Sitzungs-Token. „Mit pr0data anmelden“ bleibt daneben.
+- Konten in `DATA_DIR/player_accounts.sqlite`, Passwort nur als Argon2-Hash, IDs ab 1 000 000. Namen eindeutig (Groß-/Kleinschreibung egal), reservierte Namen gesperrt; Fehlversuche je Name+IP gedrosselt, höchstens 5 neue Konten je IP und Stunde.
+- **Alle Karten für alle:** eigene Konten haben jede Karte in jeder Version aus `CARDS_DIR/cards.json` (Bilder unter `/cards/…`). pr0data-Konten wie bisher.
+- **Dev-Panel „Spieler“ → „Passwort“:** neues Einmal-Passwort, wird einmal angezeigt; alte Sitzungen gelten nicht mehr (Passwort-Version im Sitzungs-Token).
+- Deploy: `CARDS_DIR` am Backend, `OWN_LOGIN=1` am Frontend (Testserver und lokale Entwicklung eingerichtet).
+- Tests: Unit (Konten, Sperre, Zurücksetzen, Karten-Repo, Sitzungs-Version), E2E (Konto anlegen, alle Karten, gegen die KI spielen, Name doppelt, Passwort im Dev-Panel zurücksetzen, altes abgelehnt, neues geht).
+
+---
+
 ## Sammlung im pr0data-Format `Card`
 
 **Ergebnis:**

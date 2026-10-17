@@ -133,8 +133,33 @@ fn invalid_message() -> UserError {
     UserError::new("invalid_message", "Ungültige Nachricht")
 }
 
-/// Erste Nachricht muss `authenticate` oder `resume` sein.
-async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), UserError> {
+/// Eigenes Konto: anmelden oder anlegen (Argon2 → nicht auf dem Async-Thread)
+async fn own_login(app: &App, name: String, password: String, register: bool, ip: Option<String>) -> Result<(UserInfo, String), UserError> {
+    if app.hub.cfg.cards_dir.is_none() {
+        return Err(UserError::new("own_accounts_off", "Eigene Konten sind auf diesem Server aus"));
+    }
+    let hub = app.hub.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        if register { hub.player_accounts.register(&name, &password, ip.as_deref()) } else { hub.player_accounts.login(&name, &password, ip.as_deref()) }
+    })
+    .await
+    .map_err(|_| UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen"))?;
+    let acc = result.map_err(|e| {
+        if let crate::player_accounts::PlayerAccountError::Db(err) = &e {
+            tracing::error!("Konten-DB: {err}");
+        }
+        UserError::new(e.code(), e.to_string())
+    })?;
+    if register {
+        tracing::info!("Neues Konto: {} ({})", acc.name, acc.id);
+    }
+    let user = UserInfo { id: acc.id, name: acc.name, avatar: String::new() };
+    let session = app.sessions.issue_versioned(&user, app.hub.cfg.session_ttl, acc.version);
+    Ok((user, session))
+}
+
+/// Erste Nachricht muss `authenticate`, `login`, `register` oder `resume` sein.
+async fn authenticate(app: &App, msg: ClientMsg, ip: Option<String>) -> Result<(UserInfo, String), UserError> {
     match msg {
         ClientMsg::Authenticate { token, .. } => {
             let claims = app.jwt.validate(&token).map_err(|e| {
@@ -146,12 +171,15 @@ async fn authenticate(app: &App, msg: ClientMsg) -> Result<(UserInfo, String), U
             let session = app.sessions.issue(&user, app.hub.cfg.session_ttl);
             Ok((user, session))
         }
-        // Gültige Sitzung → neues Token mit verlängerter Laufzeit
+        ClientMsg::Login { name, password, .. } => own_login(app, name, password, false, ip).await,
+        ClientMsg::Register { name, password, .. } => own_login(app, name, password, true, ip).await,
+        // Gültige Sitzung → neues Token mit verlängerter Laufzeit. Eigene Konten: Passwort seitdem nicht zurückgesetzt
         ClientMsg::Resume { session, .. } => app
             .sessions
-            .verify(&session)
-            .map(|user| {
-                let renewed = app.sessions.issue(&user, app.hub.cfg.session_ttl);
+            .verify_versioned(&session)
+            .filter(|(user, v)| !crate::player_accounts::is_own(user.id) || app.hub.player_accounts.version(user.id) == Some(*v))
+            .map(|(user, v)| {
+                let renewed = app.sessions.issue_versioned(&user, app.hub.cfg.session_ttl, v);
                 (user, renewed)
             })
             .ok_or_else(|| UserError::new("session_expired", "Sitzung abgelaufen – bitte neu anmelden")),
@@ -168,11 +196,16 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         Err(_) => Err(UserError::new("login_timeout", "Zeitüberschreitung bei der Anmeldung")),
     };
     let device = match &first {
-        Ok(ClientMsg::Authenticate { device, .. } | ClientMsg::Resume { device, .. }) => device.as_ref().filter(|d| d.len() <= 64).cloned(),
+        Ok(
+            ClientMsg::Authenticate { device, .. }
+            | ClientMsg::Resume { device, .. }
+            | ClientMsg::Login { device, .. }
+            | ClientMsg::Register { device, .. },
+        ) => device.as_ref().filter(|d| d.len() <= 64).cloned(),
         _ => None,
     };
     let (user, session) = match first {
-        Ok(msg) => match authenticate(&app, msg).await {
+        Ok(msg) => match authenticate(&app, msg, ip.clone()).await {
             Ok(x) => x,
             Err(e) => {
                 send(&mut sink, &ServerMsg::error(e)).await;
@@ -371,7 +404,9 @@ fn cardback_error(e: crate::cardbacks::CardBackError) -> UserError {
 async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
     let hub = &app.hub;
     let result = match msg {
-        ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } => Err(UserError::new("already_logged_in", "Bereits angemeldet")),
+        ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } | ClientMsg::Login { .. } | ClientMsg::Register { .. } => {
+            Err(UserError::new("already_logged_in", "Bereits angemeldet"))
+        }
         // Erst prüfen, ob das Deck den aktuellen Regeln entspricht (Sets, Größe) – sonst gar nicht anmelden
         ClientMsg::QueueJoin { mode, deck_id, vs_bot } => match hub.check_deck(user.id, deck_id).await {
             Ok(()) => hub.queue_join(user.id, mode, deck_id, vs_bot),

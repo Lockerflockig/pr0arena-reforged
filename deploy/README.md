@@ -100,3 +100,6 @@ Spieler melden Probleme über „⚑ Problem melden“ in Lobby und Spiel (Fehle
 
 ### Spieleinstellungen
 Sie kommen aus `backend/settings.toml` (im Stack als Docker-Config eingebunden) und dem Dev-Panel, das Feld für Feld überschreibt (`OVERRIDES_FILE`). Von pr0data kommt nur noch die Kartensammlung der Spieler.
+
+### Eigene Konten (ohne pr0data)
+Spieler können sich mit Name + Passwort anmelden und ein Konto erstellen (Passwort nur als Argon2-Hash, `DATA_DIR/player_accounts.sqlite`, IDs ab 1 000 000). Dafür braucht das Backend das Karten-Repo (`cards.json` + Bilder) unter `CARDS_DIR` (z.B. derselbe Ordner wie `CARD_IMAGES_DIR`, eingehängt als `/cards`); das Frontend zeigt das Formular mit `OWN_LOGIN=1`. Solange es keinen Besitz gibt, hat jedes Konto alle Karten in allen Versionen. Passwort vergessen: Dev-Panel → „Spieler“ → „Passwort“ erzeugt ein neues Einmal-Passwort (Recht „Laufende Spiele & Spielerliste“), alte Sitzungen werden abgemeldet. „Mit pr0data anmelden“ bleibt, solange `LOGIN_URL` gesetzt ist (leer = Knopf aus).

@@ -3,6 +3,7 @@ pub mod api;
 pub mod assets;
 pub mod auth;
 pub mod bots;
+pub mod card_repo;
 pub mod card_layouts;
 pub mod cardbacks;
 pub mod cards;
@@ -20,6 +21,7 @@ pub mod leaderboard;
 pub mod modes;
 pub mod net;
 pub mod patchnotes;
+pub mod player_accounts;
 pub mod prefs;
 pub mod results;
 pub mod session;
@@ -66,6 +68,14 @@ pub fn router(app: Arc<App>) -> Router {
             .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))),
         None => Router::new(),
     };
+    // Kartenbilder aus dem Karten-Repo (eigene Konten)
+    let cards = match app.hub.cfg.cards_dir.as_deref() {
+        Some(dir) => Router::new()
+            .nest_service("/cards", ServeDir::new(dir))
+            .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400")))
+            .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))),
+        None => Router::new(),
+    };
     Router::new()
         .route("/ws", get(net::ws::handler))
         .route("/health", get(|| async { "OK" }))
@@ -79,6 +89,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/admin/sso/issue", post(dev::backend_issue))
         .merge(dev)
         .merge(live)
+        .merge(cards)
         .route("/live/patchnotes.json", get(live_patchnotes))
         .route("/live/card-layouts.json", get(live_card_layouts))
         .route("/api/export/matchresults", get(export_matchresults))

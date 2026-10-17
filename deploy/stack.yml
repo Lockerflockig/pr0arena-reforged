@@ -20,6 +20,8 @@ services:
       # Dev-Panel unter /dev (Zugang mit dem Admin-Token). In Produktion nur bewusst einschalten,
       # dann auch OVERRIDES_FILE=/data/overrides.json und ASSETS_DIR=/data/assets setzen.
       DEV_PANEL: "0"
+      # Eigene Konten: Karten-Repo (cards.json + Bilder) einhängen und CARDS_DIR setzen, z.B. /cards
+      # CARDS_DIR: /cards
     secrets:
       - source: pr0arena_pr0data_api_key
         target: pr0data_api_key
@@ -48,6 +50,8 @@ services:
     environment:
       BACKEND_URL: http://backend:8080
       LOGIN_URL: ${LOGIN_URL:-https://tcg.pr0data.com}
+      # Eigene Konten (Name + Passwort) nur zusammen mit CARDS_DIR am Backend
+      OWN_LOGIN: ${OWN_LOGIN:-0}
     # Davor gehört ein Reverse-Proxy mit TLS (wss://). /admin ist von außen nicht erreichbar.
     ports:
       - "${PUBLIC_PORT:-8081}:8080"

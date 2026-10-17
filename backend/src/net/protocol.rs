@@ -32,6 +32,22 @@ pub enum ClientMsg {
         #[ts(optional)]
         device: Option<String>,
     },
+    /// Erste Nachricht alternativ: mit eigenem Konto anmelden (Name + Passwort)
+    Login {
+        name: String,
+        password: String,
+        #[serde(default)]
+        #[ts(optional)]
+        device: Option<String>,
+    },
+    /// Erste Nachricht alternativ: eigenes Konto anlegen und anmelden
+    Register {
+        name: String,
+        password: String,
+        #[serde(default)]
+        #[ts(optional)]
+        device: Option<String>,
+    },
     /// Erste Nachricht alternativ: Session-ID aus einer früheren Verbindung
     Resume {
         session: String,

@@ -101,6 +101,8 @@ pub struct Hub {
     pub results: ResultStore,
     /// Konto-Einstellungen der Spieler (eigene DB)
     pub prefs: PrefsStore,
+    /// Eigene Spielerkonten (Name + Passwort)
+    pub player_accounts: crate::player_accounts::PlayerAccounts,
     /// Meldungen von Spielern (Dev-Panel „Tickets“)
     pub tickets: TicketStore,
     /// Hinweise auf Mehrfach-Accounts, Verdachtsfälle, markierte Konten
@@ -154,6 +156,9 @@ impl Hub {
             ResultStore::open(results_path.as_deref()).unwrap_or_else(|e| panic!("Ergebnis-DB {results_path:?} nicht nutzbar: {e}"));
         let prefs_path = data_dir.as_ref().map(|d| d.join("players.sqlite"));
         let prefs = PrefsStore::open(prefs_path.as_deref()).unwrap_or_else(|e| panic!("Spieler-DB {prefs_path:?} nicht nutzbar: {e}"));
+        let player_accounts_path = data_dir.as_ref().map(|d| d.join("player_accounts.sqlite"));
+        let player_accounts = crate::player_accounts::PlayerAccounts::open(player_accounts_path.as_deref())
+            .unwrap_or_else(|e| panic!("Konten-DB {player_accounts_path:?} nicht nutzbar: {e}"));
         let tickets_path = data_dir.as_ref().map(|d| d.join("tickets.sqlite"));
         let tickets =
             TicketStore::open(tickets_path.as_deref()).unwrap_or_else(|e| panic!("Ticket-DB {tickets_path:?} nicht nutzbar: {e}"));
@@ -179,6 +184,7 @@ impl Hub {
             cards,
             results,
             prefs,
+            player_accounts,
             tickets,
             integrity,
             cardbacks,

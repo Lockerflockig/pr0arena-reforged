@@ -6,7 +6,7 @@
 // nach einem Kampf endet.
 
 import { spawn } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -81,6 +81,14 @@ start('devapi', 'cargo', cargo('devapi'), {
     RUST_LOG: 'warn',
   },
 })
+// Karten-Repo für eigene Konten: mit CARD_IMAGES_DIR die echten Bilder, sonst nur cards.json (ohne Bilder)
+let cardsDir = process.env.CARD_IMAGES_DIR
+if (!cardsDir) {
+  cardsDir = join(data, 'cards')
+  mkdirSync(cardsDir, { recursive: true })
+  copyFileSync(join(root, 'devapi', 'cards.json'), join(cardsDir, 'cards.json'))
+}
+
 start('backend', 'cargo', cargo('backend'), {
   cwd: join(root, 'backend'),
   env: {
@@ -94,6 +102,7 @@ start('backend', 'cargo', cargo('backend'), {
     OVERRIDES_FILE: join(data, 'overrides.json'),
     DATA_DIR: data,
     ASSETS_DIR: join(data, 'assets'),
+    CARDS_DIR: cardsDir,
     BOT_DELAY_MS: '200',
     DEV_PANEL: '1',
     RUST_LOG: 'warn',

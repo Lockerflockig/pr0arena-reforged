@@ -19,6 +19,8 @@ export default defineConfig({
       '/ws': { target: process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080', ws: true },
       // Live-Daten des Backends (Patchnotes, Kartenlayouts, Assets)
       '/live': { target: (process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080').replace(/^ws/, 'http') },
+      // Kartenbilder eigener Konten
+      '/cards': { target: (process.env.VITE_BACKEND_URL ?? 'ws://localhost:8080').replace(/^ws/, 'http') },
     },
   },
 })

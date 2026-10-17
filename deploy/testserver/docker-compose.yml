@@ -70,12 +70,15 @@ services:
       DATA_DIR: /data
       # Button „Test-Admin“ im Dev-Panel
       TESTADMIN_URL: https://${API_DOMAIN}/admin
+      # Eigene Konten (Name + Passwort): Karten-Repo mit cards.json und Bildern, alle Karten für alle
+      CARDS_DIR: /cards
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       # Spieleinstellungen (Modi, Adventure-Werte, Kartensets) ohne neues Image ändern:
       # Datei bearbeiten, dann `docker compose restart backend` – oder im Dev-Panel
       - ../../backend/settings.toml:/app/settings.toml:ro
       - backend_data:/data
+      - ${CARD_IMAGES_DIR:-./card-images}:/cards:ro
     depends_on: [devapi]
 
   frontend:
@@ -83,7 +86,9 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8080
+      # „Mit pr0data anmelden“ führt zur devapi (Testspieler); leer = Knopf aus
       LOGIN_URL: https://${API_DOMAIN}
+      OWN_LOGIN: "1"
     depends_on: [backend]
 
 secrets:

@@ -4,7 +4,8 @@ use std::time::Duration;
 use pr0_arena::api::Pr0DataClient;
 use pr0_arena::auth::JwtValidator;
 use pr0_arena::config::{Config, Secrets};
-use pr0_arena::data::{DataSource, Pr0Data};
+use pr0_arena::card_repo::CardRepo;
+use pr0_arena::data::{Combined, DataSource, Pr0Data};
 use pr0_arena::hub::Hub;
 use pr0_arena::session::SessionSigner;
 use pr0_arena::settings::SettingsStore;
@@ -53,7 +54,17 @@ async fn main() {
     }
     let settings = Arc::new(settings);
 
-    let data: Arc<dyn DataSource> = Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
+    let pr0data: Arc<dyn DataSource> = Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
+    // Karten-Repo für eigene Konten (Name + Passwort); ohne CARDS_DIR nur pr0data-Login
+    let own = cfg.cards_dir.as_deref().map(|dir| {
+        let repo = CardRepo::load(std::path::Path::new(dir)).unwrap_or_else(|e| fail(e));
+        tracing::info!("Karten-Repo {dir}: {} Karten-Versionen – eigene Konten an", repo.len());
+        Arc::new(repo)
+    });
+    if own.is_none() {
+        tracing::info!("CARDS_DIR nicht gesetzt – eigene Konten aus, nur pr0data-Login");
+    }
+    let data: Arc<dyn DataSource> = Arc::new(Combined { pr0data, own });
 
     let hub = Hub::new(data.clone(), settings.clone(), cfg.clone());
     // IP-/Geräte-Hashes über Neustarts vergleichbar halten (Schlüssel liegt nicht in der DB)

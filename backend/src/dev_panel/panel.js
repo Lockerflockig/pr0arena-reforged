@@ -951,7 +951,8 @@ function renderPlayers() {
       el('td', { className: 'muted', textContent: String(p.coins) }),
       el('td', {},
         hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
-        hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null),
+        hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
+        p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null),
     ))
   const cols = [['user_id', 'ID'], ['name', 'Name'], ['last_seen', 'Zuletzt gesehen'], ['last_game', 'Letztes Spiel'], ['coins', 'Dunkle Materie'], [null, '']]
   const head = cols.map(([k, label]) => {
@@ -971,6 +972,17 @@ function renderPlayers() {
         ? el('table', { className: 'files' }, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))
         : el('div', { className: 'empty', textContent: 'keine Spieler' })),
   )
+}
+
+/** Eigenes Konto: neues Einmal-Passwort erzeugen und einmal anzeigen */
+async function resetPlayerPassword(p) {
+  if (!(await ask('Neues Passwort für ' + p.name + '? Das alte gilt dann nicht mehr, angemeldete Geräte werden abgemeldet.', 'Zurücksetzen', true))) return
+  try {
+    const r = await api('/players/' + p.user_id + '/reset-password', { method: 'POST' })
+    await ask('Neues Passwort für ' + r.name + ': ' + r.password + ' – jetzt notieren, es wird nicht noch einmal angezeigt.', 'Notiert')
+  } catch (e) {
+    notify('Nicht zurückgesetzt: ' + e.message, true)
+  }
 }
 
 async function loadPlayers() {

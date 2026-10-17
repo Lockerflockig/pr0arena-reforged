@@ -100,6 +100,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         assets_dir: None,
         data_dir: None,
         testadmin_url: None,
+        cards_dir: None,
     }
 }
 

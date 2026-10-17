@@ -2,10 +2,13 @@
 // damit dasselbe Image in jeder Umgebung läuft.
 
 interface ArenaConfig {
-  /** Wohin „Anmelden“ führt (pr0data bzw. devapi) */
+  /** Wohin „Mit pr0data anmelden“ führt (pr0data bzw. devapi); leer = Knopf aus */
   loginUrl?: string
+  /** Eigene Konten (Name + Passwort): '1' = an */
+  ownLogin?: string | boolean
 }
 
 const cfg: ArenaConfig = (window as unknown as { arenaConfig?: ArenaConfig }).arenaConfig ?? {}
 
-export const loginUrl = cfg.loginUrl || 'https://tcg.pr0data.com'
+export const loginUrl = cfg.loginUrl ?? 'https://tcg.pr0data.com'
+export const ownLogin = cfg.ownLogin === true || cfg.ownLogin === '1'

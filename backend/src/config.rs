@@ -66,6 +66,8 @@ pub struct Config {
     pub data_dir: Option<String>,
     /// Öffentliche Adresse des Test-Admins der devapi (`TESTADMIN_URL`, z.B. https://dev.example.org/admin)
     pub testadmin_url: Option<String>,
+    /// Karten-Repo (`cards.json` + Bilder) für eigene Konten (`CARDS_DIR`); ohne = nur pr0data-Login
+    pub cards_dir: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -113,6 +115,7 @@ impl Config {
             assets_dir: var("ASSETS_DIR"),
             data_dir: var("DATA_DIR"),
             testadmin_url: var("TESTADMIN_URL"),
+            cards_dir: var("CARDS_DIR"),
         })
     }
 

@@ -31,11 +31,13 @@ services:
       OVERRIDES_FILE: /data/overrides.json
       ASSETS_DIR: /data/assets
       DATA_DIR: /data
+      CARDS_DIR: /cards
       TESTADMIN_URL: http://localhost:8090/admin
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       - ../backend/settings.toml:/app/settings.toml:ro
       - backend_data:/data
+      - ${CARD_IMAGES_DIR:-../devapi/card-images}:/cards:ro
     depends_on: [devapi]
 
   frontend:

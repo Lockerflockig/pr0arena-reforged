@@ -1,12 +1,30 @@
+<script lang="ts">
+import { ref } from 'vue'
+
+// Bleibt über das Neuladen der Ansicht erhalten (beim Anmelden verschwindet sie kurz; nach einem Fehler
+// sollen Name und Modus noch da sein)
+const mode = ref<'login' | 'register'>('login')
+const name = ref('')
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useSessionStore } from '../stores/session'
-import { loginUrl } from '../runtimeConfig'
+import { loginUrl, ownLogin } from '../runtimeConfig'
+import { loginWithPassword } from '../services/connection'
 import { LOCALES, locale, setLocale, t } from '../i18n'
 
 const session = useSessionStore()
 const replaced = computed(() => session.status === 'replaced')
 const reload = () => window.location.reload()
+
+// Eigenes Konto: anmelden oder neu anlegen (Passwort nach einem Fehler leer)
+const password = ref('')
+const MIN_PASSWORD = 8
+const canSend = computed(() => name.value.trim().length >= 3 && password.value.length >= (mode.value === 'register' ? MIN_PASSWORD : 1))
+function submit() {
+  if (canSend.value) loginWithPassword(mode.value, name.value.trim(), password.value)
+}
 </script>
 
 <template>
@@ -19,9 +37,37 @@ const reload = () => window.location.reload()
         <button class="primary" @click="reload">{{ t('login.continueHere') }}</button>
       </template>
       <template v-else>
-        <p v-if="session.loginError" class="error">{{ session.loginError }}</p>
-        <a class="primary button" :href="loginUrl">{{ t('login.login') }}</a>
-        <p class="muted small">{{ t('login.via') }}</p>
+        <p v-if="session.loginError" class="error" role="alert">{{ session.loginError }}</p>
+        <form v-if="ownLogin" class="form" @submit.prevent="submit">
+          <div class="tabs" role="tablist">
+            <button type="button" role="tab" class="chip" :class="{ on: mode === 'login' }" :aria-selected="mode === 'login'" @click="mode = 'login'">
+              {{ t('login.login') }}
+            </button>
+            <button type="button" role="tab" class="chip" :class="{ on: mode === 'register' }" :aria-selected="mode === 'register'" @click="mode = 'register'">
+              {{ t('login.register') }}
+            </button>
+          </div>
+          <label>
+            <span>{{ t('login.name') }}</span>
+            <input v-model="name" autocomplete="username" maxlength="24" required />
+          </label>
+          <label>
+            <span>{{ t('login.password') }}</span>
+            <input
+              v-model="password"
+              type="password"
+              :autocomplete="mode === 'register' ? 'new-password' : 'current-password'"
+              maxlength="200"
+              required
+            />
+          </label>
+          <p v-if="mode === 'register'" class="muted small">{{ t('login.registerHint', { min: MIN_PASSWORD }) }}</p>
+          <button class="primary" :disabled="!canSend">{{ mode === 'register' ? t('login.create') : t('login.login') }}</button>
+        </form>
+        <template v-if="loginUrl">
+          <p v-if="ownLogin" class="muted small">{{ t('login.or') }}</p>
+          <a class="button" :class="{ primary: !ownLogin }" :href="loginUrl">{{ t('login.viaPr0data') }}</a>
+        </template>
       </template>
       <div class="langs" role="group" :aria-label="t('common.language')">
         <button
@@ -66,6 +112,27 @@ h1 {
 }
 .error {
   color: var(--bad);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(300px, 86vw);
+  text-align: left;
+}
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.form input {
+  width: 100%;
+}
+.tabs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
 }
 .small {
   font-size: 0.8rem;

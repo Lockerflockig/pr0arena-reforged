@@ -25,6 +25,8 @@ let retry = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 /** Kein automatischer Reconnect mehr (Login nötig oder anderer Tab übernommen) */
 let stopped = false
+/** Eigenes Konto: wird mit der nächsten Verbindung einmal geschickt */
+let pendingLogin: { type: 'login' | 'register'; name: string; password: string } | null = null
 
 function storage(): Storage | null {
   try {
@@ -84,6 +86,17 @@ function deviceId(): string | undefined {
   }
 }
 
+/** Mit eigenem Konto anmelden oder ein Konto anlegen */
+export function loginWithPassword(type: 'login' | 'register', name: string, password: string) {
+  const session = useSessionStore()
+  session.loginError = null
+  pendingLogin = { type, name, password }
+  saveSession(null)
+  socket?.close()
+  socket = null
+  connect()
+}
+
 export function send(msg: ClientMsg): boolean {
   if (socket?.readyState !== WebSocket.OPEN || !authenticated) {
     useSessionStore().notify(t('toast.noConnection'), 'error')
@@ -102,8 +115,10 @@ export function connect() {
   if (socket && socket.readyState <= WebSocket.OPEN) return
 
   const token = takeTokenFromUrl()
+  const creds = pendingLogin
+  pendingLogin = null
   const resumeId = loadSession()
-  if (!token && !resumeId) {
+  if (!token && !creds && !resumeId) {
     session.status = 'login_required'
     return
   }
@@ -113,12 +128,19 @@ export function connect() {
   session.status = session.user ? 'reconnecting' : 'connecting'
   const ws = new WebSocket(wsUrl())
   socket = ws
-  // Mit Token wird neu angemeldet (z.B. anderer Account), sonst Session fortsetzen
-  const usedToken = !!token
+  // Mit Token oder Name + Passwort wird neu angemeldet (z.B. anderer Account), sonst Session fortsetzen
+  const usedToken = !!token || !!creds
 
   ws.onopen = () => {
     const device = deviceId()
-    ws.send(JSON.stringify(token ? { type: 'authenticate', token, device } : { type: 'resume', session: resumeId, device }))
+    const first: ClientMsg = creds
+      ? creds.type === 'login'
+        ? { type: 'login', name: creds.name, password: creds.password, device }
+        : { type: 'register', name: creds.name, password: creds.password, device }
+      : token
+        ? { type: 'authenticate', token, device }
+        : { type: 'resume', session: resumeId!, device }
+    ws.send(JSON.stringify(first))
   }
 
   ws.onmessage = (ev) => {
