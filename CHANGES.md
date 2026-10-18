@@ -5,6 +5,12 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Tastenkürzel entfernt
+
+- Spiel (1–9, Enter, Esc) und Draft (1–3) ohne Tastenkürzel, Beschreibung in den Einstellungen entfernt. Bedienung per Tastatur bleibt: Tab zu Karten und Knöpfen, Enter/Leertaste löst aus, Esc schließt Dialoge.
+
+---
+
 ## Niederlage: Sound mit der Animation
 
 - Der Niederlagen-Sound spielt jetzt sofort beim Spielende, zusammen mit dem Glitch auf dem Brett (vorher erst mit dem Ergebnis-Overlay 1,2 s später). Der Sieg-Sound bleibt beim Overlay, wo die Supernova startet.

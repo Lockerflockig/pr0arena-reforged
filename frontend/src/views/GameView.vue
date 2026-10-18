@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Spielbrett für Spieler UND Zuschauer. Keine Spielregeln hier: Was klickbar ist,
 // steht in `view.allowed` vom Server. Lokal gemerkt wird nur die aktuelle Auswahl.
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { isAbility, type Ability, type AllowedAction, type Card, type CardId, type ClientMsg } from '../protocol'
 import { send } from '../services/connection'
 import { useGameStore } from '../stores/game'
@@ -190,13 +190,6 @@ function onCardClick(card: Card) {
   }
 }
 
-/** Enter auf einer Handkarte: Starthand bestätigen; gewählte Karte beim Kontern ausspielen; sonst wählen */
-function onCardEnter(card: Card) {
-  const kind = main.value?.kind
-  if (kind === 'mulligan') confirmMulligan()
-  else if (kind === 'defend' && picked.value === card.id) defend()
-  else onCardClick(card)
-}
 
 function toggleAbility(a: Ability) {
   ability.value = ability.value === a ? null : a
@@ -237,36 +230,6 @@ function leave() {
   game.clear()
 }
 
-// ---------- Tastatur: 1–9 Eigenschaft, Enter bestätigen, Esc abwählen ----------
-function onKey(e: KeyboardEvent) {
-  if (e.target instanceof HTMLInputElement || settings.open || game.waiting) return
-  // Enter/Leertaste auf einem fokussierten Button löst dessen Klick aus – nicht doppelt handeln
-  const t = e.target as HTMLElement | null
-  if ((e.key === 'Enter' || e.key === ' ') && t?.closest('button, [role="button"]')) return
-  const a = main.value
-  if (e.key === 'Escape') {
-    picked.value = null
-    ability.value = null
-    inspected.value = null
-    return
-  }
-  if (e.key === 'Enter') {
-    if (a?.kind === 'mulligan') confirmMulligan()
-    else if (a?.kind === 'defend' && pickedCard.value) defend()
-    return
-  }
-  const n = Number(e.key)
-  if (!Number.isInteger(n) || n < 1) return
-  if (a?.kind === 'attack' && pickedCard.value) {
-    const s = pickedCard.value.stats[n - 1]
-    if (s) attack(s.name)
-  } else if (a?.kind === 'choose_stat' && me.value.hand?.[0]) {
-    const s = me.value.hand[0].stats[n - 1]
-    if (s && a.stats.includes(s.name)) chooseStat(s.name)
-  }
-}
-onMounted(() => window.addEventListener('keydown', onKey))
-onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 // ---------- Hinweiszeile ----------
 const hint = computed(() => {
@@ -436,7 +399,7 @@ const endClass = computed(() => {
         :small="game.isSpectator"
         :highlighted-stat="main?.kind === 'defend' ? view.stat : null"
         @click="onCardClick(c)"
-        @enter="onCardEnter(c)"
+        @enter="onCardClick(c)"
       />
     </section>
 

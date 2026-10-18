@@ -33,21 +33,13 @@ const now = ref(performance.now())
 let timer = 0
 onMounted(() => {
   timer = window.setInterval(() => (now.value = performance.now()), 250)
-  window.addEventListener('keydown', onKey)
 })
 onUnmounted(() => {
   window.clearInterval(timer)
-  window.removeEventListener('keydown', onKey)
 })
 const remaining = computed(() => Math.max(0, d.value.remaining_ms - (now.value - draft.receivedAt)))
 const share = computed(() => (d.value.total_ms ? remaining.value / d.value.total_ms : 0))
 
-/** 1–3: Karte wählen */
-function onKey(e: KeyboardEvent) {
-  if (e.target instanceof HTMLInputElement) return
-  const n = Number(e.key)
-  if (Number.isInteger(n) && n >= 1 && n <= d.value.offer.length) pick(n - 1)
-}
 </script>
 
 <template>
@@ -84,8 +76,6 @@ function onKey(e: KeyboardEvent) {
             @click="pick(i)"
             @enter="pick(i)"
           />
-          <!-- Bewertung und Stufe bleiben verborgen – nur die Taste zum Wählen -->
-          <div class="meta muted small"><kbd>{{ i + 1 }}</kbd></div>
         </div>
       </div>
       <p class="muted small">{{ t('draft.autoPick') }}</p>
@@ -184,20 +174,6 @@ h2 {
   align-items: center;
   gap: 6px;
 }
-.pick .meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 6px;
-  align-items: center;
-  text-align: center;
-}
-kbd {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0 5px;
-  font-size: 0.75rem;
-}
 .finished {
   padding: 18px;
   display: flex;
@@ -227,11 +203,5 @@ kbd {
     gap: 8px;
     flex-wrap: nowrap;
   }
-  .pick .meta {
-    font-size: 0.7rem;
-  }
-  kbd {
-    display: none;
-  }
-}
+    }
 </style>

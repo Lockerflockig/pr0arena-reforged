@@ -773,48 +773,6 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
   await expect(page.getByRole('tab', { name: 'Anmelden' })).toHaveAttribute('aria-selected', 'true')
 })
 
-test('Tastenkürzel: Enter bestätigt Starthand und kontert, Zahl greift mit der gewählten Karte an', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Tastatur am Desktop')
-  await login(page, 1002)
-  await page.getByRole('button', { name: 'KI', exact: true }).click()
-  await page.getByRole('button', { name: 'Classic spielen' }).click()
-  await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
-  const hint = page.locator('.hint').first()
-  // Rundenzähler: steigt, sobald eine Runde aufgelöst ist (Handgröße taugt nicht – es wird nachgezogen)
-  const round = async () => Number(/Runde (\d+)/.exec((await page.locator('.center-info .info').textContent()) ?? '')?.[1] ?? 0)
-  await expect(hint).toHaveText('Starthand tauschen?')
-  await page.keyboard.press('Enter')
-  await expect(hint).not.toHaveText('Starthand tauschen?')
-
-  const done = { countered: false, attacked: false }
-  for (let i = 0; i < 60 && !(done.countered && done.attacked); i++) {
-    if (await page.getByRole('button', { name: 'Zur Lobby' }).isVisible()) break
-    const text = (await hint.textContent()) ?? ''
-    const before = await round()
-    if (text === 'Kontern' && !done.countered) {
-      await page.locator('section.hand.mine .card.interactive').first().click()
-      await page.keyboard.press('Enter') // Fokus liegt auf der gewählten Karte
-      // Runde aufgelöst: Zähler steigt oder das Spiel ist schon vorbei
-      const resolved = async () => (await round()) > before || (await page.getByRole('button', { name: 'Zur Lobby' }).isVisible())
-      await expect.poll(resolved, { timeout: 10_000 }).toBe(true)
-      done.countered = true
-    } else if (text === 'Dein Zug' && !done.attacked) {
-      await page.locator('section.hand.mine .card.interactive').first().click()
-      await page.keyboard.press('1')
-      await expect(hint).not.toHaveText('Dein Zug', { timeout: 10_000 })
-      done.attacked = true
-    } else {
-      await page.waitForTimeout(300)
-    }
-  }
-  // je nach Spielverlauf kommt nicht beides vor – mindestens eins muss per Tastatur geklappt haben
-  expect(done.countered || done.attacked).toBe(true)
-  if (!(await page.getByRole('button', { name: 'Zur Lobby' }).isVisible())) {
-    await page.getByRole('button', { name: 'Aufgeben' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
-  }
-})
-
 test('Profil: Hintergrund wählen, Emote-Plätze belegen (Anzahl aus dem Dev-Panel), Auswahl im Spiel', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
@@ -1111,7 +1069,7 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
   await page.getByRole('button', { name: 'KI', exact: true }).click()
   await page.getByRole('button', { name: 'Draft spielen' }).click()
 
-  // Draft-Runde: jedes Mal drei Karten einer Stufe, die erste wählen (Taste 1 bzw. Klick)
+  // Draft-Runde: jedes Mal drei Karten einer Stufe, eine per Klick wählen
   await expect(page.getByRole('heading', { name: 'Draft gegen die KI' })).toBeVisible({ timeout: 20_000 })
   for (let round = 1; round <= 8; round++) {
     await expect(page.getByText(`Runde ${round} von 8`)).toBeVisible()
@@ -1119,8 +1077,7 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
     await expect(offer).toHaveCount(3)
     await expect(page.locator('.offer')).not.toContainText(/Stufe|Bewertung/)
     if (round === 1 && process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-pick.png') })
-    if (round % 2) await offer.nth(round % 3).locator('.card').click()
-    else await page.keyboard.press(String((round % 3) + 1))
+    await offer.nth(round % 3).locator('.card').click()
     // nach der letzten Wahl startet sofort das Spiel
     if (round < 8) await expect(page.getByText(`Dein Deck (${round} von 8)`)).toBeVisible()
   }

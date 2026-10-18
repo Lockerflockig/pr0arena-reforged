@@ -96,7 +96,7 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 
 ### Draft (1 gegen 1)
 - [ ] Lobby → „Draft“: kein Deck-Feld, Hinweis „Kein Deck nötig“; gegen KI und gegen einen zweiten Spieler (zwei Browser) starten.
-- [ ] 8 Runden: jedes Angebot hat 3 Karten derselben Stufe; Wahl per Klick oder Taste 1–3; Zeitbalken; ohne Wahl nach 20 s automatisch eine zufällige.
+- [ ] 8 Runden: jedes Angebot hat 3 Karten derselben Stufe; Wahl per Klick; Zeitbalken; ohne Wahl nach 20 s automatisch eine zufällige.
 - [ ] Zu zweit: „Warte auf …“, bis beide gewählt haben; „Draft verlassen“ → beide zurück in der Lobby mit Hinweis.
 - [ ] Spiel: „Spiel 1 · 0:0 · Best of 3“ im Kopf; nach einem Teilspiel Meldung und neue Starthand, Verlierer beginnt; nach 2 Siegen Ergebnis.
 - [ ] Unentschieden (z.B. Punkte zum Sieg im Dev-Panel hoch setzen): Stechen – Karte wählen, Eigenschaft wird ausgelost.
@@ -140,12 +140,6 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 ### Einstellungen
 - [ ] ⚙ im Spiel zeigt nur Effekte/Musik, Rundenergebnis, Emotes. In der Lobby gibt es kein ⚙ mehr.
 - [ ] Animationen und aktuelle Kartenwerte sind immer an (kein Schalter mehr).
-
-### Tastenkürzel (Desktop)
-- [ ] Starthand: Enter bestätigt.
-- [ ] Kontern: Karte anklicken, Enter → Karte wird gespielt.
-- [ ] Angreifen: Karte anklicken, Zahl 1–6 → greift mit dieser Eigenschaft an.
-- [ ] Esc hebt die Auswahl auf.
 
 ### Shop
 - [ ] Kategorien Kartenrückseiten / Hintergründe / Emotes; kaufen mit Dunkler Materie, „zu wenig“ wird verhindert.
