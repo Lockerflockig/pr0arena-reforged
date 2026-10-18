@@ -27,7 +27,7 @@ export default {
   },
   app: {
     reconnecting: 'Verbindung weg – verbinde neu…',
-    loadingAssets: 'Lade Sounds & Musik',
+    loadingAssets: 'Lade...',
   },
   login: {
     replaced: 'Du spielst gerade in einem anderen Tab oder auf einem anderen Gerät.',
