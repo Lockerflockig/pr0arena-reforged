@@ -21,6 +21,7 @@ import CardBackShop from './components/CardBackShop.vue'
 import PrivacyDialog from './components/PrivacyDialog.vue'
 import ProfileView from './views/ProfileView.vue'
 import DraftView from './views/DraftView.vue'
+import TournamentMapView from './views/TournamentMapView.vue'
 import { useDraftStore } from './stores/draft'
 import { t } from './i18n'
 import { useCardBackStore } from './stores/cardbacks'
@@ -46,10 +47,23 @@ const stopPreloadWatch = watch(
   },
 )
 
+// ---------- Turnier: vor jedem eigenen Match die Turnierkarte (Warp raus → Karte → Warp ins Spiel) ----------
+/** So lange steht die Turnierkarte */
+const TOURNAMENT_MAP_MS = 5000
+/** Turnierspiele, vor denen die Karte schon kam */
+const introduced = ref(new Set<string>())
+const tournamentIntro = computed(() => {
+  const id = game.current?.game_id
+  if (!id || game.isSpectator || introduced.value.has(id)) return false
+  // nur ganz am Anfang (nicht nach einem Neuladen mitten im Spiel)
+  if ((game.view?.log.length ?? 0) > 0) return false
+  return lobby.tournaments.some((x) => id.startsWith(x.id + '-'))
+})
+
 const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
   if (!session.user || !assetsReady.value) return 'loading'
-  if (game.current) return 'game'
+  if (game.current) return tournamentIntro.value ? 'tournament' : 'game'
   if (draft.state) return 'draft'
   return lobby.page === 'decks' ? 'decks' : lobby.page === 'profile' ? 'profile' : 'lobby'
 })
@@ -63,7 +77,7 @@ const background = computed(() => {
 
 watch(
   screen,
-  (s) => setMusic(s === 'game' || s === 'draft' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' ? 'lobby' : null),
+  (s) => setMusic(s === 'game' || s === 'draft' || s === 'tournament' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' ? 'lobby' : null),
   { immediate: true },
 )
 
@@ -74,7 +88,7 @@ watch(
 const shown = ref(screen.value)
 const arrivedByWarp = ref(false)
 watch(screen, async (next, prev) => {
-  const forward = next === 'game' && (prev === 'lobby' || prev === 'decks')
+  const forward = (next === 'game' && (prev === 'lobby' || prev === 'decks' || prev === 'tournament')) || next === 'tournament'
   const back = prev === 'game' && next === 'lobby' && !lobby.startingGame
   if (!(forward || back) || !settings.fx || !session.feature('screen_transitions') || !motionAllowed()) {
     arrivedByWarp.value = false
@@ -95,6 +109,18 @@ watch(screen, async (next, prev) => {
     const lobbyEl = document.querySelector<HTMLElement>('.screen > *')
     if (lobbyEl) riseFromCenter(lobbyEl, 180)
   }
+})
+
+// Karte steht → nach TOURNAMENT_MAP_MS weiter ins Spiel (der Warp kommt über den Bildschirmwechsel)
+let mapTimer: ReturnType<typeof setTimeout> | null = null
+watch(shown, (s) => {
+  if (mapTimer) clearTimeout(mapTimer)
+  mapTimer = null
+  if (s !== 'tournament') return
+  const id = game.current?.game_id
+  mapTimer = setTimeout(() => {
+    if (id) introduced.value = new Set([...introduced.value, id])
+  }, TOURNAMENT_MAP_MS)
 })
 
 onMounted(() => {
@@ -131,6 +157,7 @@ onMounted(() => {
       </main>
       <GameView v-else-if="shown === 'game'" />
       <DraftView v-else-if="shown === 'draft'" />
+      <TournamentMapView v-else-if="shown === 'tournament'" :duration-ms="TOURNAMENT_MAP_MS" />
       <DeckEditorView v-else-if="shown === 'decks'" />
       <ProfileView v-else-if="shown === 'profile'" />
       <LobbyView v-else />

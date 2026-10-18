@@ -116,6 +116,11 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Turnier eröffnen, 3× (bzw. 7×, 15×) „+ KI-Platz“, starten: Draft, eigenes Match, KI-Matches erscheinen nach ein paar Sekunden mit Ergebnis im Baum.
 - [ ] Baum: Linien zwischen den Runden, Ergebnis je Match, eigenes Match gestrichelt, laufende pulsieren; Topf zählt nur Menschen.
 
+### Turnier: Karte zwischen den Matches
+- [ ] Turnier mit KI-Plätzen: nach dem Draft Warp raus, ca. 5 s Turnierkarte (Runde, Gegner, Baum, eigenes Match leuchtet), Warp ins Spiel; ebenso vor dem nächsten Match.
+- [ ] Warp-Sound hörbar; Dev-Panel → Assets → Soundeffekte „Warp“ austauschen.
+- [ ] Dev-Panel → Spiele → Sieg von Hand für ein Turniermatch → im Baum 1:0 (Best of 3: 2:0).
+
 ### Profil (Klick auf den eigenen Namen in der Lobby)
 - [ ] Profilbild hochladen (PNG/JPG/WebP/GIF bis 5 MB, z.B. ein Handyfoto) → quadratisch zugeschnitten, sofort oben im Profil, in der Lobby und beim Gegner im nächsten Spiel; bleibt nach Neuladen. „Bild ändern“ ersetzt es, „Bild entfernen“ → wieder das ursprüngliche (pr0data) bzw. der Anfangsbuchstabe.
 - [ ] Dev-Panel → Spieler: kleines Bild neben dem Namen; „Bild entfernen“ → der Spieler sieht es sofort ohne Neuladen.

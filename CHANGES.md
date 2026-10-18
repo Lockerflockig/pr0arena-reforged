@@ -5,6 +5,15 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Turnier: Karte zwischen den Matches, Warp-Sound
+
+**Ergebnis:**
+- **Vor jedem eigenen Turnier-Match:** Warp raus → **Turnierkarte** für ca. 5 s (Runde, „du vs …“, Best of, ganzer Baum mit Ergebnissen, eigenes Match hervorgehoben) → Warp ins Spiel (`TournamentMapView.vue`, Baum als eigene Komponente `TournamentBracket.vue`). Ohne Animationen nur die Karte.
+- **Warp-Sound** bei jedem Warp (Lobby ↔ Spiel, Turnierkarte); Standard `public/sounds/warp.wav`, im Dev-Panel unter Assets → Soundeffekte „Warp“ austauschbar.
+- Fix: Serie von außen entschieden (Admin-Sieg, Aufgabe, Trennung) → Sieger bekommt die fehlenden Spiele, der Baum zeigt 1:0 bzw. 2:x statt 0:0.
+
+---
+
 ## Draft: Zwischenbild, KI-Plätze im Turnier, Turnierbaum
 
 **Ergebnis:**

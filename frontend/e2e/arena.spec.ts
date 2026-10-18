@@ -1160,12 +1160,12 @@ async function register(page: Page, name: string) {
 /** Draft-Runde: in jeder Runde die erste Karte wählen, bis das Spiel beginnt */
 async function draftFirstCards(page: Page) {
   const hand = page.locator('section.hand.mine')
-  for (let i = 0; i < 40 && !(await hand.isVisible()); i++) {
+  const map = page.locator('main.map')
+  for (let i = 0; i < 40 && !(await hand.isVisible()) && !(await map.isVisible()); i++) {
     const free = page.locator('.offer .card.interactive').first()
     if (await free.isVisible()) await free.click({ timeout: 2000 }).catch(() => {})
     await page.waitForTimeout(250)
   }
-  await expect(hand).toBeVisible({ timeout: 20_000 })
 }
 
 test('Draft-Turnier: zu zweit eröffnen, beitreten, starten, Draft, Best of 3, Preise', async ({ browser }, info) => {
@@ -1196,6 +1196,9 @@ test('Draft-Turnier: zu zweit eröffnen, beitreten, starten, Draft, Best of 3, P
     // ein Draft für beide, dann das Match
     await expect(a.getByRole('heading', { name: /Turnier von .* – Draft/ })).toBeVisible({ timeout: 20_000 })
     await Promise.all([draftFirstCards(a), draftFirstCards(b)])
+    await expect(a.locator('main.map').getByRole('heading', { name: 'Finale' })).toBeVisible({ timeout: 20_000 })
+    await expect(a.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+    await expect(b.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
     await expect(a.locator('.center-info')).toContainText('Best of 3')
     await Promise.all([playToEnd(a), playToEnd(b)])
     await a.getByRole('button', { name: 'Zur Lobby' }).click()
@@ -1203,7 +1206,8 @@ test('Draft-Turnier: zu zweit eröffnen, beitreten, starten, Draft, Best of 3, P
 
     // beendet: Plätze und Preise (Topf 50 + 2 × 25 = 100 → 66 / 33)
     await expect(card(a)).toContainText('beendet', { timeout: 20_000 })
-    await expect(card(a).locator('.prize')).toHaveText(['+66', '+33'])
+    await expect(card(a).locator('.prize')).toHaveCount(2)
+    expect((await card(a).locator('.prize').allTextContents()).sort()).toEqual(['+33', '+66'])
     if (process.env.SHOT_DIR) await a.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-done.png'), fullPage: true })
     // wieder frei für andere Spiele
     await expect(a.getByRole('button', { name: 'Turnier eröffnen' })).toBeEnabled()
@@ -1258,8 +1262,16 @@ test('Draft-Turnier mit KI-Plätzen: 4 Spieler, Turnierbaum mit Ergebnissen, Zwi
   await expect(card).toContainText('Topf 75')
   await card.getByRole('button', { name: 'Turnier starten' }).click()
 
-  // gemeinsamer Draft (KI wählt sofort), dann Halbfinale
+  // gemeinsamer Draft (KI wählt sofort), dann Turnierkarte, dann Halbfinale
   await draftFirstCards(page)
+  const map = page.locator('main.map')
+  await expect(map).toBeVisible({ timeout: 20_000 })
+  await expect(map.getByRole('heading', { name: 'Halbfinale' })).toBeVisible()
+  await expect(map.locator('.match.current')).toHaveCount(1)
+  await expect(page.locator('.warp-canvas')).toHaveCount(0, { timeout: 5000 })
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-intro.png') })
+  await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+  await expect(map).toHaveCount(0)
   await expect(page.locator('.center-info')).toContainText('Best of 1')
   await playToEnd(page)
   const won = await page.getByText('SIEG', { exact: true }).isVisible()

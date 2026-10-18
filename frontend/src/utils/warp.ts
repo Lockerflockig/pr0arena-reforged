@@ -4,6 +4,8 @@
 // Nichts hier wartet auf das Ende einer CSS-Animation (siehe AUDIT F10: in Hintergrund-Tabs
 // laufen Animationen nicht weiter). Aufgeräumt wird immer zusätzlich per Zeitgeber.
 
+import { playSfx } from './audio'
+
 const WARP_MS = 1300
 /** Ab hier blitzt es weiß auf; danach blendet die Fläche aus */
 const FLASH_AT = 0.78
@@ -29,6 +31,7 @@ interface Star {
  * `reverse`: Rücksprung aus dem Hyperraum – die Streifen laufen bremsend in die Mitte zusammen.
  */
 export function playWarp({ reverse = false }: { reverse?: boolean } = {}): Promise<void> {
+  playSfx('warp')
   return new Promise((done) => {
     const canvas = document.createElement('canvas')
     canvas.className = 'warp-canvas'

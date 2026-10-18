@@ -372,6 +372,11 @@ impl Game for DraftGame {
         if self.outcome.is_some() {
             return Vec::new();
         }
+        // Von außen entschieden (Aufgabe, Trennung, Admin): Sieger bekommt die fehlenden Spiele,
+        // damit der Stand zum Ergebnis passt (Best of 1 → 1:0, Best of 3 → 2:x)
+        if let Some(w) = outcome.winner {
+            self.wins[w.index()] = self.wins[w.index()].max(self.needed());
+        }
         self.outcome = Some(outcome);
         vec![Event::GameOver { outcome }]
     }
@@ -485,6 +490,10 @@ mod tests {
         let mut g = DraftGame::new(DraftConfig::default(), [deck(8, 1), deck(8, 2)], 3, 3).unwrap();
         let ev = g.finish(Outcome::win(Seat::Two, EndReason::Forfeit));
         assert_eq!(ev.len(), 1);
+        assert_eq!(g.scores(), [0, 2], "Sieger bekommt die fehlenden Spiele");
+        let mut aborted = DraftGame::new(DraftConfig::default(), [deck(8, 1), deck(8, 2)], 1, 3).unwrap();
+        aborted.finish(Outcome::draw(EndReason::Aborted));
+        assert_eq!(aborted.scores(), [0, 0], "ohne Sieger bleibt der Stand");
         assert_eq!(g.view(Viewer::Player(Seat::One)).phase, Phase::Finished);
         assert!(g.view(Viewer::Player(Seat::One)).allowed.is_empty());
     }
