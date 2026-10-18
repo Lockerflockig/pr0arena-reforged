@@ -25,7 +25,7 @@ hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
 argon2 = { version = "0.5", features = ["std"] }
-tower-http = { version = "0.6", features = ["fs", "set-header"] }
+tower-http = { version = "0.7", features = ["fs", "set-header"] }
 image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
 
 [dev-dependencies]
