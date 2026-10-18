@@ -18,6 +18,7 @@ import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
 import CardPreview from '../components/CardPreview.vue'
 import SeriesInterlude from '../components/SeriesInterlude.vue'
+import DraftInfo from '../modes/DraftInfo.vue'
 import { t } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { playerName } from '../utils/players'
@@ -280,7 +281,9 @@ const endClass = computed(() => {
       <div class="center-info">
         <div class="hint" :class="{ yours: yourMove }">{{ hint }}</div>
         <div class="info muted">
-          <component :is="mode.info" v-if="mode.info" :view="view" />
+          <!-- Serie (Draft, Turnier): Stand der Serie statt Rundenzahl – in jedem Modus -->
+          <DraftInfo v-if="extra.series" :view="view" />
+          <component :is="mode.info" v-else-if="mode.info" :view="view" />
           <span v-if="game.isSpectator">· {{ t('game.spectator') }}</span>
         </div>
       </div>

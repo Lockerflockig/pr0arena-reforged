@@ -63,6 +63,9 @@ const en: Messages = {
     none: 'No tournament right now – open one and invite others.',
     players: '{n} of {max} players',
     pot: 'Pot {n} dark matter',
+    ownDecks: 'own decks',
+    withDeck: 'with your deck “{name}”',
+    needDeck: 'pick a deck above first',
     draftOnce: 'one draft for everyone',
     draftPerMatch: 'draft before each match',
     host: 'Host',
@@ -431,6 +434,7 @@ const en: Messages = {
     reply: 'Reply:',
   },
   server: {
+    tournament_needs_deck: 'This tournament needs a deck – pick one first',
     in_tournament: "You're in a tournament – leave it first or wait until it's over",
     tournament_full: "You can't join this tournament right now",
     tournament_size: 'Starts only with {sizes} players',

@@ -14,6 +14,10 @@ left: boolean,
  */
 bot: boolean, 
 /**
+ * Name des eigenen Decks (Turnier mit eigenen Decks)
+ */
+deck: string | null, 
+/**
  * Endplatz (nach dem Turnier)
  */
 place: number | null, 

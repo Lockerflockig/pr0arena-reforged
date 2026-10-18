@@ -1331,3 +1331,40 @@ test('Dev-Panel: Bereiche der Einstellungen; Turniere aus → kein Turnier-Berei
     await player.close()
   }
 })
+
+test('Turnier mit eigenen Decks und Adventure-Regeln: Deck beim Eröffnen, KI-Plätze, Fähigkeiten im Match', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.setTimeout(300_000)
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const before = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
+  const put = await request.put('http://localhost:18080/dev/api/settings', {
+    headers: admin,
+    data: { ...before, tournament: { ...(before.tournament ?? {}), rules: 'chaos', decks: 'own' } },
+  })
+  expect(put.status()).toBe(200)
+  try {
+    await login(page, 1001)
+    const deckName = await page.getByRole('combobox', { name: 'Deck' }).locator('option:checked').textContent()
+    await page.getByRole('button', { name: 'Turnier eröffnen' }).click()
+    const card = page.locator('.tournament', { hasText: 'Testspieler1' })
+    await expect(card).toContainText('Adventure · eigene Decks')
+    await expect(card.locator('.players li').first()).toContainText(deckName!.trim())
+    for (let i = 0; i < 3; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
+    await card.getByRole('button', { name: 'Turnier starten' }).click()
+
+    // kein Draft: direkt Turnierkarte, dann Match mit Adventure-Fähigkeiten
+    await expect(page.locator('main.map')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.center-info')).toContainText('Best of 1')
+    await expect(page.getByRole('button', { name: /Rapidfire/ })).toBeVisible()
+    await playToEnd(page)
+    await page.getByRole('button', { name: 'Zur Lobby' }).click()
+    await expect(card.locator('.round').first().locator('.score')).toHaveCount(4, { timeout: 30_000 })
+  } finally {
+    // Turnier abbrechen (falls noch offen) und Einstellungen zurück
+    const list = (await (await request.get('http://localhost:18080/dev/api/tournaments', { headers: admin })).json()).tournaments
+    for (const x of list) await request.post(`http://localhost:18080/dev/api/tournaments/${x.id}/cancel`, { headers: admin })
+    await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
+  }
+})

@@ -6,6 +6,7 @@
 pub mod chaos;
 pub mod classic;
 pub mod draft;
+pub mod series;
 pub mod supertrumpf;
 
 use std::collections::BTreeMap;

@@ -1043,14 +1043,49 @@ impl Hub {
     fn tournament_settings(&self) -> Result<crate::tournament::TournamentSettings, UserError> {
         let snapshot = self.settings.get();
         let s = crate::tournament::TournamentSettings::from_settings(&snapshot.effective["tournament"]);
-        if !s.enabled || snapshot.registry.get(DRAFT).is_none() {
+        // Turniere brauchen den Modus ihrer Regeln
+        if !s.enabled || snapshot.registry.get(&s.rules).is_none() {
             return Err(UserError::new("tournaments_off", "Turniere sind gerade aus"));
         }
         Ok(s)
     }
 
-    pub fn tournament_create(self: &Arc<Self>, user_id: i64) -> Result<(), UserError> {
+    /// Serie mit den Regeln des Turniers („draft“ = Classic mit den Draft-Werten)
+    pub fn tournament_mode(&self, best_of: u32) -> Result<Arc<dyn GameMode>, UserError> {
         let s = self.tournament_settings()?;
+        if s.rules == DRAFT {
+            return Ok(crate::modes::draft::with_best_of(self.draft_config(), best_of));
+        }
+        let inner =
+            self.settings.get().registry.get(&s.rules).ok_or_else(|| UserError::new("tournaments_off", "Turniere sind gerade aus"))?;
+        Ok(crate::modes::series::series_mode(inner, None, best_of))
+    }
+
+    /// Deck für einen KI-Platz (KI gegen KI): zufällige bekannte Karten in erlaubter Deckgröße
+    pub fn bot_templates(&self) -> Vec<CardTemplate> {
+        self.catalog_bot_deck().map(|d| d.cards).unwrap_or_default()
+    }
+
+    /// Bei Turnieren mit eigenen Decks: Deck prüfen (Regeln, Sets) und Namen holen
+    async fn tournament_deck(
+        &self,
+        user_id: i64,
+        s: &crate::tournament::TournamentSettings,
+        deck_id: Option<i64>,
+    ) -> Result<Option<(i64, String)>, UserError> {
+        if !s.own_decks() {
+            return Ok(None);
+        }
+        let deck_id =
+            deck_id.ok_or_else(|| UserError::new("tournament_needs_deck", "Für dieses Turnier brauchst du ein Deck – erst eins wählen"))?;
+        self.check_deck(user_id, deck_id).await?;
+        let name = self.decks.get_owned(user_id, deck_id).map(|d| d.name).unwrap_or_default();
+        Ok(Some((deck_id, name)))
+    }
+
+    pub async fn tournament_create(self: &Arc<Self>, user_id: i64, deck_id: Option<i64>) -> Result<(), UserError> {
+        let s = self.tournament_settings()?;
+        let deck = self.tournament_deck(user_id, &s, deck_id).await?;
         let mut st = self.lock();
         let entry = st.users.get_mut(&user_id).ok_or_else(not_logged_in)?;
         Self::ensure_free(entry)?;
@@ -1059,7 +1094,7 @@ impl Hub {
         entry.queued = None;
         let host = (user_id, entry.info.name.clone(), entry.info.avatar.clone());
         drop(st);
-        let tx = crate::tournament::Tournament::spawn(id.clone(), host, s, self.clone());
+        let tx = crate::tournament::Tournament::spawn(id.clone(), host, deck, s, self.clone());
         let mut st = self.lock();
         match st.tournaments.get_mut(&id) {
             Some(t) => t.tx = Some(tx),
@@ -1074,6 +1109,8 @@ impl Hub {
                     max_players: 0,
                     sizes: Vec::new(),
                     draft_once: true,
+                    rules: String::new(),
+                    own_decks: false,
                     rounds: Vec::new(),
                     pot: 0,
                 };
@@ -1083,15 +1120,21 @@ impl Hub {
         Ok(())
     }
 
-    pub fn tournament_join(&self, user_id: i64, id: &str) -> Result<(), UserError> {
+    pub async fn tournament_join(&self, user_id: i64, id: &str, deck_id: Option<i64>) -> Result<(), UserError> {
         let tx = self.tournament_tx(id).ok_or_else(|| UserError::new("tournament_gone", "Dieses Turnier gibt es nicht mehr"))?;
+        let s = self.tournament_settings()?;
+        let deck = self.tournament_deck(user_id, &s, deck_id).await?;
         let mut st = self.lock();
         let entry = st.users.get_mut(&user_id).ok_or_else(not_logged_in)?;
         Self::ensure_free(entry)?;
         entry.tournament = Some(id.to_string());
         entry.queued = None;
-        let _ =
-            tx.send(crate::tournament::TournamentCmd::Join { user_id, name: entry.info.name.clone(), avatar: entry.info.avatar.clone() });
+        let _ = tx.send(crate::tournament::TournamentCmd::Join {
+            user_id,
+            name: entry.info.name.clone(),
+            avatar: entry.info.avatar.clone(),
+            deck,
+        });
         self.broadcast_lobby(&st);
         Ok(())
     }
@@ -1136,29 +1179,56 @@ impl Hub {
         self: &Arc<Self>,
         tournament: &str,
         game_id: String,
-        users: [Option<i64>; 2],
-        decks: [Vec<crate::draft_session::DraftCard>; 2],
+        seats: [crate::tournament::MatchSeat; 2],
         best_of: u32,
     ) {
+        use crate::tournament::MatchSeat;
         let snapshot = self.settings.get();
-        let mode = crate::modes::draft::with_best_of(self.draft_config(), best_of);
         let timer = snapshot.turn_timer;
+        let rules = crate::tournament::TournamentSettings::from_settings(&snapshot.effective["tournament"]).rules;
+        let users: Vec<i64> = seats
+            .iter()
+            .filter_map(|s| match s {
+                MatchSeat::Own { user_id, .. } => Some(*user_id),
+                MatchSeat::Drafted { user_id, .. } => *user_id,
+                MatchSeat::Bot => None,
+            })
+            .collect();
         {
             let mut st = self.lock();
             st.tournament_games.insert(game_id.clone(), tournament.to_string());
-            for id in users.iter().flatten() {
+            for id in &users {
                 if let Some(u) = st.users.get_mut(id) {
                     u.queued = None;
                     u.game = Some(game_id.clone());
                 }
             }
         }
-        let [a, b] = decks;
-        let seats = [
-            Seat::Drafted { user_id: users[0], cards: a.iter().map(|c| c.template()).collect() },
-            Seat::Drafted { user_id: users[1], cards: b.iter().map(|c| c.template()).collect() },
-        ];
-        tokio::spawn(self.clone().start_game(game_id, DRAFT.to_string(), mode, timer, seats));
+        let mode = match self.tournament_mode(best_of) {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::warn!("Turnierspiel {game_id} nicht startbar: {e}");
+                let mut st = self.lock();
+                for id in &users {
+                    if let Some(u) = st.users.get_mut(id) {
+                        u.game = None;
+                    }
+                }
+                if let Some(tx) = st.tournament_games.remove(&game_id).and_then(|t| st.tournaments.get(&t)).and_then(|t| t.tx.clone()) {
+                    let _ = tx.send(crate::tournament::TournamentCmd::GameFailed { game_id });
+                }
+                return;
+            }
+        };
+        // KI-Platz mit eigenem Deck spielt ein KI-Deck (wie gegen die KI aus der Lobby)
+        let opponent = users.first().copied().unwrap_or(0);
+        let seat = |s: MatchSeat| match s {
+            MatchSeat::Drafted { user_id, deck } => Seat::Drafted { user_id, cards: deck.iter().map(|c| c.template()).collect() },
+            MatchSeat::Own { user_id, deck_id } => Seat::Human { user_id, deck_id },
+            MatchSeat::Bot => Seat::Bot { opponent_of: opponent },
+        };
+        let [a, b] = seats;
+        tokio::spawn(self.clone().start_game(game_id, rules, mode, timer, [seat(a), seat(b)]));
     }
 
     /// Spieler hat eine Turnier-Draft-Runde verlassen: zurück in die Lobby

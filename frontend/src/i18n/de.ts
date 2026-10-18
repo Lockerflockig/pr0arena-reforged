@@ -62,6 +62,9 @@ export default {
     none: 'Gerade kein Turnier – eröffne eins und lade andere ein.',
     players: '{n} von {max} Spielern',
     pot: 'Topf {n} Dunkle Materie',
+    ownDecks: 'eigene Decks',
+    withDeck: 'mit deinem Deck „{name}“',
+    needDeck: 'erst oben ein Deck wählen',
     draftOnce: 'ein Draft für alle',
     draftPerMatch: 'Draft vor jedem Match',
     host: 'Eröffner',
@@ -431,6 +434,7 @@ export default {
     reply: 'Antwort:',
   },
   server: {
+    tournament_needs_deck: 'Für dieses Turnier brauchst du ein Deck – erst eins wählen',
     in_tournament: 'Du bist in einem Turnier – erst verlassen oder warten, bis es vorbei ist',
     tournament_full: 'Diesem Turnier kannst du gerade nicht beitreten',
     tournament_size: 'Start nur mit {sizes} Spielern',

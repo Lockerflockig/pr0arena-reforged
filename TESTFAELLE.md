@@ -127,6 +127,11 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Lobby: beim Titelstart unten links „♪ Titel · Künstler“, verschwindet nach ein paar Sekunden; Antippen öffnet die Playlist.
 - [ ] Lobby „♪ Musik“ und Einstellungen „Playlist und Künstler“: beide Playlists, laufender Titel markiert, Links öffnen in neuem Tab.
 
+### Turnier: Regeln und Decks
+- [ ] Dev-Panel → Einstellungen → Turniere: Regeln „Adventure“, Decks „eigene Decks“ → Lobby: Turnier zeigt „Adventure · eigene Decks“, Spielerliste mit Deckname; ohne gewähltes Deck kein Beitritt.
+- [ ] Start: kein Draft, Turnierkarte, Match mit Energie und Fähigkeiten; Best of 3 im Finale mit Zwischenbild.
+- [ ] Regeln „Supertrumpf“ bzw. „Classic“ mit eigenen Decks; Regeln „Draft-Regeln“ mit Draft-Runde wie bisher.
+
 ### Profil (Klick auf den eigenen Namen in der Lobby)
 - [ ] Profilbild hochladen (PNG/JPG/WebP/GIF bis 5 MB, z.B. ein Handyfoto) → quadratisch zugeschnitten, sofort oben im Profil, in der Lobby und beim Gegner im nächsten Spiel; bleibt nach Neuladen. „Bild ändern“ ersetzt es, „Bild entfernen“ → wieder das ursprüngliche (pr0data) bzw. der Anfangsbuchstabe.
 - [ ] Dev-Panel → Spieler: kleines Bild neben dem Namen; „Bild entfernen“ → der Spieler sieht es sofort ohne Neuladen.

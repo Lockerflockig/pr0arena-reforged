@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Turniere unabhängig vom Draft: Regeln und Decks wählbar
+
+**Ergebnis:**
+- **Dev-Panel → Einstellungen → Turniere:** „Regeln“ (Draft-Regeln = Classic mit den Werten aus „Draft-Spiel“, Classic, Adventure, Supertrumpf) und „Decks“ (Draft-Runde oder eigene Decks der Spieler). „Draft einmal für alle“ gilt nur bei Draft-Decks.
+- **Eigene Decks:** kein Draft; beim Eröffnen/Beitreten zählt das in der Lobby gewählte Deck (wird gegen Deckregeln und Sets geprüft, Name steht in der Spielerliste). KI-Plätze spielen ein KI-Deck.
+- **Serie für jeden Modus** (`backend/src/modes/series.rs`): Best of N, Verlierer beginnt, Stechen bei Unentschieden, Zwischenbild – auch mit Adventure (Energie, Fähigkeiten) und Supertrumpf. Der Draft-Modus nutzt dieselbe Serie. Runden zählen über die Teilspiele weiter.
+- Modi können mit festem Startspieler beginnen (`GameMode::create_starting`).
+- Tests: Unit (jeder Modus als Serie, KI-Simulation für alle Regeln), E2E (Turnier mit eigenen Decks und Adventure-Regeln).
+
+---
+
 ## Einstellungen in Bereichen, Turnier-Bereich nur wenn Turniere an
 
 - **Dev-Panel → Einstellungen** in drei Reitern: **Allgemein** (Allgemein, Funktionen, Übergänge, Rundentimer, Decks, Kartensets), **Spielmodi** (Classic, Supertrumpf, Adventure, Draft-Spiel, Draft-Runde, Draft-Bewertung), **Turniere**. Ungespeicherte Änderungen zeigen eine Zahl am Reiter; gewählter Reiter bleibt gemerkt.

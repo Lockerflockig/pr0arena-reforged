@@ -7,6 +7,7 @@ import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { askConfirm } from '../utils/confirm'
 import TournamentBracket from './TournamentBracket.vue'
+import { modeName as modeLabel } from '../modes'
 import { t } from '../i18n'
 
 const props = defineProps<{ busy: boolean }>()
@@ -22,6 +23,9 @@ const mine = computed(() =>
 )
 const canCreate = computed(() => draftOn.value && !mine.value && !props.busy)
 
+/** Name des in der Lobby gewählten Decks (Turniere mit eigenen Decks) */
+const myDeck = computed(() => session.decks.find((d) => d.id === session.deckId)?.name ?? null)
+const modeName = (id: string) => modeLabel(id, session.modes.find((m) => m.id === id)?.name)
 const isMember = (x: TournamentView) => x.players.some((p) => p.user_id === me.value && !p.left)
 const isHost = (x: TournamentView) => x.host_id === me.value
 const canStart = (x: TournamentView) => x.status === 'open' && isHost(x) && x.sizes.includes(x.players.length)
@@ -30,10 +34,10 @@ function addBot() {
 }
 
 function create() {
-  send({ type: 'tournament_create' })
+  send({ type: 'tournament_create', deck_id: session.deckId ?? undefined })
 }
 function join(x: TournamentView) {
-  send({ type: 'tournament_join', id: x.id })
+  send({ type: 'tournament_join', id: x.id, deck_id: session.deckId ?? undefined })
 }
 async function leave(x: TournamentView) {
   const running = x.status !== 'open'
@@ -64,7 +68,8 @@ function watch(gameId: string) {
         </div>
         <div class="muted small">
           {{ t('tournament.players', { n: x.players.length, max: x.max_players }) }} · {{ t('tournament.pot', { n: x.pot }) }} ·
-          {{ x.draft_once ? t('tournament.draftOnce') : t('tournament.draftPerMatch') }}
+          {{ modeName(x.rules) }} ·
+          {{ x.own_decks ? t('tournament.ownDecks') : x.draft_once ? t('tournament.draftOnce') : t('tournament.draftPerMatch') }}
         </div>
       </header>
 
@@ -73,6 +78,7 @@ function watch(gameId: string) {
           <span v-if="p.place" class="place">{{ p.place }}.</span>
           {{ p.name }}
           <span v-if="p.bot" class="bot-tag">{{ t('common.ai') }}</span>
+          <span v-if="p.deck" class="muted small" :title="t('lobby.deck')">· {{ p.deck }}</span>
           <span v-if="p.user_id === x.host_id" class="muted small" :title="t('tournament.host')">★</span>
           <span v-if="p.prize" class="prize">+{{ p.prize }}</span>
         </li>
@@ -88,9 +94,14 @@ function watch(gameId: string) {
           <span v-if="isHost(x) && !canStart(x)" class="muted small">{{ t('tournament.sizes', { sizes: x.sizes.join(', ') }) }}</span>
           <span v-else-if="!isHost(x)" class="muted small">{{ t('tournament.waitHost', { name: x.host }) }}</span>
         </template>
-        <button v-else class="primary" :disabled="busy || !!mine || x.players.length >= x.max_players" @click="join(x)">
-          {{ t('tournament.join') }}
-        </button>
+        <template v-else>
+          <button class="primary" :disabled="busy || !!mine || x.players.length >= x.max_players || (x.own_decks && !myDeck)" @click="join(x)">
+            {{ t('tournament.join') }}
+          </button>
+          <span v-if="x.own_decks" class="muted small">
+            {{ myDeck ? t('tournament.withDeck', { name: myDeck }) : t('tournament.needDeck') }}
+          </span>
+        </template>
       </div>
       <div v-else-if="(x.status === 'running' || x.status === 'draft') && isMember(x) && !x.players.find((p) => p.user_id === me)?.out" class="actions">
         <span class="muted small">{{ x.status === 'draft' ? t('tournament.drafting') : t('tournament.waitMatch') }}</span>

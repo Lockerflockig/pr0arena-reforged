@@ -1793,8 +1793,15 @@ fn schema() -> Value {
         ]},
         { "title": "Turniere", "hint": "Lobby → „Turnier eröffnen“. Start nur mit 2, 4, 8 oder 16 Spielern (bis zur Höchstzahl). Topf = Grundbetrag + Betrag pro Spieler; Anteile in % für Sieger, Finalist und Halbfinalisten (teilen sich ihren Anteil). Fehlen Plätze, werden die Anteile hochgerechnet.", "fields": [
             bool_("tournament.enabled", "Turniere möglich"),
+            choice("tournament.rules", "Regeln", &json!([
+                ["draft", "Draft-Regeln (Classic mit den Werten aus „Draft-Spiel“)"],
+                ["classic", "Classic"],
+                ["chaos", "Adventure"],
+                ["supertrumpf", "Supertrumpf"],
+            ])),
+            choice("tournament.decks", "Decks", &json!([["draft", "Draft-Runde"], ["own", "eigene Decks der Spieler"]])),
             int("tournament.max_players", "höchstens Spieler (2, 4, 8, 16)", 2, 16),
-            bool_("tournament.draft_once", "Draft einmal für alle (sonst vor jedem Match)"),
+            bool_("tournament.draft_once", "Draft einmal für alle (sonst vor jedem Match; nur bei Decks „Draft-Runde“)"),
             int("tournament.best_of_two", "Best of bei 2 Spielern", 1, 9),
             int("tournament.best_of_rounds", "Best of in den KO-Runden", 1, 9),
             int("tournament.best_of_final", "Best of im Finale", 1, 9),

@@ -51,7 +51,14 @@ impl GameMode for Supertrumpf {
     }
 
     fn create(&self, decks: [Vec<CardTemplate>; 2], seed: u64) -> Result<Box<dyn Game>, SetupError> {
+        self.create_starting(decks, seed, None)
+    }
+
+    fn create_starting(&self, decks: [Vec<CardTemplate>; 2], seed: u64, starter: Option<Seat>) -> Result<Box<dyn Game>, SetupError> {
         let mut t = Table::new(decks, seed, Phase::Attack)?;
+        if let Some(s) = starter {
+            t.turn = s;
+        }
         for seat in Seat::BOTH {
             t.draw(seat, 1);
         }

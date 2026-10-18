@@ -70,10 +70,18 @@ pub enum ClientMsg {
     DraftPick {
         index: usize,
     },
-    /// Draft-Turnier eröffnen (man ist dann erster Spieler) → `tournaments`
-    TournamentCreate,
+    /// Draft-Turnier eröffnen (man ist dann erster Spieler) → `tournaments`.
+    /// `deck_id`: gewähltes Deck – nötig, wenn das Turnier mit eigenen Decks läuft
+    TournamentCreate {
+        #[serde(default)]
+        #[ts(optional)]
+        deck_id: Option<i64>,
+    },
     TournamentJoin {
         id: String,
+        #[serde(default)]
+        #[ts(optional)]
+        deck_id: Option<i64>,
     },
     /// Offenes Turnier verlassen bzw. laufendes aufgeben
     TournamentLeave,

@@ -7,7 +7,15 @@ export type TournamentView = { id: string, name: string, host: string, host_id: 
 /**
  * erlaubte Startgrößen
  */
-sizes: Array<number>, draft_once: boolean, rounds: Array<Array<MatchView>>, 
+sizes: Array<number>, draft_once: boolean, 
+/**
+ * Spielregeln (Modus-ID, „draft“ = Classic mit Draft-Werten)
+ */
+rules: string, 
+/**
+ * eigene Decks statt Draft
+ */
+own_decks: boolean, rounds: Array<Array<MatchView>>, 
 /**
  * Topf bei der aktuellen Spielerzahl
  */

@@ -49,4 +49,11 @@ pub trait GameMode: Send + Sync {
     fn info(&self) -> ModeInfo;
 
     fn create(&self, decks: [Vec<CardTemplate>; 2], seed: u64) -> Result<Box<dyn Game>, SetupError>;
+
+    /// Wie `create`, aber `starter` fängt an (Serie: Verlierer des letzten Spiels). `None` = Los.
+    /// Modi ohne eigene Umsetzung losen weiter aus.
+    fn create_starting(&self, decks: [Vec<CardTemplate>; 2], seed: u64, starter: Option<Seat>) -> Result<Box<dyn Game>, SetupError> {
+        let _ = starter;
+        self.create(decks, seed)
+    }
 }
