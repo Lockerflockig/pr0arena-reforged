@@ -51,7 +51,7 @@ function placeEmote(seat: number, key: number) {
     .map((e) => e.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0)
     .map((r) => ({ left: r.left - area.left, top: r.top - area.top, width: r.width, height: r.height }))
-  const full = area.width < 760 ? { width: 110, height: 125 } : { width: 145, height: 160 }
+  const full = area.width < 760 ? { width: 106, height: 106 } : { width: 138, height: 138 }
   // Gegner eher oben, eigene eher unten; Bänder überlappen, damit sich meist eine freie Stelle findet
   const band: [number, number] = seat === game.opp ? [0.08, 0.6] : [0.3, 0.92]
   let best: { x: number; y: number; cover: number; scale: number } | null = null
@@ -81,7 +81,7 @@ const emoteSlots = computed(() =>
     const style = spot
       ? { left: `${spot.x}px`, top: `${spot.y}px`, '--emote-scale': spot.scale }
       : { left: '50%', top: '50%' }
-    return [{ seat, emote, name: playerName(info), style }]
+    return [{ seat, emote, style }]
   }),
 )
 function sendEmote(id: string) {
@@ -468,7 +468,6 @@ const endClass = computed(() => {
       <div v-for="s in emoteSlots" :key="s.seat + '-' + s.emote.key" class="emote-spot" :style="s.style">
         <div class="emote-show pop-in">
           <img :src="s.emote.image" :alt="s.emote.name" />
-          <span class="who">{{ s.name }}</span>
         </div>
       </div>
     </div>
@@ -860,15 +859,6 @@ const endClass = computed(() => {
   object-fit: contain;
   display: block;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
-}
-.emote-show .who {
-  font-size: 0.75rem;
-  color: var(--text);
-  text-shadow: 0 1px 3px #000, 0 0 8px #000;
-  max-width: 128px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 @media (max-width: 760px) {
   .emote-show img {
