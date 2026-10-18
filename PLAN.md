@@ -402,3 +402,45 @@ Login über pr0data bleibt einschaltbar (Knopf nur, wenn konfiguriert). Kein OAu
 ### 5.3 Offen
 - Codeberg-Repo: Adresse und Aktualisierung (git pull per Cron wie das Auto-Deploy oder Knopf im Dev-Panel).
 - Namensregeln (erlaubte Zeichen, reservierte Namen wie „admin“).
+
+## 6. Draft-Turnier – Plan 2026-10-18
+
+**Idee:** Spieler stellen ihr Deck im Turnier aus Angeboten gleich starker Karten zusammen (Draft) und spielen KO.
+Braucht keine Sammlung – funktioniert mit „alle Karten für alle“ und später mit Besitz.
+
+### 6.1 Ablauf
+- **Lobby:** ein Spieler eröffnet, andere treten bei (keine KI). Start durch den Eröffner, nur mit **2, 4, 8 oder 16** Spielern.
+- **Draft (Standard: einmal pro Turnier):** alle ziehen gleichzeitig aus **denselben 3 Karten** pro Runde und wählen geheim eine.
+  Einstellung „pro Match“: die beiden Gegner draften vor jedem Match neu.
+  8 Runden → 8 Karten. Zeit pro Wahl (Standard 20 s), danach automatisch die bestbewertete.
+- **Spiel:** Classic-Regeln mit dem Draft-Deck, **bis 3 Punkte** (bei 8 Karten endet „bis 5“ meist durch leere Hände).
+- **Format:** 2 Spieler = ein Best-of-3. Ab 4 Spielern KO mit je einem Spiel, **Finale Best-of-3**. Startspieler wechselt
+  zwischen den Spielen; Spiel 3 beginnt der Verlierer von Spiel 2.
+- **Unentschieden (Stechen, fair):** beide wählen geheim eine Karte aus ihrem Deck, dann wird eine **Eigenschaft zufällig**
+  gezogen – niemand wählt, also kein Vorteil für den Angreifer. Höherer Wert gewinnt; bei Gleichstand nächstes Stechen
+  (gespielte Karten sind dann verbraucht). Alternative per Einstellung: höhere Summe aller im Spiel verglichenen Werte.
+- **Belohnung:** Topf aus Dunkler Materie = Grundbetrag + Betrag pro Spieler; Sieger 50 %, Finalist 25 %, Halbfinalisten Rest
+  (Anteile einstellbar).
+
+### 6.2 Kartenbewertung und Stufen
+- Je Eigenschaft: Anteil der Karten im Pool, die die Karte schlägt (Gleichstand halb). Bewertung = 60 % Mittel der besten
+  zwei Eigenschaften (Angriff: man wählt selbst) + 40 % Mittel aller sechs (Verteidigung: muss überall halten). Seltene 99er
+  (DIP: 1 Karte) zählen so mehr als häufige (ACT: 12, END: 10). Probelauf mit `devapi/cards.json`: 0–93, Median 67,
+  Spitze DMANROLF / Cornag & Rolf, unten Kreischfluch / Moloch.
+- Pool nach Bewertung in 5 gleich große Stufen. Jede Draft-Runde zieht ihre 3 Karten aus einer Stufe; Muster für 8 Runden
+  **symmetrisch: schwächste Stufe so selten wie die stärkste** – Stufe 1 ×1, 2 ×2, 3 ×2, 4 ×2, 5 ×1 (zufällige Reihenfolge).
+- Dev-Panel zeigt Bewertung und Stufe jeder Karte; Bewertung pro Karte überschreibbar.
+
+### 6.3 Einstellungen im Dev-Panel (so viele wie möglich)
+| Bereich | Einstellungen |
+|---|---|
+| Spiel | an/aus, Deckgröße, Handkarten, Punkte zum Sieg, Extra-Karte 2. Spieler, Best-of (2 Spieler / KO-Runden / Finale), Stechen: zufällige Eigenschaft oder Wertsumme |
+| Draft | einmal pro Turnier oder pro Match, Karten pro Angebot, Sekunden pro Wahl, Anzahl Stufen, Stufen-Muster, Sets im Pool, Gewichtung Angriff/Verteidigung, Dubletten erlaubt, Wahl des Gegners sichtbar |
+| Turnier | erlaubte Größen (2/4/8/16), Lobby-Zeitlimit, Zeit zwischen Runden |
+| Belohnung | Grundbetrag, Betrag pro Spieler, Anteile nach Platz |
+
+### 6.4 Umsetzung (Vorschlag)
+1. Bewertung + Stufen (Backend, Tests) und Anzeige im Dev-Panel.
+2. Draft-Modus als eigener Spielmodus: Draft-Phase vor dem Spiel, Classic-Regeln, Stechen. Erst 1 gegen 1 (Best-of-3).
+3. Turnier: Lobby, Turnierbaum (2–16), Runden nacheinander, Finale Best-of-3, Belohnungen.
+4. Frontend: Lobby-Bereich „Turnier“, Draft-Ansicht (3 Karten, Zeit), Turnierbaum.
