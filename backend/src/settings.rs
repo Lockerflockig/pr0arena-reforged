@@ -258,6 +258,7 @@ pub fn defaults() -> Value {
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
         "turn_timer": { "enabled": true, "seconds": 60, "missed_seconds": 10 },
+        "draft": { "tiers": 5, "attack_weight": 60, "attack_stats": 2 },
         "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(true))).collect::<serde_json::Map<_, _>>(),
     })
 }

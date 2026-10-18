@@ -52,6 +52,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/cardrepo/assign", post(cardrepo_assign))
         .route("/dev/api/cardrepo/cards/:id/versions/:version", delete(cardrepo_remove_version))
         .route("/dev/api/cards/:id", put(card_set))
+        .route("/dev/api/draft/ratings", get(draft_ratings))
+        .route("/dev/api/draft/ratings/:id", put(draft_rating_set))
         .route("/dev/api/export", get(export))
         .route("/dev/api/import", post(import).layer(DefaultBodyLimit::max(4 * 1024 * 1024)))
         .route("/dev/api/changelog", get(changelog))
@@ -707,6 +709,58 @@ async fn card_set(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Pat
         Ok(lines) => {
             app.hub.changelog.record(&me.username, "cards", lines, json!({ "card": id }));
             Json(app.hub.cards.view()).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+// ==================== Draft: Kartenbewertung ====================
+
+fn draft_view(app: &App) -> Value {
+    let s = crate::draft::RatingSettings::from_settings(&app.hub.settings.get().effective["draft"]);
+    let cards = crate::draft::rate(&crate::draft::pool(&app.hub), s, &app.hub.draft.overrides());
+    let tiers: Vec<Value> = (1..=s.tiers)
+        .map(|t| {
+            let of: Vec<u32> = cards.iter().filter(|c| c.tier == t).map(|c| c.rating).collect();
+            json!({ "tier": t, "count": of.len(), "min": of.iter().min(), "max": of.iter().max() })
+        })
+        .collect();
+    json!({ "settings": s, "tiers": tiers, "cards": cards })
+}
+
+/// Bewertung und Stufe jeder Karte im aktiven Pool
+async fn draft_ratings(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("settings")) {
+        return r;
+    }
+    let a = app.clone();
+    match tokio::task::spawn_blocking(move || draft_view(&a)).await {
+        Ok(v) => ([(header::CACHE_CONTROL, "no-store")], Json(v)).into_response(),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Bewertung fehlgeschlagen"),
+    }
+}
+
+#[derive(Deserialize)]
+struct DraftRating {
+    /// `null` = wieder berechnen
+    rating: Option<u32>,
+}
+
+/// Bewertung einer Karte überschreiben oder zurücksetzen
+async fn draft_rating_set(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(req): Json<DraftRating>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let name = crate::draft::pool(&app.hub).into_iter().find(|c| c.id == id).map(|c| c.name);
+    let Some(name) = name else { return error(StatusCode::NOT_FOUND, "Karte nicht im Draft-Pool") };
+    match app.hub.draft.set(id, req.rating) {
+        Ok(before) => {
+            let show = |r: Option<u32>| r.map_or_else(|| "berechnet".to_string(), |r| r.to_string());
+            let line = format!("Draft-Bewertung {name}: {} → {}", show(before), show(req.rating));
+            app.hub.changelog.record(&me.username, "cards", vec![line], json!({ "card": id, "rating": req.rating }));
+            let a = app.clone();
+            Json(tokio::task::spawn_blocking(move || draft_view(&a)).await.unwrap_or_default()).into_response()
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
     }
@@ -1693,6 +1747,11 @@ fn schema() -> Value {
             int("decks.min_cards", "mindestens", 0, crate::settings::MAX_DECK_CARDS),
             int("decks.max_cards", "höchstens", 0, crate::settings::MAX_DECK_CARDS),
             int("decks.exact_cards", "genau", 0, crate::settings::MAX_DECK_CARDS),
+        ]},
+        { "title": "Draft-Bewertung", "hint": "Bewertung 0–100 je Karte: je Eigenschaft der Anteil der Karten, die sie schlägt. Angriff = Mittel der besten Eigenschaften, Verteidigung = Mittel aller. Ansicht und eigene Werte: Reiter „Draft“.", "fields": [
+            int("draft.tiers", "Stufen", 1, 10),
+            int("draft.attack_weight", "Anteil Angriff in %", 0, 100),
+            int("draft.attack_stats", "beste Eigenschaften für den Angriff", 1, 6),
         ]},
         { "title": "Classic", "hint": "„2. Spieler“ = wer nicht anfängt (Ausgleich für den Startvorteil)", "fields": [
             bool_("modes.classic.enabled", "aktiv"),

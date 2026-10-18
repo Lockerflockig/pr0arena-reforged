@@ -197,3 +197,10 @@ table.cards input.dirty { border-color: var(--warn); }
 .repo-edit .fields { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 280px; }
 .repo-edit .stats { display: grid; grid-template-columns: repeat(3, 90px); gap: 6px; }
 img.avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 6px; }
+.tier-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.tier-row > div { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.tier-row b { font-size: 14px; margin-right: 4px; }
+td.draft-img img { width: 34px; aspect-ratio: 2 / 3; object-fit: cover; display: block; }
+td.draft-stats { font-size: 11px; white-space: nowrap; }
+td.draft-stats .top { color: var(--accent); font-weight: 600; }
+tr.own-rating input { border-color: var(--accent); }

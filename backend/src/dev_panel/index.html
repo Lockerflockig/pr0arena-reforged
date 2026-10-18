@@ -25,6 +25,7 @@
       <button data-tab="settings" data-right="settings" hidden>Einstellungen</button>
       <button data-tab="cards" data-right="settings" hidden>Karten</button>
       <button data-tab="layouts" data-right="settings" hidden>Kartenlayouts</button>
+      <button data-tab="draft" data-right="settings" hidden>Draft</button>
       <button data-tab="assets" data-right="assets" hidden>Assets</button>
       <button data-tab="log">Protokoll</button>
       <button data-tab="notes" data-right="patchnotes" hidden>Patchnotes</button>
@@ -47,6 +48,20 @@
       <span id="pending" class="muted"></span>
     </div>
     <div id="groups"></div>
+  </section>
+
+  <section id="draft">
+    <p class="note">
+      Bewertung 0–100 je Karte im aktiven Pool (eigene Kartenwerte und ausgeschaltete Sets berücksichtigt), daraus gleich große Stufen
+      (1 = stärkste). Gewichtung und Anzahl Stufen unter „Einstellungen → Draft-Bewertung“. Eigene Bewertung: Zahl ändern; leer = wieder berechnen.
+    </p>
+    <div id="draftTiers" class="tier-row"></div>
+    <div class="toolbar">
+      <input id="draftSearch" placeholder="Suchen…">
+      <select id="draftTier"><option value="">Alle Stufen</option></select>
+      <label class="muted small"><input id="draftOwnOnly" type="checkbox" class="chk"> nur eigene Bewertungen</label>
+    </div>
+    <div id="draftList"></div>
   </section>
 
   <section id="cards">

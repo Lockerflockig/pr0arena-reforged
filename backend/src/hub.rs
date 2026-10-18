@@ -96,6 +96,8 @@ pub struct Hub {
     pub accounts: Accounts,
     /// Eigene Kartenwerte (Dev-Panel)
     pub cards: CardBalance,
+    /// Eigene Draft-Bewertungen (Dev-Panel)
+    pub draft: crate::draft::DraftRatings,
     pub cfg: Config,
     /// Spielergebnisse (eigene DB)
     pub results: ResultStore,
@@ -150,6 +152,7 @@ impl Hub {
         let card_layouts = CardLayouts::open(data_dir.as_ref().map(|d| d.join("card_layouts.json")));
         let accounts = Accounts::open(data_dir.as_ref().map(|d| d.join("accounts.json")));
         let cards = CardBalance::open(data_dir.clone());
+        let draft = crate::draft::DraftRatings::open(data_dir.as_ref().map(|d| d.join("draft_ratings.json")));
         let results_path = data_dir.as_ref().map(|d| d.join("results.sqlite"));
         if results_path.is_none() {
             tracing::warn!("DATA_DIR nicht gesetzt – Spielergebnisse nur im Speicher, weg nach Neustart");
@@ -184,6 +187,7 @@ impl Hub {
             card_layouts,
             accounts,
             cards,
+            draft,
             results,
             prefs,
             player_accounts,

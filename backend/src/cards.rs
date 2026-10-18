@@ -162,6 +162,33 @@ impl CardBalance {
         all
     }
 
+    /// Alle bekannten Karten mit Werten von pr0data (Draft-Pool ohne Karten-Repo)
+    pub fn pool(&self) -> Vec<crate::draft::PoolCard> {
+        let catalog = self.catalog.read().expect("cards lock");
+        catalog
+            .iter()
+            .map(|(id, c)| crate::draft::PoolCard {
+                id: *id,
+                name: c.name.clone(),
+                set: c.set.clone(),
+                image_url: c.image_url.clone(),
+                stats: c.base.clone(),
+            })
+            .collect()
+    }
+
+    /// Eigene Werte auf (Name, Wert)-Paare anwenden
+    pub fn apply_pairs(&self, id: i64, stats: &mut [(String, u32)]) {
+        let overrides = self.overrides.read().expect("cards lock");
+        if let Some(o) = overrides.get(&id) {
+            for (name, value) in stats.iter_mut() {
+                if let Some(v) = o.get(name) {
+                    *value = *v;
+                }
+            }
+        }
+    }
+
     /// Kartenliste fürs Dev-Panel mit Werten von pr0data und eigenen Werten
     pub fn view(&self) -> Value {
         let catalog = self.catalog.read().expect("cards lock");

@@ -283,6 +283,7 @@ const tabLoaders = {
   integrity: () => loadIntegrity(),
   cardbacks: () => loadCardBacks(),
   layouts: () => loadLayouts(),
+  draft: () => loadDraft(),
   accounts: () => loadAccounts(),
   transfer: () => {},
 }
@@ -924,6 +925,81 @@ document.getElementById('gamesReload').addEventListener('click', loadGames)
 setInterval(() => {
   if (document.getElementById('games').classList.contains('on') && !document.hidden) loadGames()
 }, GAME_POLL_MS)
+
+// ==================== Draft: Kartenbewertung ====================
+let draftData = null
+
+async function loadDraft() {
+  try {
+    draftData = await api('/draft/ratings', { method: 'GET' })
+  } catch (e) {
+    return notify('Draft-Bewertung nicht ladbar: ' + e.message, true)
+  }
+  const sel = document.getElementById('draftTier')
+  const keep = sel.value
+  sel.replaceChildren(el('option', { value: '', textContent: 'Alle Stufen' }),
+    ...draftData.tiers.map((t) => el('option', { value: String(t.tier), textContent: 'Stufe ' + t.tier, selected: String(t.tier) === keep })))
+  document.getElementById('draftTiers').replaceChildren(
+    ...draftData.tiers.map((t) => el('div', {}, el('b', { textContent: 'Stufe ' + t.tier }),
+      t.count + ' Karten' + (t.count ? ' · ' + t.min + '–' + t.max : ''))))
+  renderDraft()
+}
+
+function renderDraft() {
+  const q = document.getElementById('draftSearch').value.trim().toLowerCase()
+  const tier = document.getElementById('draftTier').value
+  const ownOnly = document.getElementById('draftOwnOnly').checked
+  const list = draftData.cards.filter((c) =>
+    (!q || c.name.toLowerCase().includes(q) || (c.set || '').includes(q)) && (!tier || String(c.tier) === tier) && (!ownOnly || c.overridden))
+  // Reihenfolge wie auf den Karten
+  const ORDER = ['REP', 'DIP', 'AGG', 'END', 'TAC', 'ACT']
+  const rank = (k) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length)
+  const stats = (c) => {
+    const best = Math.max(...Object.values(c.stats))
+    const entries = Object.entries(c.stats).sort(([a], [b]) => rank(a) - rank(b))
+    return el('td', { className: 'draft-stats' }, ...entries.flatMap(([k, v], i) =>
+      [i ? ' · ' : '', el('span', { className: v === best ? 'top' : '', textContent: k + ' ' + v })]))
+  }
+  const rows = list.map((c) => {
+    const input = numInput(c.overridden ? c.rating : '', 0, 100, 64)
+    input.placeholder = String(c.auto)
+    input.title = 'berechnet: ' + c.auto + ' – leer lassen = berechnet'
+    input.addEventListener('change', async () => {
+      const v = input.value.trim()
+      const rating = v === '' ? null : Number(v)
+      if (rating !== null && !(Number.isInteger(rating) && rating >= 0 && rating <= 100)) {
+        notify('Bewertung: ganze Zahl von 0 bis 100', true)
+        input.value = c.overridden ? String(c.rating) : ''
+        return
+      }
+      try {
+        draftData = await api('/draft/ratings/' + c.id, { method: 'PUT', body: JSON.stringify({ rating }) })
+        notify(c.name + ': ' + (rating === null ? 'wieder berechnet' : 'Bewertung ' + rating))
+        loadDraft()
+      } catch (e) {
+        notify('Nicht gespeichert: ' + e.message, true)
+      }
+    })
+    return el('tr', { className: c.overridden ? 'own-rating' : '' },
+      el('td', { className: 'draft-img' }, c.image ? el('img', { src: c.image, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null),
+      el('td', {}, el('div', { textContent: c.name }), el('div', { className: 'muted small', textContent: c.set || '–' })),
+      stats(c),
+      el('td', { className: 'muted', textContent: String(c.auto) }),
+      el('td', {}, input),
+      el('td', { className: 'mono', textContent: String(c.tier) }))
+  })
+  document.getElementById('draftList').replaceChildren(
+    el('div', { className: 'group' },
+      rows.length
+        ? el('table', { className: 'files' },
+            el('thead', {}, el('tr', {}, ...['', 'Karte', 'Werte', 'berechnet', 'Bewertung', 'Stufe'].map((h) => el('th', { textContent: h })))),
+            el('tbody', {}, ...rows))
+        : el('div', { className: 'empty', textContent: draftData.cards.length ? 'keine Treffer' : 'keine Karten im Pool' })),
+  )
+}
+document.getElementById('draftSearch').addEventListener('input', () => draftData && renderDraft())
+document.getElementById('draftTier').addEventListener('change', () => draftData && renderDraft())
+document.getElementById('draftOwnOnly').addEventListener('change', () => draftData && renderDraft())
 
 // ==================== Spielerliste ====================
 let playersData = null

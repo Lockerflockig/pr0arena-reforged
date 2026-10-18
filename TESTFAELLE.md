@@ -129,6 +129,7 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] 🔈 auf der Gegnerleiste stummschaltet nur für dieses Spiel; Einstellung „Emotes“ aus → kein Knopf, keine fremden Emotes.
 
 ### Dev-Panel
+- [ ] „Draft“: Stufen-Übersicht und Kartenliste; stärkste Karten oben (z.B. Cornag & Rolf, DMANROLF). Eigene Bewertung eintragen → Stufe ändert sich, Zeile hervorgehoben; Feld leeren → wieder berechnet. „Einstellungen → Draft-Bewertung“ (z.B. 3 Stufen) wirkt beim Neuladen des Reiters.
 - [ ] Reiter in „Administration“ und „Entwicklung“; Tickets/Integrität leuchten bei Neuem auf (ohne Neuladen, ca. 30 s).
 - [ ] „Spiele“: laufende Spiele mit User-IDs; abbrechen / Remis / Sieg 1/2.
 - [ ] „Spieler“: Suche, Filter, Sortierung; „Passwort“ (eigene Konten) zeigt ein neues Einmal-Passwort; „Daten (lesbar/JSON)“.

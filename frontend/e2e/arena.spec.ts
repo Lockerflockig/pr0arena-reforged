@@ -1038,3 +1038,39 @@ test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel'
   await expect(img).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Profilbild hochladen' })).toBeVisible()
 })
+
+test('Draft: Bewertung und Stufen im Dev-Panel, eigene Bewertung setzen und zurücknehmen', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-draft', password: 'e2e-passwort-123', rights: ['settings'] },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-draft')
+  await page.getByLabel('Passwort').fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Draft', exact: true }).click()
+
+  // 5 Stufen, stärkste Karte oben
+  await expect(page.locator('#draftTiers > div')).toHaveCount(5)
+  const rows = page.locator('#draftList tbody tr')
+  await expect(rows.first()).toContainText(/DMANROLF|Cornag & Rolf/)
+  await expect(rows.first().locator('td').last()).toHaveText('1')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'dev-draft.png') })
+
+  // Kreischfluch (überall 1) hochsetzen → Stufe 1, dann wieder berechnen
+  await page.locator('#draftSearch').fill('Kreischfluch')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.locator('td').last()).toHaveText('5')
+  await rows.locator('input').fill('100')
+  await rows.locator('input').press('Enter')
+  await expect(page.getByText('Kreischfluch: Bewertung 100')).toBeVisible()
+  await expect(rows.locator('td').last()).toHaveText('1')
+  await expect(rows).toHaveClass(/own-rating/)
+  await rows.locator('input').fill('')
+  await rows.locator('input').press('Enter')
+  await expect(page.getByText('Kreischfluch: wieder berechnet')).toBeVisible()
+  await expect(rows.locator('td').last()).toHaveText('5')
+})

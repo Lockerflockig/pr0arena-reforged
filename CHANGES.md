@@ -5,6 +5,17 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Draft, Schritt 1: Kartenbewertung und Stufen
+
+**Ergebnis:**
+- `backend/src/draft.rs`: Bewertung 0–100 je Basiskarte aus dem aktiven Pool (Karten-Repo bzw. bekannte Karten, mit eigenen Kartenwerten, ohne ausgeschaltete Sets): je Eigenschaft der Anteil der Karten, die sie schlägt; 60 % Angriff (beste 2 Eigenschaften) + 40 % Verteidigung (alle 6). Pool in 5 gleich große Stufen.
+- **Dev-Panel → Draft** (Recht „Einstellungen“): Stufen-Übersicht, alle Karten mit Werten, berechneter und geltender Bewertung, Stufe; Suche und Filter. Eigene Bewertung je Karte (leer = wieder berechnen), gespeichert in `DATA_DIR/draft_ratings.json`, steht im Protokoll.
+- **Einstellungen → Draft-Bewertung:** Anzahl Stufen, Anteil Angriff, Anzahl bester Eigenschaften.
+- Noch ohne Draft-Spiel und Turnier (Schritte 2–4 in PLAN.md 6.4).
+- Tests: Unit (seltene 99er zählen mehr, Stufen, Gewichtung, eigene Bewertung, echte Kartenliste), E2E (Ansicht, Bewertung setzen und zurücknehmen).
+
+---
+
 ## Profilbild
 
 **Ergebnis:**
