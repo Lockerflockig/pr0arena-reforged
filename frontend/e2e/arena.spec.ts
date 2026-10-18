@@ -996,6 +996,16 @@ test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel'
   expect(saved2.readUInt16LE(6)).toBe(256)
   const frames = saved2.reduce((n, b, i) => n + (b === 0x21 && saved2[i + 1] === 0xf9 && saved2[i + 2] === 4 ? 1 : 0), 0)
   expect(frames, 'alle Bilder der Animation').toBe(12)
+  // „GIF“ aus dem Chat, das in Wahrheit ein animiertes WebP ist → wird ein animiertes GIF
+  await page.waitForTimeout(2100)
+  const webp = readFileSync(new URL('../../backend/src/testdata/anim.webp', import.meta.url))
+  const before = (await img.getAttribute('src')) ?? ''
+  await page.locator('.who input[type=file]').setInputFiles({ name: 'chat.gif', mimeType: 'image/gif', buffer: webp })
+  await expect(img).not.toHaveAttribute('src', before, { timeout: 20_000 })
+  await expect(img).toHaveAttribute('src', /^\/avatars\/\d+-[0-9a-f]+\.gif$/)
+  const saved3 = await (await request.get('http://localhost:15173' + (await img.getAttribute('src')))).body()
+  const frames3 = saved3.reduce((n, b, i) => n + (b === 0x21 && saved3[i + 1] === 0xf9 && saved3[i + 2] === 4 ? 1 : 0), 0)
+  expect(frames3, 'Animation aus dem WebP').toBe(3)
   // bleibt nach dem Neuladen
   await page.reload()
   await page.getByRole('button', { name: name }).click()

@@ -30,7 +30,8 @@ async function pickAvatar(e: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file || profile.avatarBusy) return
-  if (!file.type.startsWith('image/') || file.size > AVATAR_MAX_FILE) {
+  // Art prüft der Server am Inhalt (die vom System gemeldete stimmt bei „GIFs“ aus Chats oft nicht)
+  if (file.size > AVATAR_MAX_FILE) {
     session.notify(t('profile.avatarTooBig'), 'error')
     return
   }

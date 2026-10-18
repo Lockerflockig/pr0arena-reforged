@@ -62,17 +62,19 @@ pub fn set(hub: &Hub, user_id: i64, current: &str, bytes: &[u8]) -> Result<Strin
         Some((crate::assets::Kind::Image, ext)) if ["png", "jpg", "webp", "gif"].contains(&ext) => ext,
         _ => return Err(AvatarError::Invalid),
     };
+    // Animationen kommen unverkleinert und werden hier Bild für Bild verkleinert (immer als GIF gespeichert)
     let scaled;
-    let bytes = if ext == "gif" {
+    let animated = ext == "gif" || (ext == "webp" && is_animated_webp(bytes));
+    let (bytes, ext) = if animated {
         if bytes.len() > MAX_UPLOAD {
             return Err(AvatarError::Invalid);
         }
-        scaled = scale_gif(bytes)?;
-        &scaled[..]
+        scaled = scale_animation(bytes, ext)?;
+        (&scaled[..], "gif")
     } else if bytes.len() > MAX_BYTES {
         return Err(AvatarError::Invalid);
     } else {
-        bytes
+        (bytes, ext)
     };
     std::fs::create_dir_all(&dir).map_err(|e| AvatarError::Io(e.to_string()))?;
     let mut rnd = [0u8; 6];
@@ -90,14 +92,35 @@ pub fn set(hub: &Hub, user_id: i64, current: &str, bytes: &[u8]) -> Result<Strin
     Ok(url)
 }
 
-/// GIF quadratisch aus der Mitte schneiden und jedes Bild auf höchstens 256 × 256 verkleinern
-fn scale_gif(bytes: &[u8]) -> Result<Vec<u8>, AvatarError> {
-    use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
-    use image::imageops::{self, FilterType};
-    use image::{AnimationDecoder, Frame, ImageDecoder};
+/// WebP mit Animation (erweitertes Format „VP8X“ mit gesetztem Animations-Bit)
+fn is_animated_webp(b: &[u8]) -> bool {
+    b.len() > 20 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" && &b[12..16] == b"VP8X" && b[20] & 0x02 != 0
+}
 
-    let dec = GifDecoder::new(std::io::Cursor::new(bytes)).map_err(|_| AvatarError::Invalid)?;
-    let (w, h) = dec.dimensions();
+/// Animiertes GIF oder WebP quadratisch aus der Mitte schneiden, jedes Bild auf höchstens 256 × 256
+/// verkleinern und als animiertes GIF zurückgeben
+fn scale_animation(bytes: &[u8], ext: &str) -> Result<Vec<u8>, AvatarError> {
+    use image::codecs::gif::GifDecoder;
+    use image::codecs::webp::WebPDecoder;
+    use image::{AnimationDecoder, ImageDecoder};
+
+    let reader = std::io::Cursor::new(bytes);
+    if ext == "webp" {
+        let dec = WebPDecoder::new(reader).map_err(|_| AvatarError::Invalid)?;
+        let (w, h) = dec.dimensions();
+        encode_frames(w, h, dec.into_frames())
+    } else {
+        let dec = GifDecoder::new(reader).map_err(|_| AvatarError::Invalid)?;
+        let (w, h) = dec.dimensions();
+        encode_frames(w, h, dec.into_frames())
+    }
+}
+
+fn encode_frames(w: u32, h: u32, frames: image::Frames<'_>) -> Result<Vec<u8>, AvatarError> {
+    use image::Frame;
+    use image::codecs::gif::{GifEncoder, Repeat};
+    use image::imageops::{self, FilterType};
+
     if w == 0 || h == 0 {
         return Err(AvatarError::Invalid);
     }
@@ -110,7 +133,7 @@ fn scale_gif(bytes: &[u8]) -> Result<Vec<u8>, AvatarError> {
     {
         let mut enc = GifEncoder::new_with_speed(&mut out, 10);
         enc.set_repeat(Repeat::Infinite).map_err(|e| AvatarError::Io(e.to_string()))?;
-        for (i, frame) in dec.into_frames().enumerate() {
+        for (i, frame) in frames.enumerate() {
             if i >= MAX_GIF_FRAMES {
                 return Err(AvatarError::GifTooLong);
             }
@@ -168,7 +191,7 @@ mod tests {
 
     #[test]
     fn gif_stays_animated_and_square() {
-        let out = scale_gif(&gif(600, 400, 3)).unwrap();
+        let out = scale_animation(&gif(600, 400, 3), "gif").unwrap();
         let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&out)).unwrap();
         assert_eq!(dec.dimensions(), (256, 256));
         assert_eq!(dec.into_frames().count(), 3, "alle Bilder bleiben");
@@ -176,13 +199,31 @@ mod tests {
 
     #[test]
     fn small_gif_is_not_enlarged() {
-        let out = scale_gif(&gif(100, 120, 2)).unwrap();
+        let out = scale_animation(&gif(100, 120, 2), "gif").unwrap();
         let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&out)).unwrap();
         assert_eq!(dec.dimensions(), (100, 100));
     }
 
     #[test]
+    fn animated_webp_becomes_animated_gif() {
+        // 60 × 40, 3 Bilder (ffmpeg testsrc, libwebp_anim)
+        let webp = include_bytes!("testdata/anim.webp");
+        assert!(is_animated_webp(webp));
+        let out = scale_animation(webp, "webp").unwrap();
+        assert_eq!(&out[..6], b"GIF89a");
+        let dec = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&out)).unwrap();
+        assert_eq!(dec.dimensions(), (40, 40));
+        assert_eq!(dec.into_frames().count(), 3);
+    }
+
+    #[test]
+    fn still_webp_is_not_animated() {
+        // einfaches WebP (VP8 ohne erweiterten Kopf)
+        assert!(!is_animated_webp(b"RIFF\x24\0\0\0WEBPVP8 \x18\0\0\0\0\0\0\0\0\0\0\0"));
+    }
+
+    #[test]
     fn broken_gif_is_invalid() {
-        assert_eq!(scale_gif(b"GIF89a kaputt"), Err(AvatarError::Invalid));
+        assert_eq!(scale_animation(b"GIF89a kaputt", "gif"), Err(AvatarError::Invalid));
     }
 }
