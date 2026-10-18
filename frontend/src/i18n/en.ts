@@ -434,6 +434,7 @@ const en: Messages = {
     reply: 'Reply:',
   },
   server: {
+    too_busy: 'Lots of logins right now – please try again in a moment',
     tournament_needs_deck: 'This tournament needs a deck – pick one first',
     in_tournament: "You're in a tournament – leave it first or wait until it's over",
     tournament_full: "You can't join this tournament right now",

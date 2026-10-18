@@ -420,6 +420,11 @@ pub struct Tournament {
     tx: mpsc::UnboundedSender<TournamentCmd>,
 }
 
+/// Draft-Task abgestürzt (Programmfehler) – das Turnier entscheidet dann wie bei einem Abbruch
+fn crashed() -> UserError {
+    UserError::new("draft_aborted", "Draft abgebrochen")
+}
+
 /// So lange bleibt ein beendetes Turnier in der Lobby sichtbar
 const SHOW_FINISHED: Duration = Duration::from_secs(10 * 60);
 
@@ -459,7 +464,18 @@ impl Tournament {
             hub,
             tx: tx.clone(),
         };
-        tokio::spawn(t.run(rx));
+        // Überwachung: stürzt der Turnier-Task ab, werden die Spieler freigegeben (sonst steckten sie fest)
+        let (hub, id) = (t.hub.clone(), t.id.clone());
+        let task = tokio::spawn(t.run(rx));
+        tokio::spawn(async move {
+            if let Err(e) = task.await
+                && e.is_panic()
+            {
+                tracing::error!("Turnier {id}: Task abgestürzt ({e}) – Spieler werden freigegeben");
+                hub.tournament_cancel_running(&id);
+                hub.tournament_removed(&id);
+            }
+        });
         tx
     }
 
@@ -612,8 +628,8 @@ impl Tournament {
             let (hub, tx, id) = (self.hub.clone(), self.tx.clone(), self.id.clone());
             let title = format!("{} – Draft", self.name);
             tokio::spawn(async move {
-                let end = hub.run_draft(&format!("{id}-draft"), title, &players, false).await;
-                let _ = tx.send(TournamentCmd::DraftDone(end));
+                let draft = tokio::spawn(async move { hub.run_draft(&format!("{id}-draft"), title, &players, false).await });
+                let _ = tx.send(TournamentCmd::DraftDone(draft.await.unwrap_or_else(|_| Err(crashed()))));
             });
         } else {
             self.status = TournamentStatus::Running;
@@ -714,7 +730,8 @@ impl Tournament {
             let (hub, tx) = (self.hub.clone(), self.tx.clone());
             let title = format!("{} – Runde {}", self.name, round + 1);
             tokio::spawn(async move {
-                let end = hub.run_draft(&game_id, title, &users, true).await;
+                let draft = tokio::spawn(async move { hub.run_draft(&game_id, title, &users, true).await });
+                let end = draft.await.unwrap_or_else(|_| Err(crashed()));
                 let _ = tx.send(TournamentCmd::MatchDraftDone { round, idx, end });
             });
         }

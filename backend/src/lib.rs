@@ -19,6 +19,7 @@ pub mod draft_session;
 pub mod engine;
 pub mod game;
 pub mod gdpr;
+pub mod hashing;
 pub mod hub;
 pub mod integrity;
 pub mod leaderboard;

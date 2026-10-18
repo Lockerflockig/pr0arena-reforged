@@ -426,18 +426,30 @@ pub struct LoginReq {
     password: String,
 }
 
-async fn login(State(app): State<Arc<App>>, Json(req): Json<LoginReq>) -> Response {
+async fn login(
+    State(app): State<Arc<App>>,
+    peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+    headers: HeaderMap,
+    Json(req): Json<LoginReq>,
+) -> Response {
     let hub = app.hub.clone();
     let token = app.admin_token.expose().to_string();
-    let result = tokio::task::spawn_blocking(move || hub.accounts.verify(req.username.trim(), &req.password, &token)).await;
+    let ip = crate::net::ws::client_ip(&headers, peer.map(|axum::extract::ConnectInfo(p)| p));
+    let result = crate::hashing::run(move || hub.accounts.verify(req.username.trim(), &req.password, &token, ip.as_deref())).await;
     match result {
         Ok(Ok(p)) => {
             tracing::info!("Dev-Panel: {} angemeldet", p.username);
             with_session(&app, &p.username, Json(json!({ "ok": true })).into_response())
         }
         Ok(Err(e)) => account_error(e),
+        Err(crate::hashing::HashError::Busy) => busy(),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Anmeldung abgebrochen"),
     }
+}
+
+/// Zu viele Passwort-Prüfungen gleichzeitig
+fn busy() -> Response {
+    error(StatusCode::TOO_MANY_REQUESTS, crate::hashing::busy_message())
 }
 
 async fn logout(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
@@ -485,8 +497,8 @@ async fn change_password(State(app): State<Arc<App>>, headers: HeaderMap, Json(r
         return error(StatusCode::BAD_REQUEST, "Der Notzugang hat kein eigenes Passwort (Admin-Token)");
     }
     let (hub, token, name) = (app.hub.clone(), app.admin_token.expose().to_string(), me.username.clone());
-    let result = tokio::task::spawn_blocking(move || {
-        hub.accounts.verify(&name, &req.old, &token)?;
+    let result = crate::hashing::run(move || {
+        hub.accounts.verify(&name, &req.old, &token, None)?;
         hub.accounts.update(&name, AccountUpdate { password: Some(req.new), ..Default::default() })
     })
     .await;
@@ -497,6 +509,7 @@ async fn change_password(State(app): State<Arc<App>>, headers: HeaderMap, Json(r
         }
         Ok(Err(AccountError::BadLogin)) => error(StatusCode::BAD_REQUEST, "altes Passwort falsch"),
         Ok(Err(e)) => account_error(e),
+        Err(crate::hashing::HashError::Busy) => busy(),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
     }
 }
@@ -554,13 +567,14 @@ async fn create_account(State(app): State<Arc<App>>, headers: HeaderMap, Json(re
     };
     let hub = app.hub.clone();
     let line = format!("Konto angelegt: {} ({})", req.username.trim(), rights_text(&req.rights, req.superadmin));
-    let result = tokio::task::spawn_blocking(move || hub.accounts.create(&req.username, &req.password, req.rights, req.superadmin)).await;
+    let result = crate::hashing::run(move || hub.accounts.create(&req.username, &req.password, req.rights, req.superadmin)).await;
     match result {
         Ok(Ok(())) => {
             app.hub.changelog.record(&me.username, "accounts", vec![line], json!({}));
             (StatusCode::CREATED, Json(json!({ "accounts": app.hub.accounts.view() }))).into_response()
         }
         Ok(Err(e)) => account_error(e),
+        Err(crate::hashing::HashError::Busy) => busy(),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
     }
 }
@@ -638,9 +652,11 @@ pub async fn backend_verify(State(app): State<Arc<App>>, headers: HeaderMap, Jso
     }
     let hub = app.hub.clone();
     let token = app.admin_token.expose().to_string();
-    match tokio::task::spawn_blocking(move || hub.accounts.verify(req.username.trim(), &req.password, &token)).await {
+    // Anfragen kommen über die devapi – deren Anfrager-IP kennen wir nicht, Sperre gilt dann je Name
+    match crate::hashing::run(move || hub.accounts.verify(req.username.trim(), &req.password, &token, Some("testadmin"))).await {
         Ok(Ok(p)) => Json(p).into_response(),
         Ok(Err(e)) => account_error(e),
+        Err(crate::hashing::HashError::Busy) => busy(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -1138,12 +1154,15 @@ async fn game_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Pat
 /// Alle, die die Arena benutzt haben: Spielerliste, dazu Namen aus der Integritätsprüfung (ältere Konten),
 /// letzte Spiele, Markierung, Online-Status
 async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if let Err(r) = guard(&app, &headers, Need::Right("games")) {
-        return r;
-    }
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    // Markierungen nur mit Recht „Integrität“, Dunkle Materie nur mit Recht „Shop“
+    let (flags, coins) = (me.can("integrity"), me.can("cardbacks"));
     // mehrere SQLite-Abfragen – nicht auf dem Async-Thread
     let hub = app.hub.clone();
-    match tokio::task::spawn_blocking(move || player_rows(&hub)).await {
+    match tokio::task::spawn_blocking(move || player_rows(&hub, flags, coins)).await {
         Ok(list) => ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "players": list }))).into_response(),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "Spielerliste abgebrochen"),
     }
@@ -1160,7 +1179,7 @@ async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, 
         return error(StatusCode::BAD_REQUEST, "Nur eigene Konten – pr0data-Konten haben hier kein Passwort");
     }
     let hub = app.hub.clone();
-    match tokio::task::spawn_blocking(move || hub.player_accounts.reset_password(id)).await {
+    match crate::hashing::run(move || hub.player_accounts.reset_password(id)).await {
         Ok(Ok((name, password))) => {
             app.hub.changelog.record(
                 &me.username,
@@ -1208,7 +1227,8 @@ async fn player_export(State(app): State<Arc<App>>, headers: HeaderMap, Path(id)
 }
 
 /// Zeilen der Spielerliste, zuletzt gesehene zuerst
-fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
+/// `with_flags` / `with_coins`: Markierungen bzw. Dunkle Materie mitliefern (je nach Recht)
+fn player_rows(hub: &crate::hub::Hub, with_flags: bool, with_coins: bool) -> Vec<Value> {
     let mut players: std::collections::HashMap<i64, Value> = std::collections::HashMap::new();
     for (id, name, last_seen) in hub.integrity.known_users().unwrap_or_default() {
         players.insert(id, json!({ "user_id": id, "name": name, "first_seen": null, "last_seen": last_seen }));
@@ -1217,10 +1237,13 @@ fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
         players.insert(p.user_id, json!({ "user_id": p.user_id, "name": p.name, "first_seen": p.first_seen, "last_seen": p.last_seen }));
     }
     let games = hub.results.last_games().unwrap_or_default();
-    let flags: std::collections::HashMap<i64, String> =
-        hub.integrity.flags().unwrap_or_default().into_iter().map(|f| (f.user_id, f.reason)).collect();
+    let flags: std::collections::HashMap<i64, String> = if with_flags {
+        hub.integrity.flags().unwrap_or_default().into_iter().map(|f| (f.user_id, f.reason)).collect()
+    } else {
+        Default::default()
+    };
     let online = hub.online();
-    let coins = hub.cardbacks.all_coins().unwrap_or_default();
+    let coins = if with_coins { hub.cardbacks.all_coins().unwrap_or_default() } else { Default::default() };
     let mut list: Vec<Value> = players
         .into_values()
         .map(|mut p| {
@@ -1228,10 +1251,14 @@ fn player_rows(hub: &crate::hub::Hub) -> Vec<Value> {
             let (last_game, count) = games.get(&id).cloned().map_or((Value::Null, 0), |(at, n)| (json!(at), n));
             p["last_game"] = last_game;
             p["games"] = json!(count);
-            p["flagged"] = json!(flags.get(&id));
+            if with_flags {
+                p["flagged"] = json!(flags.get(&id));
+            }
             p["online"] = json!(online.contains_key(&id));
             p["in_game"] = json!(online.get(&id).cloned().flatten());
-            p["coins"] = json!(coins.get(&id).copied().unwrap_or(0));
+            if with_coins {
+                p["coins"] = json!(coins.get(&id).copied().unwrap_or(0));
+            }
             p["own_account"] = json!(crate::player_accounts::is_own(id));
             p["avatar"] = json!(crate::avatars::url_of(hub, id));
             p
@@ -1365,6 +1392,7 @@ async fn integrity_flag(State(app): State<Arc<App>>, headers: HeaderMap, Json(f)
         .unwrap_or_else(|| format!("#{}", f.user_id));
     match app.hub.integrity.flag(f.user_id, &name, &f.reason, &me.username) {
         Ok(()) => {
+            app.hub.leaderboard_changed();
             app.hub.changelog.record(
                 &me.username,
                 "integrity",
@@ -1384,6 +1412,7 @@ async fn integrity_unflag(State(app): State<Arc<App>>, headers: HeaderMap, Path(
     };
     match app.hub.integrity.unflag(user_id) {
         Ok(true) => {
+            app.hub.leaderboard_changed();
             app.hub.changelog.record(
                 &me.username,
                 "integrity",

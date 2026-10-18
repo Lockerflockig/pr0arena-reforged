@@ -304,6 +304,7 @@ impl GameActor {
                 let s = &mut self.seats[seat.index()];
                 s.conn = Some(outbox);
                 s.disconnected_at = None;
+                self.hub.game_connection(&self.id, seat.index(), true);
                 self.broadcast(Vec::new(), None);
             }
             GameCmd::Detach { user_id, conn_id } => {
@@ -313,6 +314,7 @@ impl GameActor {
                     s.conn = None;
                     s.disconnected_at = Some(Instant::now());
                     tracing::info!("Spiel {}: {} getrennt", self.id, s.who.name());
+                    self.hub.game_connection(&self.id, seat.index(), false);
                     self.broadcast(Vec::new(), None);
                 }
             }
@@ -548,7 +550,10 @@ impl GameActor {
         self.check_suspicious_end(&outcome);
         if let Some(result) = result::build(&self.mode, &players, &outcome, self.game.scores(), self.game.log()) {
             match self.hub.results.insert(&result) {
-                Ok(n) => tracing::info!("Spiel {}: Ergebnis {n} gespeichert", self.id),
+                Ok(n) => {
+                    tracing::info!("Spiel {}: Ergebnis {n} gespeichert", self.id);
+                    self.hub.leaderboard_changed();
+                }
                 Err(e) => tracing::error!(
                     "Spiel {}: Ergebnis nicht gespeichert ({e}) – manuell nachtragen: {}",
                     self.id,

@@ -52,7 +52,9 @@ impl Pr0DataClient {
             return Err(ApiError::Status(status));
         }
         let parsed: ApiResponse<T> = serde_json::from_str(&body).map_err(|e| {
-            tracing::warn!("pr0data {endpoint}: Antwort nicht lesbar ({e}): {}", &body[..body.len().min(500)]);
+            // nach Zeichen kürzen, nicht nach Bytes – ein Umlaut an Stelle 500 ließe sonst den Task abstürzen
+            let start: String = body.chars().take(500).collect();
+            tracing::warn!("pr0data {endpoint}: Antwort nicht lesbar ({e}): {start}");
             ApiError::Parse(e.to_string())
         })?;
         if !parsed.ok {

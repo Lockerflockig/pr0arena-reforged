@@ -18,6 +18,8 @@ real_ip_recursive on;
 # offene WebSockets je IP und neue Verbindungen pro Minute je IP (WS_CONN_LIMIT, WS_CONN_RATE)
 limit_conn_zone $binary_remote_addr zone=ws_conn:10m;
 limit_req_zone $binary_remote_addr zone=ws_new:10m rate=${WS_CONN_RATE};
+# Admin-Login (Dev-Panel): Passwortprüfung ist teuer – wenige Versuche pro Minute je IP
+limit_req_zone $binary_remote_addr zone=dev_login:10m rate=10r/m;
 limit_conn_status 429;
 limit_req_status 429;
 
@@ -69,6 +71,12 @@ server {
 
     # Dev-Panel des Backends (nur aktiv mit DEV_PANEL=1, Zugang mit dem Admin-Token)
     location = /dev {
+        proxy_pass ${BACKEND_URL};
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+    location = /dev/api/login {
+        limit_req zone=dev_login burst=5 nodelay;
         proxy_pass ${BACKEND_URL};
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

@@ -35,6 +35,8 @@ struct FakeData {
     hub: std::sync::OnceLock<Arc<Hub>>,
     /// Exemplare, die Spieler inzwischen abgegeben haben (fehlen in der Sammlung)
     gone: Mutex<Vec<i64>>,
+    /// Sammlung dieses Users laden stürzt ab (Programmfehler beim Spielstart nachstellen)
+    panic_for: Mutex<Option<i64>>,
 }
 
 /// Sammlung von User u:
@@ -72,6 +74,9 @@ fn collection(user_id: i64) -> Vec<OwnedCard> {
 #[async_trait]
 impl DataSource for FakeData {
     async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
+        if *self.panic_for.lock().unwrap() == Some(user_id) {
+            panic!("Test: Absturz beim Laden der Sammlung von {user_id}");
+        }
         let gone = self.gone.lock().unwrap().clone();
         Ok(collection(user_id).into_iter().filter(|c| !gone.contains(&c.id)).collect())
     }
@@ -539,6 +544,21 @@ async fn bot_is_shown_as_ki_with_deck_owner() {
     let g = a.expect("game").await;
     assert_eq!(g["players"][1]["name"], "KI");
     assert_eq!(g["players"][1]["deck_owner"], "Botbesitzer");
+}
+
+#[tokio::test]
+async fn crash_while_starting_a_game_frees_the_player() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    // Die KI spielt Berts Deck – Berts Sammlung zu laden stürzt ab (mitten im Spielstart)
+    *data.panic_for.lock().unwrap() = Some(2);
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let err = a.expect("error").await;
+    assert_eq!(err["code"], "game_start_failed", "{err}");
+    // danach sofort wieder spielbar (früher: „already_in_game“ bis zum Neustart)
+    *data.panic_for.lock().unwrap() = None;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    a.expect("game").await;
 }
 
 #[tokio::test]

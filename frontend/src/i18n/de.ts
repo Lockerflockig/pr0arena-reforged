@@ -434,6 +434,7 @@ export default {
     reply: 'Antwort:',
   },
   server: {
+    too_busy: 'Gerade sehr viele Anmeldungen – bitte gleich nochmal versuchen',
     tournament_needs_deck: 'Für dieses Turnier brauchst du ein Deck – erst eins wählen',
     in_tournament: 'Du bist in einem Turnier – erst verlassen oder warten, bis es vorbei ist',
     tournament_full: 'Diesem Turnier kannst du gerade nicht beitreten',

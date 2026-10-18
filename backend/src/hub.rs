@@ -89,6 +89,9 @@ type Collection = Arc<Vec<crate::data::OwnedCard>>;
 /// So lange gilt eine geladene Sammlung (Deck prüfen → Spiel starten)
 const COLLECTION_TTL: Duration = Duration::from_secs(30);
 
+/// So lange gilt die berechnete Bestenliste (sie liest die ganze Historie); nach einem Spiel sofort neu
+const LEADERBOARD_TTL: Duration = Duration::from_secs(60);
+
 /// Wie lange die Deck-Rangliste für die KI gilt, bevor die Historie neu geladen wird
 const DECK_RANKING_TTL: Duration = Duration::from_secs(10 * 60);
 
@@ -96,6 +99,8 @@ pub struct Hub {
     state: Mutex<State>,
     /// Erfolgreichste Decks (aus der Match-Historie), zwischengespeichert
     deck_ranking: Mutex<Option<(Instant, Arc<Vec<DeckStats>>)>>,
+    /// Bestenliste, zwischengespeichert (`LEADERBOARD_TTL`, nach jedem Spielende neu)
+    leaderboard_cache: Mutex<Option<(Instant, Arc<Vec<crate::leaderboard::LeaderboardEntry>>)>>,
     /// Sammlungen kurz zwischengespeichert: Deck prüfen und Spiel starten laden sonst zweimal von pr0data
     collections: Mutex<HashMap<i64, (Instant, Collection)>>,
     pub data: Arc<dyn DataSource>,
@@ -206,6 +211,7 @@ impl Hub {
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
+            leaderboard_cache: Mutex::new(None),
             collections: Mutex::new(HashMap::new()),
             data,
             settings,
@@ -403,11 +409,11 @@ impl Hub {
             self.broadcast_lobby(&st);
             drop(st);
             if mode_id == DRAFT {
-                tokio::spawn(self.clone().run_draft_match(game_id, mode, timer, [Some(user_id), None]));
+                self.supervise_start(game_id.clone(), self.clone().run_draft_match(game_id, mode, timer, [Some(user_id), None]));
                 return Ok(());
             }
             let seats = [Seat::Human { user_id, deck_id }, Seat::Bot { opponent_of: user_id }];
-            tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
+            self.supervise_start(game_id.clone(), self.clone().start_game(game_id, mode_id, mode, timer, seats));
             return Ok(());
         }
 
@@ -430,11 +436,14 @@ impl Hub {
                 self.broadcast_lobby(&st);
                 drop(st);
                 if mode_id == DRAFT {
-                    tokio::spawn(self.clone().run_draft_match(game_id, mode, timer, [Some(opp_id), Some(user_id)]));
+                    self.supervise_start(
+                        game_id.clone(),
+                        self.clone().run_draft_match(game_id, mode, timer, [Some(opp_id), Some(user_id)]),
+                    );
                     return Ok(());
                 }
                 let seats = [Seat::Human { user_id: opp_id, deck_id: opp_deck }, Seat::Human { user_id, deck_id }];
-                tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
+                self.supervise_start(game_id.clone(), self.clone().start_game(game_id, mode_id, mode, timer, seats));
             }
             None => {
                 let entry = st.users.get_mut(&user_id).expect("existiert");
@@ -696,6 +705,31 @@ impl Hub {
         list
     }
 
+    /// Bestenliste für die Lobby: zwischengespeichert, Berechnung (ganze Historie lesen) im Blocking-Thread
+    pub async fn leaderboard_cached(self: &Arc<Self>) -> Result<Arc<Vec<crate::leaderboard::LeaderboardEntry>>, UserError> {
+        if let Some((at, list)) = &*self.leaderboard_cache.lock().expect("Mutex vergiftet")
+            && at.elapsed() < LEADERBOARD_TTL
+        {
+            return Ok(list.clone());
+        }
+        let hub = self.clone();
+        let list = tokio::task::spawn_blocking(move || hub.results.all().map(|all| hub.leaderboard(&all)))
+            .await
+            .map_err(|_| UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden"))?
+            .map_err(|e| {
+                tracing::warn!("Bestenliste nicht ladbar: {e}");
+                UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden")
+            })?;
+        let list = Arc::new(list);
+        *self.leaderboard_cache.lock().expect("Mutex vergiftet") = Some((Instant::now(), list.clone()));
+        Ok(list)
+    }
+
+    /// Neues Ergebnis gespeichert → Bestenliste beim nächsten Abruf neu berechnen
+    pub fn leaderboard_changed(&self) {
+        *self.leaderboard_cache.lock().expect("Mutex vergiftet") = None;
+    }
+
     /// Platz 1 der Bestenliste (ohne markierte Konten). Per SQL über die Ergebnis-Spalten; nur bei
     /// Gleichstand an der Spitze (dann entscheidet der Name) wird die ganze Bestenliste berechnet.
     fn top_player(&self) -> Option<i64> {
@@ -856,6 +890,12 @@ impl Hub {
 
         let conn_of = |p: &Participant| p.human_id().and_then(|id| st.users.get(&id)).and_then(|u| u.conn.clone());
         let players = [(p1.clone(), conn_of(&p1)), (p2.clone(), conn_of(&p2))];
+        // Stand für Lobby/Dev-Panel: wer beim Start keine Verbindung hat, steht gleich als getrennt da
+        let listed = players.clone().map(|(p, conn)| {
+            let mut info = p.public_info();
+            info.connected = p.is_bot() || conn.is_some();
+            info
+        });
         let cfg = ActorConfig {
             disconnect_grace: self.cfg.disconnect_grace,
             idle_timeout: self.cfg.idle_timeout,
@@ -867,13 +907,64 @@ impl Hub {
         };
         let tx = GameActor::spawn(game_id.clone(), mode_id.clone(), game, players, cfg, self.clone());
         let humans: Vec<(i64, String)> = [&p1, &p2].iter().filter_map(|p| p.human_id().map(|id| (id, p.name().to_string()))).collect();
+        st.games.insert(
+            game_id.clone(),
+            GameEntry { tx, mode: mode_id, players: listed, spectators: 0, humans: humans.clone(), started: Instant::now() },
+        );
+        self.broadcast_lobby(&st);
+        // Datenbank (Verdachtsfälle) erst nach dem Hub-Lock – sonst warten alle Verbindungen darauf
+        drop(st);
         if let [a, b] = humans.as_slice() {
             self.check_linked_players(&game_id, a, b);
         }
-        st.games.insert(
-            game_id,
-            GameEntry { tx, mode: mode_id, players: [p1.public_info(), p2.public_info()], spectators: 0, humans, started: Instant::now() },
-        );
+    }
+
+    /// Spielstart (Decks laden, Draft-Runde) in eigenem Task; stürzt er ab (Programmfehler), werden die
+    /// Spieler freigegeben – sonst blieben sie bis zum Neustart „im Spiel“ und könnten nicht mehr spielen.
+    fn supervise_start<F>(self: &Arc<Self>, game_id: String, start: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let hub = self.clone();
+        let task = tokio::spawn(start);
+        tokio::spawn(async move {
+            if let Err(e) = task.await
+                && e.is_panic()
+            {
+                tracing::error!("Spielstart {game_id}: Task abgestürzt ({e}) – Spieler werden freigegeben");
+                hub.start_crashed(&game_id);
+            }
+        });
+    }
+
+    /// Spielstart abgestürzt: wer noch in diesem Spiel bzw. dieser Draft-Runde eingetragen ist, wird frei
+    /// und informiert; ein Turnier erfährt, dass das Match nicht starten konnte.
+    fn start_crashed(&self, game_id: &str) {
+        let mut st = self.lock();
+        // läuft das Spiel schon, kümmert sich der GameActor
+        if st.games.contains_key(game_id) {
+            return;
+        }
+        st.drafts.remove(game_id);
+        let msg = ServerMsg::error(UserError::new("game_start_failed", "Spiel konnte nicht starten"));
+        for u in st.users.values_mut() {
+            let in_game = u.game.as_deref() == Some(game_id);
+            let in_draft = u.draft.as_deref() == Some(game_id);
+            if in_game {
+                u.game = None;
+            }
+            if in_draft {
+                u.draft = None;
+            }
+            if let (true, Some(c)) = (in_game || in_draft, &u.conn) {
+                c.send(msg.clone());
+                c.send(ServerMsg::DraftClosed { id: game_id.to_string() });
+                c.send(ServerMsg::GameClosed { game_id: game_id.to_string() });
+            }
+        }
+        if let Some(tx) = st.tournament_games.remove(game_id).and_then(|t| st.tournaments.get(&t)).and_then(|t| t.tx.clone()) {
+            let _ = tx.send(crate::tournament::TournamentCmd::GameFailed { game_id: game_id.to_string() });
+        }
         self.broadcast_lobby(&st);
     }
 
@@ -891,6 +982,16 @@ impl Hub {
             }
         }
         self.game_closed(game_id);
+    }
+
+    /// Vom GameActor: Spieler verbunden/getrennt – für Lobby und Dev-Panel (sonst bliebe der Stand vom Spielstart)
+    pub fn game_connection(&self, game_id: &str, seat: usize, connected: bool) {
+        let mut st = self.lock();
+        let Some(p) = st.games.get_mut(game_id).and_then(|g| g.players.get_mut(seat)) else { return };
+        if p.connected != connected {
+            p.connected = connected;
+            self.broadcast_lobby(&st);
+        }
     }
 
     /// Vom GameActor beim Spielende (vor `game_closed`): Turnierspiele melden Sieger-Sitzplatz und Stand
@@ -1228,7 +1329,7 @@ impl Hub {
             MatchSeat::Bot => Seat::Bot { opponent_of: opponent },
         };
         let [a, b] = seats;
-        tokio::spawn(self.clone().start_game(game_id, rules, mode, timer, [seat(a), seat(b)]));
+        self.supervise_start(game_id.clone(), self.clone().start_game(game_id, rules, mode, timer, [seat(a), seat(b)]));
     }
 
     /// Spieler hat eine Turnier-Draft-Runde verlassen: zurück in die Lobby
@@ -1433,6 +1534,35 @@ impl Hub {
     // ==================== Zuschauen ====================
 
     pub fn spectate(&self, user_id: i64, game_id: &str) -> Result<(), UserError> {
+        // 1. prüfen (unter dem Hub-Lock, ohne Datenbank)
+        let (my_name, humans) = {
+            let st = self.lock();
+            let entry = st.users.get(&user_id).ok_or_else(not_logged_in)?;
+            if entry.game.is_some() {
+                return Err(UserError::new("spectate_own_game", "Während eines eigenen Spiels kannst du nicht zuschauen"));
+            }
+            if entry.spectating.as_deref() == Some(game_id) {
+                return Ok(());
+            }
+            let game = st.games.get(game_id).ok_or_else(|| UserError::new("game_not_running", "Dieses Spiel läuft nicht mehr"))?;
+            (entry.info.name.clone(), game.humans.clone())
+        };
+
+        // 2. Markierte Konten und Konten, die IP/Gerät mit einem Spieler teilen, sehen keine Hände
+        //    (Datenbank – außerhalb des Hub-Locks)
+        let mut blind = self.integrity.is_flagged(user_id);
+        for (pid, pname) in &humans {
+            let shared = self.integrity.shared(*pid, user_id).unwrap_or_default();
+            if !shared.is_empty() {
+                blind = true;
+                let detail = format!("Zuschauer {my_name} teilt {} mit Spieler {pname}", shared.join(" + "));
+                if let Err(e) = self.integrity.suspect(SuspicionKind::SpectatorLink, game_id, (*pid, pname), (user_id, &my_name), &detail) {
+                    tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
+                }
+            }
+        }
+
+        // 3. eintragen – inzwischen kann sich etwas geändert haben, also erneut prüfen
         let mut st = self.lock();
         let entry = st.users.get(&user_id).ok_or_else(not_logged_in)?;
         if entry.game.is_some() {
@@ -1449,19 +1579,6 @@ impl Hub {
         if let Some(g) = previous.and_then(|p| st.games.get_mut(&p)) {
             g.spectators = g.spectators.saturating_sub(1);
             let _ = g.tx.send(GameCmd::Unspectate { conn_id: outbox.conn_id });
-        }
-        // Markierte Konten und Konten, die IP/Gerät mit einem Spieler teilen, sehen keine Hände
-        let my_name = st.users.get(&user_id).map(|u| u.info.name.clone()).unwrap_or_default();
-        let mut blind = self.integrity.is_flagged(user_id);
-        for (pid, pname) in &st.games[game_id].humans {
-            let shared = self.integrity.shared(*pid, user_id).unwrap_or_default();
-            if !shared.is_empty() {
-                blind = true;
-                let detail = format!("Zuschauer {my_name} teilt {} mit Spieler {pname}", shared.join(" + "));
-                if let Err(e) = self.integrity.suspect(SuspicionKind::SpectatorLink, game_id, (*pid, pname), (user_id, &my_name), &detail) {
-                    tracing::warn!("Verdachtsfall nicht gespeichert: {e}");
-                }
-            }
         }
         let g = st.games.get_mut(game_id).expect("geprüft");
         g.spectators += 1;

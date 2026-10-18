@@ -91,7 +91,7 @@ fn is_expensive(msg: &ClientMsg) -> bool {
 /// Client-IP: hinter unserem Proxy (private Adresse) aus `X-Forwarded-For` (letzter Eintrag –
 /// den setzt nginx), sonst die Gegenstelle selbst. Lokal (Loopback/privat ohne Proxy-Header, z.B.
 /// Entwicklung mit Vite) gibt es keine brauchbare IP – sonst hätten alle Spieler „dieselbe IP“.
-fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> Option<String> {
+pub(crate) fn client_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> Option<String> {
     let peer = peer.map(|p| p.ip());
     let behind_proxy = peer.is_none_or(|ip| match ip {
         std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_loopback(),
@@ -137,13 +137,20 @@ fn invalid_message() -> UserError {
     UserError::new("invalid_message", "Ungültige Nachricht")
 }
 
-/// Eigenes Konto: anmelden oder anlegen (Argon2 → nicht auf dem Async-Thread)
+fn hash_error(e: crate::hashing::HashError) -> UserError {
+    match e {
+        crate::hashing::HashError::Busy => UserError::new("too_busy", crate::hashing::busy_message()),
+        crate::hashing::HashError::Failed => UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen"),
+    }
+}
+
+/// Eigenes Konto: anmelden oder anlegen (Argon2 → nicht auf dem Async-Thread, begrenzt über `hashing`)
 async fn own_login(app: &App, name: String, password: String, register: bool, ip: Option<String>) -> Result<(UserInfo, String), UserError> {
     if app.hub.cfg.cards_dir.is_none() {
         return Err(UserError::new("own_accounts_off", "Eigene Konten sind auf diesem Server aus"));
     }
     let hub = app.hub.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = crate::hashing::run(move || {
         if register {
             hub.player_accounts.register(&name, &password, ip.as_deref())
         } else {
@@ -151,7 +158,7 @@ async fn own_login(app: &App, name: String, password: String, register: bool, ip
         }
     })
     .await
-    .map_err(|_| UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen"))?;
+    .map_err(hash_error)?;
     let acc = result.map_err(|e| {
         if let crate::player_accounts::PlayerAccountError::Db(err) = &e {
             tracing::error!("Konten-DB: {err}");
@@ -435,13 +442,12 @@ async fn change_password(app: &App, user: &UserInfo, out: &Outbox, old: String, 
     }
     let hub = app.hub.clone();
     let id = user.id;
-    let version = tokio::task::spawn_blocking(move || hub.player_accounts.change_password(id, &old, &new))
-        .await
-        .map_err(|_| UserError::new("account_failed", "Das hat nicht geklappt – bitte später erneut versuchen"))?
-        .map_err(|e| match e {
+    let version = crate::hashing::run(move || hub.player_accounts.change_password(id, &old, &new)).await.map_err(hash_error)?.map_err(
+        |e| match e {
             crate::player_accounts::PlayerAccountError::BadLogin => UserError::new("password_wrong", "Altes Passwort falsch"),
             other => UserError::new(other.code(), other.to_string()),
-        })?;
+        },
+    )?;
     let session = app.sessions.issue_versioned(user, app.hub.cfg.session_ttl, version);
     out.send(ServerMsg::PasswordChanged { session });
     Ok(())
@@ -607,19 +613,11 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("history_load_failed", "Spielhistorie konnte nicht geladen werden"))
             }
         },
-        ClientMsg::GetLeaderboard => match hub.results.all() {
-            Ok(all) => {
-                // Spiele zählen für beide Seiten; markierte Konten stehen nur selbst nicht in der Liste
-                let mut entries = hub.leaderboard(&all);
-                entries.truncate(LEADERBOARD_LIMIT);
-                out.send(ServerMsg::Leaderboard { entries });
-                Ok(())
-            }
-            Err(e) => {
-                tracing::warn!("Bestenliste nicht ladbar: {e}");
-                Err(UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden"))
-            }
-        },
+        // Spiele zählen für beide Seiten; markierte Konten stehen nur selbst nicht in der Liste
+        ClientMsg::GetLeaderboard => app.hub.leaderboard_cached().await.map(|list| {
+            let entries = list.iter().take(LEADERBOARD_LIMIT).cloned().collect();
+            out.send(ServerMsg::Leaderboard { entries });
+        }),
         ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
             Ok(mut cards) => {
                 // immer frisch laden (neue Karten sofort sichtbar) und fürs Spielen merken

@@ -1141,7 +1141,8 @@ function renderPlayers() {
         p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null),
       el('td', { className: 'muted', textContent: p.online ? (p.in_game ? 'im Spiel' : 'online') : (p.last_seen || '–') }),
       el('td', { className: 'muted', textContent: p.last_game ? p.last_game + ' (' + p.games + ')' : '–' }),
-      el('td', { className: 'muted', textContent: String(p.coins) }),
+      // Dunkle Materie nur mit Recht „Shop“ (der Server liefert sie sonst nicht)
+      hasRight('cardbacks') ? el('td', { className: 'muted', textContent: String(p.coins ?? '–') }) : null,
       el('td', {},
         hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
         hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
@@ -1150,7 +1151,7 @@ function renderPlayers() {
         smallButton('Daten (lesbar)', 'Datenauskunft als Seite (zum Verschicken oder als PDF drucken)', () => exportPlayer(p, 'html')),
         smallButton('Daten (JSON)', 'Datenauskunft maschinenlesbar (Datenübertragbarkeit)', () => exportPlayer(p, 'json'))),
     ))
-  const cols = [['user_id', 'ID'], ['name', 'Name'], ['last_seen', 'Zuletzt gesehen'], ['last_game', 'Letztes Spiel'], ['coins', 'Dunkle Materie'], [null, '']]
+  const cols = [['user_id', 'ID'], ['name', 'Name'], ['last_seen', 'Zuletzt gesehen'], ['last_game', 'Letztes Spiel'], ...(hasRight('cardbacks') ? [['coins', 'Dunkle Materie']] : []), [null, '']]
   const head = cols.map(([k, label]) => {
     const th = el('th', { textContent: label + (k && k === key ? (desc ? ' ▾' : ' ▴') : '') })
     if (k) {
@@ -1641,6 +1642,8 @@ async function newShopItem(image = null, kind = null) {
     await loadCardBacks()
     shopCategory = kind
   }
+  // Shop nicht geladen (Fehler wurde schon gemeldet)
+  if (!cbData) return
   const uploaded = cbData.images.filter((i) => i.startsWith('/live/files/'))
   const choices = shopCategory === 'card_back' ? cbData.images : uploaded
   const pick = image || uploaded[uploaded.length - 1] || choices[0] || ''

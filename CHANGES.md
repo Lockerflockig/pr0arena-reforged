@@ -5,6 +5,21 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Review-Fixes: Abstürze beim Spielstart, Admin-Login, Bestenliste, Rechte
+
+- **pr0data-Antwort kürzen nach Zeichen** statt Bytes (`api/client.rs`) – ein Umlaut an Stelle 500 ließ den Task abstürzen.
+- **Spielstart, Draft-Runde und Turnier überwacht:** stürzt ein Task ab, werden die Spieler freigegeben und informiert („Spiel konnte nicht starten“), ein Turnier wertet das Match wie einen Abbruch. Vorher blieben sie bis zum Neustart „im Spiel“ (`already_in_game`).
+- **Passwort-Prüfungen begrenzt** (`hashing.rs`): höchstens 4 Argon2-Berechnungen gleichzeitig (je ~19 MiB) für Admin-Login, Spieler-Login/-Registrierung, Passwortänderungen, Konten anlegen; sonst „Gerade sehr viele Anmeldungen“. nginx: `/dev/api/login` höchstens 10 Versuche pro Minute je IP.
+- **Admin-Sperre je Name und IP:** fünf Fehlversuche sperren nur diese IP für 10 min – niemand kann `superadmin` oder andere Admins von außen dauerhaft aussperren.
+- **Bestenliste zwischengespeichert** (60 s, sofort neu nach jedem Spielende und nach (Ent-)Markierungen), Berechnung nicht mehr auf dem Async-Thread.
+- **Dev-Panel → Spieler:** Markierungen nur mit Recht „Integrität“, Dunkle Materie nur mit Recht „Shop“ (vorher reichte „Spiele“).
+- **Verbunden/getrennt** in Lobby und Dev-Panel aktuell (vorher immer „verbunden“ vom Spielstart).
+- **Datenbank außerhalb des Hub-Locks:** Verdachtsfall-Prüfungen beim Zuschauen und Spielstart blockieren nicht mehr alle Verbindungen.
+- Dev-Panel: „→ Rückseite/Hintergrund/Emote“ stürzt nicht mehr ab, wenn der Shop nicht geladen werden konnte.
+- Tests: Integrationstest (Absturz beim Spielstart → Spieler sofort wieder spielbereit), Unit (höchstens 4 Passwort-Prüfungen, Sperre je IP).
+
+---
+
 ## Turniere unabhängig vom Draft: Regeln und Decks wählbar
 
 **Ergebnis:**

@@ -173,9 +173,10 @@ impl Accounts {
         })
     }
 
-    /// Anmelden. Langsam (Argon2) – im Async-Kontext per `spawn_blocking` aufrufen.
-    pub fn verify(&self, username: &str, password: &str, admin_token: &str) -> Result<Principal, AccountError> {
-        let key = username.trim().to_lowercase();
+    /// Anmelden. Langsam (Argon2) – im Async-Kontext über `crate::hashing::run` aufrufen.
+    /// Fehlversuche zählen je Name **und IP**: Wer von woanders falsch rät, sperrt den echten Admin nicht aus.
+    pub fn verify(&self, username: &str, password: &str, admin_token: &str, ip: Option<&str>) -> Result<Principal, AccountError> {
+        let key = format!("{}|{}", username.trim().to_lowercase(), ip.unwrap_or(""));
         {
             let mut failures = self.failures.lock().expect("accounts lock");
             failures.retain(|_, (_, since)| since.elapsed() < LOCKOUT);
@@ -340,13 +341,13 @@ mod tests {
         acc.create("anna", "geheimgeheim", rights.clone(), false).unwrap();
         assert!(acc.create("Anna", "geheimgeheim", rights, false).is_err(), "Name doppelt");
 
-        let p = acc.verify("anna", "geheimgeheim", "token").unwrap();
+        let p = acc.verify("anna", "geheimgeheim", "token", None).unwrap();
         assert!(p.can("assets") && !p.can("settings") && !p.superadmin);
-        assert!(matches!(acc.verify("anna", "falsch", "token"), Err(AccountError::BadLogin)));
-        assert!(acc.verify(TOKEN_USER, "token", "token").unwrap().superadmin, "Notzugang");
+        assert!(matches!(acc.verify("anna", "falsch", "token", None), Err(AccountError::BadLogin)));
+        assert!(acc.verify(TOKEN_USER, "token", "token", None).unwrap().superadmin, "Notzugang");
 
         let reopened = Accounts::open(Some(path.clone()));
-        assert!(reopened.verify("anna", "geheimgeheim", "token").is_ok(), "überlebt Neustart");
+        assert!(reopened.verify("anna", "geheimgeheim", "token", None).is_ok(), "überlebt Neustart");
         reopened.update("anna", AccountUpdate { disabled: Some(true), ..Default::default() }).unwrap();
         assert!(reopened.principal("anna").is_none(), "gesperrt");
         let _ = std::fs::remove_file(path);
@@ -357,9 +358,11 @@ mod tests {
         let (acc, path) = store();
         acc.create("ben", "geheimgeheim", BTreeSet::new(), false).unwrap();
         for _ in 0..MAX_FAILURES {
-            let _ = acc.verify("ben", "falsch", "t");
+            let _ = acc.verify("ben", "falsch", "t", Some("6.6.6.6"));
         }
-        assert!(matches!(acc.verify("ben", "geheimgeheim", "t"), Err(AccountError::Locked)));
+        assert!(matches!(acc.verify("ben", "geheimgeheim", "t", Some("6.6.6.6")), Err(AccountError::Locked)));
+        // von einer anderen IP aus geht es weiter (sonst könnte jeder Admins dauerhaft aussperren)
+        assert!(acc.verify("ben", "geheimgeheim", "t", Some("1.2.3.4")).is_ok());
         let _ = std::fs::remove_file(path);
     }
 
