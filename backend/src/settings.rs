@@ -258,6 +258,7 @@ pub fn defaults() -> Value {
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
         "turn_timer": { "enabled": true, "seconds": 60, "missed_seconds": 10 },
+        "tournament": serde_json::to_value(crate::tournament::TournamentSettings::default()).expect("serialisierbar"),
         "draft": {
             "tiers": 5, "attack_weight": 60, "attack_stats": 2,
             "deck_size": 8, "offer_size": 3, "pick_seconds": 20, "tier_pattern": "",

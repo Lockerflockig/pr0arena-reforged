@@ -60,6 +60,12 @@ pub struct Draft {
     cfg: DraftConfig,
 }
 
+/// Draft-Modus mit eigenem „Best of“ (Turnier: KO-Runden und Finale)
+pub fn with_best_of(mut cfg: DraftConfig, best_of: u32) -> Arc<dyn GameMode> {
+    cfg.best_of = best_of.max(1);
+    Arc::new(Draft { cfg })
+}
+
 impl Draft {
     pub fn config(&self) -> &DraftConfig {
         &self.cfg

@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { GameSummary, LeaderboardEntry, MatchResult, QueueEntry } from '../protocol'
+import type { GameSummary, LeaderboardEntry, MatchResult, QueueEntry, TournamentView } from '../protocol'
 
 export const useLobbyStore = defineStore('lobby', () => {
   const queue = ref<QueueEntry[]>([])
   const games = ref<GameSummary[]>([])
+  /** Draft-Turniere (offen, laufend, gerade beendet) */
+  const tournaments = ref<TournamentView[]>([])
   /** Modus, in dessen Warteschlange man steht */
   const queuedMode = ref<string | null>(null)
   /** Spiel gegen KI angefragt, wird gerade geladen */
@@ -16,5 +18,5 @@ export const useLobbyStore = defineStore('lobby', () => {
   /** Dieses Deck beim Öffnen des Editors laden (Hinweis „Deck bearbeiten“ in der Lobby) */
   const editDeckId = ref<number | null>(null)
 
-  return { queue, games, queuedMode, startingGame, history, leaderboard, page, editDeckId }
+  return { queue, games, tournaments, queuedMode, startingGame, history, leaderboard, page, editDeckId }
 })

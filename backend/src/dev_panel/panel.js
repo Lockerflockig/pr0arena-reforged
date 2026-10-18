@@ -284,7 +284,10 @@ const tabLoaders = {
   },
   notes: () => loadNotes(),
   tickets: () => loadTickets(),
-  games: () => loadGames(),
+  games: () => {
+    loadGames()
+    loadTournaments()
+  },
   players: () => loadPlayers(),
   integrity: () => loadIntegrity(),
   cardbacks: () => loadCardBacks(),
@@ -927,9 +930,52 @@ async function loadGames() {
         : el('div', { className: 'empty', textContent: 'gerade läuft kein Spiel' })),
   )
 }
-document.getElementById('gamesReload').addEventListener('click', loadGames)
+// Turniere: Stand und Abbrechen (Spiele laufen oben mit)
+const TOURNAMENT_STATUS = { open: 'offen', draft: 'Draft', running: 'läuft', finished: 'beendet', cancelled: 'abgebrochen' }
+async function loadTournaments() {
+  let d
+  try {
+    d = await api('/tournaments', { method: 'GET' })
+  } catch {
+    return
+  }
+  const rows = d.tournaments.map((x) =>
+    el('tr', {},
+      el('td', {}, el('div', { textContent: x.name }), el('div', { className: 'muted small mono', textContent: x.id })),
+      el('td', { className: 'muted', textContent: TOURNAMENT_STATUS[x.status] || x.status }),
+      el('td', { textContent: x.players.map((p) => (p.place ? p.place + '. ' : '') + p.name + (p.out ? ' (raus)' : '') + (p.left ? ' (verlassen)' : '')).join(', ') }),
+      el('td', { className: 'muted', textContent: String(x.pot) }),
+      el('td', {}, ['open', 'draft', 'running'].includes(x.status)
+        ? smallButton('Abbrechen', 'Turnier ohne Preise beenden; laufende Spiele ohne Wertung', async () => {
+            if (!(await ask(x.name + ' abbrechen?', 'Turnier abbrechen', true))) return
+            try {
+              await api('/tournaments/' + encodeURIComponent(x.id) + '/cancel', { method: 'POST' })
+              notify('Turnier abgebrochen')
+              setTimeout(() => { loadTournaments(); loadGames() }, 500)
+            } catch (e) {
+              notify('Nicht abgebrochen: ' + e.message, true)
+            }
+          })
+        : null)))
+  document.getElementById('tournamentList').replaceChildren(
+    el('div', { className: 'group' },
+      el('h2', {}, 'Turniere'),
+      rows.length
+        ? el('table', { className: 'files' },
+            el('thead', {}, el('tr', {}, ...['Turnier', 'Stand', 'Spieler', 'Topf', ''].map((h) => el('th', { textContent: h })))),
+            el('tbody', {}, ...rows))
+        : el('div', { className: 'empty', textContent: 'kein Turnier' })),
+  )
+}
+document.getElementById('gamesReload').addEventListener('click', () => {
+  loadGames()
+  loadTournaments()
+})
 setInterval(() => {
-  if (document.getElementById('games').classList.contains('on') && !document.hidden) loadGames()
+  if (document.getElementById('games').classList.contains('on') && !document.hidden) {
+    loadGames()
+    loadTournaments()
+  }
 }, GAME_POLL_MS)
 
 // ==================== Draft: Kartenbewertung ====================

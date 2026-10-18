@@ -62,6 +62,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/card-layouts/:id", put(card_layout_save).delete(card_layout_delete))
         .route("/dev/api/tickets", get(tickets_list))
         .route("/dev/api/integrity", get(integrity_overview))
+        .route("/dev/api/tournaments", get(tournaments_list))
+        .route("/dev/api/tournaments/:id/cancel", post(tournament_cancel))
         .route("/dev/api/games", get(games_list))
         .route("/dev/api/games/:id/end", post(game_end))
         .route("/dev/api/players", get(players_list))
@@ -712,6 +714,28 @@ async fn card_set(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Pat
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
     }
+}
+
+// ==================== Turniere ====================
+
+async fn tournaments_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("games")) {
+        return r;
+    }
+    let crate::net::protocol::ServerMsg::Tournaments { tournaments } = app.hub.tournaments() else { unreachable!("immer Turnierliste") };
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "tournaments": tournaments }))).into_response()
+}
+
+async fn tournament_cancel(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !app.hub.tournament_cancel(&id) {
+        return error(StatusCode::NOT_FOUND, "Turnier nicht gefunden");
+    }
+    app.hub.changelog.record(&me.username, "games", vec![format!("Turnier {id} abgebrochen")], json!({ "tournament": id }));
+    Json(json!({ "ok": true })).into_response()
 }
 
 // ==================== Draft: Kartenbewertung ====================
@@ -1762,6 +1786,20 @@ fn schema() -> Value {
             text("draft.tier_pattern", "Stufen-Muster (Runden je Stufe)", "automatisch"),
             bool_("draft.allow_repeats", "Karte darf mehrmals angeboten werden"),
             bool_("draft.show_opponent_picks", "Wahl der Gegner sichtbar"),
+        ]},
+        { "title": "Draft-Turnier", "hint": "Lobby → „Turnier eröffnen“. Start nur mit 2, 4, 8 oder 16 Spielern (bis zur Höchstzahl). Topf = Grundbetrag + Betrag pro Spieler; Anteile in % für Sieger, Finalist und Halbfinalisten (teilen sich ihren Anteil). Fehlen Plätze, werden die Anteile hochgerechnet.", "fields": [
+            bool_("tournament.enabled", "Turniere möglich"),
+            int("tournament.max_players", "höchstens Spieler (2, 4, 8, 16)", 2, 16),
+            bool_("tournament.draft_once", "Draft einmal für alle (sonst vor jedem Match)"),
+            int("tournament.best_of_two", "Best of bei 2 Spielern", 1, 9),
+            int("tournament.best_of_rounds", "Best of in den KO-Runden", 1, 9),
+            int("tournament.best_of_final", "Best of im Finale", 1, 9),
+            int("tournament.lobby_minutes", "offene Lobby verfällt nach (Minuten)", 1, 1440),
+            int("tournament.pot_base", "Topf: Grundbetrag", 0, 100000),
+            int("tournament.pot_per_player", "Topf: pro Spieler", 0, 100000),
+            int("tournament.share_first", "Anteil Sieger (%)", 0, 100),
+            int("tournament.share_second", "Anteil Finalist (%)", 0, 100),
+            int("tournament.share_semis", "Anteil Halbfinalisten (%)", 0, 100),
         ]},
         { "title": "Draft-Spiel", "hint": "Classic-Regeln mit dem Draft-Deck. Unentschieden → Stechen: beide wählen geheim eine Karte, die Eigenschaft wird ausgelost. „Best of“ gilt für 1 gegen 1 aus der Lobby.", "fields": [
             bool_("modes.draft.enabled", "aktiv"),

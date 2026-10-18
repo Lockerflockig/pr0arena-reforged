@@ -84,9 +84,8 @@ function onKey(e: KeyboardEvent) {
             @click="pick(i)"
             @enter="pick(i)"
           />
-          <div class="meta muted small">
-            <kbd>{{ i + 1 }}</kbd> {{ t('draft.tier', { n: c.tier }) }} · {{ t('draft.rating', { n: c.rating }) }}
-          </div>
+          <!-- Bewertung und Stufe bleiben verborgen – nur die Taste zum Wählen -->
+          <div class="meta muted small"><kbd>{{ i + 1 }}</kbd></div>
         </div>
       </div>
       <p class="muted small">{{ t('draft.autoPick') }}</p>

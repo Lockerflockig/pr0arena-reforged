@@ -70,6 +70,15 @@ pub enum ClientMsg {
     DraftPick {
         index: usize,
     },
+    /// Draft-Turnier eröffnen (man ist dann erster Spieler) → `tournaments`
+    TournamentCreate,
+    TournamentJoin {
+        id: String,
+    },
+    /// Offenes Turnier verlassen bzw. laufendes aufgeben
+    TournamentLeave,
+    /// Nur der Eröffner, nur mit 2, 4, 8 oder 16 Spielern
+    TournamentStart,
     Spectate {
         game_id: String,
     },
@@ -313,6 +322,10 @@ pub enum ServerMsg {
     /// Draft-Runde beendet ohne Spiel (abgebrochen oder verlassen) – Client zurück zur Lobby
     DraftClosed {
         id: String,
+    },
+    /// Alle Turniere (offen, laufend, gerade beendet) – nach jeder Änderung an alle
+    Tournaments {
+        tournaments: Vec<crate::tournament::TournamentView>,
     },
     /// Spiel ist beendet und abgeschlossen – Client kann zur Lobby
     GameClosed {

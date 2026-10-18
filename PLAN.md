@@ -442,5 +442,5 @@ Braucht keine Sammlung – funktioniert mit „alle Karten für alle“ und spä
 ### 6.4 Umsetzung (Vorschlag)
 1. ✅ Bewertung + Stufen (Backend, Tests) und Anzeige im Dev-Panel (2026-10-18).
 2. ✅ Draft-Modus als eigener Spielmodus: Draft-Phase vor dem Spiel, Classic-Regeln, Stechen. Erst 1 gegen 1 (Best-of-3) (2026-10-18).
-3. Turnier: Lobby, Turnierbaum (2–16), Runden nacheinander, Finale Best-of-3, Belohnungen.
-4. Frontend: Lobby-Bereich „Turnier“, Draft-Ansicht (3 Karten, Zeit), Turnierbaum.
+3. ✅ Turnier: Lobby, Turnierbaum (2–16), Runden nacheinander, Finale Best-of-3, Belohnungen (2026-10-18).
+4. ✅ Frontend: Lobby-Bereich „Turnier“, Draft-Ansicht (3 Karten, Zeit), Turnierbaum (2026-10-18).

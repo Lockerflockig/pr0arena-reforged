@@ -5,11 +5,24 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Draft, Schritt 3: Turniere
+
+**Ergebnis:**
+- **Lobby → „Draft-Turniere“** (`frontend/src/components/TournamentPanel.vue`, `backend/src/tournament.rs`): Turnier eröffnen, beitreten, verlassen; der Eröffner startet – nur mit **2, 4, 8 oder 16** Spielern (bis zur Höchstzahl). Spieler im Turnier können nicht in die Warteschlange.
+- **Ablauf:** Standard ein Draft für alle (alle sehen dieselben Angebote), Einstellung „Draft vor jedem Match“. KO-Baum mit zufälliger Setzung; 2 Spieler = Best of 3, sonst KO-Runden Best of 1 und Finale Best of 3. Nächstes Match startet automatisch, sobald beide Gegner feststehen. Laufende Matches kann man aus dem Baum heraus anschauen.
+- **Verlassen:** offen → einfach raus (Eröffner geht über); laufend → offene Matches kampflos verloren, im gemeinsamen Draft wählt der Server ab dann zufällig. Ausgeschiedene sind sofort wieder frei.
+- **Preise:** Topf = Grundbetrag + Betrag pro Spieler (Standard 50 + 25 je Spieler); Sieger 50 %, Finalist 25 %, Halbfinalisten teilen 25 %; fehlende Plätze werden hochgerechnet (2 Spieler: 66 / 33). Gutschrift als Dunkle Materie mit Meldung.
+- **Dev-Panel:** „Einstellungen → Draft-Turnier“ (an/aus, Höchstzahl, Draft einmal/pro Match, Best of je Runde, Lobby-Zeitlimit, Topf, Anteile); „Spiele“ zeigt Turniere mit „Abbrechen“ (ohne Preise, laufende Spiele ohne Wertung).
+- Draft-Runde: läuft die Zeit ab, gibt es jetzt eine **zufällige** Karte (statt der bestbewerteten); Bewertung und Stufe sehen die Spieler nicht.
+- Tests: Unit (Einstellungen, KO-Baum mit 8, Plätze, Preise), E2E (zwei Spieler: eröffnen, beitreten, Start, gemeinsamer Draft, Best of 3, Preise; Admin bricht ab).
+
+---
+
 ## Draft, Schritt 2: Draft-Runde und Serie (1 gegen 1)
 
 **Ergebnis:**
 - **Lobby → Modus „Draft“**: kein Deck nötig; gegen Mensch (Warteschlange) oder KI.
-- **Draft-Runde** (`backend/src/draft_session.rs`, `frontend/src/views/DraftView.vue`): 8 Runden, jede Runde sehen alle dasselbe Angebot aus 3 Karten einer Stufe und wählen geheim (Klick oder Taste 1–3). Stufen nach Muster, automatisch symmetrisch (8 Karten, 5 Stufen → 1,2,2,2,1, schwächste so selten wie stärkste), Reihenfolge zufällig, keine Karte doppelt angeboten. 20 s pro Wahl, danach bekommt man die bestbewertete Karte. Die KI wählt sofort (meist die beste). „Draft verlassen“ beendet die Runde für beide.
+- **Draft-Runde** (`backend/src/draft_session.rs`, `frontend/src/views/DraftView.vue`): 8 Runden, jede Runde sehen alle dasselbe Angebot aus 3 Karten einer Stufe und wählen geheim (Klick oder Taste 1–3); Bewertung und Stufe sehen die Spieler nicht. Stufen nach Muster, automatisch symmetrisch (8 Karten, 5 Stufen → 1,2,2,2,1, schwächste so selten wie stärkste), Reihenfolge zufällig, keine Karte doppelt angeboten. 20 s pro Wahl, danach bekommt man eine zufällige Karte. Die KI wählt sofort (meist die beste). „Draft verlassen“ beendet die Runde für beide.
 - **Draft-Spiel** (`backend/src/modes/draft.rs`): Classic-Regeln mit dem Draft-Deck, bis 3 Punkte, **Best of 3** in einem Spiel; nach jedem Teilspiel beginnt das nächste mit der Starthand, der Verlierer fängt an. **Stechen** bei Unentschieden: beide wählen geheim eine Karte aus ihrem Deck, dann wird eine Eigenschaft ausgelost (kein Vorteil für den Angreifer). Kopfzeile „Spiel 2 · 1:0 · Best of 3“, Meldung nach jedem Teilspiel.
 - **Dev-Panel → Einstellungen**: „Draft-Runde“ (Karten pro Deck, pro Angebot, Sekunden, Stufen-Muster als Text, Wiederholungen, Wahl der Gegner sichtbar) und „Draft-Spiel“ (aktiv, Punkte, Handkarten, 2. Spieler, Best of). Falsches Stufen-Muster wird beim Speichern abgelehnt.
 - Tests: Unit (Serie, Verlierer beginnt, Stechen, Aufgabe, Muster, Angebote, Zeitablauf, KI, Verlassen; Zufallsspiele inkl. Draft), E2E (Draft gegen KI mit 8 Wahlen und Serie bis zum Ende).

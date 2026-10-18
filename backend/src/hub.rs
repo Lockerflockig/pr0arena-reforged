@@ -44,6 +44,8 @@ struct UserEntry {
     queued: Option<Ticket>,
     /// Laufende Draft-Runde (vor dem Spiel)
     draft: Option<String>,
+    /// Turnier, in dem der Spieler gerade ist (offen oder laufend, noch nicht ausgeschieden zählt nicht extra)
+    tournament: Option<String>,
 }
 
 #[derive(Clone)]
@@ -63,12 +65,21 @@ struct GameEntry {
     started: Instant,
 }
 
+struct TournamentEntry {
+    tx: Option<mpsc::UnboundedSender<crate::tournament::TournamentCmd>>,
+    view: crate::tournament::TournamentView,
+}
+
 #[derive(Default)]
 struct State {
     users: HashMap<i64, UserEntry>,
     games: HashMap<String, GameEntry>,
     /// Laufende Draft-Runden
     drafts: HashMap<String, mpsc::UnboundedSender<crate::draft_session::DraftCmd>>,
+    /// Turniere (offen, laufend, kurz nach dem Ende)
+    tournaments: HashMap<String, TournamentEntry>,
+    /// Spiel-ID → Turnier
+    tournament_games: HashMap<String, String>,
     next_conn: u64,
 }
 
@@ -238,6 +249,7 @@ impl Hub {
             spectating: None,
             queued: None,
             draft: None,
+            tournament: None,
         });
         entry.info = info;
         if let Some(old) = entry.conn.replace(outbox.clone()) {
@@ -286,7 +298,7 @@ impl Hub {
 
     /// Verwaiste User entfernen (ohne Verbindung und ohne Spiel; regelmäßig aufrufen).
     pub fn cleanup(&self) {
-        self.lock().users.retain(|_, u| u.conn.is_some() || u.game.is_some());
+        self.lock().users.retain(|_, u| u.conn.is_some() || u.game.is_some() || u.tournament.is_some());
     }
 
     /// Beim Herunterfahren: alle Spiele abbrechen und alle Verbundenen informieren.
@@ -297,6 +309,9 @@ impl Hub {
         }
         for d in st.drafts.values() {
             let _ = d.send(crate::draft_session::DraftCmd::Abort);
+        }
+        for t in st.tournaments.values().filter_map(|t| t.tx.as_ref()) {
+            let _ = t.send(crate::tournament::TournamentCmd::Cancel);
         }
         for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
             conn.send(ServerMsg::Notice { notice: notice.clone() });
@@ -374,6 +389,9 @@ impl Hub {
         }
         if entry.spectating.is_some() {
             return Err(UserError::new("leave_spectating_first", "Verlasse zuerst den Zuschauermodus"));
+        }
+        if entry.tournament.is_some() {
+            return Err(UserError::new("in_tournament", "Du bist in einem Turnier – erst verlassen oder warten, bis es vorbei ist"));
         }
 
         if vs_bot {
@@ -816,6 +834,9 @@ impl Hub {
             Ok(x) => x,
             Err(msg) => {
                 tracing::warn!("Spiel {game_id} konnte nicht starten: {msg}");
+                if let Some(tx) = st.tournament_games.remove(&game_id).and_then(|t| st.tournaments.get(&t)).and_then(|t| t.tx.clone()) {
+                    let _ = tx.send(crate::tournament::TournamentCmd::GameFailed { game_id: game_id.clone() });
+                }
                 for id in &humans {
                     if let Some(u) = st.users.get_mut(id) {
                         u.game = None;
@@ -870,6 +891,15 @@ impl Hub {
         self.game_closed(game_id);
     }
 
+    /// Vom GameActor beim Spielende (vor `game_closed`): Turnierspiele melden ihren Sieger
+    pub fn game_finished(&self, game_id: &str, winner: Option<i64>) {
+        let mut st = self.lock();
+        let Some(tid) = st.tournament_games.remove(game_id) else { return };
+        if let Some(tx) = st.tournaments.get(&tid).and_then(|t| t.tx.as_ref()) {
+            let _ = tx.send(crate::tournament::TournamentCmd::GameEnded { game_id: game_id.to_string(), winner });
+        }
+    }
+
     /// Vom GameActor aufgerufen, wenn das Spiel abgeschlossen ist.
     pub fn game_closed(&self, game_id: &str) {
         let mut st = self.lock();
@@ -906,6 +936,221 @@ impl Hub {
         }
         let _ = self.game_tx(user_id)?.send(GameCmd::Forfeit { user_id });
         Ok(())
+    }
+
+    // ==================== Turniere ====================
+
+    fn tournaments_msg(st: &State) -> ServerMsg {
+        let mut list: Vec<crate::tournament::TournamentView> = st.tournaments.values().map(|t| t.view.clone()).collect();
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        ServerMsg::Tournaments { tournaments: list }
+    }
+
+    pub fn tournaments(&self) -> ServerMsg {
+        Self::tournaments_msg(&self.lock())
+    }
+
+    /// Stand eines Turniers an alle
+    pub fn publish_tournament(&self, view: crate::tournament::TournamentView) {
+        let mut st = self.lock();
+        match st.tournaments.get_mut(&view.id) {
+            Some(t) => t.view = view,
+            None => {
+                st.tournaments.insert(view.id.clone(), TournamentEntry { tx: None, view });
+            }
+        }
+        let msg = Self::tournaments_msg(&st);
+        for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
+            conn.send(msg.clone());
+        }
+    }
+
+    pub fn tournament_removed(&self, id: &str) {
+        let mut st = self.lock();
+        st.tournaments.remove(id);
+        for u in st.users.values_mut() {
+            if u.tournament.as_deref() == Some(id) {
+                u.tournament = None;
+            }
+        }
+        let msg = Self::tournaments_msg(&st);
+        for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
+            conn.send(msg.clone());
+        }
+    }
+
+    /// Spieler ist nicht mehr an das Turnier gebunden (verlassen, ausgeschieden-und-vorbei, abgebrochen)
+    pub fn tournament_released(&self, id: &str, user_id: i64) {
+        if let Some(u) = self.lock().users.get_mut(&user_id)
+            && u.tournament.as_deref() == Some(id)
+        {
+            u.tournament = None;
+        }
+    }
+
+    /// Spieler verlässt ein laufendes Turnier: laufendes Spiel aufgeben bzw. im Draft automatisch wählen lassen
+    pub fn tournament_leave_running(&self, user_id: i64) {
+        let _ = self.forfeit(user_id);
+    }
+
+    /// Turnier abgebrochen: seine Spiele ohne Wertung beenden, seine Draft-Runden abbrechen
+    pub fn tournament_cancel_running(&self, id: &str) {
+        let st = self.lock();
+        let prefix = format!("{id}-");
+        for (gid, g) in st.games.iter().filter(|(gid, _)| gid.starts_with(&prefix)) {
+            tracing::info!("Turnier {id} abgebrochen: Spiel {gid} endet");
+            let _ = g.tx.send(GameCmd::End(Outcome::draw(EndReason::Aborted)));
+        }
+        for d in st.drafts.iter().filter(|(did, _)| did.starts_with(&prefix)).map(|(_, d)| d) {
+            let _ = d.send(crate::draft_session::DraftCmd::Abort);
+        }
+    }
+
+    /// Turnierpreis gutschreiben und anzeigen
+    pub fn tournament_prize(&self, user_id: i64, amount: i64, reason: &str) {
+        match self.cardbacks.add_coins(user_id, amount, reason) {
+            Ok(coins) => self.send_to(user_id, ServerMsg::Rewards { earned: amount.max(0) as u32, coins, unlocked: Vec::new() }),
+            Err(e) => tracing::error!("Turnierpreis für {user_id} nicht gebucht ({amount}): {e}"),
+        }
+    }
+
+    pub fn send_error(&self, user_id: i64, e: UserError) {
+        self.send_to(user_id, ServerMsg::error(e));
+    }
+
+    fn tournament_tx(&self, id: &str) -> Option<mpsc::UnboundedSender<crate::tournament::TournamentCmd>> {
+        self.lock().tournaments.get(id).and_then(|t| t.tx.clone())
+    }
+
+    /// Prüft, ob der Spieler frei ist (kein Spiel, Draft, Warteschlange, Turnier)
+    fn ensure_free(entry: &UserEntry) -> Result<(), UserError> {
+        if entry.game.is_some() || entry.draft.is_some() {
+            return Err(UserError::new("already_in_game", "Du bist bereits in einem Spiel"));
+        }
+        if entry.tournament.is_some() {
+            return Err(UserError::new("in_tournament", "Du bist in einem Turnier – erst verlassen oder warten, bis es vorbei ist"));
+        }
+        Ok(())
+    }
+
+    fn tournament_settings(&self) -> Result<crate::tournament::TournamentSettings, UserError> {
+        let snapshot = self.settings.get();
+        let s = crate::tournament::TournamentSettings::from_settings(&snapshot.effective["tournament"]);
+        if !s.enabled || snapshot.registry.get(DRAFT).is_none() {
+            return Err(UserError::new("tournaments_off", "Turniere sind gerade aus"));
+        }
+        Ok(s)
+    }
+
+    pub fn tournament_create(self: &Arc<Self>, user_id: i64) -> Result<(), UserError> {
+        let s = self.tournament_settings()?;
+        let mut st = self.lock();
+        let entry = st.users.get_mut(&user_id).ok_or_else(not_logged_in)?;
+        Self::ensure_free(entry)?;
+        let id = format!("t{}", random_id(4));
+        entry.tournament = Some(id.clone());
+        entry.queued = None;
+        let host = (user_id, entry.info.name.clone(), entry.info.avatar.clone());
+        drop(st);
+        let tx = crate::tournament::Tournament::spawn(id.clone(), host, s, self.clone());
+        let mut st = self.lock();
+        match st.tournaments.get_mut(&id) {
+            Some(t) => t.tx = Some(tx),
+            None => {
+                let view = crate::tournament::TournamentView {
+                    id: id.clone(),
+                    name: String::new(),
+                    host: String::new(),
+                    host_id: user_id,
+                    status: crate::tournament::TournamentStatus::Open,
+                    players: Vec::new(),
+                    max_players: 0,
+                    sizes: Vec::new(),
+                    draft_once: true,
+                    rounds: Vec::new(),
+                    pot: 0,
+                };
+                st.tournaments.insert(id, TournamentEntry { tx: Some(tx), view });
+            }
+        }
+        Ok(())
+    }
+
+    pub fn tournament_join(&self, user_id: i64, id: &str) -> Result<(), UserError> {
+        let tx = self.tournament_tx(id).ok_or_else(|| UserError::new("tournament_gone", "Dieses Turnier gibt es nicht mehr"))?;
+        let mut st = self.lock();
+        let entry = st.users.get_mut(&user_id).ok_or_else(not_logged_in)?;
+        Self::ensure_free(entry)?;
+        entry.tournament = Some(id.to_string());
+        entry.queued = None;
+        let _ =
+            tx.send(crate::tournament::TournamentCmd::Join { user_id, name: entry.info.name.clone(), avatar: entry.info.avatar.clone() });
+        self.broadcast_lobby(&st);
+        Ok(())
+    }
+
+    fn my_tournament(&self, user_id: i64) -> Result<mpsc::UnboundedSender<crate::tournament::TournamentCmd>, UserError> {
+        let id = self.lock().users.get(&user_id).and_then(|u| u.tournament.clone());
+        id.and_then(|id| self.tournament_tx(&id)).ok_or_else(|| UserError::new("not_in_tournament", "Du bist in keinem Turnier"))
+    }
+
+    pub fn tournament_leave(&self, user_id: i64) -> Result<(), UserError> {
+        let _ = self.my_tournament(user_id)?.send(crate::tournament::TournamentCmd::Leave { user_id });
+        Ok(())
+    }
+
+    pub fn tournament_start(&self, user_id: i64) -> Result<(), UserError> {
+        let _ = self.my_tournament(user_id)?.send(crate::tournament::TournamentCmd::Start { user_id });
+        Ok(())
+    }
+
+    /// Turnier abbrechen (Dev-Panel)
+    pub fn tournament_cancel(&self, id: &str) -> bool {
+        self.tournament_tx(id).is_some_and(|tx| tx.send(crate::tournament::TournamentCmd::Cancel).is_ok())
+    }
+
+    /// Turnierspiel mit Draft-Decks starten
+    pub fn start_tournament_game(
+        self: &Arc<Self>,
+        tournament: &str,
+        game_id: String,
+        users: [i64; 2],
+        decks: [Vec<crate::draft_session::DraftCard>; 2],
+        best_of: u32,
+    ) {
+        let snapshot = self.settings.get();
+        let cfg: crate::modes::draft::DraftConfig = serde_json::from_value(snapshot.effective["modes"][DRAFT].clone()).unwrap_or_default();
+        let mode = crate::modes::draft::with_best_of(cfg, best_of);
+        let timer = snapshot.turn_timer;
+        {
+            let mut st = self.lock();
+            st.tournament_games.insert(game_id.clone(), tournament.to_string());
+            for id in users {
+                if let Some(u) = st.users.get_mut(&id) {
+                    u.queued = None;
+                    u.game = Some(game_id.clone());
+                }
+            }
+        }
+        let [a, b] = decks;
+        let seats = [
+            Seat::Drafted { user_id: Some(users[0]), cards: a.iter().map(|c| c.template()).collect() },
+            Seat::Drafted { user_id: Some(users[1]), cards: b.iter().map(|c| c.template()).collect() },
+        ];
+        tokio::spawn(self.clone().start_game(game_id, DRAFT.to_string(), mode, timer, seats));
+    }
+
+    /// Spieler hat eine Turnier-Draft-Runde verlassen: zurück in die Lobby
+    pub fn draft_left(&self, user_id: i64, draft_id: &str) {
+        let mut st = self.lock();
+        if let Some(u) = st.users.get_mut(&user_id)
+            && u.draft.as_deref() == Some(draft_id)
+        {
+            u.draft = None;
+            if let Some(c) = &u.conn {
+                c.send(ServerMsg::DraftClosed { id: draft_id.to_string() });
+            }
+        }
     }
 
     // ==================== Draft ====================
@@ -956,6 +1201,7 @@ impl Hub {
         id: &str,
         title: String,
         players: &[Option<i64>],
+        leave_ends: bool,
     ) -> Result<crate::draft_session::DraftEnd, UserError> {
         use crate::draft_session::{DraftSeat, Session};
         let (offers, settings) = self.draft_offers()?;
@@ -969,7 +1215,9 @@ impl Hub {
                 })
                 .collect()
         };
-        let (tx, done) = Session::new(id.to_string(), title, seats, offers, settings).spawn(self.clone());
+        let session = Session::new(id.to_string(), title, seats, offers, settings);
+        let session = if leave_ends { session } else { session.keep_running_on_leave() };
+        let (tx, done) = session.spawn(self.clone());
         {
             let mut st = self.lock();
             st.drafts.insert(id.to_string(), tx);
@@ -1015,7 +1263,7 @@ impl Hub {
             }
             hub.broadcast_lobby(&st);
         };
-        match self.run_draft(&game_id, title, &players).await {
+        match self.run_draft(&game_id, title, &players, true).await {
             Ok(DraftEnd::Done(decks)) => {
                 let seat = |i: usize| Seat::Drafted { user_id: players[i], cards: decks[i].iter().map(|c| c.template()).collect() };
                 self.clone().start_game(game_id, DRAFT.to_string(), mode, timer, [seat(0), seat(1)]).await;

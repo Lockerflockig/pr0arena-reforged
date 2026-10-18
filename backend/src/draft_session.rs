@@ -1,5 +1,5 @@
 //! Draft-Runde: alle Teilnehmer bekommen pro Runde **dasselbe Angebot** gleich starker Karten (eine Stufe)
-//! und wählen geheim eine. Nach Ablauf der Zeit wählt der Server die bestbewertete Karte. KI-Plätze wählen
+//! und wählen geheim eine. Nach Ablauf der Zeit wählt der Server eine zufällige Karte. KI-Plätze wählen
 //! sofort. Ergebnis: ein Deck je Teilnehmer (PLAN.md Abschnitt 6).
 //!
 //! Eine Runde = ein Task, wie ein Spiel. Zustand geht über `Hub::send_to` an die Spieler; nach einem
@@ -234,6 +234,8 @@ pub struct Session {
     deadline: Instant,
     s: SessionSettings,
     hub: Option<Arc<Hub>>,
+    /// `true`: wer geht, beendet die Runde (1 gegen 1). `false` (Turnier): für ihn wählt ab dann der Server.
+    leave_ends: bool,
 }
 
 impl Session {
@@ -250,7 +252,14 @@ impl Session {
             deadline: Instant::now(),
             s,
             hub: None,
+            leave_ends: true,
         }
+    }
+
+    /// Turnier: Verlassen beendet die Runde nicht
+    pub fn keep_running_on_leave(mut self) -> Self {
+        self.leave_ends = false;
+        self
     }
 
     /// Startet den Task; `done` bekommt das Ergebnis
@@ -277,14 +286,29 @@ impl Session {
                         }
                     }
                     Some(DraftCmd::Resend { user_id }) => self.send_to(user_id),
-                    Some(DraftCmd::Leave { user_id }) => return DraftEnd::Left(user_id),
+                    Some(DraftCmd::Leave { user_id }) if self.leave_ends => return DraftEnd::Left(user_id),
+                    Some(DraftCmd::Leave { user_id }) => {
+                        if let Some(i) = self.seats.iter().position(|s| s.user_id() == Some(user_id)) {
+                            self.seats[i] = DraftSeat::Bot;
+                            if let Some(hub) = &self.hub {
+                                hub.draft_left(user_id, &self.id);
+                            }
+                            if self.chosen[i].is_none() {
+                                self.chosen[i] = Some(self.random_index());
+                                if self.all_chosen() && self.advance() {
+                                    return DraftEnd::Done(self.picks);
+                                }
+                            }
+                            self.broadcast();
+                        }
+                    }
                     Some(DraftCmd::Abort) | None => return DraftEnd::Aborted,
                 },
                 _ = tokio::time::sleep_until(self.deadline) => {
-                    // Zeit um: bestbewertete Karte für alle, die nicht gewählt haben
+                    // Zeit um: zufällige Karte für alle, die nicht gewählt haben
                     for i in 0..self.chosen.len() {
                         if self.chosen[i].is_none() {
-                            self.chosen[i] = Some(0);
+                            self.chosen[i] = Some(self.random_index());
                         }
                     }
                     if self.advance() {
@@ -307,6 +331,11 @@ impl Session {
             }
         }
         self.broadcast();
+    }
+
+    /// Zufällige Karte des aktuellen Angebots (Zeit abgelaufen, Spieler weg)
+    fn random_index(&self) -> usize {
+        rand::thread_rng().gen_range(0..self.offers[self.round].len().max(1))
     }
 
     fn all_chosen(&self) -> bool {
@@ -488,7 +517,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn bots_pick_and_timeout_picks_best() {
+    async fn bots_pick_and_timeout_picks_random() {
         let pool = rated(40, 5);
         let mut s = settings();
         s.deck_size = 2;
@@ -503,13 +532,14 @@ mod tests {
         );
         let (tx, rx) = mpsc::unbounded_channel();
         let task = tokio::spawn(session.run(rx));
-        // Runde 1: Mensch wählt Karte 2; Runde 2: Zeit läuft ab → beste (Index 0)
+        // Runde 1: Mensch wählt Karte 2; Runde 2: Zeit läuft ab → zufällige aus dem Angebot
         tx.send(DraftCmd::Pick { user_id: 1, index: 2 }).unwrap();
         tokio::time::sleep(Duration::from_secs(1)).await;
         tx.send(DraftCmd::Pick { user_id: 1, index: 9 }).unwrap(); // ungültig, ignoriert
         tokio::time::sleep(Duration::from_secs(25)).await;
         let DraftEnd::Done(decks) = task.await.unwrap() else { panic!("Draft muss fertig werden") };
-        assert_eq!(decks[0], vec![offers[0][2].clone(), offers[1][0].clone()]);
+        assert_eq!(decks[0][0], offers[0][2]);
+        assert!(offers[1].contains(&decks[0][1]), "Zufallskarte aus dem Angebot");
         assert_eq!(decks[1].len(), 2, "KI hat gewählt");
     }
 

@@ -1092,8 +1092,7 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
     await expect(page.getByText(`Runde ${round} von 8`)).toBeVisible()
     const offer = page.locator('.offer .pick')
     await expect(offer).toHaveCount(3)
-    const tiers = await page.locator('.offer .meta').allTextContents()
-    expect(new Set(tiers.map((x) => x.match(/Stufe \d+/)?.[0])).size, 'ein Angebot = eine Stufe').toBe(1)
+    await expect(page.locator('.offer')).not.toContainText(/Stufe|Bewertung/)
     if (round === 1 && process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-pick.png') })
     if (round % 2) await offer.nth(round % 3).locator('.card').click()
     else await page.keyboard.press(String((round % 3) + 1))
@@ -1110,4 +1109,103 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
   await page.getByRole('button', { name: 'Zur Lobby' }).click()
   await page.getByRole('button', { name: 'Historie' }).click()
   await expect(page.getByText('Draft').first()).toBeVisible()
+})
+
+/** Neues eigenes Konto anlegen und in der Lobby landen */
+async function register(page: Page, name: string) {
+  const form = page.locator('form.form')
+  await page.goto('http://localhost:15173/')
+  await page.getByRole('tab', { name: 'Konto erstellen' }).click()
+  await form.getByLabel('Name').fill(name)
+  await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
+  await form.getByLabel('Passwort wiederholen').fill('geheim123')
+  await form.getByRole('button', { name: 'Konto erstellen' }).click()
+  await expect(page.getByRole('button', { name })).toBeVisible()
+}
+
+/** Draft-Runde: in jeder Runde die erste Karte wählen, bis das Spiel beginnt */
+async function draftFirstCards(page: Page) {
+  const hand = page.locator('section.hand.mine')
+  for (let i = 0; i < 40 && !(await hand.isVisible()); i++) {
+    const free = page.locator('.offer .card.interactive').first()
+    if (await free.isVisible()) await free.click({ timeout: 2000 }).catch(() => {})
+    await page.waitForTimeout(250)
+  }
+  await expect(hand).toBeVisible({ timeout: 20_000 })
+}
+
+test('Draft-Turnier: zu zweit eröffnen, beitreten, starten, Draft, Best of 3, Preise', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'zwei Sitzungen gleichzeitig – einmal reicht')
+  test.setTimeout(300_000)
+  const stamp = Date.now().toString(36)
+  const [ca, cb] = [await browser.newContext({ locale: 'de-DE' }), await browser.newContext({ locale: 'de-DE' })]
+  const [a, b] = [await ca.newPage(), await cb.newPage()]
+  try {
+    await register(a, 'e2e_ta' + stamp)
+    await register(b, 'e2e_tb' + stamp)
+
+    // A eröffnet; mit 1 Spieler kein Start
+    await a.getByRole('button', { name: 'Turnier eröffnen' }).click()
+    const card = (p: Page) => p.locator('.tournament', { hasText: 'e2e_ta' + stamp })
+    await expect(card(a).getByRole('button', { name: 'Turnier starten' })).toBeDisabled()
+    // Warteschlange gesperrt, solange man im Turnier ist
+    await a.getByRole('button', { name: 'Draft', exact: true }).click()
+    await a.getByRole('button', { name: 'Draft spielen' }).click()
+    await expect(a.getByText(/Du bist in einem Turnier/)).toBeVisible()
+
+    // B tritt bei, A startet
+    await card(b).getByRole('button', { name: 'Beitreten' }).click()
+    await expect(card(a)).toContainText('2 von 8 Spielern')
+    if (process.env.SHOT_DIR) await a.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-open.png'), fullPage: true })
+    await card(a).getByRole('button', { name: 'Turnier starten' }).click()
+
+    // ein Draft für beide, dann das Match
+    await expect(a.getByRole('heading', { name: /Turnier von .* – Draft/ })).toBeVisible({ timeout: 20_000 })
+    await Promise.all([draftFirstCards(a), draftFirstCards(b)])
+    await expect(a.locator('.center-info')).toContainText('Best of 3')
+    await Promise.all([playToEnd(a), playToEnd(b)])
+    await a.getByRole('button', { name: 'Zur Lobby' }).click()
+    await b.getByRole('button', { name: 'Zur Lobby' }).click()
+
+    // beendet: Plätze und Preise (Topf 50 + 2 × 25 = 100 → 66 / 33)
+    await expect(card(a)).toContainText('beendet', { timeout: 20_000 })
+    await expect(card(a).locator('.prize')).toHaveText(['+66', '+33'])
+    if (process.env.SHOT_DIR) await a.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-done.png'), fullPage: true })
+    // wieder frei für andere Spiele
+    await expect(a.getByRole('button', { name: 'Turnier eröffnen' })).toBeEnabled()
+  } finally {
+    await ca.close()
+    await cb.close()
+  }
+})
+
+test('Draft-Turnier: Admin bricht ein offenes Turnier im Dev-Panel ab', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const name = 'e2e_tc' + Date.now().toString(36)
+  await register(page, name)
+  await page.getByRole('button', { name: 'Turnier eröffnen' }).click()
+  const card = page.locator('.tournament', { hasText: name })
+  await expect(card).toContainText('offen')
+
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-export', password: 'e2e-passwort-123', rights: ['games'] },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  const admin = await browser.newPage()
+  await admin.goto('http://localhost:18080/dev/login')
+  await admin.getByLabel('Name').fill('e2e-export')
+  await admin.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
+  await admin.getByRole('button', { name: 'Anmelden' }).click()
+  await admin.locator('nav button[data-tab=games]').click()
+  const row = admin.locator('#tournamentList tr', { hasText: name })
+  await expect(row).toContainText('offen')
+  await row.getByRole('button', { name: 'Abbrechen' }).click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Turnier abbrechen' }).click()
+  await expect(row).toContainText('abgebrochen')
+  await admin.close()
+
+  await expect(card).toContainText('abgebrochen')
+  await expect(page.getByRole('button', { name: 'Turnier eröffnen' })).toBeEnabled()
 })

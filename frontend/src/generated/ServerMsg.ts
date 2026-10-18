@@ -18,6 +18,7 @@ import type { PlayerPrefs } from "./PlayerPrefs";
 import type { PlayerTicket } from "./PlayerTicket";
 import type { QueueEntry } from "./QueueEntry";
 import type { Seat } from "./Seat";
+import type { TournamentView } from "./TournamentView";
 import type { UserError } from "./UserError";
 import type { UserInfo } from "./UserInfo";
 
@@ -62,7 +63,7 @@ created_at?: string, games: number, wins: number, wins_vs_human: number, wins_vs
 /**
  * Platz in der Bestenliste; fehlt = nicht drin
  */
-rank?: number, coins: number, } | { "type": "avatar_changed", avatar: string, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "draft", draft: DraftState, } | { "type": "draft_closed", id: string, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
+rank?: number, coins: number, } | { "type": "avatar_changed", avatar: string, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "draft", draft: DraftState, } | { "type": "draft_closed", id: string, } | { "type": "tournaments", tournaments: Array<TournamentView>, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */

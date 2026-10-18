@@ -261,6 +261,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         game_id: app.hub.current_game(user.id),
     });
     let _ = tx.try_send(app.hub.lobby());
+    let _ = tx.try_send(app.hub.tournaments());
     let outbox = app.hub.connect(user.clone(), tx, overflow.clone());
     if let Err(e) = app.hub.prefs.touch(user.id, &user.name) {
         tracing::warn!("Spielerliste: {} nicht gespeichert: {e}", user.id);
@@ -533,6 +534,10 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
         ClientMsg::DraftPick { index } => hub.draft_pick(user.id, index),
+        ClientMsg::TournamentCreate => hub.tournament_create(user.id),
+        ClientMsg::TournamentJoin { id } => hub.tournament_join(user.id, &id),
+        ClientMsg::TournamentLeave => hub.tournament_leave(user.id),
+        ClientMsg::TournamentStart => hub.tournament_start(user.id),
         ClientMsg::Emote { id } => hub.emote(user.id, &id),
         ClientMsg::SetAvatar { data } => {
             use base64::Engine;

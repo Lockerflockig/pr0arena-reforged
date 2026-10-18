@@ -96,11 +96,20 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 
 ### Draft (1 gegen 1)
 - [ ] Lobby → „Draft“: kein Deck-Feld, Hinweis „Kein Deck nötig“; gegen KI und gegen einen zweiten Spieler (zwei Browser) starten.
-- [ ] 8 Runden: jedes Angebot hat 3 Karten derselben Stufe; Wahl per Klick oder Taste 1–3; Zeitbalken; ohne Wahl nach 20 s automatisch die bestbewertete.
+- [ ] 8 Runden: jedes Angebot hat 3 Karten derselben Stufe; Wahl per Klick oder Taste 1–3; Zeitbalken; ohne Wahl nach 20 s automatisch eine zufällige.
 - [ ] Zu zweit: „Warte auf …“, bis beide gewählt haben; „Draft verlassen“ → beide zurück in der Lobby mit Hinweis.
 - [ ] Spiel: „Spiel 1 · 0:0 · Best of 3“ im Kopf; nach einem Teilspiel Meldung und neue Starthand, Verlierer beginnt; nach 2 Siegen Ergebnis.
 - [ ] Unentschieden (z.B. Punkte zum Sieg im Dev-Panel hoch setzen): Stechen – Karte wählen, Eigenschaft wird ausgelost.
 - [ ] Neu laden während des Drafts → Draft geht weiter.
+
+### Draft-Turnier
+- [ ] Lobby → „Turnier eröffnen“; zweiter Spieler „Beitreten“; mit 3 Spielern ist „Turnier starten“ gesperrt („Start mit 2, 4, 8 Spielern“).
+- [ ] Im Turnier: „Draft spielen“ in der Lobby → Hinweis „Du bist in einem Turnier“.
+- [ ] Start: gemeinsamer Draft für alle, dann starten die Matches automatisch; im Baum „läuft“ bzw. für andere „Zuschauen“.
+- [ ] 4 Spieler: Halbfinale Best of 1, Finale Best of 3; Finale startet erst, wenn beide Halbfinale vorbei sind; Ausgeschiedene können sofort anderes spielen.
+- [ ] Ende: Plätze und Preise (+Dunkle Materie, Meldung), Turnier bleibt 10 min als „beendet“ sichtbar.
+- [ ] Verlassen während des Turniers → offene Matches kampflos verloren. Dev-Panel → Spiele → Turniere → „Abbrechen“.
+- [ ] Dev-Panel „Draft vor jedem Match“ einschalten → vor jedem Match ein eigener Draft der beiden Gegner.
 
 ### Profil (Klick auf den eigenen Namen in der Lobby)
 - [ ] Profilbild hochladen (PNG/JPG/WebP/GIF bis 5 MB, z.B. ein Handyfoto) → quadratisch zugeschnitten, sofort oben im Profil, in der Lobby und beim Gegner im nächsten Spiel; bleibt nach Neuladen. „Bild ändern“ ersetzt es, „Bild entfernen“ → wieder das ursprüngliche (pr0data) bzw. der Anfangsbuchstabe.

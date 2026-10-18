@@ -10,6 +10,7 @@ import { localeTag, t } from '../i18n'
 import { modeName as modeLabel } from '../modes'
 import { playerName } from '../utils/players'
 import { vFocusTrap } from '../utils/focusTrap'
+import TournamentPanel from '../components/TournamentPanel.vue'
 import { useBackButton } from '../utils/backButton'
 import { useReportStore } from '../stores/report'
 import { useCardBackStore } from '../stores/cardbacks'
@@ -239,6 +240,8 @@ function formatDate(s?: string) {
           </template>
         </div>
       </section>
+
+      <TournamentPanel class="tournament-panel" :busy="busy" />
 
       <aside>
         <section class="panel list">
@@ -498,6 +501,11 @@ aside {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.tournament-panel {
+  grid-column: 1;
 }
 .list {
   padding: 16px;
@@ -564,6 +572,11 @@ td {
 @media (max-width: 820px) {
   main {
     grid-template-columns: 1fr;
+  }
+  aside,
+  .tournament-panel {
+    grid-column: auto;
+    grid-row: auto;
   }
 }
 /* Handy: Navigation kompakter und über die volle Breite */

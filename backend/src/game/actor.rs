@@ -559,6 +559,8 @@ impl GameActor {
 
         self.check_repeated_pair();
         self.reward(&outcome);
+        let winner = outcome.winner.and_then(|w| self.seats[w.index()].who.human_id());
+        self.hub.game_finished(&self.id, winner);
         self.hub.game_closed(&self.id);
     }
 

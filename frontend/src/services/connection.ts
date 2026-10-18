@@ -247,6 +247,9 @@ function handle(msg: ServerMsg) {
     case 'draft_closed':
       useDraftStore().clear(msg.id)
       break
+    case 'tournaments':
+      lobby.tournaments = msg.tournaments
+      break
     case 'emote':
       game.onEmote(msg)
       break
