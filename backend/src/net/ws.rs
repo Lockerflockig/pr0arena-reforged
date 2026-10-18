@@ -538,6 +538,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::TournamentJoin { id } => hub.tournament_join(user.id, &id),
         ClientMsg::TournamentLeave => hub.tournament_leave(user.id),
         ClientMsg::TournamentStart => hub.tournament_start(user.id),
+        ClientMsg::TournamentAddBot => hub.tournament_add_bot(user.id),
         ClientMsg::Emote { id } => hub.emote(user.id, &id),
         ClientMsg::SetAvatar { data } => {
             use base64::Engine;

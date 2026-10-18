@@ -6,6 +6,10 @@ export type MatchView = {
  */
 players: [number | null, number | null], winner: number | null, 
 /**
- * laufendes Spiel (zum Zuschauen)
+ * gewonnene Teilspiele (nach `players`), sobald entschieden
+ */
+score: [number, number] | null, 
+/**
+ * laufendes Spiel (zum Zuschauen; bei KI gegen KI keins)
  */
 game_id: string | null, best_of: number, live: boolean, };

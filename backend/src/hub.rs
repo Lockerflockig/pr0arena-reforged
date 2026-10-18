@@ -891,12 +891,12 @@ impl Hub {
         self.game_closed(game_id);
     }
 
-    /// Vom GameActor beim Spielende (vor `game_closed`): Turnierspiele melden ihren Sieger
-    pub fn game_finished(&self, game_id: &str, winner: Option<i64>) {
+    /// Vom GameActor beim Spielende (vor `game_closed`): Turnierspiele melden Sieger-Sitzplatz und Stand
+    pub fn game_finished(&self, game_id: &str, winner: Option<usize>, scores: [u32; 2]) {
         let mut st = self.lock();
         let Some(tid) = st.tournament_games.remove(game_id) else { return };
         if let Some(tx) = st.tournaments.get(&tid).and_then(|t| t.tx.as_ref()) {
-            let _ = tx.send(crate::tournament::TournamentCmd::GameEnded { game_id: game_id.to_string(), winner });
+            let _ = tx.send(crate::tournament::TournamentCmd::GameEnded { game_id: game_id.to_string(), winner, scores });
         }
     }
 
@@ -1109,24 +1109,38 @@ impl Hub {
         self.tournament_tx(id).is_some_and(|tx| tx.send(crate::tournament::TournamentCmd::Cancel).is_ok())
     }
 
-    /// Turnierspiel mit Draft-Decks starten
+    /// Regeln des Draft-Spiels aus den Einstellungen
+    pub fn draft_config(&self) -> crate::modes::draft::DraftConfig {
+        serde_json::from_value(self.settings.get().effective["modes"][DRAFT].clone()).unwrap_or_default()
+    }
+
+    /// Eröffner füllt einen Platz mit KI
+    pub fn tournament_add_bot(&self, user_id: i64) -> Result<(), UserError> {
+        let s = self.tournament_settings()?;
+        if !s.allow_bots || !self.settings.get().bots_enabled {
+            return Err(UserError::new("bots_disabled", "Spiele gegen die KI sind gerade deaktiviert"));
+        }
+        let _ = self.my_tournament(user_id)?.send(crate::tournament::TournamentCmd::AddBot { user_id });
+        Ok(())
+    }
+
+    /// Turnierspiel mit Draft-Decks starten (`None` = KI-Platz)
     pub fn start_tournament_game(
         self: &Arc<Self>,
         tournament: &str,
         game_id: String,
-        users: [i64; 2],
+        users: [Option<i64>; 2],
         decks: [Vec<crate::draft_session::DraftCard>; 2],
         best_of: u32,
     ) {
         let snapshot = self.settings.get();
-        let cfg: crate::modes::draft::DraftConfig = serde_json::from_value(snapshot.effective["modes"][DRAFT].clone()).unwrap_or_default();
-        let mode = crate::modes::draft::with_best_of(cfg, best_of);
+        let mode = crate::modes::draft::with_best_of(self.draft_config(), best_of);
         let timer = snapshot.turn_timer;
         {
             let mut st = self.lock();
             st.tournament_games.insert(game_id.clone(), tournament.to_string());
-            for id in users {
-                if let Some(u) = st.users.get_mut(&id) {
+            for id in users.iter().flatten() {
+                if let Some(u) = st.users.get_mut(id) {
                     u.queued = None;
                     u.game = Some(game_id.clone());
                 }
@@ -1134,8 +1148,8 @@ impl Hub {
         }
         let [a, b] = decks;
         let seats = [
-            Seat::Drafted { user_id: Some(users[0]), cards: a.iter().map(|c| c.template()).collect() },
-            Seat::Drafted { user_id: Some(users[1]), cards: b.iter().map(|c| c.template()).collect() },
+            Seat::Drafted { user_id: users[0], cards: a.iter().map(|c| c.template()).collect() },
+            Seat::Drafted { user_id: users[1], cards: b.iter().map(|c| c.template()).collect() },
         ];
         tokio::spawn(self.clone().start_game(game_id, DRAFT.to_string(), mode, timer, seats));
     }

@@ -1795,6 +1795,8 @@ fn schema() -> Value {
             int("tournament.best_of_rounds", "Best of in den KO-Runden", 1, 9),
             int("tournament.best_of_final", "Best of im Finale", 1, 9),
             int("tournament.lobby_minutes", "offene Lobby verfällt nach (Minuten)", 1, 1440),
+            bool_("tournament.allow_bots", "Eröffner darf KI-Plätze hinzufügen (KI zählt nicht für den Topf)"),
+            int("tournament.bot_match_seconds", "KI gegen KI: Ergebnis nach (Sekunden)", 0, 120),
             int("tournament.pot_base", "Topf: Grundbetrag", 0, 100000),
             int("tournament.pot_per_player", "Topf: pro Spieler", 0, 100000),
             int("tournament.share_first", "Anteil Sieger (%)", 0, 100),

@@ -111,6 +111,11 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Verlassen während des Turniers → offene Matches kampflos verloren. Dev-Panel → Spiele → Turniere → „Abbrechen“.
 - [ ] Dev-Panel „Draft vor jedem Match“ einschalten → vor jedem Match ein eigener Draft der beiden Gegner.
 
+### Draft: Zwischenbild, KI-Plätze, Turnierbaum
+- [ ] Draft gegen KI: nach Spiel 1 Zwischenbild (Sieg/Niederlage, Punkte, Runden, Punkte der Serie); „Weiter zu Spiel 2“ oder nach 7 s; mit Animationen Warp.
+- [ ] Turnier eröffnen, 3× (bzw. 7×, 15×) „+ KI-Platz“, starten: Draft, eigenes Match, KI-Matches erscheinen nach ein paar Sekunden mit Ergebnis im Baum.
+- [ ] Baum: Linien zwischen den Runden, Ergebnis je Match, eigenes Match gestrichelt, laufende pulsieren; Topf zählt nur Menschen.
+
 ### Profil (Klick auf den eigenen Namen in der Lobby)
 - [ ] Profilbild hochladen (PNG/JPG/WebP/GIF bis 5 MB, z.B. ein Handyfoto) → quadratisch zugeschnitten, sofort oben im Profil, in der Lobby und beim Gegner im nächsten Spiel; bleibt nach Neuladen. „Bild ändern“ ersetzt es, „Bild entfernen“ → wieder das ursprüngliche (pr0data) bzw. der Anfangsbuchstabe.
 - [ ] Dev-Panel → Spieler: kleines Bild neben dem Namen; „Bild entfernen“ → der Spieler sieht es sofort ohne Neuladen.

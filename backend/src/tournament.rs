@@ -41,6 +41,10 @@ pub struct TournamentSettings {
     pub share_first: i64,
     pub share_second: i64,
     pub share_semis: i64,
+    /// Eröffner darf freie Plätze mit KI füllen (zum Testen und für kleine Runden)
+    pub allow_bots: bool,
+    /// KI gegen KI wird sofort ausgespielt; das Ergebnis erscheint nach so vielen Sekunden
+    pub bot_match_seconds: u64,
 }
 
 impl Default for TournamentSettings {
@@ -58,6 +62,8 @@ impl Default for TournamentSettings {
             share_first: 50,
             share_second: 25,
             share_semis: 25,
+            allow_bots: true,
+            bot_match_seconds: 8,
         }
     }
 }
@@ -88,6 +94,8 @@ impl TournamentSettings {
             share_first: int("share_first", d.share_first),
             share_second: int("share_second", d.share_second),
             share_semis: int("share_semis", d.share_semis),
+            allow_bots: v["allow_bots"].as_bool().unwrap_or(d.allow_bots),
+            bot_match_seconds: num("bot_match_seconds", d.bot_match_seconds, 120),
         }
     }
 
@@ -96,6 +104,7 @@ impl TournamentSettings {
         [2, 4, 8, 16].into_iter().filter(|n| *n <= self.max_players).collect()
     }
 
+    /// Topf; zählt nur menschliche Spieler (KI-Plätze machen ihn nicht größer)
     pub fn pot(&self, players: usize) -> i64 {
         self.pot_base + self.pot_per_player * players as i64
     }
@@ -111,6 +120,8 @@ pub struct Match {
     pub game_id: Option<String>,
     /// gestartet (Draft oder Spiel läuft)
     pub started: bool,
+    /// gewonnene Teilspiele, nach `players`
+    pub score: Option<[u32; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -212,6 +223,38 @@ pub fn prizes(places: &[(usize, usize)], pot: i64, s: &TournamentSettings) -> Ve
         .collect()
 }
 
+// ==================== KI gegen KI ====================
+
+fn templates(deck: &[DraftCard]) -> Vec<crate::engine::CardTemplate> {
+    deck.iter().map(DraftCard::template).collect()
+}
+
+/// Serie zwischen zwei KI-Plätzen nach den echten Regeln ausspielen. Gibt (Sieger-Sitzplatz, gewonnene Teilspiele).
+pub fn simulate(
+    cfg: crate::modes::draft::DraftConfig,
+    decks: [Vec<crate::engine::CardTemplate>; 2],
+    best_of: u32,
+    seed: u64,
+) -> (Option<usize>, [u32; 2]) {
+    use crate::engine::{Game, Seat, Viewer};
+    let Ok(mut game) = crate::modes::draft::DraftGame::new(cfg, decks, best_of, seed) else { return (None, [0, 0]) };
+    for _ in 0..20_000 {
+        if game.outcome().is_some() {
+            break;
+        }
+        let Some((seat, action)) = Seat::BOTH.into_iter().find_map(|s| {
+            let view = game.view(Viewer::Player(s));
+            if view.allowed.is_empty() { None } else { crate::bots::choose(&view).map(|a| (s, a)) }
+        }) else {
+            break;
+        };
+        if game.apply(seat, action).is_err() {
+            break;
+        }
+    }
+    (game.outcome().and_then(|o| o.winner).map(|w| w.index()), game.scores())
+}
+
 // ==================== Ansicht für die Lobby ====================
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
@@ -233,6 +276,8 @@ pub struct TournamentPlayer {
     pub out: bool,
     /// hat das Turnier verlassen
     pub left: bool,
+    /// KI-Platz
+    pub bot: bool,
     /// Endplatz (nach dem Turnier)
     pub place: Option<u32>,
     /// gewonnene Dunkle Materie
@@ -244,7 +289,9 @@ pub struct MatchView {
     /// Index in `players`
     pub players: [Option<u32>; 2],
     pub winner: Option<u32>,
-    /// laufendes Spiel (zum Zuschauen)
+    /// gewonnene Teilspiele (nach `players`), sobald entschieden
+    pub score: Option<[u32; 2]>,
+    /// laufendes Spiel (zum Zuschauen; bei KI gegen KI keins)
     pub game_id: Option<String>,
     pub best_of: u32,
     pub live: bool,
@@ -282,6 +329,10 @@ pub enum TournamentCmd {
     Start {
         user_id: i64,
     },
+    /// Eröffner füllt einen Platz mit KI
+    AddBot {
+        user_id: i64,
+    },
     /// Draft für alle fertig
     DraftDone(Result<DraftEnd, UserError>),
     /// Draft vor einem Match fertig
@@ -290,10 +341,12 @@ pub enum TournamentCmd {
         idx: usize,
         end: Result<DraftEnd, UserError>,
     },
-    /// Spiel eines Matches beendet; `winner` = User-ID (None = ohne Sieger, dann entscheidet das Los)
+    /// Spiel eines Matches beendet; `winner` = Sitzplatz (None = ohne Sieger, dann entscheidet das Los),
+    /// `scores` = gewonnene Teilspiele nach Sitzplatz
     GameEnded {
         game_id: String,
-        winner: Option<i64>,
+        winner: Option<usize>,
+        scores: [u32; 2],
     },
     /// Spiel konnte nicht starten
     GameFailed {
@@ -303,7 +356,9 @@ pub enum TournamentCmd {
 }
 
 struct Player {
+    /// KI-Plätze haben negative IDs
     user_id: i64,
+    bot: bool,
     name: String,
     avatar: String,
     out: bool,
@@ -321,6 +376,7 @@ pub struct Tournament {
     status: TournamentStatus,
     players: Vec<Player>,
     bracket: Option<Bracket>,
+    next_bot: i64,
     created: Instant,
     /// wann ein beendetes Turnier aus der Liste verschwindet
     closes_at: Option<Instant>,
@@ -344,6 +400,7 @@ impl Tournament {
             status: TournamentStatus::Open,
             players: vec![Player {
                 user_id: host.0,
+                bot: false,
                 name: host.1,
                 avatar: host.2,
                 out: false,
@@ -353,6 +410,7 @@ impl Tournament {
                 prize: None,
             }],
             bracket: None,
+            next_bot: 0,
             created: Instant::now(),
             closes_at: None,
             hub,
@@ -402,17 +460,57 @@ impl Tournament {
                     self.hub.tournament_released(&self.id, user_id);
                     return;
                 }
-                self.players.push(Player { user_id, name, avatar, out: false, left: false, deck: Vec::new(), place: None, prize: None });
+                self.players.push(Player {
+                    user_id,
+                    bot: false,
+                    name,
+                    avatar,
+                    out: false,
+                    left: false,
+                    deck: Vec::new(),
+                    place: None,
+                    prize: None,
+                });
                 self.publish();
             }
             TournamentCmd::Leave { user_id } => self.leave(user_id),
             TournamentCmd::Start { user_id } => self.start(user_id),
+            TournamentCmd::AddBot { user_id } => self.add_bot(user_id),
             TournamentCmd::DraftDone(end) => self.draft_done(end),
             TournamentCmd::MatchDraftDone { round, idx, end } => self.match_draft_done(round, idx, end),
-            TournamentCmd::GameEnded { game_id, winner } => self.game_ended(&game_id, winner),
-            TournamentCmd::GameFailed { game_id } => self.game_ended(&game_id, None),
+            TournamentCmd::GameEnded { game_id, winner, scores } => self.game_ended(&game_id, winner, Some(scores)),
+            TournamentCmd::GameFailed { game_id } => self.game_ended(&game_id, None, None),
             TournamentCmd::Cancel => self.cancel(),
         }
+    }
+
+    /// User-ID für Hub-Aufrufe; `None` = KI
+    fn uid(&self, i: usize) -> Option<i64> {
+        let p = &self.players[i];
+        (!p.bot).then_some(p.user_id)
+    }
+
+    fn humans(&self) -> usize {
+        self.players.iter().filter(|p| !p.bot).count()
+    }
+
+    fn add_bot(&mut self, user_id: i64) {
+        if user_id != self.host || self.status != TournamentStatus::Open || !self.s.allow_bots || self.players.len() >= self.s.max_players {
+            return;
+        }
+        self.next_bot += 1;
+        self.players.push(Player {
+            user_id: -self.next_bot,
+            bot: true,
+            name: format!("KI {}", self.next_bot),
+            avatar: String::new(),
+            out: false,
+            left: false,
+            deck: Vec::new(),
+            place: None,
+            prize: None,
+        });
+        self.publish();
     }
 
     fn leave(&mut self, user_id: i64) {
@@ -461,7 +559,7 @@ impl Tournament {
         self.bracket = Some(Bracket::new(&seeding));
         if self.s.draft_once {
             self.status = TournamentStatus::Draft;
-            let players: Vec<Option<i64>> = self.players.iter().map(|p| Some(p.user_id)).collect();
+            let players: Vec<Option<i64>> = (0..self.players.len()).map(|i| self.uid(i)).collect();
             let (hub, tx, id) = (self.hub.clone(), self.tx.clone(), self.id.clone());
             let title = format!("{} – Draft", self.name);
             tokio::spawn(async move {
@@ -556,18 +654,34 @@ impl Tournament {
         let m = &mut self.bracket.as_mut().expect("läuft").rounds[round][idx];
         m.started = true;
         m.game_id = Some(game_id.clone());
-        let users = [self.players[a].user_id, self.players[c].user_id];
+        let users = [self.uid(a), self.uid(c)];
         if self.s.draft_once {
             let decks = [self.players[a].deck.clone(), self.players[c].deck.clone()];
-            self.hub.start_tournament_game(&self.id, game_id, users, decks, best_of);
+            self.play_match(game_id, users, decks, best_of);
         } else {
             let (hub, tx) = (self.hub.clone(), self.tx.clone());
             let title = format!("{} – Runde {}", self.name, round + 1);
             tokio::spawn(async move {
-                let end = hub.run_draft(&game_id, title, &[Some(users[0]), Some(users[1])], true).await;
+                let end = hub.run_draft(&game_id, title, &users, true).await;
                 let _ = tx.send(TournamentCmd::MatchDraftDone { round, idx, end });
             });
         }
+    }
+
+    /// Match spielen: mit mindestens einem Menschen als echtes Spiel, KI gegen KI sofort ausgespielt
+    /// (Ergebnis nach `bot_match_seconds`, damit man den Baum wachsen sieht)
+    fn play_match(&self, game_id: String, users: [Option<i64>; 2], decks: [Vec<DraftCard>; 2], best_of: u32) {
+        if users.iter().any(Option::is_some) {
+            self.hub.start_tournament_game(&self.id, game_id, users, decks, best_of);
+            return;
+        }
+        let cfg = self.hub.draft_config();
+        let (winner, scores) = simulate(cfg, [templates(&decks[0]), templates(&decks[1])], best_of, rand::random());
+        let (tx, delay) = (self.tx.clone(), Duration::from_secs(self.s.bot_match_seconds));
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let _ = tx.send(TournamentCmd::GameEnded { game_id, winner, scores });
+        });
     }
 
     fn match_draft_done(&mut self, round: usize, idx: usize, end: Result<DraftEnd, UserError>) {
@@ -577,9 +691,9 @@ impl Tournament {
         let game_id = m.game_id.clone().unwrap_or_default();
         match end {
             Ok(DraftEnd::Done(decks)) => {
-                let users = [self.players[a].user_id, self.players[c].user_id];
+                let users = [self.uid(a), self.uid(c)];
                 let decks: [Vec<DraftCard>; 2] = [decks[0].clone(), decks[1].clone()];
-                self.hub.start_tournament_game(&self.id, game_id, users, decks, self.best_of(round));
+                self.play_match(game_id, users, decks, self.best_of(round));
             }
             Ok(DraftEnd::Left(u)) => {
                 let winner = if self.players[a].user_id == u { c } else { a };
@@ -595,7 +709,7 @@ impl Tournament {
         self.publish();
     }
 
-    fn game_ended(&mut self, game_id: &str, winner: Option<i64>) {
+    fn game_ended(&mut self, game_id: &str, winner: Option<usize>, scores: Option<[u32; 2]>) {
         let Some(b) = &self.bracket else { return };
         let found =
             b.rounds.iter().enumerate().find_map(|(r, round)| {
@@ -603,9 +717,10 @@ impl Tournament {
             });
         let Some((round, idx)) = found else { return };
         let [Some(a), Some(c)] = b.rounds[round][idx].players else { return };
+        // Sitzplatz 0 = erster Spieler des Matches
         let w = match winner {
-            Some(u) if self.players[a].user_id == u => a,
-            Some(u) if self.players[c].user_id == u => c,
+            Some(0) => a,
+            Some(1) => c,
             // ohne Sieger (abgebrochen): Los
             _ => {
                 if rand::thread_rng().gen_bool(0.5) {
@@ -615,6 +730,9 @@ impl Tournament {
                 }
             }
         };
+        if let Some(b) = self.bracket.as_mut() {
+            b.rounds[round][idx].score = scores;
+        }
         self.decide(round, idx, w);
         self.start_ready();
         self.publish();
@@ -627,7 +745,9 @@ impl Tournament {
         if let Some(l) = loser {
             self.players[l].out = true;
             // ausgeschieden → wieder frei für andere Spiele
-            self.hub.tournament_released(&self.id, self.players[l].user_id);
+            if let Some(u) = self.uid(l) {
+                self.hub.tournament_released(&self.id, u);
+            }
         }
         tracing::info!("Turnier {}: Runde {} Match {} → {}", self.id, round + 1, idx + 1, self.players[winner].name);
     }
@@ -638,12 +758,15 @@ impl Tournament {
             return;
         }
         let places = b.places();
-        let pot = self.s.pot(self.players.len());
+        let pot = self.s.pot(self.humans());
         for (i, place) in &places {
             self.players[*i].place = Some(*place as u32);
         }
         for (i, amount) in prizes(&places, pot, &self.s) {
             let p = &mut self.players[i];
+            if p.bot {
+                continue;
+            }
             p.prize = Some(amount);
             self.hub.tournament_prize(p.user_id, amount, &format!("Turnierpreis: Platz {}", p.place.unwrap_or(0)));
         }
@@ -681,6 +804,7 @@ impl Tournament {
                         .map(|m| MatchView {
                             players: m.players.map(|p| p.map(|x| x as u32)),
                             winner: m.winner.map(|x| x as u32),
+                            score: m.score,
                             game_id: m.game_id.clone().filter(|_| m.winner.is_none()),
                             best_of: self.best_of(r),
                             live: m.started && m.winner.is_none(),
@@ -702,6 +826,7 @@ impl Tournament {
                     user_id: p.user_id,
                     name: p.name.clone(),
                     avatar: p.avatar.clone(),
+                    bot: p.bot,
                     out: p.out,
                     left: p.left,
                     place: p.place,
@@ -712,7 +837,7 @@ impl Tournament {
             sizes: self.s.sizes().into_iter().map(|s| s as u32).collect(),
             draft_once: self.s.draft_once,
             rounds,
-            pot: self.s.pot(self.players.len()),
+            pot: self.s.pot(self.humans()),
         }
     }
 
@@ -757,6 +882,18 @@ mod tests {
         let thirds: Vec<usize> = places.iter().filter(|(_, p)| *p == 3).map(|(i, _)| *i).collect();
         assert_eq!(thirds, [0, 7]);
         assert_eq!(places.iter().filter(|(_, p)| *p == 5).count(), 4);
+    }
+
+    #[test]
+    fn bot_series_is_played_to_the_end() {
+        use crate::engine::testutil::deck;
+        let cfg = crate::modes::draft::DraftConfig::default();
+        for seed in 0..20 {
+            let (winner, scores) = simulate(cfg.clone(), [deck(8, 1), deck(8, 2)], 3, seed);
+            let w = winner.expect("Serie hat immer einen Sieger");
+            assert_eq!(scores[w], 2, "Best of 3: Sieger hat 2 Spiele");
+            assert!(scores[1 - w] <= 1);
+        }
     }
 
     #[test]

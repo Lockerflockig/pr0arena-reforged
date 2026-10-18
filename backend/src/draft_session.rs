@@ -277,11 +277,14 @@ impl Session {
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<DraftCmd>) -> DraftEnd {
         tracing::info!("Draft {} ({}) gestartet: {} Plätze, {} Runden", self.id, self.title, self.seats.len(), self.offers.len());
         self.start_round();
+        if self.settle() {
+            return DraftEnd::Done(self.picks);
+        }
         loop {
             tokio::select! {
                 cmd = rx.recv() => match cmd {
                     Some(DraftCmd::Pick { user_id, index }) => {
-                        if self.pick(user_id, index) && self.all_chosen() && self.advance() {
+                        if self.pick(user_id, index) && self.settle() {
                             return DraftEnd::Done(self.picks);
                         }
                     }
@@ -295,9 +298,9 @@ impl Session {
                             }
                             if self.chosen[i].is_none() {
                                 self.chosen[i] = Some(self.random_index());
-                                if self.all_chosen() && self.advance() {
-                                    return DraftEnd::Done(self.picks);
-                                }
+                            }
+                            if self.settle() {
+                                return DraftEnd::Done(self.picks);
                             }
                             self.broadcast();
                         }
@@ -311,7 +314,7 @@ impl Session {
                             self.chosen[i] = Some(self.random_index());
                         }
                     }
-                    if self.advance() {
+                    if self.advance() || self.settle() {
                         return DraftEnd::Done(self.picks);
                     }
                 }
@@ -336,6 +339,16 @@ impl Session {
     /// Zufällige Karte des aktuellen Angebots (Zeit abgelaufen, Spieler weg)
     fn random_index(&self) -> usize {
         rand::thread_rng().gen_range(0..self.offers[self.round].len().max(1))
+    }
+
+    /// Runden abschließen, solange alle gewählt haben (nur KI-Plätze: sofort bis zum Ende); `true` = fertig
+    fn settle(&mut self) -> bool {
+        while self.all_chosen() {
+            if self.advance() {
+                return true;
+            }
+        }
+        false
     }
 
     fn all_chosen(&self) -> bool {
@@ -541,6 +554,16 @@ mod tests {
         assert_eq!(decks[0][0], offers[0][2]);
         assert!(offers[1].contains(&decks[0][1]), "Zufallskarte aus dem Angebot");
         assert_eq!(decks[1].len(), 2, "KI hat gewählt");
+    }
+
+    #[tokio::test]
+    async fn only_bots_finish_immediately() {
+        let offers = make_offers(&rated(40, 5), &settings(), &mut StdRng::seed_from_u64(6)).unwrap();
+        let session = Session::new("t".into(), "Test".into(), vec![DraftSeat::Bot, DraftSeat::Bot], offers, settings());
+        let (_tx, rx) = mpsc::unbounded_channel();
+        let end = tokio::time::timeout(Duration::from_secs(1), session.run(rx)).await.expect("ohne Wartezeit");
+        let DraftEnd::Done(decks) = end else { panic!("fertig") };
+        assert!(decks.iter().all(|d| d.len() == 8));
     }
 
     #[tokio::test]

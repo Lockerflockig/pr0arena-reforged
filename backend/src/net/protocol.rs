@@ -79,6 +79,8 @@ pub enum ClientMsg {
     TournamentLeave,
     /// Nur der Eröffner, nur mit 2, 4, 8 oder 16 Spielern
     TournamentStart,
+    /// Nur der Eröffner: freien Platz mit KI füllen
+    TournamentAddBot,
     Spectate {
         game_id: String,
     },

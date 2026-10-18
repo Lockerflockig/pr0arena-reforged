@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 // Ende-zu-Ende: Dummy-Login (devapi) → Lobby → Deck-Editor → Spiel gegen die KI → Ergebnis → Historie.
 // Classic ist im Test-Stack auf 1 Punkt gestellt (e2e/stack.mjs) – ein Kampf entscheidet.
@@ -23,9 +23,13 @@ async function playToEnd(page: Page) {
   // Draft-Stechen: „Karte wählen“ statt „Kontern“
   const counter = page.getByRole('button', { name: /^(Kontern|Karte wählen)/ })
 
+  // Draft Best of 3: Zwischenbild nach jedem Teilspiel
+  const nextGame = page.getByRole('button', { name: /^Weiter zu Spiel/ })
+
   for (let i = 0; i < 250 && !(await toLobby.isVisible()); i++) {
     try {
-      if (await keep.isVisible()) await keep.click({ timeout: 2000 })
+      if (await nextGame.isVisible()) await nextGame.click({ timeout: 2000 })
+      else if (await keep.isVisible()) await keep.click({ timeout: 2000 })
       else if (await myCards.count()) {
         await myCards.first().click({ timeout: 2000 })
         if (await stat.isVisible()) await stat.click({ timeout: 2000 })
@@ -37,6 +41,27 @@ async function playToEnd(page: Page) {
     await page.waitForTimeout(300)
   }
   await expect(toLobby).toBeVisible({ timeout: 20_000 })
+}
+
+/** Spielt wie `playToEnd`, bis `target` sichtbar ist (z.B. das Zwischenbild nach Spiel 1) */
+async function playUntil(page: Page, target: Locator) {
+  const keep = page.getByRole('button', { name: /^(Behalten|\d+ tauschen)$/ })
+  const stat = page.locator('.actions button.stat:not([disabled])').first()
+  const counter = page.getByRole('button', { name: /^(Kontern|Karte wählen)/ })
+  for (let i = 0; i < 250 && !(await target.isVisible()); i++) {
+    try {
+      if (await keep.isVisible()) await keep.click({ timeout: 1000 })
+      else {
+        await page.locator('section.hand.mine .card.interactive').first().click({ timeout: 1000 })
+        if (await stat.isVisible()) await stat.click({ timeout: 1000 })
+        else if (await counter.isVisible()) await counter.click({ timeout: 1000 })
+      }
+    } catch {
+      // Stand hat sich geändert
+    }
+    await page.waitForTimeout(200)
+  }
+  await expect(target).toBeVisible()
 }
 
 async function playAgainstAi(page: Page) {
@@ -1104,6 +1129,15 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
   await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('.center-info')).toContainText(/Spiel 1 · 0:0 · Best of 3/)
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-game.png') })
+  // Zwischenbild nach Spiel 1: Ergebnis, Punkte, Stand der Serie; danach Spiel 2
+  const interlude = page.getByRole('dialog', { name: 'Spiel 1' })
+  await playUntil(page, interlude)
+  await expect(interlude).toContainText(/SIEG|NIEDERLAGE/)
+  await expect(interlude.locator('.dot.on')).toHaveCount(1)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'interlude.png') })
+  await interlude.getByRole('button', { name: 'Weiter zu Spiel 2' }).click()
+  await expect(interlude).toHaveCount(0)
+  await expect(page.locator('.center-info')).toContainText(/Spiel 2/)
   await playToEnd(page)
   await expect(page.getByText(/^(SIEG|NIEDERLAGE)$/)).toBeVisible()
   await page.getByRole('button', { name: 'Zur Lobby' }).click()
@@ -1208,4 +1242,46 @@ test('Draft-Turnier: Admin bricht ein offenes Turnier im Dev-Panel ab', async ({
 
   await expect(card).toContainText('abgebrochen')
   await expect(page.getByRole('button', { name: 'Turnier eröffnen' })).toBeEnabled()
+})
+
+test('Draft-Turnier mit KI-Plätzen: 4 Spieler, Turnierbaum mit Ergebnissen, Zwischenbild im Finale', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.setTimeout(300_000)
+  const name = 'e2e_tk' + Date.now().toString(36)
+  await register(page, name)
+  await page.getByRole('button', { name: 'Turnier eröffnen' }).click()
+  const card = page.locator('.tournament', { hasText: name })
+  for (let i = 0; i < 3; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
+  await expect(card.locator('.players li')).toHaveCount(4)
+  await expect(card.locator('.bot-tag')).toHaveCount(3)
+  // KI zählt nicht für den Topf: 50 + 1 × 25
+  await expect(card).toContainText('Topf 75')
+  await card.getByRole('button', { name: 'Turnier starten' }).click()
+
+  // gemeinsamer Draft (KI wählt sofort), dann Halbfinale
+  await draftFirstCards(page)
+  await expect(page.locator('.center-info')).toContainText('Best of 1')
+  await playToEnd(page)
+  const won = await page.getByText('SIEG', { exact: true }).isVisible()
+  await page.getByRole('button', { name: 'Zur Lobby' }).click()
+
+  // Baum: Halbfinale mit Ergebnis, KI gegen KI wird nach ein paar Sekunden entschieden
+  await expect(card.locator('.round').first().locator('.score')).toHaveCount(4, { timeout: 30_000 })
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-map.png'), fullPage: true })
+  if (won) {
+    // Finale Best of 3 gegen die KI – mit Zwischenbild nach Spiel 1
+    await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.center-info')).toContainText('Best of 3')
+    const interlude = page.getByRole('dialog', { name: 'Spiel 1' })
+    await playUntil(page, interlude)
+    await expect(interlude).toBeVisible()
+    await expect(interlude).toContainText(/SIEG|NIEDERLAGE/)
+    await expect(interlude.locator('.dot.on')).toHaveCount(1)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'interlude.png') })
+    await playToEnd(page)
+    await page.getByRole('button', { name: 'Zur Lobby' }).click()
+  }
+  await expect(card).toContainText('beendet', { timeout: 60_000 })
+  await expect(card.locator('.round.last .score')).toHaveCount(2)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-map-done.png'), fullPage: true })
 })

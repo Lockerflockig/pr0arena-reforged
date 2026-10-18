@@ -10,6 +10,10 @@ out: boolean,
  */
 left: boolean, 
 /**
+ * KI-Platz
+ */
+bot: boolean, 
+/**
  * Endplatz (nach dem Turnier)
  */
 place: number | null, 

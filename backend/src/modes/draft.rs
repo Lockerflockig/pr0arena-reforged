@@ -105,6 +105,12 @@ pub struct DraftGame {
     wins: [u32; 2],
     /// Gewinner der bisherigen Teilspiele
     results: Vec<Seat>,
+    /// Zusammenfassung je Teilspiel (Zwischenbildschirm im Client)
+    games: Vec<serde_json::Value>,
+    /// Punkte des laufenden bzw. zuletzt beendeten Teilspiels (bleiben fürs Stechen stehen)
+    points: [u32; 2],
+    /// Protokoll-Länge zu Beginn des laufenden Teilspiels
+    game_start: usize,
     stage: Stage,
     /// Protokoll aller Teilspiele (Runden laufen durch)
     past_log: Vec<RoundRecord>,
@@ -125,6 +131,9 @@ impl DraftGame {
             rng,
             wins: [0, 0],
             results: Vec::new(),
+            games: Vec::new(),
+            points: [0, 0],
+            game_start: 0,
             stage: Stage::Play(Box::new(first)),
             past_log: Vec::new(),
             log: Vec::new(),
@@ -169,7 +178,15 @@ impl DraftGame {
     fn game_won(&mut self, winner: Seat, events: &mut Vec<Event>) {
         self.wins[winner.index()] += 1;
         self.results.push(winner);
+        self.games.push(json!({
+            "winner": winner,
+            "points": self.points,
+            "rounds": self.log.len() - self.game_start,
+            "duel": matches!(self.stage, Stage::Duel(_)),
+        }));
         self.past_log = self.log.clone();
+        self.game_start = self.log.len();
+        self.points = [0, 0];
         if self.wins[winner.index()] >= self.needed() {
             self.outcome = Some(Outcome::win(winner, EndReason::ScoreReached));
             events.push(Event::GameOver { outcome: Outcome::win(winner, EndReason::ScoreReached) });
@@ -258,6 +275,7 @@ impl DraftGame {
         let Stage::Play(g) = &mut self.stage else { unreachable!("nur im Spiel") };
         let mut events = g.apply(seat, action)?;
         let ended = g.t.outcome;
+        self.points = g.t.scores();
         // Teilspiel-Ende ist nicht das Ende der Serie
         events.retain(|e| !matches!(e, Event::GameOver { .. }));
         self.sync_log();
@@ -276,6 +294,7 @@ impl DraftGame {
             "wins": self.wins,
             "game": self.results.len() + 1,
             "results": self.results,
+            "games": self.games,
             "duel": matches!(self.stage, Stage::Duel(_)),
         })
     }
@@ -412,6 +431,11 @@ mod tests {
         assert_eq!(v.phase, Phase::Mulligan, "nächstes Teilspiel beginnt mit der Starthand");
         assert_eq!(v.turn, Seat::Two, "Verlierer beginnt");
         assert_eq!(v.extra["series"]["game"], 2);
+        let first = &v.extra["series"]["games"][0];
+        assert_eq!(first["winner"], 0);
+        assert_eq!(first["points"][0], 3, "Sieger hat die Punkte zum Sieg");
+        assert_eq!(first["duel"], false);
+        assert!(first["rounds"].as_u64().unwrap() >= 3);
         assert!(v.outcome.is_none());
         play_game(&mut g);
         assert_eq!(g.outcome, Some(Outcome::win(Seat::One, EndReason::ScoreReached)));
@@ -451,6 +475,9 @@ mod tests {
             assert!(matches!(ev[0], Event::Battle { .. }));
         }
         assert!(g.outcome.unwrap().winner.is_some(), "Stechen entscheidet immer");
+        let summary = &g.series()["games"][0];
+        assert_eq!(summary["duel"], true);
+        assert_eq!(summary["points"], json!([0, 0]), "Punktestand vor dem Stechen");
     }
 
     #[test]

@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Draft: Zwischenbild, KI-Plätze im Turnier, Turnierbaum
+
+**Ergebnis:**
+- **Zwischenbild** nach jedem Teilspiel einer Serie (`SeriesInterlude.vue`): Sieg/Niederlage mit Sound, Punkte, Runden, „im Stechen entschieden“, Stand der Serie als Punkte; schließt nach 7 s oder mit „Weiter zu Spiel 2“, mit Animationen als Warp ins nächste Spiel. Ersetzt die kurze Meldung.
+- **KI-Plätze im Turnier:** der Eröffner füllt freie Plätze mit „+ KI-Platz“ (damit lässt sich allein mit 4, 8 oder 16 testen). KI wählt im Draft sofort; Mensch gegen KI ist ein normales Spiel, **KI gegen KI** wird nach den echten Regeln sofort ausgespielt und erscheint nach ein paar Sekunden im Baum. KI zählt nicht für den Topf und bekommt keine Preise. Dev-Panel: „KI-Plätze erlaubt“, „KI gegen KI: Ergebnis nach (Sekunden)“.
+- **Turnierbaum** als Karte: Runden als Spalten mit Verbindungslinien, Ergebnis jedes Matches (gewonnene Spiele), laufende Matches mit Puls, eigene Matches markiert.
+- Tests: Unit (Zusammenfassung je Teilspiel, KI-Serie bis zum Ende, Draft nur mit KI ohne Wartezeit), E2E (Zwischenbild nach Spiel 1, 4er-Turnier mit 3 KI-Plätzen bis zum Ende).
+
+---
+
 ## Draft, Schritt 3: Turniere
 
 **Ergebnis:**

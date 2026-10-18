@@ -17,6 +17,7 @@ import AbilityBar from '../components/AbilityBar.vue'
 import BattlePanel from '../components/BattlePanel.vue'
 import ResultOverlay from '../components/ResultOverlay.vue'
 import CardPreview from '../components/CardPreview.vue'
+import SeriesInterlude from '../components/SeriesInterlude.vue'
 import { t } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { playerName } from '../utils/players'
@@ -290,15 +291,6 @@ const hint = computed(() => {
 })
 const yourMove = computed(() => !!main.value && !view.value.outcome)
 
-// ---------- Draft: Teilspiel entschieden → kurze Meldung ----------
-const seriesResults = computed(() => ((extra.value.series as { results?: number[] } | undefined)?.results ?? []).length)
-watch(seriesResults, (n, before) => {
-  const results = (extra.value.series as { results: number[] } | undefined)?.results
-  if (!results || n <= before || view.value.outcome) return
-  const winner = results[n - 1]!
-  const mine = winner === game.me && !game.isSpectator
-  session.notify(mine ? t('game.seriesYouWon', { n }) : t('game.seriesGameWon', { name: playerName(players.value[winner]!), n }))
-})
 
 /** Spielende (Test-Animationen): Niederlage = „Systemausfall“ auf dem Brett, Sieg = Effekt im Ergebnis-Overlay */
 const endClass = computed(() => {
@@ -488,6 +480,7 @@ const endClass = computed(() => {
 
     <BattlePanel />
     <ResultOverlay @leave="leave" />
+    <SeriesInterlude />
     <CardPreview />
   </div>
 </template>
