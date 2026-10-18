@@ -353,6 +353,7 @@ impl Hub {
             bots_enabled: s.bots_enabled,
             deck_rules: s.deck_rules,
             features: s.features.clone(),
+            ui: s.ui,
             assets: self.assets.manifest(),
         };
         let st = self.lock();

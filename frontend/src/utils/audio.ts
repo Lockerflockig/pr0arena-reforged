@@ -26,7 +26,8 @@ const SFX = {
   scan: { file: 'scan', fallback: '/sounds/laser.mp3', gain: 0.45 },
   rapidfire: { file: 'rapidfire', fallback: '/sounds/explosion.mp3', gain: 0.45 },
   shield: { file: 'shield', fallback: '/sounds/swap.mp3', gain: 0.5 },
-  warp: { file: 'warp', fallback: '/sounds/warp.wav', gain: 0.45 },
+  warp_in: { file: 'warp_in', fallback: '/sounds/warp.wav', gain: 0.45 },
+  warp_out: { file: 'warp_out', fallback: '/sounds/warp_out.wav', gain: 0.45 },
 } satisfies Record<string, Sfx>
 
 export type SfxName = keyof typeof SFX

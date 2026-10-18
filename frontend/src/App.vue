@@ -48,8 +48,8 @@ const stopPreloadWatch = watch(
 )
 
 // ---------- Turnier: vor jedem eigenen Match die Turnierkarte (Warp raus → Karte → Warp ins Spiel) ----------
-/** So lange steht die Turnierkarte */
-const TOURNAMENT_MAP_MS = 5000
+/** So lange steht die Turnierkarte (Dev-Panel „Übergänge“) */
+const tournamentMapMs = computed(() => session.ui.tournament_map_ms)
 /** Turnierspiele, vor denen die Karte schon kam */
 const introduced = ref(new Set<string>())
 const tournamentIntro = computed(() => {
@@ -88,8 +88,9 @@ watch(
 const shown = ref(screen.value)
 const arrivedByWarp = ref(false)
 watch(screen, async (next, prev) => {
-  const forward = (next === 'game' && (prev === 'lobby' || prev === 'decks' || prev === 'tournament')) || next === 'tournament'
-  const back = prev === 'game' && next === 'lobby' && !lobby.startingGame
+  // rein: ins Spiel (auch nach der Turnierkarte) und aus Lobby/Draft zur Turnierkarte; raus: Spiel → Lobby/Turnierkarte
+  const back = prev === 'game' && ((next === 'lobby' && !lobby.startingGame) || next === 'tournament')
+  const forward = !back && ((next === 'game' && (prev === 'lobby' || prev === 'decks' || prev === 'tournament')) || next === 'tournament')
   if (!(forward || back) || !settings.fx || !session.feature('screen_transitions') || !motionAllowed()) {
     arrivedByWarp.value = false
     shown.value = next
@@ -111,7 +112,7 @@ watch(screen, async (next, prev) => {
   }
 })
 
-// Karte steht → nach TOURNAMENT_MAP_MS weiter ins Spiel (der Warp kommt über den Bildschirmwechsel)
+// Karte steht → nach der eingestellten Zeit weiter ins Spiel (der Warp kommt über den Bildschirmwechsel)
 let mapTimer: ReturnType<typeof setTimeout> | null = null
 watch(shown, (s) => {
   if (mapTimer) clearTimeout(mapTimer)
@@ -120,7 +121,7 @@ watch(shown, (s) => {
   const id = game.current?.game_id
   mapTimer = setTimeout(() => {
     if (id) introduced.value = new Set([...introduced.value, id])
-  }, TOURNAMENT_MAP_MS)
+  }, tournamentMapMs.value)
 })
 
 onMounted(() => {
@@ -157,7 +158,7 @@ onMounted(() => {
       </main>
       <GameView v-else-if="shown === 'game'" />
       <DraftView v-else-if="shown === 'draft'" />
-      <TournamentMapView v-else-if="shown === 'tournament'" :duration-ms="TOURNAMENT_MAP_MS" />
+      <TournamentMapView v-else-if="shown === 'tournament'" :duration-ms="tournamentMapMs" />
       <DeckEditorView v-else-if="shown === 'decks'" />
       <ProfileView v-else-if="shown === 'profile'" />
       <LobbyView v-else />

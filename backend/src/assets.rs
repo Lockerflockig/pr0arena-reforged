@@ -27,7 +27,8 @@ pub const SFX_SLOTS: &[(&str, &str)] = &[
     ("scan", "Scan"),
     ("rapidfire", "Rapidfire"),
     ("shield", "Schild"),
-    ("warp", "Warp (Übergänge Lobby ↔ Spiel, zwischen Turnier-Matches)"),
+    ("warp_in", "Warp rein (ins Spiel, auch nach der Turnierkarte)"),
+    ("warp_out", "Warp raus (zur Lobby, zur Turnierkarte)"),
 ];
 pub const MUSIC_SLOTS: &[(&str, &str)] = &[("lobby", "Lobby"), ("game", "Spiel")];
 

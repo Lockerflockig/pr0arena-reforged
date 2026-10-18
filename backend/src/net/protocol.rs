@@ -247,6 +247,8 @@ pub enum ServerMsg {
         background: Option<EquippedBackground>,
         /// Funktionen für alle an/aus (Dev-Panel)
         features: BTreeMap<String, bool>,
+        /// Warp-Dauer, Turnierkarte (Dev-Panel)
+        ui: crate::settings::UiSettings,
         /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
         #[ts(type = "unknown")]
         assets: serde_json::Value,
@@ -260,6 +262,7 @@ pub enum ServerMsg {
         bots_enabled: bool,
         deck_rules: DeckRules,
         features: BTreeMap<String, bool>,
+        ui: crate::settings::UiSettings,
         #[ts(type = "unknown")]
         assets: serde_json::Value,
     },

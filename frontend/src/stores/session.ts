@@ -1,4 +1,6 @@
 import { defineStore } from 'pinia'
+import type { UiSettings } from '../generated/UiSettings'
+import { setWarpDuration } from '../utils/warp'
 import { computed, ref } from 'vue'
 import type { DeckInfo, DeckRules, LiveAssets, ModeInfo, PlayerPrefs, ServerMsg, ServerText, UserInfo } from '../protocol'
 import { applyLiveAssets } from '../utils/liveAssets'
@@ -35,6 +37,8 @@ export const useSessionStore = defineStore('session', () => {
   const status = ref<Status>('connecting')
   const loginError = ref<string | null>(null)
   const user = ref<UserInfo | null>(null)
+  /** Warp-Dauer, Turnierkarte (Dev-Panel) */
+  const ui = ref<UiSettings>({ warp_ms: 1300, tournament_map_ms: 5000 })
   const decks = ref<DeckInfo[]>([])
   const modes = ref<ModeInfo[]>([])
   const botsEnabled = ref(false)
@@ -76,6 +80,7 @@ export const useSessionStore = defineStore('session', () => {
       bots_enabled: msg.bots_enabled,
       deck_rules: msg.deck_rules,
       features: msg.features ?? {},
+      ui: msg.ui,
       assets: msg.assets,
     })
   }
@@ -88,6 +93,8 @@ export const useSessionStore = defineStore('session', () => {
     // Sets oder Deckgröße können sich geändert haben → Decks neu prüfen
     deckChecks.value = {}
     features.value = msg.features
+    ui.value = msg.ui
+    setWarpDuration(msg.ui.warp_ms)
     applyLiveAssets(msg.assets as LiveAssets | undefined)
     const savedMode = remembered(MODE_KEY)
     if (!msg.modes.some((m) => m.id === modeId.value)) {
@@ -121,6 +128,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   return {
+    ui,
     status,
     loginError,
     user,

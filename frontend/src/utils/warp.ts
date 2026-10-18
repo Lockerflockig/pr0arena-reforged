@@ -6,7 +6,12 @@
 
 import { playSfx } from './audio'
 
-const WARP_MS = 1300
+/** Dauer des Warps (Dev-Panel „Übergänge“) */
+let WARP_MS = 1300
+
+export function setWarpDuration(ms: number) {
+  if (Number.isFinite(ms) && ms > 0) WARP_MS = ms
+}
 /** Ab hier blitzt es weiß auf; danach blendet die Fläche aus */
 const FLASH_AT = 0.78
 const STAR_COUNT = 700
@@ -31,7 +36,7 @@ interface Star {
  * `reverse`: Rücksprung aus dem Hyperraum – die Streifen laufen bremsend in die Mitte zusammen.
  */
 export function playWarp({ reverse = false }: { reverse?: boolean } = {}): Promise<void> {
-  playSfx('warp')
+  playSfx(reverse ? 'warp_out' : 'warp_in')
   return new Promise((done) => {
     const canvas = document.createElement('canvas')
     canvas.className = 'warp-canvas'

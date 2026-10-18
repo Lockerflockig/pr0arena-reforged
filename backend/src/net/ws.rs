@@ -257,6 +257,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         coins: app.hub.cardbacks.coins(user.id),
         background: app.hub.cardbacks.background(user.id),
         features: snapshot.features.clone(),
+        ui: snapshot.ui,
         assets: app.hub.assets.manifest(),
         game_id: app.hub.current_game(user.id),
     });

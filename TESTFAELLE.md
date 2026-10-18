@@ -118,7 +118,8 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 
 ### Turnier: Karte zwischen den Matches
 - [ ] Turnier mit KI-Plätzen: nach dem Draft Warp raus, ca. 5 s Turnierkarte (Runde, Gegner, Baum, eigenes Match leuchtet), Warp ins Spiel; ebenso vor dem nächsten Match.
-- [ ] Warp-Sound hörbar; Dev-Panel → Assets → Soundeffekte „Warp“ austauschen.
+- [ ] Warp-Sounds: rein (Lobby/Turnierkarte → Spiel) und raus (Spiel → Lobby/Turnierkarte) unterschiedlich; im Dev-Panel → Assets → „Warp rein“/„Warp raus“ austauschen.
+- [ ] Dev-Panel → Einstellungen → „Übergänge“: Warp-Dauer (z.B. 3000 ms) und Turnierkarte (z.B. 10 s) – wirkt ohne Neuladen.
 - [ ] Dev-Panel → Spiele → Sieg von Hand für ein Turniermatch → im Baum 1:0 (Best of 3: 2:0).
 
 ### Profil (Klick auf den eigenen Namen in der Lobby)

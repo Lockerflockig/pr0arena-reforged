@@ -22,6 +22,30 @@ use crate::user_error::UserError;
 /// Ausgewertet im Frontend; die Beschriftungen stehen im Dev-Panel.
 pub const FEATURES: &[&str] = &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview"];
 
+/// Darstellung für alle Spieler (`[ui]`): Dauer des Warps, Anzeigedauer der Turnierkarte
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+pub struct UiSettings {
+    pub warp_ms: u32,
+    pub tournament_map_ms: u32,
+}
+
+impl Default for UiSettings {
+    fn default() -> Self {
+        Self { warp_ms: 1300, tournament_map_ms: 5000 }
+    }
+}
+
+impl UiSettings {
+    fn from_settings(v: &Value) -> Self {
+        let d = Self::default();
+        let num = |k: &str, def: u64, min: u64, max: u64| v[k].as_u64().unwrap_or(def).clamp(min, max) as u32;
+        Self {
+            warp_ms: num("warp_ms", d.warp_ms.into(), 300, 5000),
+            tournament_map_ms: num("tournament_map_seconds", (d.tournament_map_ms / 1000).into(), 1, 30) * 1000,
+        }
+    }
+}
+
 /// Aktuell gültige Einstellungen (unveränderlich, wird als Ganzes ersetzt).
 pub struct Snapshot {
     pub registry: Registry,
@@ -36,6 +60,8 @@ pub struct Snapshot {
     pub turn_timer: TurnTimerSettings,
     /// Alle bekannten Funktionen mit Zustand
     pub features: BTreeMap<String, bool>,
+    /// Warp-Dauer, Turnierkarte (`[ui]`)
+    pub ui: UiSettings,
     /// Alle Ebenen zusammengeführt, inkl. Standardwerten – für das Dev-Panel
     pub effective: Value,
     /// Woher die Werte stammen – fürs Logging/Admin
@@ -258,6 +284,7 @@ pub fn defaults() -> Value {
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
         "turn_timer": { "enabled": true, "seconds": 60, "missed_seconds": 10 },
+        "ui": { "warp_ms": 1300, "tournament_map_seconds": 5 },
         "tournament": serde_json::to_value(crate::tournament::TournamentSettings::default()).expect("serialisierbar"),
         "draft": {
             "tiers": 5, "attack_weight": 60, "attack_stats": 2,
@@ -339,7 +366,19 @@ fn build_layers(file: &Value, overrides: &Value, source: &'static str) -> Result
 
     let mut with_defaults = defaults();
     merge(&mut with_defaults, &effective);
-    Ok(Snapshot { registry, bots_enabled, bot_cheats, disabled_sets, deck_rules, turn_timer, features, effective: with_defaults, source })
+    let ui = UiSettings::from_settings(&effective["ui"]);
+    Ok(Snapshot {
+        registry,
+        bots_enabled,
+        bot_cheats,
+        disabled_sets,
+        deck_rules,
+        turn_timer,
+        features,
+        ui,
+        effective: with_defaults,
+        source,
+    })
 }
 
 /// `[turn_timer]`: enabled, seconds, missed_seconds – fehlende Werte = Standard.
@@ -390,6 +429,15 @@ mod tests {
         .parse()
         .unwrap();
         serde_json::to_value(t).unwrap()
+    }
+
+    #[test]
+    fn ui_settings_are_clamped() {
+        assert_eq!(UiSettings::from_settings(&json!({})), UiSettings::default());
+        let ui = UiSettings::from_settings(&json!({ "warp_ms": 10, "tournament_map_seconds": 99 }));
+        assert_eq!(ui, UiSettings { warp_ms: 300, tournament_map_ms: 30_000 });
+        let snap = build(&json!({ "ui": { "warp_ms": 2000, "tournament_map_seconds": 3 } }), "datei").unwrap();
+        assert_eq!(snap.ui, UiSettings { warp_ms: 2000, tournament_map_ms: 3000 });
     }
 
     #[test]
