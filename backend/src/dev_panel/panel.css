@@ -206,3 +206,6 @@ td.draft-img img { width: 34px; aspect-ratio: 2 / 3; object-fit: cover; display:
 td.draft-stats { font-size: 11px; white-space: nowrap; }
 td.draft-stats .top { color: var(--accent); font-weight: 600; }
 tr.own-rating input { border-color: var(--accent); }
+.subtabs { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
+.subtabs button { display: inline-flex; align-items: center; gap: 6px; }
+.subtabs button.on { border-color: var(--accent); color: var(--accent); }

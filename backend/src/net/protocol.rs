@@ -249,6 +249,8 @@ pub enum ServerMsg {
         features: BTreeMap<String, bool>,
         /// Warp-Dauer, Turnierkarte (Dev-Panel)
         ui: crate::settings::UiSettings,
+        /// Draft-Turniere möglich (sonst kein Turnier-Bereich in der Lobby)
+        tournaments: bool,
         /// Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
         #[ts(type = "unknown")]
         assets: serde_json::Value,
@@ -263,6 +265,7 @@ pub enum ServerMsg {
         deck_rules: DeckRules,
         features: BTreeMap<String, bool>,
         ui: crate::settings::UiSettings,
+        tournaments: bool,
         #[ts(type = "unknown")]
         assets: serde_json::Value,
     },

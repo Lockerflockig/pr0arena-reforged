@@ -14,7 +14,7 @@ const lobby = useLobbyStore()
 const session = useSessionStore()
 
 const me = computed(() => session.user?.id)
-const draftOn = computed(() => session.modes.some((m) => m.id === 'draft'))
+const draftOn = computed(() => session.tournamentsEnabled)
 const active = (s: TournamentView['status']) => s === 'open' || s === 'draft' || s === 'running'
 /** Turnier, in dem ich gerade (noch) mitspiele */
 const mine = computed(() =>
@@ -54,7 +54,7 @@ function watch(gameId: string) {
       <div class="label">{{ t('tournament.title') }}</div>
       <button v-if="draftOn" class="ghost" :disabled="!canCreate" @click="create">{{ t('tournament.create') }}</button>
     </div>
-    <p v-if="!lobby.tournaments.length" class="muted small">{{ draftOn ? t('tournament.none') : t('tournament.off') }}</p>
+    <p v-if="!lobby.tournaments.length" class="muted small">{{ t('tournament.none') }}</p>
 
     <article v-for="x in lobby.tournaments" :key="x.id" class="tournament" :class="x.status">
       <header>

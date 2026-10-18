@@ -354,6 +354,7 @@ impl Hub {
             deck_rules: s.deck_rules,
             features: s.features.clone(),
             ui: s.ui,
+            tournaments: self.tournaments_enabled(),
             assets: self.assets.manifest(),
         };
         let st = self.lock();
@@ -1032,6 +1033,11 @@ impl Hub {
             return Err(UserError::new("in_tournament", "Du bist in einem Turnier – erst verlassen oder warten, bis es vorbei ist"));
         }
         Ok(())
+    }
+
+    /// Turniere an und Draft-Modus aktiv (Lobby zeigt den Turnier-Bereich)
+    pub fn tournaments_enabled(&self) -> bool {
+        self.tournament_settings().is_ok()
     }
 
     fn tournament_settings(&self) -> Result<crate::tournament::TournamentSettings, UserError> {

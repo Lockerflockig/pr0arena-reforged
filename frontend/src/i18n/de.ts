@@ -2,9 +2,9 @@
 
 export default {
   common: {
+    off: 'Aus',
     retry: 'Erneut versuchen',
     on: 'An',
-    off: 'Aus',
     close: 'Schließen',
     empty: 'leer',
     loading: 'lädt…',
@@ -60,7 +60,6 @@ export default {
     title: 'Draft-Turniere',
     create: 'Turnier eröffnen',
     none: 'Gerade kein Turnier – eröffne eins und lade andere ein.',
-    off: 'Turniere sind gerade aus.',
     players: '{n} von {max} Spielern',
     pot: 'Topf {n} Dunkle Materie',
     draftOnce: 'ein Draft für alle',

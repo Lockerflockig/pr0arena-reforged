@@ -1285,3 +1285,49 @@ test('Musik: Nennung der Künstler in der Playlist und als Einblendung beim Tite
     await request.put('http://localhost:18080/dev/api/assets/manifest', { headers: admin, data: {} })
   }
 })
+
+test('Dev-Panel: Bereiche der Einstellungen; Turniere aus → kein Turnier-Bereich in der Lobby', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: admin,
+    data: { username: 'e2e-settings', password: 'e2e-passwort-123', rights: ['settings'] },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  const before = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
+
+  const player = await browser.newPage()
+  await login(player, 1002)
+  await expect(player.getByText('Draft-Turniere')).toBeVisible()
+
+  await page.goto('http://localhost:18080/dev/login')
+  await page.getByLabel('Name').fill('e2e-settings')
+  await page.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
+  await page.getByRole('button', { name: 'Anmelden' }).click()
+  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click()
+  const tabs = page.locator('#settingsSections')
+  await tabs.getByRole('tab', { name: 'Allgemein' }).click()
+  await expect(page.locator('#groups h2', { hasText: 'Rundentimer' })).toBeVisible()
+  await expect(page.locator('#groups h2', { hasText: 'Classic' })).toHaveCount(0)
+  await tabs.getByRole('tab', { name: 'Spielmodi' }).click()
+  await expect(page.locator('#groups h2', { hasText: 'Draft-Runde' })).toBeVisible()
+  await tabs.getByRole('tab', { name: 'Turniere' }).click()
+  await expect(page.locator('#groups h2')).toHaveText([/^Turniere/])
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'dev-settings-sections.png') })
+
+  await page.locator('.field', { hasText: 'Turniere möglich' }).locator('input').uncheck()
+  await expect(tabs.getByRole('tab', { name: /Turniere/ }).locator('.count')).toHaveText('1')
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click()
+  await expect(page.getByText('1 ungespeicherte Änderung(en)')).toBeHidden()
+
+  // sofort beim Spieler, ohne Neuladen
+  await expect(player.getByText('Draft-Turniere')).toHaveCount(0)
+  try {
+    const reset = await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
+    expect(reset.status()).toBe(200)
+    await expect(player.getByText('Draft-Turniere')).toBeVisible()
+  } finally {
+    await player.close()
+  }
+})

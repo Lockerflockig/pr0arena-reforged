@@ -49,6 +49,7 @@ describe('Session', () => {
       modes: [{ id: 'classic', name: 'Classic', description: '' }],
       bots_enabled: true,
       ui: { warp_ms: 1300, tournament_map_ms: 5000 },
+      tournaments: true,
       deck_rules: { min_cards: 0, max_cards: 0, exact_cards: 12 },
       features: {},
       assets: {},

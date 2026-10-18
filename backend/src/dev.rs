@@ -1744,7 +1744,7 @@ fn schema() -> Value {
     let text =
         |path: &str, label: &str, placeholder: &str| json!({ "path": path, "label": label, "type": "text", "placeholder": placeholder });
     let c = "modes.chaos";
-    json!([
+    let groups = json!([
         { "title": "Allgemein", "fields": [
             bool_("bots.enabled", "KI-Gegner"),
             bool_("bots.cheat", "KI schummelt (Testmodus: sieht Hand und nächste Deckkarten des Gegners)"),
@@ -1791,7 +1791,7 @@ fn schema() -> Value {
             bool_("draft.allow_repeats", "Karte darf mehrmals angeboten werden"),
             bool_("draft.show_opponent_picks", "Wahl der Gegner sichtbar"),
         ]},
-        { "title": "Draft-Turnier", "hint": "Lobby → „Turnier eröffnen“. Start nur mit 2, 4, 8 oder 16 Spielern (bis zur Höchstzahl). Topf = Grundbetrag + Betrag pro Spieler; Anteile in % für Sieger, Finalist und Halbfinalisten (teilen sich ihren Anteil). Fehlen Plätze, werden die Anteile hochgerechnet.", "fields": [
+        { "title": "Turniere", "hint": "Lobby → „Turnier eröffnen“. Start nur mit 2, 4, 8 oder 16 Spielern (bis zur Höchstzahl). Topf = Grundbetrag + Betrag pro Spieler; Anteile in % für Sieger, Finalist und Halbfinalisten (teilen sich ihren Anteil). Fehlen Plätze, werden die Anteile hochgerechnet.", "fields": [
             bool_("tournament.enabled", "Turniere möglich"),
             int("tournament.max_players", "höchstens Spieler (2, 4, 8, 16)", 2, 16),
             bool_("tournament.draft_once", "Draft einmal für alle (sonst vor jedem Match)"),
@@ -1843,7 +1843,36 @@ fn schema() -> Value {
             choice(&format!("{c}.shield_when"), "Schild: wann", &when),
             choice(&format!("{c}.shield_condition"), "Schild: erlaubt", &condition),
         ]},
-    ])
+    ]);
+    sections(groups)
+}
+
+/// Gruppen den Bereichen des Formulars zuordnen (Reiter im Dev-Panel) und danach sortieren:
+/// Allgemein, Spielmodi, Turniere. Der Turnier-Bereich hängt nicht an einem Spielmodus.
+fn sections(groups: Value) -> Value {
+    const ORDER: &[(&str, &str)] = &[
+        ("Allgemein", "general"),
+        ("Funktionen", "general"),
+        ("Übergänge", "general"),
+        ("Rundentimer", "general"),
+        ("Decks", "general"),
+        ("Kartensets", "general"),
+        ("Classic", "modes"),
+        ("Supertrumpf", "modes"),
+        ("Adventure", "modes"),
+        ("Draft-Spiel", "modes"),
+        ("Draft-Runde", "modes"),
+        ("Draft-Bewertung", "modes"),
+        ("Turniere", "tournaments"),
+    ];
+    let mut list: Vec<Value> = groups.as_array().cloned().unwrap_or_default();
+    let rank = |g: &Value| ORDER.iter().position(|(t, _)| g["title"] == *t).unwrap_or(ORDER.len());
+    list.sort_by_key(rank);
+    for g in &mut list {
+        let section = ORDER.iter().find(|(t, _)| g["title"] == *t).map_or("general", |(_, s)| s);
+        g["section"] = section.into();
+    }
+    Value::Array(list)
 }
 
 #[cfg(test)]

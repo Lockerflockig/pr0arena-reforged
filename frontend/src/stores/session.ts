@@ -39,6 +39,8 @@ export const useSessionStore = defineStore('session', () => {
   const user = ref<UserInfo | null>(null)
   /** Warp-Dauer, Turnierkarte (Dev-Panel) */
   const ui = ref<UiSettings>({ warp_ms: 1300, tournament_map_ms: 5000 })
+  /** Draft-Turniere möglich (Dev-Panel) */
+  const tournamentsEnabled = ref(false)
   const decks = ref<DeckInfo[]>([])
   const modes = ref<ModeInfo[]>([])
   const botsEnabled = ref(false)
@@ -81,6 +83,7 @@ export const useSessionStore = defineStore('session', () => {
       deck_rules: msg.deck_rules,
       features: msg.features ?? {},
       ui: msg.ui,
+      tournaments: msg.tournaments,
       assets: msg.assets,
     })
   }
@@ -94,6 +97,7 @@ export const useSessionStore = defineStore('session', () => {
     deckChecks.value = {}
     features.value = msg.features
     ui.value = msg.ui
+    tournamentsEnabled.value = msg.tournaments
     setWarpDuration(msg.ui.warp_ms)
     applyLiveAssets(msg.assets as LiveAssets | undefined)
     const savedMode = remembered(MODE_KEY)
@@ -129,6 +133,7 @@ export const useSessionStore = defineStore('session', () => {
 
   return {
     ui,
+    tournamentsEnabled,
     status,
     loginError,
     user,

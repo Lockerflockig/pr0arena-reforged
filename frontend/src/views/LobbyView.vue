@@ -82,6 +82,11 @@ function editDeck() {
   lobby.editDeckId = session.deckId
   lobby.page = 'decks'
 }
+const showTournaments = computed(
+  () =>
+    session.tournamentsEnabled ||
+    lobby.tournaments.some((x) => x.status !== 'finished' && x.status !== 'cancelled' && x.players.some((p) => p.user_id === session.user?.id)),
+)
 /** Draft: Deck entsteht erst in der Draft-Runde */
 const isDraft = computed(() => session.modeId === 'draft')
 const canPlay = computed(
@@ -242,7 +247,8 @@ function formatDate(s?: string) {
         </div>
       </section>
 
-      <TournamentPanel class="tournament-panel" :busy="busy" />
+      <!-- Turniere aus: kein Bereich – außer man steckt noch in einem laufenden -->
+      <TournamentPanel v-if="showTournaments" class="tournament-panel" :busy="busy" />
 
       <aside>
         <section class="panel list">

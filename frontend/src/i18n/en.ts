@@ -3,9 +3,9 @@ import type { Messages } from '.'
 
 const en: Messages = {
   common: {
+    off: 'Off',
     retry: 'Try again',
     on: 'On',
-    off: 'Off',
     close: 'Close',
     empty: 'empty',
     loading: 'loading…',
@@ -61,7 +61,6 @@ const en: Messages = {
     title: 'Draft tournaments',
     create: 'Open a tournament',
     none: 'No tournament right now – open one and invite others.',
-    off: 'Tournaments are off right now.',
     players: '{n} of {max} players',
     pot: 'Pot {n} dark matter',
     draftOnce: 'one draft for everyone',

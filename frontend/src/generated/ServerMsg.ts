@@ -49,6 +49,10 @@ features: { [key in string]: boolean },
  */
 ui: UiSettings, 
 /**
+ * Draft-Turniere möglich (sonst kein Turnier-Bereich in der Lobby)
+ */
+tournaments: boolean, 
+/**
  * Live-Assets: Zuordnung von Musik, Soundeffekten, Hintergrund (Dev-Panel)
  */
 assets: unknown, 
@@ -56,7 +60,7 @@ assets: unknown,
  * Laufendes Spiel des Users (nach Reconnect). `None` → Client verwirft
  * einen evtl. noch angezeigten alten Spiel- oder Zuschauerstand.
  */
-game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_enabled: boolean, deck_rules: DeckRules, features: { [key in string]: boolean }, ui: UiSettings, assets: unknown, } | { "type": "lobby", queue: Array<QueueEntry>, games: Array<GameSummary>, } | { "type": "queued", mode: string, } | { "type": "queue_left" } | { "type": "game", game_id: string, version: number, players: [PlayerInfo, PlayerInfo], view: GameView, events: Array<Event>, } | { "type": "profile", 
+game_id: string | null, } | { "type": "config", modes: Array<ModeInfo>, bots_enabled: boolean, deck_rules: DeckRules, features: { [key in string]: boolean }, ui: UiSettings, tournaments: boolean, assets: unknown, } | { "type": "lobby", queue: Array<QueueEntry>, games: Array<GameSummary>, } | { "type": "queued", mode: string, } | { "type": "queue_left" } | { "type": "game", game_id: string, version: number, players: [PlayerInfo, PlayerInfo], view: GameView, events: Array<Event>, } | { "type": "profile", 
 /**
  * Eigenes Konto (Name + Passwort) – sonst pr0data
  */

@@ -5,6 +5,14 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Einstellungen in Bereichen, Turnier-Bereich nur wenn Turniere an
+
+- **Dev-Panel → Einstellungen** in drei Reitern: **Allgemein** (Allgemein, Funktionen, Übergänge, Rundentimer, Decks, Kartensets), **Spielmodi** (Classic, Supertrumpf, Adventure, Draft-Spiel, Draft-Runde, Draft-Bewertung), **Turniere**. Ungespeicherte Änderungen zeigen eine Zahl am Reiter; gewählter Reiter bleibt gemerkt.
+- **Lobby:** „Draft-Turniere“ nur, wenn Turniere an sind (und der Draft-Modus aktiv) – sonst nur für Spieler, die noch in einem laufenden Turnier sind. Umschalten wirkt sofort ohne Neuladen.
+- Tests: E2E (Bereiche, Turniere aus → Bereich verschwindet beim Spieler sofort).
+
+---
+
 ## Tastenkürzel entfernt
 
 - Spiel (1–9, Enter, Esc) und Draft (1–3) ohne Tastenkürzel, Beschreibung in den Einstellungen entfernt. Bedienung per Tastatur bleibt: Tab zu Karten und Knöpfen, Enter/Leertaste löst aus, Esc schließt Dialoge.

@@ -215,10 +215,43 @@ function change(field, value) {
   render()
 }
 
+// Bereiche der Einstellungen (Reiter); gewählter Bereich bleibt im Browser gemerkt
+const SECTIONS = [['general', 'Allgemein'], ['modes', 'Spielmodi'], ['tournaments', 'Turniere']]
+let section = (() => {
+  try {
+    return localStorage.getItem('devSettingsSection') || 'general'
+  } catch {
+    return 'general'
+  }
+})()
+
+function renderSections() {
+  const pendingIn = (id) => data.schema.filter((g) => g.section === id).flatMap((g) => g.fields).filter((f) => pending.has(f.path)).length
+  document.getElementById('settingsSections').replaceChildren(
+    ...SECTIONS.map(([id, label]) => {
+      const n = pendingIn(id)
+      const b = el('button', { className: id === section ? 'on' : '', textContent: label, role: 'tab' },
+        n ? el('span', { className: 'count', textContent: String(n), title: 'ungespeicherte Änderungen' }) : null)
+      b.setAttribute('aria-selected', String(id === section))
+      b.addEventListener('click', () => {
+        section = id
+        try {
+          localStorage.setItem('devSettingsSection', id)
+        } catch {
+          // ohne Speicher: nur für diese Sitzung
+        }
+        render()
+      })
+      return b
+    }),
+  )
+}
+
 function render() {
+  renderSections()
   const groups = document.getElementById('groups')
   groups.replaceChildren(
-    ...data.schema.map((g) =>
+    ...data.schema.filter((g) => (g.section || 'general') === section).map((g) =>
       el('div', { className: 'group' },
         el('h2', {}, g.title, g.hint ? el('span', { className: 'muted', textContent: g.hint }) : null),
         ...g.fields.map((f) =>
