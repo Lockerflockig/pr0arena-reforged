@@ -39,7 +39,7 @@ export const useGameStore = defineStore('game', () => {
   const lastBattle = ref<BattleEvent | null>(null)
   /** Zählt Kämpfe hoch – damit die Anzeige auch bei gleichem Inhalt neu aufleuchtet */
   const battleSeq = ref(0)
-  /** Sieg-/Niederlagen-Sound, den das Ergebnis-Overlay beim Erscheinen abspielt */
+  /** Sieg-Sound, den das Ergebnis-Overlay beim Erscheinen abspielt (Niederlage spielt sofort) */
   const endSfx = ref<SfxName | null>(null)
   /** Aktion gesendet, Antwort steht aus (Schutz vor Doppel-Klicks). Jede Spiel- oder
    *  Fehlernachricht vom Server hebt das wieder auf. */
@@ -137,8 +137,12 @@ export const useGameStore = defineStore('game', () => {
           if (you !== null && ev.seat === you) playSfx('turn')
           break
         case 'game_over':
-          // Sound spielt erst, wenn das Ergebnis-Overlay erscheint (siehe ResultOverlay)
-          if (you !== null && ev.outcome.winner !== null) endSfx.value = ev.outcome.winner === you ? 'win' : 'loss'
+          // Niederlage: Sound sofort, zusammen mit dem Glitch auf dem Brett. Sieg: erst mit dem
+          // Ergebnis-Overlay (dort startet die Supernova, siehe ResultOverlay)
+          if (you !== null && ev.outcome.winner !== null) {
+            if (ev.outcome.winner === you) endSfx.value = 'win'
+            else playSfx('loss')
+          }
           break
       }
     }

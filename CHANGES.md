@@ -5,6 +5,12 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Niederlage: Sound mit der Animation
+
+- Der Niederlagen-Sound spielt jetzt sofort beim Spielende, zusammen mit dem Glitch auf dem Brett (vorher erst mit dem Ergebnis-Overlay 1,2 s später). Der Sieg-Sound bleibt beim Overlay, wo die Supernova startet.
+
+---
+
 ## Musik: Nennung der Künstler
 
 **Ergebnis:**

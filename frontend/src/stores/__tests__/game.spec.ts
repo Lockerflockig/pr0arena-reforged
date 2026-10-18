@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useGameStore } from '../game'
+import { playSfx } from '../../utils/audio'
 import type { Card, GameEvent, GameMsg, PlayerInfo } from '../../protocol'
 
 // Kein Ton in Tests
@@ -47,6 +48,21 @@ const battle: GameEvent = {
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('Spielstand', () => {
+  it('Niederlage: Sound sofort (mit dem Glitch), Sieg: erst mit dem Ergebnis-Overlay', () => {
+    const g = useGameStore()
+    g.apply(msg(1))
+    vi.mocked(playSfx).mockClear()
+    g.apply(msg(2, [{ kind: 'game_over', outcome: { winner: 1, reason: 'score_reached' } }]))
+    expect(playSfx).toHaveBeenCalledWith('loss')
+    expect(g.endSfx).toBeNull()
+
+    g.apply(msg(1, [], 'g2'))
+    vi.mocked(playSfx).mockClear()
+    g.apply(msg(2, [{ kind: 'game_over', outcome: { winner: 0, reason: 'score_reached' } }], 'g2'))
+    expect(playSfx).not.toHaveBeenCalledWith('win')
+    expect(g.endSfx).toBe('win')
+  })
+
   it('verwirft ältere Versionen desselben Spiels', () => {
     const g = useGameStore()
     g.apply(msg(3))
