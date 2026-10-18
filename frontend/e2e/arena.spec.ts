@@ -916,6 +916,54 @@ function noisePng(w: number, h: number): Buffer {
   return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
 }
 
+/** Animiertes GIF mit zufälligen Pixeln (LZW ohne echte Kompression: 9-Bit-Codes, regelmäßig „clear“) */
+function noiseGif(w: number, h: number, frames: number): Buffer {
+  const out: number[] = []
+  const u16 = (n: number) => out.push(n & 0xff, n >> 8)
+  out.push(...Buffer.from('GIF89a'))
+  u16(w)
+  u16(h)
+  out.push(0xf7, 0, 0)
+  for (let i = 0; i < 256; i++) out.push(i, (i * 7) & 0xff, 255 - i)
+  out.push(0x21, 0xff, 0x0b, ...Buffer.from('NETSCAPE2.0'), 3, 1, 0, 0, 0)
+  for (let f = 0; f < frames; f++) {
+    out.push(0x21, 0xf9, 4, 0)
+    u16(10)
+    out.push(0, 0, 0x2c)
+    u16(0)
+    u16(0)
+    u16(w)
+    u16(h)
+    out.push(0, 8)
+    const bytes: number[] = []
+    let acc = 0
+    let bits = 0
+    const emit = (code: number) => {
+      acc |= code << bits
+      bits += 9
+      while (bits >= 8) {
+        bytes.push(acc & 0xff)
+        acc >>= 8
+        bits -= 8
+      }
+    }
+    emit(256)
+    for (let i = 0; i < w * h; i++) {
+      if (i % 254 === 253) emit(256)
+      emit(Math.floor(Math.random() * 256))
+    }
+    emit(257)
+    if (bits > 0) bytes.push(acc & 0xff)
+    for (let i = 0; i < bytes.length; i += 255) {
+      const block = bytes.slice(i, i + 255)
+      out.push(block.length, ...block)
+    }
+    out.push(0)
+  }
+  out.push(0x3b)
+  return Buffer.from(out)
+}
+
 test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel', async ({ browser, page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const name = 'e2e_av' + Date.now().toString(36)
@@ -937,6 +985,17 @@ test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel'
   expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256)
   const saved = await request.get('http://localhost:15173' + (await img.getAttribute('src')))
   expect((await saved.body()).length, 'größer als eine normale Nachricht').toBeGreaterThan(16 * 1024)
+  // animiertes GIF (~1,6 MB) bleibt animiert und wird auf 256 × 256 verkleinert
+  const gif = noiseGif(400, 300, 12)
+  expect(gif.length).toBeGreaterThan(1024 * 1024)
+  await page.waitForTimeout(2100) // höchstens ein Profilbild alle 2 s
+  await page.locator('.who input[type=file]').setInputFiles({ name: 'anim.gif', mimeType: 'image/gif', buffer: gif })
+  await expect(img).toHaveAttribute('src', /^\/avatars\/\d+-[0-9a-f]+\.gif$/, { timeout: 20_000 })
+  const saved2 = await (await request.get('http://localhost:15173' + (await img.getAttribute('src')))).body()
+  expect(saved2.subarray(0, 6).toString()).toBe('GIF89a')
+  expect(saved2.readUInt16LE(6)).toBe(256)
+  const frames = saved2.reduce((n, b, i) => n + (b === 0x21 && saved2[i + 1] === 0xf9 && saved2[i + 2] === 4 ? 1 : 0), 0)
+  expect(frames, 'alle Bilder der Animation').toBe(12)
   // bleibt nach dem Neuladen
   await page.reload()
   await page.getByRole('button', { name: name }).click()

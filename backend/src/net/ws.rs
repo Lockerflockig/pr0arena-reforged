@@ -20,6 +20,8 @@ use crate::{App, decks};
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
 /// Größte Nachricht überhaupt: nur `set_avatar` (Bild als Base64) darf größer als `MAX_MESSAGE_BYTES` sein
+/// Mindestabstand zwischen zwei Profilbildern
+const AVATAR_COOLDOWN: Duration = Duration::from_secs(2);
 const MAX_FRAME_BYTES: usize = crate::avatars::MAX_UPLOAD * 4 / 3 + 1024;
 const HISTORY_LIMIT: usize = 50;
 const LEADERBOARD_LIMIT: usize = 50;
@@ -80,7 +82,6 @@ fn is_expensive(msg: &ClientMsg) -> bool {
             | ClientMsg::GetHistory
             | ClientMsg::GetLeaderboard
             | ClientMsg::GetCollection
-            | ClientMsg::SetAvatar { .. }
             | ClientMsg::GetDeck { .. }
             | ClientMsg::SaveDeck { .. }
             | ClientMsg::DeleteDeck { .. }
@@ -274,6 +275,8 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     // Gedrosselt → keine Antwort; das Anmelden prüft ohnehin noch einmal.
     let mut check_limit = RateLimit::new(cfg.expensive_cooldown);
     let mut queue_limit = RateLimit::new(cfg.expensive_cooldown);
+    // Profilbild: eigene Drossel (große Nachricht, Rechenzeit bei GIFs) – teilt sich nichts mit Decks/Historie
+    let mut avatar_limit = RateLimit::new(AVATAR_COOLDOWN);
 
     loop {
         tokio::select! {
@@ -294,6 +297,9 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
                             outbox.send(ServerMsg::error(invalid_message()));
                         }
                         Ok(ClientMsg::CheckDeck { .. }) if !check_limit.allow_expensive() => {}
+                        Ok(ClientMsg::SetAvatar { .. }) if !avatar_limit.allow_expensive() => {
+                            outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
+                        }
                         Ok(ClientMsg::QueueJoin { .. }) if !queue_limit.allow_expensive() => {
                             outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
                         }

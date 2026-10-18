@@ -25,6 +25,10 @@ pub enum AvatarError {
     Off,
     #[error("Nur Bilder (PNG, JPG, WebP, GIF) bis 5 MB")]
     Invalid,
+    #[error("GIF zu groß: höchstens 2048 × 2048 Pixel")]
+    GifTooLarge,
+    #[error("GIF zu lang: höchstens 400 Einzelbilder")]
+    GifTooLong,
     #[error("Speichern fehlgeschlagen: {0}")]
     Io(String),
 }
@@ -34,6 +38,8 @@ impl AvatarError {
         match self {
             AvatarError::Off => "avatar_off",
             AvatarError::Invalid => "avatar_invalid",
+            AvatarError::GifTooLarge => "avatar_gif_large",
+            AvatarError::GifTooLong => "avatar_gif_long",
             AvatarError::Io(_) => "avatar_failed",
         }
     }
@@ -92,8 +98,11 @@ fn scale_gif(bytes: &[u8]) -> Result<Vec<u8>, AvatarError> {
 
     let dec = GifDecoder::new(std::io::Cursor::new(bytes)).map_err(|_| AvatarError::Invalid)?;
     let (w, h) = dec.dimensions();
-    if w == 0 || h == 0 || w > MAX_GIF_SIDE || h > MAX_GIF_SIDE {
+    if w == 0 || h == 0 {
         return Err(AvatarError::Invalid);
+    }
+    if w > MAX_GIF_SIDE || h > MAX_GIF_SIDE {
+        return Err(AvatarError::GifTooLarge);
     }
     let side = w.min(h);
     let size = side.min(SIZE);
@@ -103,7 +112,7 @@ fn scale_gif(bytes: &[u8]) -> Result<Vec<u8>, AvatarError> {
         enc.set_repeat(Repeat::Infinite).map_err(|e| AvatarError::Io(e.to_string()))?;
         for (i, frame) in dec.into_frames().enumerate() {
             if i >= MAX_GIF_FRAMES {
-                return Err(AvatarError::Invalid);
+                return Err(AvatarError::GifTooLong);
             }
             let frame = frame.map_err(|_| AvatarError::Invalid)?;
             let delay = frame.delay();

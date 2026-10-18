@@ -446,6 +446,8 @@ export default {
     own_accounts_off: 'Konten sind auf diesem Server aus',
     avatar_off: 'Profilbilder sind auf diesem Server aus',
     avatar_invalid: 'Nur Bilder (PNG, JPG, WebP, GIF) bis 5 MB',
+    avatar_gif_large: 'GIF zu groß: höchstens 2048 × 2048 Pixel',
+    avatar_gif_long: 'GIF zu lang: höchstens 400 Einzelbilder',
     avatar_failed: 'Bild nicht gespeichert – versuch es später nochmal',
     server_restarting: 'Server startet neu – gleich geht’s weiter. Laufende Spiele wurden abgebrochen.',
   },
