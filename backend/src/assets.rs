@@ -272,6 +272,19 @@ impl AssetStore {
                     if !t["fade"].as_f64().is_some_and(|f| (0.0..=30.0).contains(&f)) {
                         return bad(format!("Playlist {slot}: Einblenden muss 0–30 Sekunden sein"));
                     }
+                    // Nennung der Künstler (optional): Titel, Künstler, Link
+                    for (key, max) in [("title", 120), ("artist", 120), ("link", 300)] {
+                        match &t[key] {
+                            Value::Null => {}
+                            Value::String(s) if s.chars().count() <= max => {}
+                            _ => return bad(format!("Playlist {slot}: {key} höchstens {max} Zeichen")),
+                        }
+                    }
+                    if let Some(link) = t["link"].as_str().filter(|l| !l.is_empty())
+                        && !(link.starts_with("https://") || link.starts_with("http://"))
+                    {
+                        return bad(format!("Playlist {slot}: Link muss mit https:// beginnen"));
+                    }
                 }
             }
         }
@@ -343,7 +356,7 @@ mod tests {
         let bg = s.upload("bg.png", PNG).unwrap().name;
         let m = json!({
             "sfx": { "click": song },
-            "music": { "lobby": [{ "file": song, "start": 12, "fade": 2 }] },
+            "music": { "lobby": [{ "file": song, "start": 12, "fade": 2, "title": "Adrift", "artist": "Hayden Folker", "link": "https://www.youtube.com/watch?v=Ifzb0BZyzT0" }] },
             "background": { "file": bg, "dim": 0.5 },
         });
         s.save_manifest(m).unwrap();
@@ -351,6 +364,11 @@ mod tests {
         assert!(s.save_manifest(json!({ "sfx": { "click": bg } })).is_err(), "Bild als Sound");
         assert!(s.save_manifest(json!({ "background": { "file": song, "dim": 0.5 } })).is_err(), "Audio als Bild");
         assert!(s.save_manifest(json!({ "music": { "lobby": [{ "file": "fehlt.mp3", "start": 0, "fade": 2 }] } })).is_err());
+        assert!(
+            s.save_manifest(json!({ "music": { "lobby": [{ "file": song, "start": 0, "fade": 2, "link": "javascript:alert(1)" }] } }))
+                .is_err(),
+            "nur http(s)-Links"
+        );
 
         s.delete(&song).unwrap();
         let m = s.manifest();

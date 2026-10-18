@@ -19,6 +19,8 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import ReportDialog from './components/ReportDialog.vue'
 import CardBackShop from './components/CardBackShop.vue'
 import PrivacyDialog from './components/PrivacyDialog.vue'
+import PlaylistDialog from './components/PlaylistDialog.vue'
+import NowPlaying from './components/NowPlaying.vue'
 import ProfileView from './views/ProfileView.vue'
 import DraftView from './views/DraftView.vue'
 import TournamentMapView from './views/TournamentMapView.vue'
@@ -169,6 +171,8 @@ onMounted(() => {
     <ReportDialog />
     <CardBackShop />
     <PrivacyDialog />
+    <PlaylistDialog />
+    <NowPlaying v-if="session.user" />
     <ToastHost />
   </div>
 </template>

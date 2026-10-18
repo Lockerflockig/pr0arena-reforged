@@ -414,7 +414,29 @@ function trackRow(list, t, i, rerender) {
     list[j] = tmp
     rerender()
   }
-  return el('div', { className: 'row track' },
+  // Nennung der Künstler: erscheint im Spiel beim Titelwechsel und in der Playlist
+  const credit = (key, placeholder, width) => {
+    const i = el('input', { className: 'credit', value: t[key] || '', placeholder, maxLength: key === 'link' ? 300 : 120 })
+    i.style.width = width
+    i.addEventListener('change', () => {
+      const v = i.value.trim()
+      if (key === 'link' && v && !/^https?:\/\//.test(v)) {
+        notify('Link muss mit https:// beginnen', true)
+        i.value = t[key] || ''
+        return
+      }
+      if (v) t[key] = v
+      else delete t[key]
+      rerender()
+    })
+    return i
+  }
+  const credits = el('div', { className: 'row track credits' },
+    el('span', { className: 'muted', textContent: 'Nennung' }),
+    credit('title', 'Titel', '200px'),
+    credit('artist', 'Künstler', '160px'),
+    credit('link', 'Link (z.B. YouTube)', '280px'))
+  return el('div', {}, el('div', { className: 'row track' },
     fileSelect('audio', t.file, '– Datei wählen –', (v) => {
       if (v) t.file = v
       rerender()
@@ -428,7 +450,7 @@ function trackRow(list, t, i, rerender) {
       list.splice(i, 1)
       rerender()
     }),
-  )
+  ), credits)
 }
 
 function renderAssets() {

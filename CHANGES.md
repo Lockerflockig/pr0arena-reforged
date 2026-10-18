@@ -5,6 +5,16 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Musik: Nennung der Künstler
+
+**Ergebnis:**
+- **Dev-Panel → Assets → Musik:** je Titel „Titel“, „Künstler“, „Link“ (nur http/https), gespeichert in der Zuordnung.
+- **Einblendung** beim Start jedes Titels (mit Titel): „♪ Titel · Künstler“ gleitet unten links herein und nach 6 s hinaus; Antippen öffnet die Playlist.
+- **Playlist** (Lobby „♪ Musik“, Einstellungen „Playlist und Künstler“): Lobby- und Spiel-Titel mit Künstler und Link, der laufende Titel markiert.
+- Tests: Unit (Links nur http/https), E2E (Playlist mit Nennung, Einblendung beim Titelstart).
+
+---
+
 ## Turnier: Karte zwischen den Matches, Warp-Sound
 
 **Ergebnis:**

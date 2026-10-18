@@ -5,6 +5,8 @@ import type { GameSummary, LeaderboardEntry, MatchResult, QueueEntry, Tournament
 export const useLobbyStore = defineStore('lobby', () => {
   const queue = ref<QueueEntry[]>([])
   const games = ref<GameSummary[]>([])
+  /** Playlist mit Nennung der Künstler offen */
+  const playlistOpen = ref(false)
   /** Draft-Turniere (offen, laufend, gerade beendet) */
   const tournaments = ref<TournamentView[]>([])
   /** Modus, in dessen Warteschlange man steht */
@@ -18,5 +20,5 @@ export const useLobbyStore = defineStore('lobby', () => {
   /** Dieses Deck beim Öffnen des Editors laden (Hinweis „Deck bearbeiten“ in der Lobby) */
   const editDeckId = ref<number | null>(null)
 
-  return { queue, games, tournaments, queuedMode, startingGame, history, leaderboard, page, editDeckId }
+  return { queue, games, tournaments, playlistOpen, queuedMode, startingGame, history, leaderboard, page, editDeckId }
 })

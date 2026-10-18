@@ -96,6 +96,16 @@ export default {
     wins: '{n} Siege',
     next: 'Weiter zu Spiel {n}',
   },
+  music: {
+    title: 'Musik',
+    button: 'Musik',
+    open: 'Playlist und Künstler',
+    lobby: 'Lobby',
+    game: 'Spiel',
+    unknown: 'Titel ohne Angabe',
+    playing: 'läuft gerade',
+    thanks: 'Danke an alle Künstler für ihre Musik!',
+  },
   modes: {
     classic: 'Classic',
     supertrumpf: 'Supertrumpf',

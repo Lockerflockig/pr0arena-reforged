@@ -8,6 +8,7 @@ import type { BattleDisplay } from '../stores/settings'
 import { useSettingsStore } from '../stores/settings'
 import { useSessionStore } from '../stores/session'
 import { nextTrack, playSfx, setVolumes } from '../utils/audio'
+import { useLobbyStore } from '../stores/lobby'
 import { LOCALES, locale, setLocale, t, type Key } from '../i18n'
 import { vFocusTrap } from '../utils/focusTrap'
 import { send } from '../services/connection'
@@ -16,6 +17,7 @@ import { useBackButton } from '../utils/backButton'
 const props = defineProps<{ inline?: boolean }>()
 const settings = useSettingsStore()
 const session = useSessionStore()
+const lobby = useLobbyStore()
 /** Sichtbar: im Profil immer, sonst als Dialog */
 const shown = computed(() => props.inline || settings.open)
 /** Kurzfassung im Dialog: Ton, Rundenergebnis, Emotes */
@@ -186,9 +188,12 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
             <span class="num">{{ pct(draft.musicVolume) }}</span>
           </label>
         </div>
-        <button class="ghost next" :disabled="!draft.musicOn || draft.musicVolume <= 0" @click="nextTrack()">
-          {{ t('settings.nextTrack') }}
-        </button>
+        <div class="music-actions">
+          <button class="ghost next" :disabled="!draft.musicOn || draft.musicVolume <= 0" @click="nextTrack()">
+            {{ t('settings.nextTrack') }}
+          </button>
+          <button class="ghost next" @click="lobby.playlistOpen = true">♪ {{ t('music.open') }}</button>
+        </div>
 
         <div class="row">
           <div class="label">
@@ -297,6 +302,11 @@ input[type='range'] {
   border: 0;
   background: none;
   accent-color: var(--accent);
+}
+.music-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .next {
   align-self: flex-start;

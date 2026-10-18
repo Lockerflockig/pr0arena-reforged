@@ -97,6 +97,16 @@ const en: Messages = {
     wins: '{n} wins',
     next: 'On to game {n}',
   },
+  music: {
+    title: 'Music',
+    button: 'Music',
+    open: 'Playlist and artists',
+    lobby: 'Lobby',
+    game: 'Game',
+    unknown: 'Untitled track',
+    playing: 'now playing',
+    thanks: 'Thanks to all artists for their music!',
+  },
   modes: {
     classic: 'Classic',
     supertrumpf: 'Supertrumpf',

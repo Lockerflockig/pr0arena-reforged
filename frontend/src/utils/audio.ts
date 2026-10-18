@@ -6,6 +6,7 @@
 // Solange es keine neuen Dateien gibt, greifen die alten Sounds aus public/sounds/ (`fallback`).
 // Im Dev-Panel hochgeladene Dateien (`setLiveAudio`) haben Vorrang vor beidem.
 
+import { ref } from 'vue'
 import { logger } from './logger'
 
 interface Sfx {
@@ -227,8 +228,32 @@ interface Track {
   start: number
   /** Einblenden in Sekunden */
   fade: number
+  /** Nennung der Künstler (Dev-Panel bzw. playlist.json) */
+  title?: string
+  artist?: string
+  link?: string
 }
 type Playlists = Record<MusicTrack, Track[]>
+
+/** Titel mit Nennung, wie er in der Playlist-Ansicht erscheint */
+export interface TrackInfo {
+  title?: string
+  artist?: string
+  link?: string
+  file: string
+}
+
+/** Titel, der gerade läuft (für die Einblendung „♪ Titel – Künstler“); wechselt bei jedem Titelstart */
+export const nowPlaying = ref<{ list: MusicTrack; index: number; info: TrackInfo; key: number } | null>(null)
+let nowPlayingKey = 0
+
+const info = (t: Track): TrackInfo => ({ title: t.title, artist: t.artist, link: t.link, file: t.file })
+
+/** Beide Playlists mit Nennung (Playlist-Ansicht in Lobby und Einstellungen) */
+export async function playlistInfo(): Promise<Record<MusicTrack, TrackInfo[]>> {
+  const p = await loadPlaylists()
+  return { lobby: p.lobby.map(info), game: p.game.map(info) }
+}
 
 let playlists: Playlists | null = null
 let music: HTMLAudioElement | null = null
@@ -371,9 +396,20 @@ function seconds(v: unknown, fallback: number): number {
 function toTrack(entry: unknown, dir: string): Track | null {
   if (typeof entry === 'string' && entry) return { file: entry, url: dir + entry, start: 0, fade: DEFAULT_FADE_S }
   if (entry && typeof entry === 'object') {
-    const { file, start, fade } = entry as { file?: unknown; start?: unknown; fade?: unknown }
+    const { file, start, fade, title, artist, link } = entry as Record<string, unknown>
+    const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+    // nur http(s)-Links übernehmen
+    const href = text(link)
     if (typeof file === 'string' && file) {
-      return { file, url: dir + file, start: seconds(start, 0), fade: seconds(fade, DEFAULT_FADE_S) }
+      return {
+        file,
+        url: dir + file,
+        start: seconds(start, 0),
+        fade: seconds(fade, DEFAULT_FADE_S),
+        title: text(title),
+        artist: text(artist),
+        link: href && /^https?:\/\//.test(href) ? href : undefined,
+      }
     }
   }
   logger.debug(`Ungültiger Playlist-Eintrag: ${JSON.stringify(entry)}`)
@@ -525,6 +561,16 @@ function playIndex(list: Track[], fadeOutMs = SWITCH_FADE_OUT_MS, crossfade = fa
   a.addEventListener('playing', () => (failures = 0), { signal })
   // erst einblenden, wenn wirklich Ton kommt (nicht während des Ladens)
   a.addEventListener('playing', () => fadeIn(a, fade), { once: true, signal })
+  // Nennung einblenden, sobald der Titel wirklich läuft
+  const list_ = playing
+  const at = index % list.length
+  a.addEventListener(
+    'playing',
+    () => {
+      if (music === a && list_) nowPlaying.value = { list: list_, index: at, info: info(track), key: ++nowPlayingKey }
+    },
+    { once: true, signal },
+  )
   a.addEventListener(
     'error',
     () => {

@@ -139,6 +139,7 @@ function formatDate(s?: string) {
         <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">{{ t('lobby.decks') }}</button>
         <button class="ghost" @click="openHistory">{{ t('lobby.history') }}</button>
         <button v-if="session.feature('leaderboard')" class="ghost" @click="openLeaderboard">{{ t('lobby.leaderboard') }}</button>
+        <button class="ghost" :title="t('music.open')" @click="lobby.playlistOpen = true">♪ {{ t('music.button') }}</button>
         <button v-if="session.feature('patchnotes')" class="ghost" :class="{ unseen }" @click="openPatchnotes">
           {{ t('lobby.patchnotes') }}<span v-if="unseen" class="dot" :aria-label="t('lobby.new')"></span>
         </button>

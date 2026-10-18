@@ -1297,3 +1297,34 @@ test('Draft-Turnier mit KI-Plätzen: 4 Spieler, Turnierbaum mit Ergebnissen, Zwi
   await expect(card.locator('.round.last .score')).toHaveCount(2)
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-map-done.png'), fullPage: true })
 })
+
+test('Musik: Nennung der Künstler in der Playlist und als Einblendung beim Titelstart', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const mp3 = readFileSync(new URL('../public/audio/music/05b463c0-0652-45a9-939c-b8e880ee0c1b.mp3', import.meta.url))
+  const up = await request.post('http://localhost:18080/dev/api/assets/upload?name=adrift.mp3', {
+    headers: { ...admin, 'Content-Type': 'application/octet-stream' },
+    data: mp3,
+  })
+  expect(up.status()).toBe(201)
+  const file = (await up.json()).name
+  const track = { file, start: 0, fade: 0, title: 'Adrift', artist: 'Hayden Folker', link: 'https://www.youtube.com/watch?v=Ifzb0BZyzT0' }
+  const put = await request.put('http://localhost:18080/dev/api/assets/manifest', { headers: admin, data: { music: { lobby: [track] } } })
+  expect(put.status()).toBe(200)
+  try {
+    await login(page, 1002)
+    await page.getByRole('button', { name: /Musik$/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Musik' })
+    await expect(dialog).toContainText('Adrift')
+    await expect(dialog).toContainText('Hayden Folker')
+    await expect(dialog.getByRole('link', { name: /youtube\.com/ })).toHaveAttribute('href', track.link)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'playlist.png') })
+    await dialog.getByRole('button', { name: 'Schließen' }).click()
+    // Musik startet nach der ersten Interaktion → Einblendung „♪ Adrift · Hayden Folker“
+    await expect(page.locator('.now-playing')).toContainText('Adrift', { timeout: 15_000 })
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'now-playing.png') })
+  } finally {
+    await request.put('http://localhost:18080/dev/api/assets/manifest', { headers: admin, data: {} })
+  }
+})

@@ -67,6 +67,8 @@ button.link { background: none; border: none; padding: 0 4px; color: var(--muted
 .row input.time { width: 70px; text-align: right; }
 .row input.fade { width: 56px; text-align: right; }
 .row.track { padding-left: 24px; }
+.row.track.credits { padding-top: 0; border-top: none; }
+.row input.credit { font-size: 12px; }
 .group .empty { padding: 6px 12px; color: var(--muted); font-size: 12px; }
 .group .add { margin: 6px 12px 10px; }
 .thumb { width: 72px; height: 48px; object-fit: cover; border: 1px solid var(--line); display: block; }
