@@ -1717,6 +1717,8 @@ fn schema() -> Value {
     let int = |path: &str, label: &str, min: u32, max: u32| json!({ "path": path, "label": label, "type": "int", "min": min, "max": max });
     let bool_ = |path: &str, label: &str| json!({ "path": path, "label": label, "type": "bool" });
     let choice = |path: &str, label: &str, options: &Value| json!({ "path": path, "label": label, "type": "enum", "options": options });
+    let text =
+        |path: &str, label: &str, placeholder: &str| json!({ "path": path, "label": label, "type": "text", "placeholder": placeholder });
     let c = "modes.chaos";
     json!([
         { "title": "Allgemein", "fields": [
@@ -1752,6 +1754,21 @@ fn schema() -> Value {
             int("draft.tiers", "Stufen", 1, 10),
             int("draft.attack_weight", "Anteil Angriff in %", 0, 100),
             int("draft.attack_stats", "beste Eigenschaften für den Angriff", 1, 6),
+        ]},
+        { "title": "Draft-Runde", "hint": "Pro Runde sehen alle dasselbe Angebot aus einer Stufe und wählen geheim. Stufen-Muster leer = automatisch (schwächste Stufe so selten wie die stärkste, z.B. 1,2,2,2,1); sonst Runden je Stufe, Summe = Deckgröße. Gilt für neue Drafts.", "fields": [
+            int("draft.deck_size", "Karten pro Deck (= Runden)", 1, 40),
+            int("draft.offer_size", "Karten pro Angebot", 1, 6),
+            int("draft.pick_seconds", "Sekunden pro Wahl", 5, 300),
+            text("draft.tier_pattern", "Stufen-Muster (Runden je Stufe)", "automatisch"),
+            bool_("draft.allow_repeats", "Karte darf mehrmals angeboten werden"),
+            bool_("draft.show_opponent_picks", "Wahl der Gegner sichtbar"),
+        ]},
+        { "title": "Draft-Spiel", "hint": "Classic-Regeln mit dem Draft-Deck. Unentschieden → Stechen: beide wählen geheim eine Karte, die Eigenschaft wird ausgelost. „Best of“ gilt für 1 gegen 1 aus der Lobby.", "fields": [
+            bool_("modes.draft.enabled", "aktiv"),
+            int("modes.draft.max_score", "Punkte zum Sieg (Teilspiel)", 1, 50),
+            int("modes.draft.hand_size", "Handkarten", 1, 10),
+            int("modes.draft.second_player_extra_cards", "2. Spieler: Handkarten mehr", 0, 5),
+            int("modes.draft.best_of", "Best of (ungerade)", 1, 9),
         ]},
         { "title": "Classic", "hint": "„2. Spieler“ = wer nicht anfängt (Ausgleich für den Startvorteil)", "fields": [
             bool_("modes.classic.enabled", "aktiv"),

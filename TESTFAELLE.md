@@ -94,6 +94,14 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Abmelden → Login-Seite zeigt „Anmelden“ (nicht „Konto erstellen“), kein eigener Hintergrund.
 - [ ] Neues Konto hat alle Karten in allen Versionen (Deck-Editor: Classic 29, Allstars 16, U1L 33, U6 Heroes 36, Unbreakable Bonds 19).
 
+### Draft (1 gegen 1)
+- [ ] Lobby → „Draft“: kein Deck-Feld, Hinweis „Kein Deck nötig“; gegen KI und gegen einen zweiten Spieler (zwei Browser) starten.
+- [ ] 8 Runden: jedes Angebot hat 3 Karten derselben Stufe; Wahl per Klick oder Taste 1–3; Zeitbalken; ohne Wahl nach 20 s automatisch die bestbewertete.
+- [ ] Zu zweit: „Warte auf …“, bis beide gewählt haben; „Draft verlassen“ → beide zurück in der Lobby mit Hinweis.
+- [ ] Spiel: „Spiel 1 · 0:0 · Best of 3“ im Kopf; nach einem Teilspiel Meldung und neue Starthand, Verlierer beginnt; nach 2 Siegen Ergebnis.
+- [ ] Unentschieden (z.B. Punkte zum Sieg im Dev-Panel hoch setzen): Stechen – Karte wählen, Eigenschaft wird ausgelost.
+- [ ] Neu laden während des Drafts → Draft geht weiter.
+
 ### Profil (Klick auf den eigenen Namen in der Lobby)
 - [ ] Profilbild hochladen (PNG/JPG/WebP/GIF bis 5 MB, z.B. ein Handyfoto) → quadratisch zugeschnitten, sofort oben im Profil, in der Lobby und beim Gegner im nächsten Spiel; bleibt nach Neuladen. „Bild ändern“ ersetzt es, „Bild entfernen“ → wieder das ursprüngliche (pr0data) bzw. der Anfangsbuchstabe.
 - [ ] Dev-Panel → Spieler: kleines Bild neben dem Namen; „Bild entfernen“ → der Spieler sieht es sofort ohne Neuladen.

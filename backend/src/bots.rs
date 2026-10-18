@@ -116,6 +116,13 @@ pub fn choose(view: &GameView) -> Option<Action> {
         }
 
         // Knappster Sieg; sonst schwächste Karte opfern, mit Schild, wenn der Punkt zählt
+        // Stechen (Eigenschaft wird erst danach ausgelost): Karte mit dem besten Durchschnitt
+        AllowedAction::Defend { card_ids, .. } if view.stat.is_none() => {
+            let avg = |c: &Card| c.stats.iter().map(|s| s.value).sum::<u32>() * 100 / c.stats.len().max(1) as u32;
+            let card = card_ids.iter().filter_map(|id| find(*id)).max_by_key(|c| avg(c))?;
+            Some(Action::Defend { card_id: card.id, ability: None })
+        }
+
         AllowedAction::Defend { card_ids, abilities } => {
             let stat = view.stat.as_deref()?;
             let attacker = view.players[opp.index()].played.as_ref()?;

@@ -81,18 +81,21 @@ function editDeck() {
   lobby.editDeckId = session.deckId
   lobby.page = 'decks'
 }
+/** Draft: Deck entsteht erst in der Draft-Runde */
+const isDraft = computed(() => session.modeId === 'draft')
 const canPlay = computed(
-  () => !!session.modeId && session.deckId !== null && !session.deckProblem && !busy.value,
+  () => !!session.modeId && !busy.value && (isDraft.value || (session.deckId !== null && !session.deckProblem)),
 )
 const waitingInMyMode = computed(() =>
   lobby.queue.filter((q) => q.mode === session.modeId && q.name !== session.user?.name),
 )
 
 function play() {
-  if (!session.modeId || session.deckId === null) return
+  if (!session.modeId || (session.deckId === null && !isDraft.value)) return
   playSfx('click')
   const vs = vsBot.value && session.botsEnabled
-  if (send({ type: 'queue_join', mode: session.modeId, deck_id: session.deckId, vs_bot: vs }) && vs) {
+  const deckId = isDraft.value ? 0 : (session.deckId ?? 0)
+  if (send({ type: 'queue_join', mode: session.modeId, deck_id: deckId, vs_bot: vs }) && vs) {
     lobby.startingGame = true
   }
 }
@@ -166,8 +169,27 @@ function formatDate(s?: string) {
           </button>
         </div>
 
-        <div class="label">{{ t('lobby.deck') }}</div>
-        <div v-if="session.decks.length === 0" class="muted">
+        <template v-if="isDraft">
+          <div class="label">{{ t('lobby.opponent') }}</div>
+          <div class="row">
+            <p class="muted small draft-hint">{{ t('lobby.draftHint') }}</p>
+            <div class="seg">
+              <button class="chip" :class="{ on: !vsBot }" :disabled="busy" @click="vsBot = false">{{ t('common.human') }}</button>
+              <button
+                class="chip"
+                :class="{ on: vsBot }"
+                :disabled="!session.botsEnabled || busy"
+                :title="session.botsEnabled ? '' : t('lobby.botsDisabled')"
+                @click="vsBot = true"
+              >
+                {{ t('common.ai') }}
+              </button>
+            </div>
+          </div>
+        </template>
+        <div v-if="!isDraft" class="label">{{ t('lobby.deck') }}</div>
+        <div v-if="isDraft" />
+        <div v-else-if="session.decks.length === 0" class="muted">
           {{ t('lobby.noDeck') }}
           <button class="ghost link-accent" @click="lobby.page = 'decks'">{{ t('lobby.createNow') }}</button>
         </div>
@@ -196,7 +218,7 @@ function formatDate(s?: string) {
             </button>
           </div>
         </div>
-        <p v-if="deckProblemText" class="deck-problem" role="alert">
+        <p v-if="deckProblemText && !isDraft" class="deck-problem" role="alert">
           {{ deckProblemText }}
           <button class="ghost link-accent" @click="editDeck">{{ t('lobby.editDeck') }}</button>
         </p>
@@ -429,6 +451,10 @@ select {
 .seg {
   display: flex;
   gap: 6px;
+}
+.draft-hint {
+  flex: 1;
+  margin: 0;
 }
 .deck-problem {
   margin: 10px 0 0;

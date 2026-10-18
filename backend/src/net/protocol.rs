@@ -66,6 +66,10 @@ pub enum ClientMsg {
         action: Action,
     },
     Forfeit,
+    /// Draft: Karte aus dem aktuellen Angebot wählen (Index)
+    DraftPick {
+        index: usize,
+    },
     Spectate {
         game_id: String,
     },
@@ -301,6 +305,14 @@ pub enum ServerMsg {
         seat: crate::engine::Seat,
         image: String,
         name: String,
+    },
+    /// Draft-Runde: aktueller Stand für diesen Spieler
+    Draft {
+        draft: Box<crate::draft_session::DraftState>,
+    },
+    /// Draft-Runde beendet ohne Spiel (abgebrochen oder verlassen) – Client zurück zur Lobby
+    DraftClosed {
+        id: String,
     },
     /// Spiel ist beendet und abgeschlossen – Client kann zur Lobby
     GameClosed {

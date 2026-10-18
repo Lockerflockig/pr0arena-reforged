@@ -144,6 +144,7 @@ function currentValue(field) {
 
 function show(field, v) {
   if (field.type === 'bool') return v ? 'an' : 'aus'
+  if (field.type === 'text') return v ? String(v) : '(leer)'
   if (field.type === 'enum') return (field.options.find((o) => o[0] === v) || [v, String(v)])[1]
   return String(v)
 }
@@ -161,6 +162,11 @@ function control(field) {
     select.value = v
     select.addEventListener('change', () => change(field, select.value))
     return select
+  }
+  if (field.type === 'text') {
+    const input = el('input', { type: 'text', value: v ?? '', placeholder: field.placeholder || '' })
+    input.addEventListener('change', () => change(field, input.value.trim()))
+    return input
   }
   const input = el('input', { type: 'number', min: field.min, max: field.max, step: 1, value: v })
   input.addEventListener('change', () => {

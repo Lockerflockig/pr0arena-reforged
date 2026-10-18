@@ -20,9 +20,10 @@ async function playToEnd(page: Page) {
   const keep = page.getByRole('button', { name: /^(Behalten|\d+ tauschen)$/ })
   const myCards = page.locator('section.hand.mine .card.interactive')
   const stat = page.locator('.actions button.stat:not([disabled])').first()
-  const counter = page.getByRole('button', { name: /^Kontern/ })
+  // Draft-Stechen: „Karte wählen“ statt „Kontern“
+  const counter = page.getByRole('button', { name: /^(Kontern|Karte wählen)/ })
 
-  for (let i = 0; i < 80 && !(await toLobby.isVisible()); i++) {
+  for (let i = 0; i < 250 && !(await toLobby.isVisible()); i++) {
     try {
       if (await keep.isVisible()) await keep.click({ timeout: 2000 })
       else if (await myCards.count()) {
@@ -1073,4 +1074,40 @@ test('Draft: Bewertung und Stufen im Dev-Panel, eigene Bewertung setzen und zur�
   await rows.locator('input').press('Enter')
   await expect(page.getByText('Kreischfluch: wieder berechnet')).toBeVisible()
   await expect(rows.locator('td').last()).toHaveText('5')
+})
+
+test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.setTimeout(240_000)
+  await login(page, 1002)
+  await page.getByRole('button', { name: 'Draft', exact: true }).click()
+  await expect(page.getByText(/Kein Deck nötig/)).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Deck' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'KI', exact: true }).click()
+  await page.getByRole('button', { name: 'Draft spielen' }).click()
+
+  // Draft-Runde: jedes Mal drei Karten einer Stufe, die erste wählen (Taste 1 bzw. Klick)
+  await expect(page.getByRole('heading', { name: 'Draft gegen die KI' })).toBeVisible({ timeout: 20_000 })
+  for (let round = 1; round <= 8; round++) {
+    await expect(page.getByText(`Runde ${round} von 8`)).toBeVisible()
+    const offer = page.locator('.offer .pick')
+    await expect(offer).toHaveCount(3)
+    const tiers = await page.locator('.offer .meta').allTextContents()
+    expect(new Set(tiers.map((x) => x.match(/Stufe \d+/)?.[0])).size, 'ein Angebot = eine Stufe').toBe(1)
+    if (round === 1 && process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-pick.png') })
+    if (round % 2) await offer.nth(round % 3).locator('.card').click()
+    else await page.keyboard.press(String((round % 3) + 1))
+    // nach der letzten Wahl startet sofort das Spiel
+    if (round < 8) await expect(page.getByText(`Dein Deck (${round} von 8)`)).toBeVisible()
+  }
+
+  // Spiel mit dem Draft-Deck: Serie im Kopf, bis zum Ende
+  await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.center-info')).toContainText(/Spiel 1 · 0:0 · Best of 3/)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-game.png') })
+  await playToEnd(page)
+  await expect(page.getByText(/^(SIEG|NIEDERLAGE)$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Zur Lobby' }).click()
+  await page.getByRole('button', { name: 'Historie' }).click()
+  await expect(page.getByText('Draft').first()).toBeVisible()
 })

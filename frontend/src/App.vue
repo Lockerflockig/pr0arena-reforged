@@ -20,6 +20,8 @@ import ReportDialog from './components/ReportDialog.vue'
 import CardBackShop from './components/CardBackShop.vue'
 import PrivacyDialog from './components/PrivacyDialog.vue'
 import ProfileView from './views/ProfileView.vue'
+import DraftView from './views/DraftView.vue'
+import { useDraftStore } from './stores/draft'
 import { t } from './i18n'
 import { useCardBackStore } from './stores/cardbacks'
 
@@ -30,6 +32,7 @@ const session = useSessionStore()
 const game = useGameStore()
 const lobby = useLobbyStore()
 const cardBacks = useCardBackStore()
+const draft = useDraftStore()
 
 // Nach dem ersten Login einmal Sounds, Musik und Schriften vorladen (nicht bei jedem Reconnect)
 const assetsReady = ref(false)
@@ -47,6 +50,7 @@ const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
   if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return 'game'
+  if (draft.state) return 'draft'
   return lobby.page === 'decks' ? 'decks' : lobby.page === 'profile' ? 'profile' : 'lobby'
 })
 
@@ -59,7 +63,7 @@ const background = computed(() => {
 
 watch(
   screen,
-  (s) => setMusic(s === 'game' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' ? 'lobby' : null),
+  (s) => setMusic(s === 'game' || s === 'draft' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' ? 'lobby' : null),
   { immediate: true },
 )
 
@@ -126,6 +130,7 @@ onMounted(() => {
         <span v-else class="pulse" />
       </main>
       <GameView v-else-if="shown === 'game'" />
+      <DraftView v-else-if="shown === 'draft'" />
       <DeckEditorView v-else-if="shown === 'decks'" />
       <ProfileView v-else-if="shown === 'profile'" />
       <LobbyView v-else />

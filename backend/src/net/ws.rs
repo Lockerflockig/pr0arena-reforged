@@ -471,6 +471,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::Authenticate { .. } | ClientMsg::Resume { .. } | ClientMsg::Login { .. } | ClientMsg::Register { .. } => {
             Err(UserError::new("already_logged_in", "Bereits angemeldet"))
         }
+        // Draft: Deck entsteht erst in der Draft-Runde
+        ClientMsg::QueueJoin { mode, deck_id, vs_bot } if mode == crate::hub::DRAFT => hub.queue_join(user.id, mode, deck_id, vs_bot),
         // Erst prüfen, ob das Deck den aktuellen Regeln entspricht (Sets, Größe) – sonst gar nicht anmelden
         ClientMsg::QueueJoin { mode, deck_id, vs_bot } => match hub.check_deck(user.id, deck_id).await {
             Ok(()) => hub.queue_join(user.id, mode, deck_id, vs_bot),
@@ -530,6 +532,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         }
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
+        ClientMsg::DraftPick { index } => hub.draft_pick(user.id, index),
         ClientMsg::Emote { id } => hub.emote(user.id, &id),
         ClientMsg::SetAvatar { data } => {
             use base64::Engine;

@@ -42,6 +42,8 @@ struct UserEntry {
     game: Option<String>,
     spectating: Option<String>,
     queued: Option<Ticket>,
+    /// Laufende Draft-Runde (vor dem Spiel)
+    draft: Option<String>,
 }
 
 #[derive(Clone)]
@@ -65,6 +67,8 @@ struct GameEntry {
 struct State {
     users: HashMap<i64, UserEntry>,
     games: HashMap<String, GameEntry>,
+    /// Laufende Draft-Runden
+    drafts: HashMap<String, mpsc::UnboundedSender<crate::draft_session::DraftCmd>>,
     next_conn: u64,
 }
 
@@ -127,14 +131,27 @@ pub struct GameEnd {
     pub rounds: usize,
 }
 
+/// Modus-ID des Drafts (Lobby: ohne eigenes Deck, erst Draft-Runde)
+pub const DRAFT: &str = "draft";
+
 fn not_logged_in() -> UserError {
     UserError::new("not_logged_in", "Nicht angemeldet")
 }
 
 /// Wer in ein neues Spiel kommt
 enum Seat {
-    Human { user_id: i64, deck_id: i64 },
-    Bot { opponent_of: i64 },
+    Human {
+        user_id: i64,
+        deck_id: i64,
+    },
+    Bot {
+        opponent_of: i64,
+    },
+    /// Deck aus einer Draft-Runde; `user_id: None` = KI
+    Drafted {
+        user_id: Option<i64>,
+        cards: Vec<CardTemplate>,
+    },
 }
 
 fn random_id(bytes: usize) -> String {
@@ -220,6 +237,7 @@ impl Hub {
             game: None,
             spectating: None,
             queued: None,
+            draft: None,
         });
         entry.info = info;
         if let Some(old) = entry.conn.replace(outbox.clone()) {
@@ -235,6 +253,10 @@ impl Hub {
         }
         if let Some(g) = game.and_then(|gid| st.games.get(&gid)) {
             let _ = g.tx.send(GameCmd::Attach { user_id, outbox: outbox.clone() });
+        }
+        let draft = st.users.get(&user_id).and_then(|u| u.draft.clone());
+        if let Some(d) = draft.and_then(|id| st.drafts.get(&id)) {
+            let _ = d.send(crate::draft_session::DraftCmd::Resend { user_id });
         }
         outbox
     }
@@ -272,6 +294,9 @@ impl Hub {
         let st = self.lock();
         for g in st.games.values() {
             let _ = g.tx.send(GameCmd::End(Outcome::draw(EndReason::Aborted)));
+        }
+        for d in st.drafts.values() {
+            let _ = d.send(crate::draft_session::DraftCmd::Abort);
         }
         for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
             conn.send(ServerMsg::Notice { notice: notice.clone() });
@@ -357,6 +382,10 @@ impl Hub {
             entry.game = Some(game_id.clone());
             self.broadcast_lobby(&st);
             drop(st);
+            if mode_id == DRAFT {
+                tokio::spawn(self.clone().run_draft_match(game_id, mode, timer, [Some(user_id), None]));
+                return Ok(());
+            }
             let seats = [Seat::Human { user_id, deck_id }, Seat::Bot { opponent_of: user_id }];
             tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
             return Ok(());
@@ -380,6 +409,10 @@ impl Hub {
                 }
                 self.broadcast_lobby(&st);
                 drop(st);
+                if mode_id == DRAFT {
+                    tokio::spawn(self.clone().run_draft_match(game_id, mode, timer, [Some(opp_id), Some(user_id)]));
+                    return Ok(());
+                }
                 let seats = [Seat::Human { user_id: opp_id, deck_id: opp_deck }, Seat::Human { user_id, deck_id }];
                 tokio::spawn(self.clone().start_game(game_id, mode_id, mode, timer, seats));
             }
@@ -464,11 +497,14 @@ impl Hub {
     /// können sich seit dem Anmelden geändert haben). Beim KI-Deck werden Karten aus
     /// ausgeschalteten Sets herausgenommen – die KI kann ihr Deck nicht anpassen.
     async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
+        if let Seat::Drafted { user_id, cards } = seat {
+            return self.drafted_seat(*user_id, cards.clone());
+        }
         let (who, mut cards) = self.load_seat_raw(seat).await?;
         self.cards.apply_templates(&mut cards);
         let settings = self.settings.get();
         match seat {
-            Seat::Human { .. } => crate::decks::check_playable(&cards, &settings)?,
+            Seat::Human { .. } | Seat::Drafted { .. } => crate::decks::check_playable(&cards, &settings)?,
             Seat::Bot { .. } => {
                 cards.retain(|c| settings.set_enabled(c.set.as_deref()));
                 if cards.is_empty() {
@@ -492,6 +528,7 @@ impl Hub {
     async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         match *seat {
             Seat::Human { user_id, deck_id } => self.load_human(user_id, deck_id).await,
+            Seat::Drafted { user_id, ref cards } => self.drafted_seat(user_id, cards.clone()),
             Seat::Bot { opponent_of } => {
                 let d = match self.top_deck(opponent_of).await {
                     Some(d) => d,
@@ -761,6 +798,7 @@ impl Hub {
             .iter()
             .filter_map(|s| match s {
                 Seat::Human { user_id, .. } => Some(*user_id),
+                Seat::Drafted { user_id, .. } => *user_id,
                 Seat::Bot { .. } => None,
             })
             .collect();
@@ -862,8 +900,145 @@ impl Hub {
     }
 
     pub fn forfeit(&self, user_id: i64) -> Result<(), UserError> {
+        if let Some(d) = self.draft_tx(user_id) {
+            let _ = d.send(crate::draft_session::DraftCmd::Leave { user_id });
+            return Ok(());
+        }
         let _ = self.game_tx(user_id)?.send(GameCmd::Forfeit { user_id });
         Ok(())
+    }
+
+    // ==================== Draft ====================
+
+    fn draft_tx(&self, user_id: i64) -> Option<mpsc::UnboundedSender<crate::draft_session::DraftCmd>> {
+        let st = self.lock();
+        st.users.get(&user_id).and_then(|u| u.draft.as_ref()).and_then(|id| st.drafts.get(id)).cloned()
+    }
+
+    pub fn draft_pick(&self, user_id: i64, index: usize) -> Result<(), UserError> {
+        let d = self.draft_tx(user_id).ok_or_else(|| UserError::new("not_in_draft", "Du bist in keinem Draft"))?;
+        let _ = d.send(crate::draft_session::DraftCmd::Pick { user_id, index });
+        Ok(())
+    }
+
+    /// Platz mit Draft-Deck (Mensch oder KI)
+    fn drafted_seat(&self, user_id: Option<i64>, cards: Vec<CardTemplate>) -> Result<(Participant, Vec<CardTemplate>), UserError> {
+        let deck_name = "Draft-Deck".to_string();
+        let Some(user_id) = user_id else {
+            let who = Participant::Bot { owner_id: 0, name: "Arena".into(), avatar: String::new(), deck_id: 0, deck_name };
+            return Ok((who, cards));
+        };
+        let info = self
+            .lock()
+            .users
+            .get(&user_id)
+            .map(|u| u.info.clone())
+            .ok_or_else(|| UserError::new("player_gone", "Spieler nicht mehr da"))?;
+        let hide_hand = self.prefs.get(user_id).hide_hand_from_spectators;
+        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id: 0, deck_name, hide_hand, card_back: None }, cards))
+    }
+
+    /// Bewertete Karten und Einstellungen für eine neue Draft-Runde
+    fn draft_offers(&self) -> Result<(Vec<Vec<crate::draft_session::DraftCard>>, crate::draft_session::SessionSettings), UserError> {
+        let fail = |msg: String| UserError::new("draft_unavailable", format!("Draft gerade nicht möglich: {msg}"));
+        let snapshot = self.settings.get();
+        let rating = crate::draft::RatingSettings::from_settings(&snapshot.effective["draft"]);
+        let session = crate::draft_session::SessionSettings::from_settings(&snapshot.effective["draft"]).map_err(fail)?;
+        let rated = crate::draft::rate(&crate::draft::pool(self), rating, &self.draft.overrides());
+        let offers = crate::draft_session::make_offers(&rated, &session, &mut rand::thread_rng()).map_err(fail)?;
+        Ok((offers, session))
+    }
+
+    /// Draft-Runde starten; liefert das Ergebnis, sobald sie fertig ist. `players`: `None` = KI.
+    /// Die Spieler sind während der Runde im Draft eingetragen (`UserEntry::draft`).
+    pub(crate) async fn run_draft(
+        self: &Arc<Self>,
+        id: &str,
+        title: String,
+        players: &[Option<i64>],
+    ) -> Result<crate::draft_session::DraftEnd, UserError> {
+        use crate::draft_session::{DraftSeat, Session};
+        let (offers, settings) = self.draft_offers()?;
+        let seats: Vec<DraftSeat> = {
+            let st = self.lock();
+            players
+                .iter()
+                .map(|p| match p.and_then(|id| st.users.get(&id).map(|u| (id, u))) {
+                    Some((user_id, u)) => DraftSeat::Human { user_id, name: u.info.name.clone(), avatar: u.info.avatar.clone() },
+                    None => DraftSeat::Bot,
+                })
+                .collect()
+        };
+        let (tx, done) = Session::new(id.to_string(), title, seats, offers, settings).spawn(self.clone());
+        {
+            let mut st = self.lock();
+            st.drafts.insert(id.to_string(), tx);
+            for p in players.iter().flatten() {
+                if let Some(u) = st.users.get_mut(p) {
+                    u.draft = Some(id.to_string());
+                }
+            }
+        }
+        let end = done.await.unwrap_or(crate::draft_session::DraftEnd::Aborted);
+        let mut st = self.lock();
+        st.drafts.remove(id);
+        for u in st.users.values_mut() {
+            if u.draft.as_deref() == Some(id) {
+                u.draft = None;
+            }
+        }
+        Ok(end)
+    }
+
+    /// 1 gegen 1 aus der Lobby: erst Draft, dann die Serie im Modus „draft“
+    async fn run_draft_match(
+        self: Arc<Self>,
+        game_id: String,
+        mode: Arc<dyn GameMode>,
+        timer: TurnTimerSettings,
+        players: [Option<i64>; 2],
+    ) {
+        use crate::draft_session::DraftEnd;
+        let title = if players[1].is_none() { "Draft gegen die KI" } else { "Draft" }.to_string();
+        let release = |hub: &Self, notice: Option<UserError>| {
+            let mut st = hub.lock();
+            for id in players.iter().flatten() {
+                if let Some(u) = st.users.get_mut(id) {
+                    u.game = None;
+                    if let Some(c) = &u.conn {
+                        if let Some(n) = &notice {
+                            c.send(ServerMsg::Notice { notice: n.clone() });
+                        }
+                        c.send(ServerMsg::DraftClosed { id: game_id.clone() });
+                    }
+                }
+            }
+            hub.broadcast_lobby(&st);
+        };
+        match self.run_draft(&game_id, title, &players).await {
+            Ok(DraftEnd::Done(decks)) => {
+                let seat = |i: usize| Seat::Drafted { user_id: players[i], cards: decks[i].iter().map(|c| c.template()).collect() };
+                self.clone().start_game(game_id, DRAFT.to_string(), mode, timer, [seat(0), seat(1)]).await;
+            }
+            Ok(DraftEnd::Left(who)) => {
+                let name = self.lock().users.get(&who).map(|u| u.info.name.clone()).unwrap_or_default();
+                tracing::info!("Draft {game_id}: {name} hat verlassen");
+                release(&self, Some(UserError::new("draft_left", format!("{name} hat den Draft verlassen")).with("name", &name)));
+            }
+            Ok(DraftEnd::Aborted) => release(&self, Some(UserError::new("draft_aborted", "Draft abgebrochen"))),
+            Err(e) => {
+                tracing::warn!("Draft {game_id} nicht startbar: {e}");
+                {
+                    let st = self.lock();
+                    for id in players.iter().flatten() {
+                        if let Some(c) = st.users.get(id).and_then(|u| u.conn.as_ref()) {
+                            c.send(ServerMsg::error(e.clone()));
+                        }
+                    }
+                }
+                release(&self, None);
+            }
+        }
     }
 
     /// Emote im eigenen laufenden Spiel zeigen (nur Spieler, nur eigene Emotes)

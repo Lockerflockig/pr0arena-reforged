@@ -6,6 +6,7 @@ import type { Ability } from '../protocol'
 import { t, tMaybe, type Key } from '../i18n'
 import ClassicInfo from './ClassicInfo.vue'
 import SupertrumpfInfo from './SupertrumpfInfo.vue'
+import DraftInfo from './DraftInfo.vue'
 
 export interface ModeUi {
   /** Was `score` in diesem Modus bedeutet (Übersetzungsschlüssel) */
@@ -18,6 +19,7 @@ const modes: Record<string, ModeUi> = {
   classic: { scoreLabel: 'common.points', info: ClassicInfo },
   chaos: { scoreLabel: 'common.points', info: ClassicInfo },
   supertrumpf: { scoreLabel: 'common.cards', info: SupertrumpfInfo },
+  draft: { scoreLabel: 'common.points', info: DraftInfo },
 }
 
 const fallback: ModeUi = { scoreLabel: 'common.points' }

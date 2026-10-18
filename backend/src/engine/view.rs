@@ -14,6 +14,8 @@ pub enum Phase {
     Attack,
     /// Gegner kontert
     Defend,
+    /// Stechen (Draft): beide wählen geheim eine Karte, die Eigenschaft wird ausgelost
+    Duel,
     Finished,
 }
 

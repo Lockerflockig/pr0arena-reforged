@@ -15,6 +15,7 @@ pub mod deck_store;
 pub mod decks;
 pub mod dev;
 pub mod draft;
+pub mod draft_session;
 pub mod engine;
 pub mod game;
 pub mod gdpr;

@@ -258,7 +258,11 @@ pub fn defaults() -> Value {
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
         "turn_timer": { "enabled": true, "seconds": 60, "missed_seconds": 10 },
-        "draft": { "tiers": 5, "attack_weight": 60, "attack_stats": 2 },
+        "draft": {
+            "tiers": 5, "attack_weight": 60, "attack_stats": 2,
+            "deck_size": 8, "offer_size": 3, "pick_seconds": 20, "tier_pattern": "",
+            "show_opponent_picks": false, "allow_repeats": false,
+        },
         "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(true))).collect::<serde_json::Map<_, _>>(),
     })
 }
@@ -329,6 +333,8 @@ fn build_layers(file: &Value, overrides: &Value, source: &'static str) -> Result
     }
 
     let turn_timer = turn_timer(&effective["turn_timer"])?;
+    // Draft-Runde: Stufen-Muster muss zu Deckgröße und Stufen passen
+    crate::draft_session::SessionSettings::from_settings(&effective["draft"]).map_err(|e| SettingsError::Invalid(format!("draft: {e}")))?;
 
     let mut with_defaults = defaults();
     merge(&mut with_defaults, &effective);
@@ -389,7 +395,7 @@ mod tests {
     fn file_and_defaults_apply() {
         let snap = build(&file(), "datei").unwrap();
         assert!(!snap.bots_enabled);
-        assert_eq!(snap.registry.list().len(), 3);
+        assert_eq!(snap.registry.list().len(), 4);
         let empty = build(&json!({}), "standard").unwrap();
         assert!(empty.bots_enabled);
     }

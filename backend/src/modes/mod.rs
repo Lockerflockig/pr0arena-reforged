@@ -5,6 +5,7 @@
 
 pub mod chaos;
 pub mod classic;
+pub mod draft;
 pub mod supertrumpf;
 
 use std::collections::BTreeMap;
@@ -15,7 +16,8 @@ use crate::engine::{GameMode, ModeInfo, SetupError};
 type Builder = fn(&serde_json::Value) -> Result<Arc<dyn GameMode>, SetupError>;
 
 /// Alle bekannten Modi, in Anzeigereihenfolge.
-const MODES: &[(&str, Builder)] = &[("classic", classic::build), ("supertrumpf", supertrumpf::build), ("chaos", chaos::build)];
+const MODES: &[(&str, Builder)] =
+    &[("classic", classic::build), ("supertrumpf", supertrumpf::build), ("chaos", chaos::build), ("draft", draft::build)];
 
 /// Die aktivierten Modi mit ihrer Konfiguration.
 pub struct Registry {
@@ -66,6 +68,7 @@ pub fn defaults() -> serde_json::Value {
         "classic": with_enabled(serde_json::to_value(classic::ClassicConfig::default()).expect("serialisierbar")),
         "supertrumpf": with_enabled(serde_json::to_value(supertrumpf::SupertrumpfConfig::default()).expect("serialisierbar")),
         "chaos": with_enabled(serde_json::to_value(chaos::ChaosConfig::default()).expect("serialisierbar")),
+        "draft": with_enabled(serde_json::to_value(draft::DraftConfig::default()).expect("serialisierbar")),
     })
 }
 

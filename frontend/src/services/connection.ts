@@ -16,6 +16,7 @@ import { t, tMaybe } from '../i18n'
 import { useReportStore } from '../stores/report'
 import { useProfileStore } from '../stores/profile'
 import { useCardBackStore } from '../stores/cardbacks'
+import { useDraftStore } from '../stores/draft'
 
 const SESSION_KEY = 'pr0arena.session'
 const MAX_BACKOFF_MS = 15_000
@@ -206,6 +207,8 @@ function handle(msg: ServerMsg) {
       lobby.queuedMode = null
       lobby.startingGame = false
       useDeckStore().busy = false
+      // Läuft noch ein Draft, schickt der Server den Stand gleich danach neu
+      useDraftStore().clear()
       // Alten Spiel-/Zuschauerstand verwerfen, wenn der Server dieses Spiel nicht mehr kennt
       // (Ergebnis-Anzeige eines beendeten Spiels bleibt stehen).
       if (game.current && game.current.game_id !== msg.game_id && !game.view?.outcome) game.clear()
@@ -233,7 +236,16 @@ function handle(msg: ServerMsg) {
     case 'game':
       lobby.queuedMode = null
       lobby.startingGame = false
+      useDraftStore().clear()
       game.apply(msg)
+      break
+    case 'draft':
+      lobby.queuedMode = null
+      lobby.startingGame = false
+      useDraftStore().onDraft(msg.draft)
+      break
+    case 'draft_closed':
+      useDraftStore().clear(msg.id)
       break
     case 'emote':
       game.onEmote(msg)
@@ -321,6 +333,7 @@ function handle(msg: ServerMsg) {
       useDeckStore().busy = false
       useProfileStore().busy = false
       useProfileStore().avatarBusy = false
+      useDraftStore().busy = false
       useProfileStore().pendingExport = null
       session.notify(serverText(msg), 'error')
       break

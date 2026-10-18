@@ -271,6 +271,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 const hint = computed(() => {
   const v = view.value
   if (v.outcome) return ''
+  if (v.phase === 'duel') return main.value?.kind === 'defend' || game.isSpectator ? t('game.duel') : t('game.duelWaiting')
   if (game.isSpectator) {
     if (v.phase === 'mulligan') return t('game.startHand')
     const seat = v.phase === 'defend' ? (v.turn === 0 ? 1 : 0) : v.turn
@@ -288,6 +289,16 @@ const hint = computed(() => {
   return v.phase === 'mulligan' ? t('game.waitingOpponent') : t('game.opponentTurn')
 })
 const yourMove = computed(() => !!main.value && !view.value.outcome)
+
+// ---------- Draft: Teilspiel entschieden → kurze Meldung ----------
+const seriesResults = computed(() => ((extra.value.series as { results?: number[] } | undefined)?.results ?? []).length)
+watch(seriesResults, (n, before) => {
+  const results = (extra.value.series as { results: number[] } | undefined)?.results
+  if (!results || n <= before || view.value.outcome) return
+  const winner = results[n - 1]!
+  const mine = winner === game.me && !game.isSpectator
+  session.notify(mine ? t('game.seriesYouWon', { n }) : t('game.seriesGameWon', { name: playerName(players.value[winner]!), n }))
+})
 
 /** Spielende (Test-Animationen): Niederlage = „Systemausfall“ auf dem Brett, Sieg = Effekt im Ergebnis-Overlay */
 const endClass = computed(() => {
@@ -398,8 +409,11 @@ const endClass = computed(() => {
 
         <!-- Kontern -->
         <button v-if="main?.kind === 'defend' && pickedCard" class="primary" @click="defend">
-          {{ t('game.counter') }}
-          <span class="num">{{ defendValue }}</span>
+          <template v-if="view.phase === 'duel'">{{ t('game.duelPick') }}</template>
+          <template v-else>
+            {{ t('game.counter') }}
+            <span class="num">{{ defendValue }}</span>
+          </template>
         </button>
 
         <!-- Supertrumpf -->
