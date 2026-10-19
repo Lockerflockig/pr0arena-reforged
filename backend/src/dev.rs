@@ -1809,7 +1809,7 @@ fn schema() -> Value {
             bool_("sets.u6heroes", "U6 Heroes"),
             bool_("sets.unbreakable_bonds", "Unbreakable Bonds"),
         ]},
-        { "title": "Übergänge & Animationen", "hint": "Warp zwischen Lobby, Spiel und Turnierkarte (Funktion „Übergänge Lobby ↔ Spiel“ muss an sein). Sounds: Assets → Soundeffekte „Warp rein“/„Warp raus“. Kampf: dezent = Karte kommt dazu, der höhere Wert pulsiert; Duell = zusätzlich Zusammenstoß, die unterlegene Karte zerbricht. Spieler können Effekte in ihren Einstellungen abschalten. Gilt sofort.", "fields": [
+        { "title": "Übergänge & Animationen", "hint": "Warp zwischen Lobby, Spiel und Turnierkarte (Funktion „Übergänge Lobby ↔ Spiel“ muss an sein). Sounds: Assets → Soundeffekte „Warp rein“/„Warp raus“. Kampf: dezent = Karte kommt dazu, der höhere Wert pulsiert; Duell = zusätzlich Zusammenstoß, die unterlegene Karte zerbricht. Kampf-Sound: Assets → Soundeffekte „Runde aufgelöst“; entscheidet der Kampf das Spiel, spielt stattdessen Sieg/Niederlage. Spieler können Effekte in ihren Einstellungen abschalten. Gilt sofort.", "fields": [
             int("ui.warp_ms", "Dauer des Warps (ms)", 300, 5000),
             int("ui.tournament_map_seconds", "Turnierkarte vor einem Match (Sekunden)", 1, 30),
             choice("ui.battle_animation", "Kampf-Animation", &json!([["clash", "Duell auf dem Tisch"], ["subtle", "dezent"], ["off", "aus"]])),
@@ -1901,24 +1901,27 @@ fn schema() -> Value {
     sections(groups)
 }
 
+/// Gruppe → Reiter, in dieser Reihenfolge. Jeder Gruppentitel aus `schema()` muss hier stehen (Test).
+const SECTION_ORDER: &[(&str, &str)] = &[
+    ("Allgemein", "general"),
+    ("Funktionen", "general"),
+    ("Übergänge & Animationen", "general"),
+    ("Rundentimer", "general"),
+    ("Decks", "general"),
+    ("Kartensets", "general"),
+    ("Classic", "modes"),
+    ("Supertrumpf", "modes"),
+    ("Adventure", "modes"),
+    ("Draft-Spiel", "modes"),
+    ("Draft-Runde", "modes"),
+    ("Draft-Bewertung", "modes"),
+    ("Turniere", "tournaments"),
+];
+
 /// Gruppen den Bereichen des Formulars zuordnen (Reiter im Dev-Panel) und danach sortieren:
 /// Allgemein, Spielmodi, Turniere. Der Turnier-Bereich hängt nicht an einem Spielmodus.
 fn sections(groups: Value) -> Value {
-    const ORDER: &[(&str, &str)] = &[
-        ("Allgemein", "general"),
-        ("Funktionen", "general"),
-        ("Übergänge", "general"),
-        ("Rundentimer", "general"),
-        ("Decks", "general"),
-        ("Kartensets", "general"),
-        ("Classic", "modes"),
-        ("Supertrumpf", "modes"),
-        ("Adventure", "modes"),
-        ("Draft-Spiel", "modes"),
-        ("Draft-Runde", "modes"),
-        ("Draft-Bewertung", "modes"),
-        ("Turniere", "tournaments"),
-    ];
+    const ORDER: &[(&str, &str)] = SECTION_ORDER;
     let mut list: Vec<Value> = groups.as_array().cloned().unwrap_or_default();
     let rank = |g: &Value| ORDER.iter().position(|(t, _)| g["title"] == *t).unwrap_or(ORDER.len());
     list.sort_by_key(rank);
@@ -1950,5 +1953,13 @@ mod tests {
         let after = json!({ "sfx": { "win": "sieg-abc123.mp3" }, "background": { "file": "bg-abc123.png", "dim": 0.5 } });
         let lines = manifest_lines(&before, &after);
         assert_eq!(lines, ["Soundeffekt „Sieg“: neuer Sound (sieg-abc123.mp3)", "Hintergrund: neues Bild"]);
+    }
+
+    #[test]
+    fn every_settings_group_has_a_place() {
+        for g in schema().as_array().unwrap() {
+            let title = g["title"].as_str().unwrap();
+            assert!(SECTION_ORDER.iter().any(|(t, _)| *t == title), "Gruppe „{title}“ fehlt in SECTION_ORDER");
+        }
     }
 }
