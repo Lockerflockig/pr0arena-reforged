@@ -112,6 +112,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(avatars)
         .route("/live/patchnotes.json", get(live_patchnotes))
         .route("/live/card-layouts.json", get(live_card_layouts))
+        .route("/live/login.json", get(live_login))
         .route("/api/export/matchresults", get(export_matchresults))
         .with_state(app)
 }
@@ -155,6 +156,12 @@ async fn export_matchresults(
 /// Im Dev-Panel veröffentlichte Patchnotes (die Lobby ergänzt sie um die eingebauten)
 async fn live_patchnotes(State(app): State<Arc<App>>) -> Response {
     ([(header::CACHE_CONTROL, "no-cache")], Json(app.hub.patchnotes.get())).into_response()
+}
+
+/// Für die Login-Seite (vor der Anmeldung): Registrieren und Anmelden erlaubt?
+async fn live_login(State(app): State<Arc<App>>) -> Response {
+    let body = serde_json::json!({ "signups": app.hub.feature("signups"), "logins": app.hub.feature("logins") });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
 
 /// Im Dev-Panel aufgezogene Wertfelder (das Frontend prüft sie vor den eingebauten)

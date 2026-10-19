@@ -20,8 +20,17 @@ use crate::user_error::UserError;
 
 /// Funktionen, die für alle Spieler an- und abgeschaltet werden können (Standard: an).
 /// Ausgewertet im Frontend; die Beschriftungen stehen im Dev-Panel.
-pub const FEATURES: &[&str] =
-    &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview", crate::boosters::FEATURE];
+pub const FEATURES: &[&str] = &[
+    "leaderboard",
+    "patchnotes",
+    "stat_overlay",
+    "screen_transitions",
+    "end_effects",
+    "touch_preview",
+    "signups",
+    "logins",
+    crate::boosters::FEATURE,
+];
 /// Funktionen, die neu und deshalb zunächst aus sind
 const FEATURES_OFF: &[&str] = &[crate::boosters::FEATURE];
 

@@ -20,7 +20,20 @@ const profile = useProfileStore()
 // Neu geöffnet (z.B. nach dem Abmelden): „Anmelden“ – nur nach einem Fehler beim Erstellen bleibt der Reiter
 onMounted(() => {
   if (!session.loginError) mode.value = 'login'
+  void loadSwitches()
 })
+
+/** Schalter aus dem Dev-Panel: Registrieren und Anmelden erlaubt? (unbekannt = erlaubt) */
+const switches = ref({ signups: true, logins: true })
+async function loadSwitches() {
+  try {
+    const res = await fetch('/live/login.json', { cache: 'no-store' })
+    if (res.ok) switches.value = { ...switches.value, ...((await res.json()) as Partial<typeof switches.value>) }
+  } catch {
+    // Server nicht erreichbar – die Anmeldung meldet das dann selbst
+  }
+  if (!switches.value.signups) mode.value = 'login'
+}
 const replaced = computed(() => session.status === 'replaced')
 const reload = () => window.location.reload()
 
@@ -51,8 +64,9 @@ function submit() {
       </template>
       <template v-else>
         <p v-if="session.loginError" class="error" role="alert">{{ session.loginError }}</p>
-        <form v-if="ownLogin" class="form" @submit.prevent="submit">
-          <div class="tabs" role="tablist">
+        <p v-if="!switches.logins" class="notice" role="status">{{ t('login.loginsOff') }}</p>
+        <form v-if="ownLogin && switches.logins" class="form" @submit.prevent="submit">
+          <div v-if="switches.signups" class="tabs" role="tablist">
             <button type="button" role="tab" class="chip" :class="{ on: mode === 'login' }" :aria-selected="mode === 'login'" @click="mode = 'login'">
               {{ t('login.login') }}
             </button>
@@ -82,7 +96,8 @@ function submit() {
           <p v-if="mode === 'register'" class="muted small">{{ t('login.registerHint', { min: MIN_PASSWORD }) }}</p>
           <button class="primary" :disabled="!canSend">{{ mode === 'register' ? t('login.create') : t('login.login') }}</button>
         </form>
-        <template v-if="loginUrl">
+        <p v-if="ownLogin && switches.logins && !switches.signups" class="muted small">{{ t('login.signupsOff') }}</p>
+        <template v-if="loginUrl && switches.logins">
           <p v-if="ownLogin" class="muted small">{{ t('login.or') }}</p>
           <a class="button" :class="{ primary: !ownLogin }" :href="loginUrl">{{ t('login.viaPr0data') }}</a>
         </template>
@@ -131,6 +146,11 @@ h1 {
 }
 .error {
   color: var(--bad);
+}
+.notice {
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
 }
 .form {
   display: flex;

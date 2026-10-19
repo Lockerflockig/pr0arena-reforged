@@ -1929,6 +1929,8 @@ fn schema() -> Value {
             bool_("features.screen_transitions", "Übergänge Lobby ↔ Spiel (Warp)"),
             bool_("features.end_effects", "Effekte am Spielende"),
             bool_("features.touch_preview", "Handy: Kartenvorschau beim Halten"),
+            bool_("features.signups", "Registrierung neuer Konten (Name + Passwort)"),
+            bool_("features.logins", "Anmeldung (Name + Passwort und pr0data; wer schon angemeldet ist, bleibt es)"),
             bool_("features.boosters", "Booster-Packs im Shop (aus = für Spieler unsichtbar, gezogene Karten nicht in der Sammlung)"),
         ]},
         { "title": "Kartensets", "hint": "aus = Karten können nicht ins Deck; Decks mit solchen Karten können nicht spielen (Hinweis in der Lobby). Die KI lässt sie weg.", "fields": [

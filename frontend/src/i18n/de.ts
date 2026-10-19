@@ -30,6 +30,8 @@ export default {
     loadingAssets: 'Lade...',
   },
   login: {
+    loginsOff: 'Anmelden ist gerade nicht möglich – bitte später nochmal versuchen.',
+    signupsOff: 'Neue Konten können gerade nicht angelegt werden.',
     replaced: 'Du spielst gerade in einem anderen Tab oder auf einem anderen Gerät.',
     continueHere: 'Hier weiterspielen',
     login: 'Anmelden',
@@ -497,6 +499,8 @@ export default {
     reply: 'Antwort:',
   },
   server: {
+    signups_off: 'Neue Konten können gerade nicht angelegt werden',
+    logins_off: 'Anmelden ist gerade nicht möglich – bitte später nochmal versuchen',
     too_busy: 'Gerade sehr viele Anmeldungen – bitte gleich nochmal versuchen',
     tournament_needs_deck: 'Für dieses Turnier brauchst du ein Deck – erst eins wählen',
     in_tournament: 'Du bist in einem Turnier – erst verlassen oder warten, bis es vorbei ist',

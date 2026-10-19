@@ -31,6 +31,8 @@ const en: Messages = {
     loadingAssets: 'Loading...',
   },
   login: {
+    loginsOff: 'Logging in is not possible right now – please try again later.',
+    signupsOff: 'New accounts cannot be created right now.',
     replaced: "You're playing in another tab or on another device.",
     continueHere: 'Continue here',
     login: 'Log in',
@@ -497,6 +499,8 @@ const en: Messages = {
     reply: 'Reply:',
   },
   server: {
+    signups_off: 'New accounts cannot be created right now',
+    logins_off: 'Logging in is not possible right now – please try again later',
     too_busy: 'Lots of logins right now – please try again in a moment',
     tournament_needs_deck: 'This tournament needs a deck – pick one first',
     in_tournament: "You're in a tournament – leave it first or wait until it's over",

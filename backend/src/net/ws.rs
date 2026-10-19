@@ -175,6 +175,17 @@ async fn own_login(app: &App, name: String, password: String, register: bool, ip
 
 /// Erste Nachricht muss `authenticate`, `login`, `register` oder `resume` sein.
 async fn authenticate(app: &App, msg: ClientMsg, ip: Option<String>) -> Result<(UserInfo, String), UserError> {
+    // Schalter im Dev-Panel; laufende Sitzungen (`resume`) bleiben
+    let logins_off = || UserError::new("logins_off", "Anmelden ist gerade nicht möglich – bitte später nochmal versuchen");
+    match &msg {
+        ClientMsg::Register { .. } if !app.hub.feature("signups") => {
+            return Err(UserError::new("signups_off", "Neue Konten können gerade nicht angelegt werden"));
+        }
+        ClientMsg::Register { .. } | ClientMsg::Login { .. } | ClientMsg::Authenticate { .. } if !app.hub.feature("logins") => {
+            return Err(logins_off());
+        }
+        _ => {}
+    }
     match msg {
         ClientMsg::Authenticate { token, .. } => {
             let claims = app.jwt.validate(&token).map_err(|e| {

@@ -1236,3 +1236,29 @@ async fn boosters_buy_open_collect_and_vanish_when_switched_off() {
     a.send(json!({ "type": "get_pulls" })).await;
     assert_eq!(a.expect("error").await["code"], "feature_off");
 }
+
+#[tokio::test]
+async fn signups_and_logins_can_be_switched_off_running_sessions_stay() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.cards_dir = Some("gibt-es-nicht".into()); // eigene Konten an
+    let (addr, data) = start_with(cfg).await;
+    let hub = data.hub.get().unwrap().clone();
+    // Konto anlegen, solange alles an ist
+    let mut c = Client::connect(addr, json!({ "type": "register", "name": "schalter", "password": "geheim-123" })).await;
+    let session = c.expect("session").await["session"].clone();
+
+    hub.settings.set_overrides(json!({ "features": { "signups": false } })).unwrap();
+    let mut c = Client::connect(addr, json!({ "type": "register", "name": "neuling", "password": "geheim-123" })).await;
+    assert_eq!(c.expect("error").await["code"], "signups_off");
+    let mut c = Client::connect(addr, json!({ "type": "login", "name": "schalter", "password": "geheim-123" })).await;
+    c.expect("session").await;
+
+    hub.settings.set_overrides(json!({ "features": { "logins": false } })).unwrap();
+    let mut c = Client::connect(addr, json!({ "type": "login", "name": "schalter", "password": "geheim-123" })).await;
+    assert_eq!(c.expect("error").await["code"], "logins_off");
+    let mut c = Client::connect(addr, json!({ "type": "authenticate", "token": jwt(1, "Anna") })).await;
+    assert_eq!(c.expect("error").await["code"], "logins_off");
+    // wer eine Sitzung hat, kommt weiter rein
+    let mut c = Client::connect(addr, json!({ "type": "resume", "session": session })).await;
+    c.expect("session").await;
+}

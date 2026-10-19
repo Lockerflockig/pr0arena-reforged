@@ -532,6 +532,11 @@ impl Hub {
         Ok(cards)
     }
 
+    /// Funktion an? Unbekannte gelten als an (wie im Frontend)
+    pub fn feature(&self, name: &str) -> bool {
+        self.settings.get().features.get(name).copied().unwrap_or(true)
+    }
+
     pub fn boosters_on(&self) -> bool {
         self.settings.get().features.get(crate::boosters::FEATURE).copied().unwrap_or(false)
     }

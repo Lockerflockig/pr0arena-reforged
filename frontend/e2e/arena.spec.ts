@@ -1577,3 +1577,31 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
     await request.put(settings, { headers: admin, data: before })
   }
 })
+
+test('Dev-Panel-Schalter: ohne Registrierung kein „Konto erstellen“, ohne Anmeldung nur ein Hinweis', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const settings = 'http://localhost:18080/dev/api/settings'
+  const before = (await (await request.get(settings, { headers: admin })).json()).layers.overrides
+  const set = async (features: Record<string, boolean>) =>
+    expect((await request.put(settings, { headers: admin, data: { ...before, features: { ...before.features, ...features } } })).status()).toBe(200)
+  try {
+    await set({ signups: false })
+    await page.goto('http://localhost:15173/')
+    await expect(page.getByRole('tab', { name: 'Anmelden' })).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: 'Konto erstellen' })).toHaveCount(0)
+    await expect(page.getByText('Neue Konten können gerade nicht angelegt werden.')).toBeVisible()
+    await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible()
+
+    await set({ logins: false })
+    await page.reload()
+    await expect(page.getByText('Anmelden ist gerade nicht möglich')).toBeVisible()
+    await expect(page.getByLabel('Passwort', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /pr0data/ })).toHaveCount(0)
+  } finally {
+    await request.put(settings, { headers: admin, data: before })
+  }
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Konto erstellen' })).toBeVisible()
+})
