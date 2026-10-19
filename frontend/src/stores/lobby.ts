@@ -1,14 +1,17 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { GameSummary, LeaderboardEntry, MatchResult, QueueEntry, TournamentView } from '../protocol'
+import type { GameSummary, LeaderboardEntry, MatchResult, QueueEntry, TournamentRecord, TournamentView } from '../protocol'
 
 export const useLobbyStore = defineStore('lobby', () => {
   const queue = ref<QueueEntry[]>([])
   const games = ref<GameSummary[]>([])
   /** Playlist mit Nennung der Künstler offen */
   const playlistOpen = ref(false)
-  /** Draft-Turniere (offen, laufend, gerade beendet) */
+  /** Turniere (offen, laufend, gerade beendet), neueste zuerst */
   const tournaments = ref<TournamentView[]>([])
+  /** Beendete Turniere; `null` = nicht geladen */
+  const tournamentHistory = ref<TournamentRecord[] | null>(null)
+  const tournamentHistoryOpen = ref(false)
   /** Modus, in dessen Warteschlange man steht */
   const queuedMode = ref<string | null>(null)
   /** Spiel gegen KI angefragt, wird gerade geladen */
@@ -20,5 +23,5 @@ export const useLobbyStore = defineStore('lobby', () => {
   /** Dieses Deck beim Öffnen des Editors laden (Hinweis „Deck bearbeiten“ in der Lobby) */
   const editDeckId = ref<number | null>(null)
 
-  return { queue, games, tournaments, playlistOpen, queuedMode, startingGame, history, leaderboard, page, editDeckId }
+  return { queue, games, tournaments, tournamentHistory, tournamentHistoryOpen, playlistOpen, queuedMode, startingGame, history, leaderboard, page, editDeckId }
 })

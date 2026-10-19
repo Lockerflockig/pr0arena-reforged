@@ -19,4 +19,8 @@ own_decks: boolean, rounds: Array<Array<MatchView>>,
 /**
  * Topf bei der aktuellen Spielerzahl
  */
-pot: number, best_of_two: number, best_of_rounds: number, best_of_final: number, };
+pot: number, best_of_two: number, best_of_rounds: number, best_of_final: number, 
+/**
+ * Unix-Sekunden; neueste zuerst in der Lobby
+ */
+opened_at: number, };

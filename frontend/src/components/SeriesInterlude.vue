@@ -2,6 +2,7 @@
 // Draft „Best of“: Zwischenbild nach jedem Teilspiel – Sieg/Niederlage, Punkte, Runden, Stand der Serie.
 // Schließt nach ein paar Sekunden oder per Klick; mit Animationen als Warp ins nächste Spiel.
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import type { Seat } from '../protocol'
 import { useGameStore, type BattleEvent } from '../stores/game'
 import DecidingRound from './DecidingRound.vue'
 import { useSettingsStore } from '../stores/settings'
@@ -95,7 +96,7 @@ const name = (seat: number) => (game.players ? playerName(game.players[seat]!) :
         {{ t('interlude.rounds', { n: shown.g.rounds }) }}<template v-if="shown.g.duel"> · {{ t('interlude.duel') }}</template>
       </div>
 
-      <DecidingRound v-if="shown.battle" :battle="shown.battle" />
+      <DecidingRound v-if="shown.battle" :battle="shown.battle" :game-winner="shown.g.winner as Seat" />
 
       <div class="series">
         <div v-for="seat in [me, other]" :key="seat" class="side">

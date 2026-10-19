@@ -7,6 +7,8 @@ import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { askConfirm } from '../utils/confirm'
 import TournamentBracket from './TournamentBracket.vue'
+import TournamentHistory from './TournamentHistory.vue'
+import { deckSource, tournamentFormat as format } from '../utils/tournament'
 import { modeName as modeLabel } from '../modes'
 import { t } from '../i18n'
 
@@ -35,10 +37,15 @@ function addBot() {
 function removeBot(id: number) {
   send({ type: 'tournament_remove_bot', id })
 }
-function format(x: TournamentView): string {
-  if (x.max_players === 2) return t('tournament.bestOf', { n: x.best_of_two })
-  if (x.best_of_rounds === x.best_of_final) return t('tournament.ko', { n: x.best_of_rounds })
-  return t('tournament.koFinal', { n: x.best_of_rounds, f: x.best_of_final })
+/** Laufende und offene (neueste zuerst), dazu nur das zuletzt beendete; ältere stehen im Verlauf */
+const shown = computed(() => {
+  const ended = lobby.tournaments.find((x) => !active(x.status))
+  return [...lobby.tournaments.filter((x) => active(x.status)), ...(ended ? [ended] : [])]
+})
+function openHistory() {
+  lobby.tournamentHistory = null
+  lobby.tournamentHistoryOpen = true
+  send({ type: 'get_tournament_history' })
 }
 
 function create() {
@@ -64,11 +71,14 @@ function watch(gameId: string) {
   <section class="panel tournaments">
     <div class="head">
       <div class="label">{{ t('tournament.title') }}</div>
-      <button v-if="draftOn" class="ghost" :disabled="!canCreate" @click="create">{{ t('tournament.create') }}</button>
+      <div class="head-actions">
+        <button class="ghost" @click="openHistory">{{ t('tournament.history') }}</button>
+        <button v-if="draftOn" class="ghost" :disabled="!canCreate" @click="create">{{ t('tournament.create') }}</button>
+      </div>
     </div>
-    <p v-if="!lobby.tournaments.length" class="muted small">{{ t('tournament.none') }}</p>
+    <p v-if="!shown.length" class="muted small">{{ t('tournament.none') }}</p>
 
-    <article v-for="x in lobby.tournaments" :key="x.id" class="tournament" :class="x.status">
+    <article v-for="x in shown" :key="x.id" class="tournament" :class="x.status">
       <header>
         <div>
           <strong>{{ x.name }}</strong>
@@ -76,13 +86,11 @@ function watch(gameId: string) {
         </div>
         <div class="facts">
           <span class="fact mode">{{ modeName(x.rules) }}</span>
+          <span class="fact">{{ deckSource(x) }}</span>
           <span class="fact">{{ format(x) }}</span>
           <span class="fact pot">{{ t('tournament.pot', { n: x.pot }) }}</span>
         </div>
-        <div class="muted small">
-          {{ t('tournament.players', { n: x.players.length, max: x.max_players }) }} ·
-          {{ x.own_decks ? t('tournament.ownDecks') : x.draft_once ? t('tournament.draftOnce') : t('tournament.draftPerMatch') }}
-        </div>
+        <div class="muted small">{{ t('tournament.players', { n: x.players.length, max: x.max_players }) }}</div>
       </header>
 
       <ul class="players">
@@ -131,6 +139,7 @@ function watch(gameId: string) {
 
       <TournamentBracket v-if="x.rounds.length" :tournament="x" :me="me" :can-watch="!isMember(x)" @watch="watch" />
     </article>
+    <TournamentHistory />
   </section>
 </template>
 
@@ -145,6 +154,10 @@ function watch(gameId: string) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+.head-actions {
+  display: flex;
+  gap: 4px;
 }
 .tournament {
   border: 1px solid var(--line);

@@ -164,6 +164,8 @@ pub enum ClientMsg {
     },
     /// Eigene Meldungen mit Status und Antwort → `my_reports`
     GetMyReports,
+    /// Beendete Turniere → `tournament_history`
+    GetTournamentHistory,
     /// Problem melden (Fehler, Spieler, Sonstiges) → `report_received`
     Report {
         category: TicketCategory,
@@ -374,6 +376,9 @@ pub enum ServerMsg {
     /// Eigene Meldungen, neueste zuerst (Antwort auf `get_my_reports`)
     MyReports {
         reports: Vec<PlayerTicket>,
+    },
+    TournamentHistory {
+        tournaments: Vec<crate::tournament::TournamentRecord>,
     },
     /// Kartenrückseiten (Antwort auf `get_card_backs`, `buy_card_back`, `set_deck_card_back`)
     CardBacks {

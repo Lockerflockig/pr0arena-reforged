@@ -501,6 +501,16 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("prefs_save_failed", "Einstellungen konnten nicht gespeichert werden"))
             }
         },
+        ClientMsg::GetTournamentHistory => match hub.results.tournament_history(30) {
+            Ok(tournaments) => {
+                out.send(ServerMsg::TournamentHistory { tournaments });
+                Ok(())
+            }
+            Err(e) => {
+                tracing::warn!("Turnierverlauf nicht lesbar: {e}");
+                Err(UserError::new("tournament_history_failed", "Der Turnierverlauf konnte nicht geladen werden"))
+            }
+        },
         ClientMsg::GetMyReports => match hub.tickets.by_user(user.id, 50) {
             Ok(reports) => {
                 out.send(ServerMsg::MyReports { reports });

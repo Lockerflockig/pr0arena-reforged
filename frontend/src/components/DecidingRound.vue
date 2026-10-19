@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Letzte Runde eines Spiels: Siegkarte gegen die unterlegene Karte, mit Eigenschaft und Werten.
+// Letzte Runde eines Spiels mit Eigenschaft und Werten. „Siegkarte“ nur, wenn der Spielsieger diese Runde
+// gewonnen hat (bei Rundenlimit oder leeren Decks kann die letzte Runde an den Verlierer gehen).
 import { computed } from 'vue'
 import type { Seat } from '../protocol'
 import type { BattleEvent } from '../stores/game'
@@ -8,7 +9,7 @@ import { playerName } from '../utils/players'
 import GameCard from './GameCard.vue'
 import { t } from '../i18n'
 
-const props = defineProps<{ battle: BattleEvent }>()
+const props = defineProps<{ battle: BattleEvent; gameWinner: Seat | null }>()
 const game = useGameStore()
 
 /** Sieger links; ohne Sieger: eigene Karte links */
@@ -16,12 +17,13 @@ const order = computed<[Seat, Seat]>(() => {
   const first = props.battle.winner ?? game.me
   return [first, first === 0 ? 1 : 0]
 })
+const decisive = computed(() => props.battle.winner !== null && props.battle.winner === props.gameWinner)
 const name = (s: Seat) => (game.players ? playerName(game.players[s]!) : '')
 </script>
 
 <template>
   <div class="deciding">
-    <div class="label">{{ battle.winner === null ? t('result.lastRound') : t('result.winningCard') }} · {{ battle.stat }}</div>
+    <div class="label">{{ decisive ? t('result.winningCard') : t('result.lastRound') }} · {{ battle.stat }}</div>
     <div class="duel">
       <div v-for="(s, i) in order" :key="s" class="side" :class="{ win: i === 0 && battle.winner !== null }">
         <GameCard :card="battle.cards[s]" small />
@@ -53,6 +55,8 @@ const name = (s: Seat) => (game.players ? playerName(game.players[s]!) : '')
   align-items: center;
   gap: 2px;
   width: 84px;
+  /* fester Wert: im Spiel setzt das Brett die Kartengrößen sehr groß */
+  --card-w-small: 84px;
   opacity: 0.55;
 }
 .side.win {

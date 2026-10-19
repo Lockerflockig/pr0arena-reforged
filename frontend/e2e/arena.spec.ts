@@ -1269,6 +1269,14 @@ test('Draft-Turnier mit KI-Plätzen: 4 Spieler, Turnierbaum mit Ergebnissen, Zwi
   await expect(card).toContainText('beendet', { timeout: 60_000 })
   await expect(card.locator('.round.last .score')).toHaveCount(2)
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'tournament-map-done.png'), fullPage: true })
+
+  // Verlauf: das beendete Turnier mit Platzierungen
+  await page.getByRole('button', { name: 'Verlauf' }).click()
+  const history = page.getByRole('dialog', { name: 'Turnierverlauf' })
+  const entry = history.locator('.entry', { hasText: name }).first()
+  await expect(entry).toBeVisible()
+  await expect(entry.locator('.ranking li')).toHaveCount(4)
+  await expect(entry).toContainText('KO · Best of 1, Finale Best of 3')
 })
 
 test('Musik: Nennung der Künstler in der Playlist und als Einblendung beim Titelstart', async ({ page, request }, info) => {
@@ -1365,7 +1373,7 @@ test('Turnier mit eigenen Decks und Adventure-Regeln: Deck beim Eröffnen, KI-Pl
     await page.getByRole('button', { name: 'Turnier eröffnen' }).click()
     const card = page.locator('.tournament', { hasText: 'Testspieler1' })
     await expect(card.locator('.fact.mode')).toHaveText('Adventure')
-    await expect(card).toContainText('eigene Decks')
+    await expect(card).toContainText('Eigene Decks')
     await expect(card.locator('.players li').first()).toContainText(deckName!.trim())
     for (let i = 0; i < 3; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
     await card.getByRole('button', { name: 'Turnier starten' }).click()

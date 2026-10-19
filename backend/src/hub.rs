@@ -1045,7 +1045,7 @@ impl Hub {
 
     fn tournaments_msg(st: &State) -> ServerMsg {
         let mut list: Vec<crate::tournament::TournamentView> = st.tournaments.values().map(|t| t.view.clone()).collect();
-        list.sort_by(|a, b| a.id.cmp(&b.id));
+        list.sort_by(|a, b| b.opened_at.cmp(&a.opened_at).then_with(|| a.id.cmp(&b.id)));
         ServerMsg::Tournaments { tournaments: list }
     }
 
@@ -1217,6 +1217,7 @@ impl Hub {
                     best_of_two: 1,
                     best_of_rounds: 1,
                     best_of_final: 1,
+                    opened_at: 0,
                 };
                 st.tournaments.insert(id, TournamentEntry { tx: Some(tx), view });
             }

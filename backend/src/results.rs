@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS match_results (
 CREATE INDEX IF NOT EXISTS mr_winner ON match_results (winner_id);
 CREATE INDEX IF NOT EXISTS mr_loser ON match_results (loser_id);
 CREATE INDEX IF NOT EXISTS mr_human ON match_results (human_id);
+CREATE TABLE IF NOT EXISTS tournament_results (
+    id           TEXT PRIMARY KEY,
+    finished_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now')),
+    payload      TEXT NOT NULL
+);
 ";
 
 pub struct ResultStore {
@@ -98,6 +103,28 @@ impl ResultStore {
         )?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, (r.get::<_, String>(1)?, r.get::<_, u32>(2)?))))?;
         rows.collect()
+    }
+
+    pub fn insert_tournament(&self, t: &crate::tournament::TournamentView) -> rusqlite::Result<()> {
+        let payload = serde_json::to_string(t).expect("TournamentView serialisierbar");
+        self.lock().execute("INSERT OR REPLACE INTO tournament_results (id, payload) VALUES (?1, ?2)", params![t.id, payload])?;
+        Ok(())
+    }
+
+    /// Beendete Turniere, neueste zuerst
+    pub fn tournament_history(&self, limit: usize) -> rusqlite::Result<Vec<crate::tournament::TournamentRecord>> {
+        let db = self.lock();
+        let mut stmt = db.prepare("SELECT finished_at, payload FROM tournament_results ORDER BY finished_at DESC, rowid DESC LIMIT ?1")?;
+        let rows = stmt.query_map(params![limit as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (finished_at, payload) = row?;
+            match serde_json::from_str(&payload) {
+                Ok(tournament) => out.push(crate::tournament::TournamentRecord { finished_at, tournament }),
+                Err(e) => tracing::warn!("Turnier im Verlauf nicht lesbar: {e}"),
+            }
+        }
+        Ok(out)
     }
 
     /// Alle Ergebnisse, älteste zuerst (Bestenliste, KI-Deckwahl)

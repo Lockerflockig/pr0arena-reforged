@@ -200,7 +200,7 @@ function leave() {
         </li>
       </ol>
 
-      <DecidingRound v-if="deciding" :battle="deciding" class="deciding-round" />
+      <DecidingRound v-if="deciding" :battle="deciding" :game-winner="outcome?.winner ?? null" class="deciding-round" />
 
       <ul v-if="highlights.length" class="highlights">
         <li v-for="h in highlights" :key="h">{{ h }}</li>

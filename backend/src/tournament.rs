@@ -269,7 +269,7 @@ pub fn simulate(mode: &dyn crate::engine::GameMode, decks: [Vec<crate::engine::C
 
 // ==================== Ansicht für die Lobby ====================
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 pub enum TournamentStatus {
     Open,
@@ -279,7 +279,7 @@ pub enum TournamentStatus {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize, ts_rs::TS)]
 pub struct TournamentPlayer {
     pub user_id: i64,
     pub name: String,
@@ -298,7 +298,7 @@ pub struct TournamentPlayer {
     pub prize: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize, ts_rs::TS)]
 pub struct MatchView {
     /// Index in `players`
     pub players: [Option<u32>; 2],
@@ -311,7 +311,7 @@ pub struct MatchView {
     pub live: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize, ts_rs::TS)]
 pub struct TournamentView {
     pub id: String,
     pub name: String,
@@ -333,6 +333,16 @@ pub struct TournamentView {
     pub best_of_two: u32,
     pub best_of_rounds: u32,
     pub best_of_final: u32,
+    /// Unix-Sekunden; neueste zuerst in der Lobby
+    pub opened_at: u64,
+}
+
+/// Beendetes Turnier im Verlauf
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct TournamentRecord {
+    pub finished_at: String,
+    pub tournament: TournamentView,
 }
 
 // ==================== Turnier-Task ====================
@@ -421,6 +431,7 @@ pub struct Tournament {
     bracket: Option<Bracket>,
     next_bot: i64,
     created: Instant,
+    opened_at: u64,
     /// wann ein beendetes Turnier aus der Liste verschwindet
     closes_at: Option<Instant>,
     hub: Arc<Hub>,
@@ -467,6 +478,7 @@ impl Tournament {
             bracket: None,
             next_bot: 0,
             created: Instant::now(),
+            opened_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
             closes_at: None,
             hub,
             tx: tx.clone(),
@@ -885,6 +897,9 @@ impl Tournament {
             self.hub.tournament_released(&self.id, p.user_id);
         }
         tracing::info!("Turnier {} beendet: Sieger {}", self.id, self.players[places[0].0].name);
+        if let Err(e) = self.hub.results.insert_tournament(&self.view()) {
+            tracing::warn!("Turnier {} nicht im Verlauf gespeichert: {e}", self.id);
+        }
     }
 
     fn cancel(&mut self) {
@@ -953,6 +968,7 @@ impl Tournament {
             best_of_two: self.s.best_of_two,
             best_of_rounds: self.s.best_of_rounds,
             best_of_final: self.s.best_of_final,
+            opened_at: self.opened_at,
         }
     }
 

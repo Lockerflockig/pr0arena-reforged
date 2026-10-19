@@ -18,6 +18,7 @@ import type { PlayerPrefs } from "./PlayerPrefs";
 import type { PlayerTicket } from "./PlayerTicket";
 import type { QueueEntry } from "./QueueEntry";
 import type { Seat } from "./Seat";
+import type { TournamentRecord } from "./TournamentRecord";
 import type { TournamentView } from "./TournamentView";
 import type { UiSettings } from "./UiSettings";
 import type { UserError } from "./UserError";
@@ -76,7 +77,7 @@ rank?: number, coins: number, } | { "type": "avatar_changed", avatar: string, } 
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */
-disabled_sets: Array<string>, } | { "type": "report_received", id: number, } | { "type": "my_reports", reports: Array<PlayerTicket>, } | { "type": "card_backs", backs: Array<CardBackView>, coins: number, coin_rules: CoinRules, 
+disabled_sets: Array<string>, } | { "type": "report_received", id: number, } | { "type": "my_reports", reports: Array<PlayerTicket>, } | { "type": "tournament_history", tournaments: Array<TournamentRecord>, } | { "type": "card_backs", backs: Array<CardBackView>, coins: number, coin_rules: CoinRules, 
 /**
  * Eigene Wahl je Deck (Deck-ID → Rückseiten-ID)
  */
