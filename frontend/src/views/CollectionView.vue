@@ -59,6 +59,12 @@ const tier = (p: PullView) => (p.rarity >= 6 ? 3 : p.rarity >= 4 ? 2 : p.rarity 
 
 type Filter = 'all' | 'new' | 'upgrade'
 const filter = ref<Filter>('all')
+/** Darübergefahren: nicht mehr „neu“ (der Server merkt sich das beim Verlassen der Seite für alle) */
+const looked = ref(new Set<number>())
+const isNew = (p: PullView) => p.new && !looked.value.has(p.card.id)
+function look(p: PullView) {
+  if (p.new && !looked.value.has(p.card.id)) looked.value = new Set([...looked.value, p.card.id])
+}
 const canUpgrade = (p: PullView) => !!p.upgrade && p.count >= p.upgrade.cost
 /** „Alle aufwerten“ lohnt sich: irgendwo mehr Kopien als Kosten (eine bleibt) */
 const autoPossible = computed(() => (store.pulls ?? []).some((p) => p.upgrade && p.count - 1 >= p.upgrade.cost))
@@ -157,12 +163,12 @@ async function autoUpgrade() {
       <section v-for="s in sections" :key="s.set">
         <h3>{{ s.title }} <span class="muted">· {{ s.cards.length }}</span></h3>
         <div class="grid">
-          <div v-for="p in s.cards" :key="p.card.id" class="tile" :class="[`tier-${tier(p)}`, { fresh: p.new }]">
-            <div class="pick">
+          <div v-for="p in s.cards" :key="p.card.id" class="tile" :class="[`tier-${tier(p)}`, { fresh: isNew(p) }]">
+            <div class="pick" @mouseenter="look(p)" @focusin="look(p)">
               <img :src="p.card.image_url" :alt="p.card.name" loading="lazy" />
               <StatOverlay :card="p.card" />
               <span v-if="p.count > 1" class="count">×{{ p.count }}</span>
-              <span v-if="p.new" class="badge-new">{{ t('boosters.new') }}</span>
+              <span v-if="isNew(p)" class="badge-new">{{ t('boosters.new') }}</span>
             </div>
             <div class="tile-name">{{ p.card.name }}</div>
             <div class="rarity" :class="`tier-${tier(p)}`">{{ rarityName(p.version) }}</div>
@@ -256,6 +262,8 @@ section h3 {
   border: 2px solid transparent;
   border-radius: var(--card-radius, 8px);
   overflow: hidden;
+  /* vergrößert deckend, auch solange das Bild lädt */
+  background: var(--bg);
 }
 .pick img {
   width: 100%;
@@ -324,6 +332,28 @@ section h3 {
   font-size: 0.75rem;
   padding: 3px 6px;
   text-align: left;
+}
+/* Hover-Zoom wie im Deck-Editor (nur mit Maus): Karte wächst nach oben und liegt vorn */
+@media (hover: hover) and (pointer: fine) {
+  .tile {
+    position: relative;
+    z-index: 1;
+    transition: z-index 220ms linear;
+  }
+  .tile .pick {
+    transform-origin: 50% 100%;
+    transition:
+      transform 220ms var(--ease),
+      box-shadow 220ms var(--ease);
+  }
+  .tile:has(.pick:hover) {
+    z-index: 30;
+    transition: z-index 0s;
+  }
+  .tile .pick:hover {
+    transform: scale(1.6);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .tile.fresh .pick {

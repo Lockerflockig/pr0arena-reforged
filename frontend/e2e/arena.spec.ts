@@ -1556,7 +1556,15 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
     await expect(collection).toContainText('170 Karten')
     await expect(collection.locator('.tile').first()).toBeVisible()
     await expect(collection.locator('.tile.fresh').first()).toBeVisible()
-    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'collection.png'), fullPage: true })
+    // Darüberfahren nimmt „neu“ weg (und zoomt wie im Deck-Editor)
+    const freshBefore = await collection.locator('.tile.fresh').count()
+    await collection.locator('.tile.fresh .pick').first().hover()
+    await expect(collection.locator('.tile.fresh')).toHaveCount(freshBefore - 1)
+    if (process.env.SHOT_DIR) {
+      await page.waitForTimeout(300)
+      await page.screenshot({ path: join(process.env.SHOT_DIR, 'collection-hover.png') })
+      await page.screenshot({ path: join(process.env.SHOT_DIR, 'collection.png'), fullPage: true })
+    }
     await collection.getByRole('button', { name: 'Alle aufwerten' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Alle aufwerten' }).click()
     await expect(page.getByText(/^Aufgewertet: /)).toBeVisible()

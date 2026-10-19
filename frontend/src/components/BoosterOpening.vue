@@ -55,6 +55,16 @@ const summary = computed(() => {
     (a, b) => b.c.rarity - a.c.rarity || setOrder(a.c.card.set) - setOrder(b.c.card.set) || a.c.card.name.localeCompare(b.c.card.name),
   )
 })
+/** Darübergefahren: Karte nicht mehr als „neu“ markieren */
+const looked = ref(new Set<number>())
+function look(id: number) {
+  if (!looked.value.has(id)) looked.value = new Set([...looked.value, id])
+}
+watch(
+  () => result.value?.key,
+  () => (looked.value = new Set()),
+)
+
 const totals = computed(() => {
   const all = result.value?.packs.flat() ?? []
   return { packs: result.value?.packs.length ?? 0, cards: all.length, fresh: summary.value.filter((e) => e.isNew).length }
@@ -88,7 +98,13 @@ function openNext() {
       <!-- ein Pack -->
       <template v-if="single">
         <ul class="row">
-          <li v-for="(c, i) in cards" :key="i" class="slot" :class="[`tier-${tier(c)}`, { flipped: revealed.has(i) }]">
+          <li
+            v-for="(c, i) in cards"
+            :key="i"
+            class="slot"
+            :class="[`tier-${tier(c)}`, { flipped: revealed.has(i) }]"
+            @mouseenter="revealed.has(i) && look(c.card.id)"
+          >
             <span class="glow">
             <button
               class="flip"
@@ -106,7 +122,7 @@ function openNext() {
             <div class="caption" :class="{ shown: revealed.has(i) }">
               <span class="cname">{{ c.card.name }}</span>
               <span class="rarity" :class="`tier-${tier(c)}`">{{ rarityName(c.version) }}</span>
-              <span v-if="c.new" class="fresh">{{ t('boosters.new') }}</span>
+              <span v-if="c.new && !looked.has(c.card.id)" class="fresh">{{ t('boosters.new') }}</span>
             </div>
           </li>
         </ul>
@@ -129,11 +145,11 @@ function openNext() {
         </p>
         <div class="grid">
           <div v-for="e in summary" :key="e.c.card.id" class="tile" :class="`tier-${tier(e.c)}`">
-            <div class="pick">
+            <div class="pick" @mouseenter="look(e.c.card.id)">
               <img :src="e.c.card.image_url" :alt="e.c.card.name" loading="lazy" />
               <StatOverlay :card="e.c.card" />
               <span v-if="e.count > 1" class="count">×{{ e.count }}</span>
-              <span v-if="e.isNew" class="fresh">{{ t('boosters.new') }}</span>
+              <span v-if="e.isNew && !looked.has(e.c.card.id)" class="fresh">{{ t('boosters.new') }}</span>
             </div>
             <div class="tile-name">
               {{ e.c.card.name }} <span class="rarity" :class="`tier-${tier(e.c)}`">({{ rarityName(e.c.version) }})</span>
@@ -351,6 +367,8 @@ function openNext() {
   border: 2px solid transparent;
   border-radius: var(--card-radius, 8px);
   overflow: hidden;
+  /* vergrößert deckend, auch solange das Bild lädt */
+  background: var(--bg);
 }
 .tile.tier-1 .pick {
   border-color: rgba(94, 231, 255, 0.6);
@@ -384,6 +402,28 @@ function openNext() {
 }
 .tile-name {
   font-size: 0.8rem;
+}
+/* Hover-Zoom wie im Deck-Editor (nur mit Maus): Karte wächst nach oben und liegt vorn */
+@media (hover: hover) and (pointer: fine) {
+  .tile {
+    position: relative;
+    z-index: 1;
+    transition: z-index 220ms linear;
+  }
+  .tile .pick {
+    transform-origin: 50% 100%;
+    transition:
+      transform 220ms var(--ease),
+      box-shadow 220ms var(--ease);
+  }
+  .tile:has(.pick:hover) {
+    z-index: 30;
+    transition: z-index 0s;
+  }
+  .tile .pick:hover {
+    transform: scale(1.6);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .flip {
