@@ -210,10 +210,18 @@ tr.own-rating input { border-color: var(--accent); }
 .subtabs button { display: inline-flex; align-items: center; gap: 6px; }
 .subtabs button.on { border-color: var(--accent); color: var(--accent); }
 
-/* Booster-Packs: Gewichte je Seltenheit mit Anteil */
-.booster-weights label {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 0.8rem;
-}
+/* Booster-Packs: eingeklappte Zeile je Pack, Felder im gleichmäßigen Raster */
+.booster > summary { cursor: pointer; padding: 8px 12px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.booster[open] > summary { border-bottom: 1px solid var(--line); }
+.booster > summary .id { margin-left: auto; font-size: 11px; }
+.booster .tag { font-size: 11px; padding: 0 6px; border: 1px solid var(--line); color: var(--muted); }
+.booster .tag.on { border-color: var(--accent); color: var(--accent); }
+.booster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; padding: 10px 12px; }
+.booster-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.booster-grid input:not([type=checkbox]), .booster-grid select { width: 100% !important; box-sizing: border-box; }
+.booster-grid input[type=checkbox] { align-self: flex-start; }
+.booster-sets { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 2px 12px; align-items: center; font-size: 12px; color: var(--muted); }
+.booster-sets label { display: flex; gap: 4px; align-items: center; }
+.booster-extra { padding: 0 12px 4px; }
+.booster-extra > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
+#boosterNote, [data-shop="boosters"] > h3 { padding: 0 12px; }

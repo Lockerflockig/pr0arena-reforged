@@ -225,18 +225,19 @@
   </section>
 
   <section id="cardbacks">
-    <p class="note">
+    <div id="shopSections" class="subtabs" role="tablist"></div>
+    <p class="note" data-shop="catalog">
       Bilder unter „Assets“ hochladen (Rückseite 2:3, Hintergrund quer, Emote quadratisch; WebP/PNG/GIF/AVIF), dann hier „Neuer Artikel“ oder in „Assets“ → Rückseite/Hintergrund/Emote. Emotes mit „Standard“ hat jeder.
     </p>
-    <div class="group">
+    <div class="group" data-shop="rules">
       <h2>Dunkle Materie</h2>
       <div id="coinRules" class="newacc"></div>
     </div>
-    <div class="group">
+    <div class="group" data-shop="rules">
       <h2>Emotes im Spiel <span class="muted">– so viele Plätze hat jeder in der Auswahl (im Profil belegt)</span></h2>
       <div id="emoteSlots" class="newacc"></div>
     </div>
-    <div class="group">
+    <div class="group" data-shop="catalog">
       <h2>Katalog <span class="muted">– Ausblenden behält den Besitz</span></h2>
       <div id="shopCategories" class="newacc">
         <button data-kind="card_back" class="on">Kartenrückseiten</button>
@@ -247,16 +248,16 @@
       </div>
       <div id="cbCatalog"></div>
     </div>
-    <div class="group">
+    <div class="group" data-shop="boosters">
       <h2>Booster-Packs <span class="muted">– Seltenheit = Kartenversion; Gewichte relativ, die letzte Karte mindestens „letzte ab“</span></h2>
       <div id="boosterNote" class="note"></div>
       <h3>Aufwerten <span class="muted">– so viele Kopien ergeben eine der nächsten Version derselben Karte („Alle aufwerten“ behält je Version eine)</span></h3>
-      <div id="boosterUpgrade" class="newacc booster-weights"></div>
+      <div id="boosterUpgrade"></div>
       <h3>Packs</h3>
       <div class="newacc"><span class="spacer"></span><button id="boosterNew" class="primary">Neues Pack</button></div>
       <div id="boosterList"></div>
     </div>
-    <div class="group">
+    <div class="group" data-shop="players">
       <h2>Spieler</h2>
       <div class="newacc">
         <input id="cbUser" type="number" min="1" placeholder="User-ID">

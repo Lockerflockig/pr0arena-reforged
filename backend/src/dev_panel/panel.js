@@ -1649,6 +1649,7 @@ async function newShopItem(image = null, kind = null) {
   if (image) {
     // aus „Assets“: zum Shop wechseln und Katalog laden
     showTab('cardbacks', false)
+    showShopSection('catalog')
     await loadCardBacks()
     shopCategory = kind
   }
@@ -1671,6 +1672,35 @@ async function loadCardBacks() {
   }
   loadBoosters()
 }
+
+// Unterreiter des Shops; gewählter bleibt im Browser gemerkt
+const SHOP_SECTIONS = [['catalog', 'Katalog'], ['boosters', 'Booster'], ['rules', 'Regeln'], ['players', 'Spieler']]
+let shopSection = (() => {
+  try {
+    return localStorage.getItem('devShopSection') || 'catalog'
+  } catch {
+    return 'catalog'
+  }
+})()
+
+function showShopSection(id) {
+  shopSection = id
+  try {
+    localStorage.setItem('devShopSection', id)
+  } catch {
+    // ohne Speicher: nur für diese Sitzung
+  }
+  document.querySelectorAll('#cardbacks [data-shop]').forEach((g) => (g.hidden = g.dataset.shop !== id))
+  document.getElementById('shopSections').replaceChildren(
+    ...SHOP_SECTIONS.map(([key, label]) => {
+      const b = el('button', { className: key === id ? 'on' : '', textContent: label, role: 'tab' })
+      b.setAttribute('aria-selected', String(key === id))
+      b.addEventListener('click', () => showShopSection(key))
+      return b
+    }),
+  )
+}
+showShopSection(shopSection)
 
 // Booster-Packs
 let bData = null
@@ -1766,16 +1796,32 @@ function boosterRow(def, isNew = false) {
   }
   weights.forEach((i) => i.addEventListener('input', updateShares))
   updateShares()
-  return el('div', { className: 'group booster' },
-    el('div', { className: 'newacc' },
-      ...(isNew ? [newId] : [el('span', { className: 'mono muted', textContent: def.id })]),
-      name, labeled('Bild', image), labeled('Preis', price), labeled('Karten', cards), labeled('letzte ab', lastMin),
-      labeled('aktiv', active), labeled('Reihenfolge', order), save, del),
-    el('div', { className: 'newacc' }, el('span', { className: 'muted', textContent: 'Sets (keins = alle):' }),
-      ...sets.map((b) => labeled(b.dataset.set, b))),
-    el('div', { className: 'newacc booster-weights' },
-      ...weights.map((i, k) => el('label', {}, RARITY_NAMES[i.dataset.rarity] || i.dataset.rarity, i, share[k]))),
+  // Gewichte: die Seltenheiten der Packs vorn, seltene Sonderversionen eingeklappt (offen, wenn eine ein Gewicht hat)
+  const cell = (i) => el('label', {}, RARITY_NAMES[i.dataset.rarity] || i.dataset.rarity, i, share[weights.indexOf(i)])
+  const main = weights.filter((i) => bData.chain.includes(i.dataset.rarity))
+  const extra = weights.filter((i) => !bData.chain.includes(i.dataset.rarity))
+  const extraBox = el('details', { className: 'booster-extra' },
+    el('summary', { textContent: 'weitere Versionen (Gold, Artwork Holo, animiert …)' }),
+    el('div', { className: 'booster-grid' }, ...extra.map(cell)))
+  extraBox.open = extra.some((i) => Number(i.value) > 0)
+  // eingeklappt: eine Zeile mit dem Wichtigsten
+  const box = el('details', { className: 'group booster' },
+    el('summary', {},
+      el('strong', { textContent: def.name || 'Neues Pack' }),
+      el('span', { className: 'muted', textContent: def.price + ' Dunkle Materie · ' + def.cards + ' Karten · ' + (def.sets.length ? def.sets.join(', ') : 'alle Sets') }),
+      el('span', { className: 'tag' + (def.active ? ' on' : ''), textContent: def.active ? 'aktiv' : 'aus' }),
+      el('span', { className: 'mono muted id', textContent: def.id })),
+    el('div', { className: 'booster-grid' },
+      ...(isNew ? [labeled('ID', newId)] : []),
+      labeled('Name', name), labeled('Bild', image), labeled('Preis', price), labeled('Karten pro Pack', cards),
+      labeled('letzte Karte ab', lastMin), labeled('Reihenfolge', order), labeled('aktiv', active)),
+    el('div', { className: 'booster-sets' }, el('span', { textContent: 'Sets (keins = alle):' }), ...sets.map((b) => labeled(b.dataset.set, b))),
+    el('div', { className: 'booster-grid' }, ...main.map(cell)),
+    extraBox,
+    el('div', { className: 'newacc' }, save, del),
   )
+  box.open = isNew
+  return box
 }
 
 /** Kopien je Aufwertungsschritt (von → nach) */
@@ -1796,8 +1842,9 @@ function renderUpgradeRules() {
     }
   }, 'primary')
   document.getElementById('boosterUpgrade').replaceChildren(
-    ...inputs.map((i, k) => el('label', {}, (RARITY_NAMES[chain[k]] || chain[k]) + ' → ' + (RARITY_NAMES[chain[k + 1]] || chain[k + 1]), i)),
-    save,
+    el('div', { className: 'booster-grid' },
+      ...inputs.map((i, k) => el('label', {}, (RARITY_NAMES[chain[k]] || chain[k]) + ' → ' + (RARITY_NAMES[chain[k + 1]] || chain[k + 1]), i))),
+    el('div', { className: 'newacc' }, save),
   )
 }
 
@@ -1831,6 +1878,7 @@ function statLabel(key) {
 }
 
 async function loadCardBackPlayer() {
+  showShopSection('players')
   const id = Number(document.getElementById('cbUser').value)
   if (!id) return notify('Bitte eine User-ID eingeben', true)
   const box = document.getElementById('cbPlayer')
