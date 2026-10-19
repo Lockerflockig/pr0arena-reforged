@@ -66,6 +66,27 @@ describe('Spielstand', () => {
     expect(g.endSfx).toBe('win')
   })
 
+  it('Kampf-Sound am Ende der Animation; entscheidet der Kampf das Spiel, nur der Sieg-/Niederlagen-Sound', () => {
+    vi.useFakeTimers()
+    try {
+      const g = useGameStore()
+      g.apply(msg(1))
+      vi.mocked(playSfx).mockClear()
+      g.apply(msg(2, [battle]))
+      expect(playSfx).not.toHaveBeenCalledWith('battle')
+      vi.advanceTimersByTime(2000)
+      expect(playSfx).toHaveBeenCalledWith('battle')
+
+      vi.mocked(playSfx).mockClear()
+      g.apply(msg(3, [battle, { kind: 'game_over', outcome: { winner: 1, reason: 'score_reached' } }]))
+      vi.advanceTimersByTime(2000)
+      expect(playSfx).not.toHaveBeenCalledWith('battle')
+      expect(playSfx).toHaveBeenCalledWith('loss')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('verwirft ältere Versionen desselben Spiels', () => {
     const g = useGameStore()
     g.apply(msg(3))

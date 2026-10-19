@@ -111,6 +111,9 @@ export const useGameStore = defineStore('game', () => {
   const opp = computed<Seat>(() => (me.value === 0 ? 1 : 0))
   const isSpectator = computed(() => !!view.value && view.value.you === null)
 
+  /** Abgeschlossene Teilspiele einer Serie */
+  const seriesGames = (m: GameMsg | null) => (m?.view.extra as { series?: { games?: unknown[] } } | undefined)?.series?.games?.length ?? 0
+
   function apply(msg: GameMsg) {
     const prev = current.value
     const sameGame = prev?.game_id === msg.game_id
@@ -133,6 +136,8 @@ export const useGameStore = defineStore('game', () => {
     current.value = msg
 
     const you = msg.view.you
+    // Entscheidet der Kampf ein (Teil-)Spiel, ersetzt dessen Sieg-/Niederlagen-Sound den Kampf-Sound
+    const decides = you !== null && (msg.events.some((e) => e.kind === 'game_over') || (sameGame && seriesGames(msg) > seriesGames(prev)))
     for (const ev of msg.events) {
       switch (ev.kind) {
         case 'battle':
@@ -141,7 +146,7 @@ export const useGameStore = defineStore('game', () => {
           roundAbilities = [[], []]
           battleSeq.value++
           startBattleAnim(lastBattle.value)
-          playBattleSound()
+          if (!decides) playBattleSound()
           break
         case 'ability_used': {
           const ability = ev.ability
