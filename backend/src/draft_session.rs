@@ -185,14 +185,14 @@ pub fn make_offers(rated: &[RatedCard], s: &SessionSettings, rng: &mut impl Rng)
 #[derive(Debug, Clone)]
 pub enum DraftSeat {
     Human { user_id: i64, name: String, avatar: String },
-    Bot,
+    Bot { name: String },
 }
 
 impl DraftSeat {
     fn user_id(&self) -> Option<i64> {
         match self {
             DraftSeat::Human { user_id, .. } => Some(*user_id),
-            DraftSeat::Bot => None,
+            DraftSeat::Bot { .. } => None,
         }
     }
 }
@@ -292,7 +292,10 @@ impl Session {
                     Some(DraftCmd::Leave { user_id }) if self.leave_ends => return DraftEnd::Left(user_id),
                     Some(DraftCmd::Leave { user_id }) => {
                         if let Some(i) = self.seats.iter().position(|s| s.user_id() == Some(user_id)) {
-                            self.seats[i] = DraftSeat::Bot;
+                            let name = match &self.seats[i] {
+                                DraftSeat::Human { name, .. } | DraftSeat::Bot { name } => name.clone(),
+                            };
+                            self.seats[i] = DraftSeat::Bot { name };
                             if let Some(hub) = &self.hub {
                                 hub.draft_left(user_id, &self.id);
                             }
@@ -327,7 +330,7 @@ impl Session {
         self.deadline = Instant::now() + self.s.pick_time;
         // KI wählt sofort: meist die beste, manchmal die zweitbeste (nicht ganz vorhersehbar)
         for (i, seat) in self.seats.iter().enumerate() {
-            if matches!(seat, DraftSeat::Bot) {
+            if matches!(seat, DraftSeat::Bot { .. }) {
                 let n = self.offers[self.round].len();
                 let pick = if n > 1 && rand::thread_rng().gen_bool(0.2) { 1 } else { 0 };
                 self.chosen[i] = Some(pick);
@@ -403,7 +406,7 @@ impl Session {
                     DraftSeat::Human { name, avatar, .. } => {
                         DraftPlayerInfo { name: name.clone(), avatar: avatar.clone(), bot: false, done: c.is_some() }
                     }
-                    DraftSeat::Bot => DraftPlayerInfo { name: "KI".into(), avatar: String::new(), bot: true, done: c.is_some() },
+                    DraftSeat::Bot { name } => DraftPlayerInfo { name: name.clone(), avatar: String::new(), bot: true, done: c.is_some() },
                 })
                 .collect(),
             opponents: if self.s.show_opponent_picks {
@@ -414,7 +417,7 @@ impl Session {
                     .map(|(j, s)| DraftPicks {
                         name: match s {
                             DraftSeat::Human { name, .. } => name.clone(),
-                            DraftSeat::Bot => "KI".into(),
+                            DraftSeat::Bot { name } => name.clone(),
                         },
                         picks: self.picks[j].clone(),
                     })
@@ -539,7 +542,7 @@ mod tests {
         let session = Session::new(
             "t".into(),
             "Test".into(),
-            vec![DraftSeat::Human { user_id: 1, name: "A".into(), avatar: String::new() }, DraftSeat::Bot],
+            vec![DraftSeat::Human { user_id: 1, name: "A".into(), avatar: String::new() }, DraftSeat::Bot { name: "B".into() }],
             offers.clone(),
             s,
         );
@@ -559,7 +562,13 @@ mod tests {
     #[tokio::test]
     async fn only_bots_finish_immediately() {
         let offers = make_offers(&rated(40, 5), &settings(), &mut StdRng::seed_from_u64(6)).unwrap();
-        let session = Session::new("t".into(), "Test".into(), vec![DraftSeat::Bot, DraftSeat::Bot], offers, settings());
+        let session = Session::new(
+            "t".into(),
+            "Test".into(),
+            vec![DraftSeat::Bot { name: "A".into() }, DraftSeat::Bot { name: "B".into() }],
+            offers,
+            settings(),
+        );
         let (_tx, rx) = mpsc::unbounded_channel();
         let end = tokio::time::timeout(Duration::from_secs(1), session.run(rx)).await.expect("ohne Wartezeit");
         let DraftEnd::Done(decks) = end else { panic!("fertig") };

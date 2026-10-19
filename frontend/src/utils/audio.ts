@@ -472,7 +472,7 @@ const fadingOut = new Set<HTMLAudioElement>()
 
 function fadeOutAndStop(a: HTMLAudioElement, ms: number) {
   // im Hintergrund-Tab läuft requestAnimationFrame nicht – sonst liefe der alte Titel endlos weiter
-  if (a.paused || getVolume(a) <= 0 || document.hidden) {
+  if (ms <= 0 || a.paused || getVolume(a) <= 0 || document.hidden) {
     a.pause()
     return
   }
@@ -644,12 +644,21 @@ export function nextTrack() {
   return advance()
 }
 
+/** Ausblenden des alten Titels bei Auswahl in der Playlist; der neue startet erst danach */
+const PICK_FADE_OUT_MS = 500
+let pickTimer: ReturnType<typeof setTimeout> | null = null
+
 /** Titel aus der Playlist-Ansicht wählen; nur in der Playlist, die gerade läuft */
 export function playTrack(list: MusicTrack, i: number) {
   if (!playlists || playing !== list || !playlists[list][i] || musicVolume <= 0) return
   failures = 0
   index = i
-  playIndex(playlists[list])
+  if (pickTimer) clearTimeout(pickTimer)
+  if (music) fadeOutAndStop(music, PICK_FADE_OUT_MS)
+  pickTimer = setTimeout(() => {
+    pickTimer = null
+    if (playlists && playing === list) playIndex(playlists[list], 0, true)
+  }, PICK_FADE_OUT_MS)
 }
 
 /** Zuordnung aus dem Dev-Panel übernehmen. Neue Effekte gelten sofort, neue Musik blendet über. */

@@ -80,7 +80,9 @@ const deckTitle = computed(() => {
     </div>
 
     <div class="who">
-      <div class="name">{{ playerName(info) }}</div>
+      <div class="name">
+        {{ playerName(info) }}<span v-if="info.bot" class="bot-tag">{{ t('common.ai') }}</span>
+      </div>
       <div v-if="!info.connected" class="warn">
         {{ t('player.disconnected') }}<template v-if="left != null">{{ t('player.losesIn', { n: left }) }}</template>
       </div>
@@ -183,6 +185,15 @@ const deckTitle = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.bot-tag {
+  margin-left: 6px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
 }
 .meta {
   font-size: 0.78rem;

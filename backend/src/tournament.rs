@@ -410,9 +410,9 @@ struct Player {
 /// Platz in einem Match: Draft-Deck, eigenes Deck oder KI (bringt ein KI-Deck mit)
 #[derive(Debug, Clone)]
 pub enum MatchSeat {
-    Drafted { user_id: Option<i64>, deck: Vec<DraftCard> },
+    Drafted { user_id: Option<i64>, deck: Vec<DraftCard>, name: String },
     Own { user_id: i64, deck_id: i64 },
-    Bot,
+    Bot { name: String },
 }
 
 impl MatchSeat {
@@ -582,7 +582,7 @@ impl Tournament {
         self.players.push(Player {
             user_id: -self.next_bot,
             bot: true,
-            name: format!("KI {}", self.next_bot),
+            name: crate::bot_names::pick(&self.players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>()),
             avatar: String::new(),
             out: false,
             left: false,
@@ -657,10 +657,11 @@ impl Tournament {
         } else if self.s.draft_once {
             self.status = TournamentStatus::Draft;
             let players: Vec<Option<i64>> = (0..self.players.len()).map(|i| self.uid(i)).collect();
+            let names: Vec<String> = self.players.iter().map(|p| p.name.clone()).collect();
             let (hub, tx, id) = (self.hub.clone(), self.tx.clone(), self.id.clone());
             let title = format!("{} – Draft", self.name);
             tokio::spawn(async move {
-                let draft = tokio::spawn(async move { hub.run_draft(&format!("{id}-draft"), title, &players, false).await });
+                let draft = tokio::spawn(async move { hub.run_draft(&format!("{id}-draft"), title, &players, &names, false).await });
                 let _ = tx.send(TournamentCmd::DraftDone(draft.await.unwrap_or_else(|_| Err(crashed()))));
             });
         } else {
@@ -752,6 +753,7 @@ impl Tournament {
         m.started = true;
         m.game_id = Some(game_id.clone());
         let users = [self.uid(a), self.uid(c)];
+        let names = [self.players[a].name.clone(), self.players[c].name.clone()];
         if self.s.own_decks() {
             let seats = [self.own_seat(a), self.own_seat(c)];
             self.play_match(game_id, seats, best_of);
@@ -762,7 +764,7 @@ impl Tournament {
             let (hub, tx) = (self.hub.clone(), self.tx.clone());
             let title = format!("{} – Runde {}", self.name, round + 1);
             tokio::spawn(async move {
-                let draft = tokio::spawn(async move { hub.run_draft(&game_id, title, &users, true).await });
+                let draft = tokio::spawn(async move { hub.run_draft(&game_id, title, &users, &names, true).await });
                 let end = draft.await.unwrap_or_else(|_| Err(crashed()));
                 let _ = tx.send(TournamentCmd::MatchDraftDone { round, idx, end });
             });
@@ -772,12 +774,12 @@ impl Tournament {
     fn own_seat(&self, i: usize) -> MatchSeat {
         match (self.uid(i), &self.players[i].own_deck) {
             (Some(user_id), Some((deck_id, _))) => MatchSeat::Own { user_id, deck_id: *deck_id },
-            _ => MatchSeat::Bot,
+            _ => MatchSeat::Bot { name: self.players[i].name.clone() },
         }
     }
 
     fn drafted_seat(&self, i: usize, deck: Vec<DraftCard>) -> MatchSeat {
-        MatchSeat::Drafted { user_id: self.uid(i), deck }
+        MatchSeat::Drafted { user_id: self.uid(i), deck, name: self.players[i].name.clone() }
     }
 
     /// Match spielen: mit mindestens einem Menschen als echtes Spiel, KI gegen KI sofort ausgespielt

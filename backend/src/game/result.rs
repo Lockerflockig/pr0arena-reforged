@@ -89,11 +89,25 @@ mod tests {
 
     #[test]
     fn bot_result_marks_human() {
-        let bot = Participant::Bot { owner_id: 9, name: "b".into(), avatar: String::new(), deck_id: 90, deck_name: String::new() };
+        let bot = Participant::Bot {
+            owner_id: 9,
+            name: "b".into(),
+            avatar: String::new(),
+            deck_id: 90,
+            deck_name: String::new(),
+            display: "KI".into(),
+        };
         let r = build("classic", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
         assert_eq!((r.pvp_flag, r.human_id, r.loser_id), (0, Some(1), 9));
         assert_eq!(r.gamemode, "ai", "Classic gegen KI wie bisher");
-        let bot = Participant::Bot { owner_id: 9, name: "b".into(), avatar: String::new(), deck_id: 90, deck_name: String::new() };
+        let bot = Participant::Bot {
+            owner_id: 9,
+            name: "b".into(),
+            avatar: String::new(),
+            deck_id: 90,
+            deck_name: String::new(),
+            display: "KI".into(),
+        };
         let r = build("supertrumpf", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
         assert_eq!(r.gamemode, "supertrumpf_ai");
     }

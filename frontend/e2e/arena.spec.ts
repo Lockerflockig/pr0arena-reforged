@@ -1227,7 +1227,7 @@ test('Draft-Turnier mit KI-Plätzen: 4 Spieler, Turnierbaum mit Ergebnissen, Zwi
   const card = page.locator('.tournament', { hasText: name })
   for (let i = 0; i < 4; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
   await expect(card.locator('.players li')).toHaveCount(5)
-  await card.getByRole('button', { name: 'KI 4 entfernen' }).click()
+  await card.locator('.players li').last().locator('button.remove').click()
   await expect(card.locator('.players li')).toHaveCount(4)
   await expect(card.locator('.bot-tag')).toHaveCount(3)
   // KI zählt nicht für den Topf: 50 + 1 × 25

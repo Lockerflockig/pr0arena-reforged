@@ -162,11 +162,13 @@ enum Seat {
     },
     Bot {
         opponent_of: i64,
+        name: String,
     },
-    /// Deck aus einer Draft-Runde; `user_id: None` = KI
+    /// Deck aus einer Draft-Runde; `user_id: None` = KI namens `bot_name`
     Drafted {
         user_id: Option<i64>,
         cards: Vec<CardTemplate>,
+        bot_name: String,
     },
 }
 
@@ -412,7 +414,7 @@ impl Hub {
                 self.supervise_start(game_id.clone(), self.clone().run_draft_match(game_id, mode, timer, [Some(user_id), None]));
                 return Ok(());
             }
-            let seats = [Seat::Human { user_id, deck_id }, Seat::Bot { opponent_of: user_id }];
+            let seats = [Seat::Human { user_id, deck_id }, Seat::Bot { opponent_of: user_id, name: crate::bot_names::pick(&[]) }];
             self.supervise_start(game_id.clone(), self.clone().start_game(game_id, mode_id, mode, timer, seats));
             return Ok(());
         }
@@ -526,8 +528,8 @@ impl Hub {
     /// können sich seit dem Anmelden geändert haben). Beim KI-Deck werden Karten aus
     /// ausgeschalteten Sets herausgenommen – die KI kann ihr Deck nicht anpassen.
     async fn load_seat(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
-        if let Seat::Drafted { user_id, cards } = seat {
-            return self.drafted_seat(*user_id, cards.clone());
+        if let Seat::Drafted { user_id, cards, bot_name } = seat {
+            return self.drafted_seat(*user_id, cards.clone(), bot_name.clone());
         }
         let (who, mut cards) = self.load_seat_raw(seat).await?;
         self.cards.apply_templates(&mut cards);
@@ -557,8 +559,8 @@ impl Hub {
     async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         match *seat {
             Seat::Human { user_id, deck_id } => self.load_human(user_id, deck_id).await,
-            Seat::Drafted { user_id, ref cards } => self.drafted_seat(user_id, cards.clone()),
-            Seat::Bot { opponent_of } => {
+            Seat::Drafted { user_id, ref cards, ref bot_name } => self.drafted_seat(user_id, cards.clone(), bot_name.clone()),
+            Seat::Bot { opponent_of, ref name } => {
                 let d = match self.top_deck(opponent_of).await {
                     Some(d) => d,
                     None => match self.random_bot_deck(opponent_of).await {
@@ -573,6 +575,7 @@ impl Hub {
                         avatar: d.owner_avatar,
                         deck_id: d.deck_id,
                         deck_name: d.deck_name,
+                        display: name.clone(),
                     },
                     d.cards,
                 ))
@@ -1301,7 +1304,7 @@ impl Hub {
             .filter_map(|s| match s {
                 MatchSeat::Own { user_id, .. } => Some(*user_id),
                 MatchSeat::Drafted { user_id, .. } => *user_id,
-                MatchSeat::Bot => None,
+                MatchSeat::Bot { .. } => None,
             })
             .collect();
         {
@@ -1333,9 +1336,11 @@ impl Hub {
         // KI-Platz mit eigenem Deck spielt ein KI-Deck (wie gegen die KI aus der Lobby)
         let opponent = users.first().copied().unwrap_or(0);
         let seat = |s: MatchSeat| match s {
-            MatchSeat::Drafted { user_id, deck } => Seat::Drafted { user_id, cards: deck.iter().map(|c| c.template()).collect() },
+            MatchSeat::Drafted { user_id, deck, name } => {
+                Seat::Drafted { user_id, cards: deck.iter().map(|c| c.template()).collect(), bot_name: name }
+            }
             MatchSeat::Own { user_id, deck_id } => Seat::Human { user_id, deck_id },
-            MatchSeat::Bot => Seat::Bot { opponent_of: opponent },
+            MatchSeat::Bot { name } => Seat::Bot { opponent_of: opponent, name },
         };
         let [a, b] = seats;
         self.supervise_start(game_id.clone(), self.clone().start_game(game_id, rules, mode, timer, [seat(a), seat(b)]));
@@ -1368,10 +1373,16 @@ impl Hub {
     }
 
     /// Platz mit Draft-Deck (Mensch oder KI)
-    fn drafted_seat(&self, user_id: Option<i64>, cards: Vec<CardTemplate>) -> Result<(Participant, Vec<CardTemplate>), UserError> {
+    fn drafted_seat(
+        &self,
+        user_id: Option<i64>,
+        cards: Vec<CardTemplate>,
+        bot_name: String,
+    ) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         let deck_name = "Draft-Deck".to_string();
         let Some(user_id) = user_id else {
-            let who = Participant::Bot { owner_id: 0, name: "Arena".into(), avatar: String::new(), deck_id: 0, deck_name };
+            let who =
+                Participant::Bot { owner_id: 0, name: "Arena".into(), avatar: String::new(), deck_id: 0, deck_name, display: bot_name };
             return Ok((who, cards));
         };
         let info = self
@@ -1395,13 +1406,14 @@ impl Hub {
         Ok((offers, session))
     }
 
-    /// Draft-Runde starten; liefert das Ergebnis, sobald sie fertig ist. `players`: `None` = KI.
-    /// Die Spieler sind während der Runde im Draft eingetragen (`UserEntry::draft`).
+    /// Draft-Runde starten; liefert das Ergebnis, sobald sie fertig ist. `players`: `None` = KI,
+    /// die dann `names` am selben Platz trägt. Die Spieler sind während der Runde im Draft eingetragen.
     pub(crate) async fn run_draft(
         self: &Arc<Self>,
         id: &str,
         title: String,
         players: &[Option<i64>],
+        names: &[String],
         leave_ends: bool,
     ) -> Result<crate::draft_session::DraftEnd, UserError> {
         use crate::draft_session::{DraftSeat, Session};
@@ -1410,9 +1422,10 @@ impl Hub {
             let st = self.lock();
             players
                 .iter()
-                .map(|p| match p.and_then(|id| st.users.get(&id).map(|u| (id, u))) {
+                .enumerate()
+                .map(|(i, p)| match p.and_then(|id| st.users.get(&id).map(|u| (id, u))) {
                     Some((user_id, u)) => DraftSeat::Human { user_id, name: u.info.name.clone(), avatar: u.info.avatar.clone() },
-                    None => DraftSeat::Bot,
+                    None => DraftSeat::Bot { name: names.get(i).cloned().unwrap_or_else(|| crate::bot_names::pick(&[])) },
                 })
                 .collect()
         };
@@ -1464,9 +1477,15 @@ impl Hub {
             }
             hub.broadcast_lobby(&st);
         };
-        match self.run_draft(&game_id, title, &players, true).await {
+        let bot = crate::bot_names::pick(&[]);
+        let names = [bot.clone(), bot.clone()];
+        match self.run_draft(&game_id, title, &players, &names, true).await {
             Ok(DraftEnd::Done(decks)) => {
-                let seat = |i: usize| Seat::Drafted { user_id: players[i], cards: decks[i].iter().map(|c| c.template()).collect() };
+                let seat = |i: usize| Seat::Drafted {
+                    user_id: players[i],
+                    cards: decks[i].iter().map(|c| c.template()).collect(),
+                    bot_name: bot.clone(),
+                };
                 self.clone().start_game(game_id, DRAFT.to_string(), mode, timer, [seat(0), seat(1)]).await;
             }
             Ok(DraftEnd::Left(who)) => {

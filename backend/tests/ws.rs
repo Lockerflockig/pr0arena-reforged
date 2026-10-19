@@ -532,7 +532,7 @@ async fn session_survives_server_restart() {
 }
 
 #[tokio::test]
-async fn bot_is_shown_as_ki_with_deck_owner() {
+async fn bot_has_a_name_and_deck_owner() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     // ein anderer Spieler hat ein Deck (sonst spielt die KI ein Zufallsdeck aus bekannten Karten)
     let legacy = pr0_arena::deck_store::LegacyDeck { id: 990, name: "Botdeck".into(), card_ids: (10..22).map(|i| 9900 + i).collect() };
@@ -542,7 +542,9 @@ async fn bot_is_shown_as_ki_with_deck_owner() {
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
     let g = a.expect("game").await;
-    assert_eq!(g["players"][1]["name"], "KI");
+    let name = g["players"][1]["name"].as_str().unwrap();
+    assert!(!name.is_empty() && name != "Botbesitzer", "eigener KI-Name, nicht der Deck-Besitzer: {name}");
+    assert_eq!(g["players"][1]["bot"], true);
     assert_eq!(g["players"][1]["deck_owner"], "Botbesitzer");
 }
 

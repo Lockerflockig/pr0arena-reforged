@@ -34,8 +34,8 @@ pub enum Participant {
         /// Bild der gewählten Kartenrückseite (sehen Gegner und Zuschauer); `None` = Standard
         card_back: Option<String>,
     },
-    /// Bot spielt mit dem Deck eines anderen Users und tritt unter dessen Namen auf
-    Bot { owner_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String },
+    /// Bot spielt mit dem Deck eines anderen Users (`name` = Besitzer); angezeigt wird `display`
+    Bot { owner_id: i64, name: String, avatar: String, deck_id: i64, deck_name: String, display: String },
 }
 
 impl Participant {
@@ -78,8 +78,8 @@ impl Participant {
                 hides_hand: *hide_hand,
                 card_back: card_back.clone(),
             },
-            Participant::Bot { name, deck_name, .. } => PlayerInfo {
-                name: "KI".into(),
+            Participant::Bot { name, deck_name, display, .. } => PlayerInfo {
+                name: display.clone(),
                 avatar: String::new(),
                 bot: true,
                 deck_owner: Some(name.clone()),
