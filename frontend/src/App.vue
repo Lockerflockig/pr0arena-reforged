@@ -23,6 +23,7 @@ import PlaylistDialog from './components/PlaylistDialog.vue'
 import BoosterOpening from './components/BoosterOpening.vue'
 import NowPlaying from './components/NowPlaying.vue'
 import ProfileView from './views/ProfileView.vue'
+import CollectionView from './views/CollectionView.vue'
 import DraftView from './views/DraftView.vue'
 import TournamentMapView from './views/TournamentMapView.vue'
 import { useDraftStore } from './stores/draft'
@@ -68,6 +69,7 @@ const screen = computed(() => {
   if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return tournamentIntro.value ? 'tournament' : 'game'
   if (draft.state) return 'draft'
+  if (lobby.page === 'collection') return 'collection'
   return lobby.page === 'decks' ? 'decks' : lobby.page === 'profile' ? 'profile' : 'lobby'
 })
 
@@ -80,7 +82,7 @@ const background = computed(() => {
 
 watch(
   screen,
-  (s) => setMusic(s === 'game' || s === 'draft' || s === 'tournament' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' ? 'lobby' : null),
+  (s) => setMusic(s === 'game' || s === 'draft' || s === 'tournament' ? 'game' : s === 'lobby' || s === 'decks' || s === 'profile' || s === 'collection' ? 'lobby' : null),
   { immediate: true },
 )
 
@@ -164,6 +166,7 @@ onMounted(() => {
       <TournamentMapView v-else-if="shown === 'tournament'" :duration-ms="tournamentMapMs" />
       <DeckEditorView v-else-if="shown === 'decks'" />
       <ProfileView v-else-if="shown === 'profile'" />
+      <CollectionView v-else-if="shown === 'collection'" />
       <LobbyView v-else />
     </div>
 

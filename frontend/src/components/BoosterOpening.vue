@@ -376,10 +376,11 @@ function openNext() {
   padding: 0 6px;
   font-variant-numeric: tabular-nums;
 }
+/* unten links – oben stehen auf den Karten Name und Nummer */
 .pick .fresh {
   position: absolute;
   left: 4px;
-  top: 4px;
+  bottom: 4px;
 }
 .tile-name {
   font-size: 0.8rem;

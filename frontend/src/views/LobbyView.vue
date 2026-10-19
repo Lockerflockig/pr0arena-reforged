@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { send, logout, serverText } from '../services/connection'
+import { useBoosterStore } from '../stores/boosters'
 import { useLobbyStore } from '../stores/lobby'
 import { useSessionStore } from '../stores/session'
 import { playSfx } from '../utils/audio'
@@ -16,6 +17,7 @@ import { useReportStore } from '../stores/report'
 import { useCardBackStore } from '../stores/cardbacks'
 
 const session = useSessionStore()
+const boosters = useBoosterStore()
 const lobby = useLobbyStore()
 const report = useReportStore()
 const cardBacks = useCardBackStore()
@@ -142,6 +144,7 @@ function formatDate(s?: string) {
       <h1>pr0game <span class="accent">Arena</span></h1>
       <nav>
         <button class="ghost" :disabled="busy" @click="lobby.page = 'decks'">{{ t('lobby.decks') }}</button>
+        <button v-if="boosters.enabled" class="ghost" :disabled="busy" @click="lobby.page = 'collection'">{{ t('collection.title') }}</button>
         <button class="ghost" @click="openHistory">{{ t('lobby.history') }}</button>
         <button v-if="session.feature('leaderboard')" class="ghost" @click="openLeaderboard">{{ t('lobby.leaderboard') }}</button>
         <button class="ghost" :title="t('music.open')" @click="lobby.playlistOpen = true">♪ {{ t('music.button') }}</button>

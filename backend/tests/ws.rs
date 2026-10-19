@@ -1214,10 +1214,25 @@ async fn boosters_buy_open_collect_and_vanish_when_switched_off() {
     a.send(json!({ "type": "get_collection" })).await;
     assert!(pulled(&a.expect("collection").await) > 0);
 
+    // Seite „Sammlung“: zehn gezogene Karten, alle neu; nach dem Ansehen nicht mehr
+    a.send(json!({ "type": "get_pulls" })).await;
+    let pulls = a.expect("pulls").await;
+    let cards = pulls["cards"].as_array().unwrap();
+    assert_eq!(cards.iter().map(|c| c["count"].as_u64().unwrap()).sum::<u64>(), 10);
+    assert!(cards.iter().all(|c| c["new"] == true));
+    a.send(json!({ "type": "mark_pulls_seen" })).await;
+    a.send(json!({ "type": "auto_upgrade" })).await;
+    a.expect("upgraded").await;
+    let pulls = a.expect("pulls").await;
+    let cards = pulls["cards"].as_array().unwrap();
+    assert!(cards.iter().all(|c| c["count"].as_u64().unwrap() >= 1), "von jeder Version bleibt eine");
+
     // Funktion aus: keine Spur – nichts in der Sammlung, Anfragen abgelehnt
     hub.settings.set_overrides(json!({ "features": { "boosters": false } })).unwrap();
     a.send(json!({ "type": "get_collection" })).await;
     assert_eq!(pulled(&a.expect("collection").await), 0);
     a.send(json!({ "type": "get_boosters" })).await;
+    assert_eq!(a.expect("error").await["code"], "feature_off");
+    a.send(json!({ "type": "get_pulls" })).await;
     assert_eq!(a.expect("error").await["code"], "feature_off");
 }

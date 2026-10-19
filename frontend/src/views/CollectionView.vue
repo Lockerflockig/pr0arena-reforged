@@ -1,0 +1,275 @@
+<script setup lang="ts">
+// Sammlung (Funktion `boosters`): gezogene Karten mit Anzahl, neue hervorgehoben, Aufwerten einzeln oder alles.
+// „Neu“ bleibt während des Besuchs stehen und gilt beim Verlassen als gesehen.
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import type { PullView } from '../protocol'
+import { send } from '../services/connection'
+import { useBoosterStore } from '../stores/boosters'
+import { useLobbyStore } from '../stores/lobby'
+import { setLabel, setOrder } from '../sets'
+import StatOverlay from '../components/StatOverlay.vue'
+import { askConfirm } from '../utils/confirm'
+import { useBackButton } from '../utils/backButton'
+import { t, tp, tMaybe } from '../i18n'
+
+const store = useBoosterStore()
+const lobby = useLobbyStore()
+
+onMounted(() => {
+  store.pulls = null
+  send({ type: 'get_pulls' })
+})
+onUnmounted(() => send({ type: 'mark_pulls_seen' }))
+
+const back = () => (lobby.page = 'main')
+useBackButton(
+  () => true,
+  () => {
+    back()
+    return true
+  },
+)
+// Funktion ausgeschaltet, während man hier ist
+watch(
+  () => store.enabled,
+  (on) => !on && back(),
+)
+
+const rarityName = (version: string) => tMaybe(`boosters.rarity.${version}`, version)
+const tier = (p: PullView) => (p.rarity >= 6 ? 3 : p.rarity >= 4 ? 2 : p.rarity >= 2 ? 1 : 0)
+
+type Filter = 'all' | 'new' | 'upgrade'
+const filter = ref<Filter>('all')
+const canUpgrade = (p: PullView) => !!p.upgrade && p.count >= p.upgrade.cost
+/** „Alle aufwerten“ lohnt sich: irgendwo mehr Kopien als Kosten (eine bleibt) */
+const autoPossible = computed(() => (store.pulls ?? []).some((p) => p.upgrade && p.count - 1 >= p.upgrade.cost))
+
+const shown = computed(() =>
+  (store.pulls ?? []).filter((p) => filter.value === 'all' || (filter.value === 'new' ? p.new : canUpgrade(p))),
+)
+/** Nach Set gruppiert wie im Deck-Editor; im Set: Name, dann Seltenheit */
+const sections = computed(() => {
+  const bySet = new Map<string, PullView[]>()
+  for (const p of shown.value) {
+    const key = p.card.set ?? ''
+    bySet.set(key, [...(bySet.get(key) ?? []), p])
+  }
+  return [...bySet.entries()]
+    .sort(([a], [b]) => setOrder(a) - setOrder(b))
+    .map(([set, cards]) => ({
+      set,
+      title: setLabel(set),
+      cards: cards.sort((a, b) => a.card.name.localeCompare(b.card.name) || a.rarity - b.rarity),
+    }))
+})
+const totals = computed(() => {
+  const all = store.pulls ?? []
+  return { kinds: all.length, cards: all.reduce((n, p) => n + p.count, 0), fresh: all.filter((p) => p.new).length }
+})
+
+async function upgrade(p: PullView) {
+  if (!p.upgrade || store.busy) return
+  // letzte Kopie(n): Version verschwindet aus der Sammlung
+  if (p.count === p.upgrade.cost) {
+    const ok = await askConfirm(
+      t('collection.upgradeLast', { count: p.upgrade.cost, name: p.card.name, from: rarityName(p.version), to: rarityName(p.upgrade.version) }),
+      { ok: t('collection.upgrade') },
+    )
+    if (!ok) return
+  }
+  if (send({ type: 'upgrade_card', card_id: Number(p.card.id) })) store.busy = true
+}
+
+async function autoUpgrade() {
+  if (store.busy) return
+  if (!(await askConfirm(t('collection.autoConfirm'), { ok: t('collection.auto') }))) return
+  if (send({ type: 'auto_upgrade' })) store.busy = true
+}
+</script>
+
+<template>
+  <div class="collection">
+    <header>
+      <h1>{{ t('collection.title') }}</h1>
+      <button class="ghost" @click="back">{{ t('common.toLobby') }}</button>
+    </header>
+
+    <p v-if="store.pulls === null" class="muted">{{ t('common.loading') }}</p>
+    <p v-else-if="!store.pulls.length" class="muted">{{ t('collection.empty') }}</p>
+    <template v-else>
+      <div class="bar">
+        <span class="muted">
+          {{ tp('collection.kinds', totals.kinds) }} · {{ tp('boosters.summaryCards', totals.cards) }}
+          <template v-if="totals.fresh"> · {{ tp('boosters.summaryNew', totals.fresh) }}</template>
+        </span>
+        <div class="chips" role="tablist">
+          <button
+            v-for="f in ['all', 'new', 'upgrade'] as const"
+            :key="f"
+            role="tab"
+            class="chip"
+            :class="{ on: filter === f }"
+            :aria-selected="filter === f"
+            @click="filter = f"
+          >
+            {{ t(`collection.filter.${f}`) }}
+          </button>
+        </div>
+        <button class="primary" :disabled="store.busy || !autoPossible" @click="autoUpgrade">{{ t('collection.auto') }}</button>
+      </div>
+      <p class="muted small">{{ t('collection.hint') }}</p>
+
+      <p v-if="!shown.length" class="muted">{{ t('common.empty') }}</p>
+      <section v-for="s in sections" :key="s.set">
+        <h3>{{ s.title }} <span class="muted">· {{ s.cards.length }}</span></h3>
+        <div class="grid">
+          <div v-for="p in s.cards" :key="p.card.id" class="tile" :class="[`tier-${tier(p)}`, { fresh: p.new }]">
+            <div class="pick">
+              <img :src="p.card.image_url" :alt="p.card.name" loading="lazy" />
+              <StatOverlay :card="p.card" />
+              <span v-if="p.count > 1" class="count">×{{ p.count }}</span>
+              <span v-if="p.new" class="badge-new">{{ t('boosters.new') }}</span>
+            </div>
+            <div class="tile-name">{{ p.card.name }}</div>
+            <div class="rarity" :class="`tier-${tier(p)}`">{{ rarityName(p.version) }}</div>
+            <button
+              v-if="p.upgrade"
+              class="ghost up"
+              :disabled="store.busy || !canUpgrade(p)"
+              :title="t('collection.upgradeTitle', { count: p.upgrade.cost, to: rarityName(p.upgrade.version) })"
+              @click="upgrade(p)"
+            >
+              ⬆ {{ p.count }}/{{ p.upgrade.cost }} → {{ rarityName(p.upgrade.version) }}
+            </button>
+            <span v-else class="muted small">{{ t('collection.top') }}</span>
+          </div>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.collection {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+h1 {
+  font-size: 1.3rem;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.bar > .muted {
+  flex: 1;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+}
+section h3 {
+  font-size: 0.95rem;
+  margin: 8px 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 14px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pick {
+  position: relative;
+  border: 2px solid transparent;
+  border-radius: var(--card-radius, 8px);
+  overflow: hidden;
+}
+.pick img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+}
+.tile.tier-1 .pick {
+  border-color: rgba(94, 231, 255, 0.45);
+}
+.tile.tier-2 .pick {
+  border-color: rgba(255, 138, 216, 0.6);
+}
+.tile.tier-3 .pick {
+  border-color: rgba(255, 209, 102, 0.8);
+}
+/* neu: leuchtet, bis man die Sammlung verlässt */
+.tile.fresh .pick {
+  border-color: var(--accent);
+  box-shadow: 0 0 16px rgba(94, 231, 255, 0.55);
+  animation: fresh 1.8s ease-in-out infinite;
+}
+@keyframes fresh {
+  50% {
+    box-shadow: 0 0 26px rgba(94, 231, 255, 0.85);
+  }
+}
+.count {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: rgba(0, 0, 0, 0.78);
+  font-weight: 700;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+/* unten links – oben stehen auf den Karten Name und Nummer */
+.badge-new {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  padding: 0 6px;
+}
+.tile-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.rarity {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.rarity.tier-1 {
+  color: var(--accent);
+}
+.rarity.tier-2 {
+  color: #ff8ad8;
+}
+.rarity.tier-3 {
+  color: #ffd166;
+}
+.up {
+  font-size: 0.75rem;
+  padding: 3px 6px;
+  text-align: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile.fresh .pick {
+    animation: none;
+  }
+}
+</style>

@@ -289,6 +289,12 @@ function handle(msg: ServerMsg) {
     case 'boosters_opened':
       useBoosterStore().onOpened(msg)
       break
+    case 'pulls':
+      useBoosterStore().onPulls(msg)
+      break
+    case 'upgraded':
+      useBoosterStore().onUpgraded(msg)
+      break
     case 'rewards': {
       const { earned, unlocked } = useCardBackStore().onRewards(msg)
       if (earned > 0) session.notify(t('cardbacks.earned', { n: earned }))

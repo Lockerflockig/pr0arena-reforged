@@ -136,6 +136,16 @@ pub enum ClientMsg {
         id: String,
         count: u32,
     },
+    /// Gezogene Karten (Seite „Sammlung“) → `pulls`
+    GetPulls,
+    /// Sammlung angesehen: nichts mehr „neu“
+    MarkPullsSeen,
+    /// Eine Karte einmal aufwerten → `upgraded` und `pulls`
+    UpgradeCard {
+        card_id: i64,
+    },
+    /// Alles aufwerten, von jeder Version bleibt eine Kopie → `upgraded` und `pulls`
+    AutoUpgrade,
     /// Im Shop kaufen → `card_backs`
     BuyCardBack {
         id: String,
@@ -400,6 +410,12 @@ pub enum ServerMsg {
     Boosters {
         packs: Vec<crate::boosters::PackView>,
         coins: i64,
+    },
+    Pulls {
+        cards: Vec<crate::boosters::PullView>,
+    },
+    Upgraded {
+        steps: Vec<crate::boosters::UpgradeStep>,
     },
     /// Gezogene Karten, je geöffnetem Pack eine Liste
     BoostersOpened {

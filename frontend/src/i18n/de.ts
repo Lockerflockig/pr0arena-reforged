@@ -339,6 +339,21 @@ export default {
     deckDeleted: 'Deck gelöscht',
   },
   // Fehler und Hinweise vom Server (Code → Text); unbekannte Codes zeigen den Text des Servers
+  collection: {
+    title: 'Sammlung',
+    empty: 'Noch keine gezogenen Karten – Booster gibt es im Shop.',
+    kinds: { one: '{n} Karte', other: '{n} verschiedene' },
+    filter: { all: 'Alle', new: 'Neu', upgrade: 'Aufwertbar' },
+    auto: 'Alle aufwerten',
+    autoConfirm: 'Alles aufwerten, was geht? Von jeder Version bleibt eine Kopie.',
+    upgrade: 'Aufwerten',
+    upgradeTitle: '{count} Kopien → 1 × {to}',
+    upgradeLast: '{count} × {name} ({from}) werden zu 1 × {to}. Danach hast du keine {from} mehr. Aufwerten?',
+    top: 'höchste Stufe',
+    hint: 'Mehrere Kopien einer Version ergeben eine der nächsten Version derselben Karte.',
+    nothing: 'Nichts aufzuwerten',
+    done: 'Aufgewertet: {list}',
+  },
   boosters: {
     cat: 'Booster',
     cards: { one: '{n} Karte', other: '{n} Karten' },

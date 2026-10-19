@@ -85,6 +85,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/cardbacks/players/:user_id/coins", post(cardbacks_coins))
         .route("/dev/api/boosters", get(boosters_overview))
         .route("/dev/api/boosters/packs/:id", put(boosters_upsert).delete(boosters_delete))
+        .route("/dev/api/boosters/upgrade", put(boosters_upgrade_rules))
         .route("/dev/api/boosters/players/:user_id/grant", post(boosters_grant))
         .route("/dev/api/tickets/:id", put(ticket_update))
 }
@@ -1687,6 +1688,8 @@ async fn boosters_overview(State(app): State<Arc<App>>, headers: HeaderMap) -> R
     let body = json!({
         "packs": app.hub.boosters.packs(),
         "rarities": crate::boosters::RARITIES,
+        "upgrade": app.hub.boosters.upgrade_rules(),
+        "chain": crate::boosters::UPGRADE_CHAIN,
         "sets": sets,
         "enabled": app.hub.boosters_on(),
         "repo": app.hub.card_repo.get().is_some(),
@@ -1729,6 +1732,24 @@ async fn boosters_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(i
         Ok(false) => error(StatusCode::NOT_FOUND, "Dieses Pack gibt es nicht"),
         Err(e) => booster_error(e),
     }
+}
+
+/// Kopien je Aufwertungsschritt
+async fn boosters_upgrade_rules(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Json(rules): Json<crate::boosters::UpgradeRules>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if let Err(e) = app.hub.boosters.set_upgrade_rules(&rules) {
+        return booster_error(e);
+    }
+    let line = format!("Aufwertung: {}", rules.costs.iter().map(|(from, n)| format!("{from} {n}")).collect::<Vec<_>>().join(", "));
+    app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "upgrade": rules }));
+    Json(json!({ "upgrade": rules })).into_response()
 }
 
 #[derive(Deserialize)]

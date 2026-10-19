@@ -4,6 +4,9 @@
 //! Kartensets, Karten pro Pack, Gewicht je Seltenheit, Mindest-Seltenheit der letzten Karte. Gezogenes zählt je
 //! Spieler und Exemplar; pr0data-Konten bekommen es zusätzlich in ihre Sammlung, eigene Konten haben ohnehin alle
 //! Karten. Ist die Funktion aus, gibt es nichts davon – auch nicht in der Sammlung.
+//!
+//! Aufwerten: mehrere Kopien einer Version ergeben eine der nächsten Version derselben Karte (Kosten je Schritt im
+//! Dev-Panel). „Alle aufwerten“ behält von jeder Version eine Kopie.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -43,6 +46,97 @@ pub const PULL_ID_OFFSET: i64 = 1_000_000_000_000;
 
 /// So viele Packs höchstens auf einmal kaufen oder öffnen
 pub const MAX_AT_ONCE: u32 = 100;
+
+/// Aufwertung in dieser Reihenfolge; fehlt einer Karte eine Version, geht es zur nächsten, die sie hat
+pub const UPGRADE_CHAIN: [&str; 7] =
+    ["common", "common_holo", "semi_rare", "semi_rare_holo", "rainbow_rare", "rainbow_rare_holo", "artwork"];
+
+/// Kopien je Aufwertung, Schlüssel = Ausgangsversion (alle Glieder außer dem letzten)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct UpgradeRules {
+    pub costs: BTreeMap<String, u32>,
+}
+
+impl Default for UpgradeRules {
+    fn default() -> Self {
+        Self { costs: UPGRADE_CHAIN[..UPGRADE_CHAIN.len() - 1].iter().map(|v| (v.to_string(), 3)).collect() }
+    }
+}
+
+impl UpgradeRules {
+    pub fn validate(&self) -> Result<(), BoosterError> {
+        for (from, cost) in &self.costs {
+            if !UPGRADE_CHAIN[..UPGRADE_CHAIN.len() - 1].contains(&from.as_str()) {
+                return Err(BoosterError::Invalid(format!("„{from}“ lässt sich nicht aufwerten")));
+            }
+            if !(2..=50).contains(cost) {
+                return Err(BoosterError::Invalid("2–50 Kopien je Aufwertung".into()));
+            }
+        }
+        Ok(())
+    }
+
+    fn cost(&self, from: &str) -> u32 {
+        self.costs.get(from).copied().unwrap_or(3)
+    }
+}
+
+/// Karten im Repo nach Basiskarte und Version (für Aufwertungsziele)
+struct RepoIndex<'a> {
+    by_id: HashMap<i64, &'a OwnedCard>,
+    versions: HashMap<i64, HashMap<&'static str, i64>>,
+}
+
+impl<'a> RepoIndex<'a> {
+    fn new(repo: &'a [OwnedCard]) -> Self {
+        let mut versions: HashMap<i64, HashMap<&'static str, i64>> = HashMap::new();
+        for c in repo {
+            if let Some(v) = version_of(c) {
+                versions.entry(c.base_card_id).or_default().insert(v, c.id);
+            }
+        }
+        Self { by_id: repo.iter().map(|c| (c.id, c)).collect(), versions }
+    }
+
+    /// Nächste Version derselben Karte: (Karten-ID, Version)
+    fn target(&self, card: &OwnedCard) -> Option<(i64, &'static str)> {
+        let from = UPGRADE_CHAIN.iter().position(|v| Some(*v) == version_of(card))?;
+        let have = self.versions.get(&card.base_card_id)?;
+        UPGRADE_CHAIN[from + 1..].iter().find_map(|v| have.get(v).map(|id| (*id, *v)))
+    }
+}
+
+/// Eine gezogene Karte in der Sammlung (Seite „Sammlung“)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct PullView {
+    pub card: OwnedCard,
+    pub version: String,
+    pub rarity: u32,
+    pub count: u32,
+    /// seit dem letzten Besuch der Sammlung dazugekommen
+    pub new: bool,
+    /// nächste Version und Kopien dafür; fehlt = höchste Stufe
+    pub upgrade: Option<UpgradeTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct UpgradeTarget {
+    pub version: String,
+    pub cost: u32,
+}
+
+/// Ergebnis einer Aufwertung: `count` × `from` → `to`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct UpgradeStep {
+    pub name: String,
+    pub from: String,
+    pub to: String,
+    pub count: u32,
+}
 
 pub fn rank(version: &str) -> Option<usize> {
     RARITIES.iter().position(|r| *r == version)
@@ -123,6 +217,8 @@ pub enum BoosterError {
     NotEnough,
     #[error("In diesem Pack gibt es gerade keine Karten")]
     NoCards,
+    #[error("Dafür hast du nicht genug Kopien")]
+    TooFewCopies,
     #[error("Ungültig: {0}")]
     Invalid(String),
     #[error("Datenbankfehler: {0}")]
@@ -135,6 +231,7 @@ impl BoosterError {
             BoosterError::Unknown => "booster_unknown",
             BoosterError::NotEnough => "booster_not_enough",
             BoosterError::NoCards => "booster_no_cards",
+            BoosterError::TooFewCopies => "booster_too_few",
             BoosterError::Invalid(_) => "booster_invalid",
             BoosterError::Db(_) => "booster_failed",
         }
@@ -256,6 +353,7 @@ CREATE TABLE IF NOT EXISTS pulls (
     card_id  INTEGER NOT NULL,
     count    INTEGER NOT NULL,
     first_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now')),
+    unseen   INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (user_id, card_id)
 );
 CREATE TABLE IF NOT EXISTS openings (
@@ -279,6 +377,12 @@ impl BoosterStore {
             None => Connection::open_in_memory()?,
         };
         db.execute_batch(SCHEMA)?;
+        // ältere Datenbank ohne neu-Markierung
+        let has_unseen: bool =
+            db.query_row("SELECT count(*) > 0 FROM pragma_table_info('pulls') WHERE name = 'unseen'", [], |r| r.get(0))?;
+        if !has_unseen {
+            db.execute("ALTER TABLE pulls ADD COLUMN unseen INTEGER NOT NULL DEFAULT 0", [])?;
+        }
         // eingebaute Packs nur einmal übernehmen – im Dev-Panel Gelöschtes kommt nicht wieder
         let seeded: bool = db.query_row("SELECT count(*) > 0 FROM meta WHERE key = 'seeded'", [], |r| r.get(0))?;
         if !seeded {
@@ -425,7 +529,7 @@ impl BoosterStore {
             let mut pulled = Vec::with_capacity(cards.len());
             for card in cards {
                 tx.execute(
-                    "INSERT INTO pulls (user_id, card_id, count) VALUES (?1, ?2, 1)
+                    "INSERT INTO pulls (user_id, card_id, count, unseen) VALUES (?1, ?2, 1, 1)
                      ON CONFLICT(user_id, card_id) DO UPDATE SET count = count + 1",
                     params![user_id, card.id],
                 )?;
@@ -446,6 +550,128 @@ impl BoosterStore {
         }
         tx.commit()?;
         Ok(out)
+    }
+
+    pub fn upgrade_rules(&self) -> UpgradeRules {
+        let db = self.lock();
+        let stored: Option<String> =
+            db.query_row("SELECT value FROM meta WHERE key = 'upgrade_rules'", [], |r| r.get(0)).optional().ok().flatten();
+        stored.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    pub fn set_upgrade_rules(&self, rules: &UpgradeRules) -> Result<(), BoosterError> {
+        rules.validate()?;
+        self.lock().execute(
+            "INSERT INTO meta (key, value) VALUES ('upgrade_rules', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [serde_json::to_string(rules).expect("serialisierbar")],
+        )?;
+        Ok(())
+    }
+
+    /// Sammlung eines Spielers: gezogene Karten mit Anzahl, neu-Markierung und Aufwertungsziel
+    pub fn collection_view(&self, user_id: i64, repo: &[OwnedCard]) -> Vec<PullView> {
+        let rules = self.upgrade_rules();
+        let index = RepoIndex::new(repo);
+        let db = self.lock();
+        let read = || -> rusqlite::Result<Vec<(i64, u32, bool)>> {
+            let mut stmt = db.prepare("SELECT card_id, count, unseen FROM pulls WHERE user_id = ?1 AND count > 0")?;
+            let rows = stmt.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? != 0)))?;
+            rows.collect()
+        };
+        let mut out: Vec<PullView> = read()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(id, count, new)| {
+                let card = *index.by_id.get(&id)?;
+                let version = version_of(card)?;
+                Some(PullView {
+                    upgrade: index.target(card).map(|(_, to)| UpgradeTarget { version: to.into(), cost: rules.cost(version) }),
+                    card: card.clone(),
+                    version: version.into(),
+                    rarity: rank(version).unwrap_or(0) as u32,
+                    count,
+                    new,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| a.card.base_card_id.cmp(&b.card.base_card_id).then(a.rarity.cmp(&b.rarity)));
+        out
+    }
+
+    /// Sammlung angesehen: nichts mehr „neu“
+    pub fn mark_seen(&self, user_id: i64) -> Result<(), BoosterError> {
+        self.lock().execute("UPDATE pulls SET unseen = 0 WHERE user_id = ?1 AND unseen != 0", [user_id])?;
+        Ok(())
+    }
+
+    /// `times` Aufwertungen von `from` auf `to` in einer Transaktion buchen
+    fn apply_upgrade(tx: &rusqlite::Transaction, user_id: i64, from: i64, to: i64, cost: u32, times: u32) -> rusqlite::Result<()> {
+        tx.execute("UPDATE pulls SET count = count - ?3 WHERE user_id = ?1 AND card_id = ?2", params![user_id, from, cost * times])?;
+        tx.execute("DELETE FROM pulls WHERE user_id = ?1 AND card_id = ?2 AND count <= 0", params![user_id, from])?;
+        tx.execute(
+            "INSERT INTO pulls (user_id, card_id, count, unseen) VALUES (?1, ?2, ?3, 1)
+             ON CONFLICT(user_id, card_id) DO UPDATE SET count = count + excluded.count",
+            params![user_id, to, times],
+        )?;
+        Ok(())
+    }
+
+    /// Eine Karte einmal aufwerten (darf auch die letzte Kopie verbrauchen)
+    pub fn upgrade(&self, user_id: i64, card_id: i64, repo: &[OwnedCard]) -> Result<UpgradeStep, BoosterError> {
+        let rules = self.upgrade_rules();
+        let index = RepoIndex::new(repo);
+        let card = *index.by_id.get(&card_id).ok_or(BoosterError::Unknown)?;
+        let from = version_of(card).ok_or(BoosterError::Unknown)?;
+        let (to_id, to) = index.target(card).ok_or_else(|| BoosterError::Invalid("höchste Stufe erreicht".into()))?;
+        let cost = rules.cost(from);
+        let mut db = self.lock();
+        let have: u32 = db
+            .query_row("SELECT count FROM pulls WHERE user_id = ?1 AND card_id = ?2", params![user_id, card_id], |r| r.get(0))
+            .optional()?
+            .unwrap_or(0);
+        if have < cost {
+            return Err(BoosterError::TooFewCopies);
+        }
+        let tx = db.transaction()?;
+        Self::apply_upgrade(&tx, user_id, card_id, to_id, cost, 1)?;
+        tx.commit()?;
+        Ok(UpgradeStep { name: card.name.clone(), from: from.into(), to: to.into(), count: 1 })
+    }
+
+    /// Alles aufwerten, was geht, und dabei von jeder Version eine Kopie behalten. Läuft von unten nach oben,
+    /// damit Aufgewertetes gleich weiter aufsteigen kann.
+    pub fn auto_upgrade(&self, user_id: i64, repo: &[OwnedCard]) -> Result<Vec<UpgradeStep>, BoosterError> {
+        let rules = self.upgrade_rules();
+        let index = RepoIndex::new(repo);
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        let mut counts: HashMap<i64, u32> = {
+            let mut stmt = tx.prepare("SELECT card_id, count FROM pulls WHERE user_id = ?1")?;
+            let rows = stmt.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut steps = Vec::new();
+        for from in &UPGRADE_CHAIN[..UPGRADE_CHAIN.len() - 1] {
+            let cost = rules.cost(from);
+            let mut ids: Vec<i64> =
+                counts.keys().copied().filter(|id| index.by_id.get(id).is_some_and(|c| version_of(c) == Some(*from))).collect();
+            ids.sort_unstable();
+            for id in ids {
+                let card = index.by_id[&id];
+                let Some((to_id, to)) = index.target(card) else { continue };
+                let spare = counts[&id].saturating_sub(1);
+                let times = spare / cost;
+                if times == 0 {
+                    continue;
+                }
+                Self::apply_upgrade(&tx, user_id, id, to_id, cost, times)?;
+                *counts.get_mut(&id).expect("vorhanden") -= cost * times;
+                *counts.entry(to_id).or_insert(0) += times;
+                steps.push(UpgradeStep { name: card.name.clone(), from: (*from).into(), to: to.into(), count: times });
+            }
+        }
+        tx.commit()?;
+        Ok(steps)
     }
 
     /// Gezogene Exemplare eines Spielers: Karten-ID im Repo → Anzahl
@@ -559,6 +785,76 @@ mod tests {
         assert!(!coll.is_empty());
         assert!(coll.iter().all(|c| c.id > PULL_ID_OFFSET));
         assert!(s.collection(6, &pool()).is_empty(), "andere Spieler haben nichts");
+    }
+
+    /// Spieler 1 hat `n` Kopien von `card_id` (direkt in der DB)
+    fn give(s: &BoosterStore, card_id: i64, n: u32) {
+        s.lock()
+            .execute(
+                "INSERT INTO pulls (user_id, card_id, count) VALUES (1, ?1, ?2) ON CONFLICT(user_id, card_id) DO UPDATE SET count = excluded.count",
+                params![card_id, n],
+            )
+            .unwrap();
+    }
+
+    fn count(s: &BoosterStore, card_id: i64) -> u32 {
+        s.pulls(1).get(&card_id).copied().unwrap_or(0)
+    }
+
+    #[test]
+    fn manual_upgrade_may_use_the_last_copy_and_skips_missing_versions() {
+        let s = BoosterStore::open(None).unwrap();
+        // Karte 1 hat common, common_holo, semi_rare, rainbow_rare (kein semi_rare_holo)
+        let p = pool();
+        let id = |v: &str| 100 + VERSIONS.iter().position(|x| *x == v).unwrap() as i64;
+        give(&s, id("common"), 3);
+        let step = s.upgrade(1, id("common"), &p).unwrap();
+        assert_eq!((step.from.as_str(), step.to.as_str(), step.count), ("common", "common_holo", 1));
+        assert_eq!(count(&s, id("common")), 0, "letzte Kopie verbraucht");
+        assert_eq!(count(&s, id("common_holo")), 1);
+        assert!(matches!(s.upgrade(1, id("common_holo"), &p), Err(BoosterError::TooFewCopies)));
+        // semi_rare → (kein semi_rare_holo) → rainbow_rare
+        give(&s, id("semi_rare"), 3);
+        assert_eq!(s.upgrade(1, id("semi_rare"), &p).unwrap().to, "rainbow_rare");
+    }
+
+    #[test]
+    fn auto_upgrade_keeps_one_of_each_and_climbs() {
+        let s = BoosterStore::open(None).unwrap();
+        let p = pool();
+        let id = |v: &str| 200 + VERSIONS.iter().position(|x| *x == v).unwrap() as i64;
+        // 10 common: 9 übrig → 3 holo; holo: 3 → 2 übrig → keine weitere (Kosten 3)
+        give(&s, id("common"), 10);
+        let steps = s.auto_upgrade(1, &p).unwrap();
+        assert_eq!(steps.len(), 1);
+        assert_eq!(count(&s, id("common")), 1);
+        assert_eq!(count(&s, id("common_holo")), 3);
+        // noch 4 holo dazu → 7 → 6 übrig → 2 semi_rare
+        give(&s, id("common_holo"), 7);
+        s.auto_upgrade(1, &p).unwrap();
+        assert_eq!(count(&s, id("common_holo")), 1);
+        assert_eq!(count(&s, id("semi_rare")), 2);
+        // Aufgewertetes ist neu, Ansehen nimmt das weg
+        let view = s.collection_view(1, &p);
+        assert!(view.iter().find(|v| v.card.id == id("semi_rare")).unwrap().new);
+        s.mark_seen(1).unwrap();
+        assert!(s.collection_view(1, &p).iter().all(|v| !v.new));
+    }
+
+    #[test]
+    fn upgrade_costs_come_from_the_rules() {
+        let s = BoosterStore::open(None).unwrap();
+        let p = pool();
+        let mut rules = UpgradeRules::default();
+        rules.costs.insert("common".into(), 2);
+        s.set_upgrade_rules(&rules).unwrap();
+        give(&s, 300, 2);
+        assert_eq!(s.upgrade(1, 300, &p).unwrap().to, "common_holo");
+        rules.costs.insert("common".into(), 1);
+        assert!(s.set_upgrade_rules(&rules).is_err(), "mindestens 2");
+        rules.costs.insert("artwork".into(), 3);
+        rules.costs.insert("common".into(), 3);
+        assert!(s.set_upgrade_rules(&rules).is_err(), "Artwork ist die höchste Stufe");
     }
 
     #[test]

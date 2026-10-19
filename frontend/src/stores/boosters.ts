@@ -1,7 +1,8 @@
 // Booster-Packs (Funktion `boosters`): Packs im Shop, ungeöffnete Packs, Ergebnis des letzten Öffnens.
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { PackView, PulledCard, ServerMsg } from '../protocol'
+import type { PackView, PulledCard, PullView, ServerMsg } from '../protocol'
+import { t, tMaybe } from '../i18n'
 import { useCardBackStore } from './cardbacks'
 import { useSessionStore } from './session'
 
@@ -10,6 +11,8 @@ export const useBoosterStore = defineStore('boosters', () => {
   /** Zuletzt geöffnet: je Pack eine Liste gezogener Karten */
   const opened = ref<{ packId: string; packs: PulledCard[][]; key: number } | null>(null)
   const busy = ref(false)
+  /** Seite „Sammlung“: gezogene Karten; `null` = lädt */
+  const pulls = ref<PullView[] | null>(null)
   /** Nur wenn der Server die Funktion ausdrücklich an hat – sonst keine Spur davon */
   const enabled = computed(() => useSessionStore().features.boosters === true)
 
@@ -24,5 +27,20 @@ export const useBoosterStore = defineStore('boosters', () => {
     busy.value = false
   }
 
-  return { packs, opened, busy, enabled, onBoosters, onOpened }
+  function onPulls(msg: Extract<ServerMsg, { type: 'pulls' }>) {
+    pulls.value = msg.cards
+    busy.value = false
+  }
+
+  /** Ergebnis einer Aufwertung als kurzer Hinweis */
+  function onUpgraded(msg: Extract<ServerMsg, { type: 'upgraded' }>) {
+    busy.value = false
+    const name = (v: string) => tMaybe(`boosters.rarity.${v}`, v)
+    if (!msg.steps.length) return useSessionStore().notify(t('collection.nothing'))
+    const lines = msg.steps.map((s) => `${s.count}× ${s.name}: ${name(s.from)} → ${name(s.to)}`)
+    const shown = lines.slice(0, 4).join(' · ') + (lines.length > 4 ? ` · +${lines.length - 4}` : '')
+    useSessionStore().notify(t('collection.done', { list: shown }))
+  }
+
+  return { packs, opened, busy, enabled, pulls, onBoosters, onOpened, onPulls, onUpgraded }
 })

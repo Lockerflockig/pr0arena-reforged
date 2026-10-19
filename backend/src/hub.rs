@@ -562,6 +562,25 @@ impl Hub {
         Ok(())
     }
 
+    /// Gezogene Karten mit Anzahl und Aufwertung (Seite „Sammlung“)
+    pub fn pulls(&self, user_id: i64) -> Result<Vec<crate::boosters::PullView>, UserError> {
+        self.boosters_allowed()?;
+        let repo = self.card_repo.get().map(|r| r.all()).unwrap_or_default();
+        Ok(self.boosters.collection_view(user_id, &repo))
+    }
+
+    /// Eine Karte aufwerten (`Some`) oder alles, was geht (`None`, behält je Version eine Kopie)
+    pub fn upgrade_card(&self, user_id: i64, card_id: Option<i64>) -> Result<Vec<crate::boosters::UpgradeStep>, UserError> {
+        self.boosters_allowed()?;
+        let repo = self.card_repo.get().ok_or_else(|| booster_error(crate::boosters::BoosterError::NoCards))?.all();
+        let steps = match card_id {
+            Some(id) => vec![self.boosters.upgrade(user_id, id, &repo).map_err(booster_error)?],
+            None => self.boosters.auto_upgrade(user_id, &repo).map_err(booster_error)?,
+        };
+        self.collections.lock().expect("Mutex vergiftet").remove(&user_id);
+        Ok(steps)
+    }
+
     /// Packs öffnen; die Sammlung wird danach frisch geladen (neue Karten im Deck-Editor)
     pub fn open_boosters(&self, user_id: i64, pack_id: &str, count: u32) -> Result<Vec<Vec<crate::boosters::PulledCard>>, UserError> {
         use crate::boosters::{BoosterError, MAX_AT_ONCE};

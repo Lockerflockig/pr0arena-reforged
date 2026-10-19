@@ -19,7 +19,7 @@ export const useLobbyStore = defineStore('lobby', () => {
   const history = ref<MatchResult[] | null>(null)
   const leaderboard = ref<LeaderboardEntry[] | null>(null)
   /** Unterseite: Lobby, Deck-Editor oder Profil */
-  const page = ref<'main' | 'decks' | 'profile'>('main')
+  const page = ref<'main' | 'decks' | 'profile' | 'collection'>('main')
   /** Dieses Deck beim Öffnen des Editors laden (Hinweis „Deck bearbeiten“ in der Lobby) */
   const editDeckId = ref<number | null>(null)
 

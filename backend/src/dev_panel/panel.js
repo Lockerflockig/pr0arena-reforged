@@ -1698,6 +1698,7 @@ function renderBoosters(fresh = null) {
   const noteEl = document.getElementById('boosterNote')
   noteEl.textContent = note.join(' ')
   noteEl.hidden = !note.length
+  renderUpgradeRules()
   const rows = bData.packs.map((p) => boosterRow(p))
   if (fresh) rows.unshift(boosterRow(fresh, true))
   if (!rows.length) rows.push(el('div', { className: 'empty', textContent: 'noch keine Packs' }))
@@ -1774,6 +1775,29 @@ function boosterRow(def, isNew = false) {
       ...sets.map((b) => labeled(b.dataset.set, b))),
     el('div', { className: 'newacc booster-weights' },
       ...weights.map((i, k) => el('label', {}, RARITY_NAMES[i.dataset.rarity] || i.dataset.rarity, i, share[k]))),
+  )
+}
+
+/** Kopien je Aufwertungsschritt (von → nach) */
+function renderUpgradeRules() {
+  const chain = bData.chain
+  const inputs = chain.slice(0, -1).map((from) => {
+    const i = numInput(bData.upgrade.costs[from] ?? 3, 2, 50, 60)
+    i.dataset.from = from
+    return i
+  })
+  const save = button('Speichern', async () => {
+    const costs = Object.fromEntries(inputs.map((i) => [i.dataset.from, Number(i.value)]))
+    try {
+      bData.upgrade = (await api('/boosters/upgrade', { method: 'PUT', body: JSON.stringify({ costs }) })).upgrade
+      notify('Aufwertung gespeichert')
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }, 'primary')
+  document.getElementById('boosterUpgrade').replaceChildren(
+    ...inputs.map((i, k) => el('label', {}, (RARITY_NAMES[chain[k]] || chain[k]) + ' → ' + (RARITY_NAMES[chain[k + 1]] || chain[k + 1]), i)),
+    save,
   )
 }
 

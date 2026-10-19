@@ -1483,7 +1483,7 @@ test('Kampf-Animation (im Test-Stack sonst aus): Duell auf dem Tisch, Ergebnis e
   }
 })
 
-test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere als Übersicht', async ({ page, request }, info) => {
+test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere als Übersicht, Sammlung und Aufwerten', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   test.setTimeout(150_000)
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
@@ -1542,9 +1542,35 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
     await expect(pack.locator('.owned')).toHaveCount(0)
     await shop.getByRole('button', { name: 'Schließen' }).click()
 
-    // Funktion aus: Kategorie weg (Sammlung prüft der Server-Test – die Testspieler haben hier schon alle Karten)
+    // Sammlung: viele Packs für Doppelte, neue Karten leuchten, alles aufwerten, beim nächsten Besuch nichts mehr neu
+    await request.post('http://localhost:18080/dev/api/boosters/players/1002/grant', { headers: admin, data: { pack_id: 'classic', count: 30 } })
+    await page.reload()
+    await shopButton.click()
+    await shop.getByRole('tab', { name: 'Booster' }).click()
+    await pack.getByLabel('Anzahl').fill('30')
+    await pack.getByRole('button', { name: '30 öffnen' }).click()
+    await expect(opening).toContainText('30 Packs · 150 Karten')
+    await opening.locator('.actions').getByRole('button', { name: 'Schließen' }).click()
+    await shop.getByRole('button', { name: 'Schließen' }).click()
+    await page.getByRole('button', { name: 'Sammlung', exact: true }).click()
+    const collection = page.locator('.collection')
+    await expect(collection.locator('.tile').first()).toBeVisible()
+    await expect(collection.locator('.tile.fresh').first()).toBeVisible()
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'collection.png'), fullPage: true })
+    await collection.getByRole('button', { name: 'Alle aufwerten' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Alle aufwerten' }).click()
+    await expect(page.getByText(/^Aufgewertet: /)).toBeVisible()
+    await collection.getByRole('button', { name: /Lobby/ }).click()
+    await page.getByRole('button', { name: 'Sammlung', exact: true }).click()
+    await expect(collection.locator('.tile').first()).toBeVisible()
+    await expect(collection.locator('.tile.fresh')).toHaveCount(0)
+    await collection.getByRole('button', { name: /Lobby/ }).click()
+
+    // Funktion aus: Kategorie und Sammlung weg (Sammlung im Deck-Editor prüft der Server-Test – die Testspieler haben
+    // hier schon alle Karten)
     await boosters(false)
     await page.reload()
+    await expect(page.getByRole('button', { name: 'Sammlung', exact: true })).toHaveCount(0)
     await shopButton.click()
     await expect(shop.getByRole('tab', { name: 'Booster' })).toHaveCount(0)
   } finally {
