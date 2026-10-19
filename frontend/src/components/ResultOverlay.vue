@@ -20,6 +20,8 @@ const emit = defineEmits<{ leave: [] }>()
 
 /** Kurz warten, damit die letzte Runde noch zu sehen ist (bei Niederlage läuft währenddessen der Glitch) */
 const DELAY_MS = 1200
+/** Sieg: so kurz nach der Kampf-Animation */
+const AFTER_ANIM_MS = 300
 /** Musik während des Ergebnis-Bildschirms leiser */
 const MUSIC_DUCK = 0.35
 
@@ -41,6 +43,11 @@ watch(
     if (timer) clearTimeout(timer)
     visible.value = false
     if (!ended) return
+    // Nach der Kampf-Animation: Sieg gleich danach, Niederlage erst nach dem Glitch auf dem Brett
+    const o = outcome.value!
+    const lost = !game.isSpectator && o.winner !== null && o.winner !== game.me
+    const anim = game.battleAnimLeft()
+    const wait = anim ? anim + (lost ? DELAY_MS : AFTER_ANIM_MS) : DELAY_MS
     timer = setTimeout(async () => {
       visible.value = true
       duckMusic(MUSIC_DUCK)
@@ -50,7 +57,7 @@ watch(
       await nextTick()
       if (sfx) playSfx(sfx)
       if (tone.value === 'good' && fx.value && fxOn.value && motionAllowed()) playSupernova(fx.value)
-    }, DELAY_MS + game.battleAnimLeft())
+    }, wait)
   },
   { immediate: true },
 )

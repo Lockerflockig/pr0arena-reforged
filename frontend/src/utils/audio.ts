@@ -130,6 +130,12 @@ function loadBuffer(name: SfxName): Promise<AudioBuffer | null> {
   return p
 }
 
+/** Länge eines dekodierten Effekts in ms; `null`, solange er nicht geladen ist (oder ohne Web Audio) */
+export function sfxDurationMs(name: SfxName): number | null {
+  const buf = buffers.get(name)
+  return buf ? buf.duration * 1000 : null
+}
+
 /** Alle Effekte im Hintergrund vorladen und dekodieren */
 export function preloadSfx(): Promise<unknown>[] {
   sfxPreloaded = true

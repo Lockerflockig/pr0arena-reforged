@@ -4,7 +4,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { isAbility, type Ability, type Card, type GameEvent, type GameMsg, type Seat, type ServerMsg } from '../protocol'
-import { playSfx, type SfxHandle, type SfxName } from '../utils/audio'
+import { playSfx, sfxDurationMs, type SfxHandle, type SfxName } from '../utils/audio'
 import { useSettingsStore } from './settings'
 import { useSessionStore } from './session'
 import { motionAllowed } from '../utils/warp'
@@ -14,6 +14,8 @@ const EMOTE_MS = 3000
 /** Dauer der Kampf-Animation auf dem Tisch (muss zu BattleClash.vue passen) */
 export const BATTLE_ANIM_MS = { subtle: 900, clash: 1700 } as const
 export type BattleAnimMode = keyof typeof BATTLE_ANIM_MS
+/** Anteil der Animation, an dem die Karten zusammenstoßen (BattleClash.vue: bump bei 40–54 %) */
+const BATTLE_BUMP_AT = 0.4
 
 export interface ShownEmote {
   image: string
@@ -91,7 +93,12 @@ export const useGameStore = defineStore('game', () => {
   function playBattleSound() {
     const prev = abilitySound
     abilitySound = null
-    const wait = prev ? Math.max(0, ABILITY_LEAD_MS - (performance.now() - prev.at)) : 0
+    const lead = prev ? Math.max(0, ABILITY_LEAD_MS - (performance.now() - prev.at)) : 0
+    // Mit Kampf-Animation: so spät starten, dass der Sound mit ihr endet (unbekannte Länge: beim Zusammenstoß)
+    const anim = battleAnimLeft()
+    const len = sfxDurationMs('battle')
+    const atAnim = anim ? Math.max(0, len !== null ? anim - len : anim * BATTLE_BUMP_AT) : 0
+    const wait = Math.max(lead, atAnim)
     const go = () => {
       prev?.handle.fadeOut(ABILITY_FADE_MS)
       playSfx('battle')

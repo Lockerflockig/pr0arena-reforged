@@ -189,10 +189,11 @@ function flyFromDeck(section: HTMLElement | null, cards: Element[]) {
     const dy = from.top + from.height / 2 - (to.top + to.height / 2)
     el.animate(
       [
-        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`, opacity: 0.3 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`, opacity: 0 },
         { transform: 'none', opacity: 1 },
       ],
-      { duration: DRAW_MS, delay: i * DRAW_STAGGER_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
+      // erst nach der Kampf-Animation; bis dahin ist die neue Karte unsichtbar
+      { duration: DRAW_MS, delay: game.battleAnimLeft() + i * DRAW_STAGGER_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
     )
   })
 }
