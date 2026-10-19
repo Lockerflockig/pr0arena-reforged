@@ -38,11 +38,13 @@ pub struct UiSettings {
     pub warp_ms: u32,
     pub tournament_map_ms: u32,
     pub battle_animation: BattleAnimation,
+    /// Kampf-Sound startet bei so viel Prozent der Kampf-Animation (100 = an ihrem Ende)
+    pub battle_sound_at: u32,
 }
 
 impl Default for UiSettings {
     fn default() -> Self {
-        Self { warp_ms: 1300, tournament_map_ms: 5000, battle_animation: BattleAnimation::default() }
+        Self { warp_ms: 1300, tournament_map_ms: 5000, battle_animation: BattleAnimation::default(), battle_sound_at: 100 }
     }
 }
 
@@ -58,6 +60,7 @@ impl UiSettings {
                 Some("subtle") => BattleAnimation::Subtle,
                 _ => d.battle_animation,
             },
+            battle_sound_at: num("battle_sound_at", d.battle_sound_at.into(), 0, 100),
         }
     }
 }
@@ -300,7 +303,7 @@ pub fn defaults() -> Value {
         "sets": {},
         "decks": { "min_cards": 0, "max_cards": 0, "exact_cards": 0 },
         "turn_timer": { "enabled": true, "seconds": 60, "missed_seconds": 10 },
-        "ui": { "warp_ms": 1300, "tournament_map_seconds": 5, "battle_animation": "clash" },
+        "ui": { "warp_ms": 1300, "tournament_map_seconds": 5, "battle_animation": "clash", "battle_sound_at": 100 },
         "tournament": serde_json::to_value(crate::tournament::TournamentSettings::default()).expect("serialisierbar"),
         "draft": {
             "tiers": 5, "attack_weight": 60, "attack_stats": 2,
@@ -451,10 +454,16 @@ mod tests {
     fn ui_settings_are_clamped() {
         assert_eq!(UiSettings::from_settings(&json!({})), UiSettings::default());
         let ui = UiSettings::from_settings(&json!({ "warp_ms": 10, "tournament_map_seconds": 99 }));
-        assert_eq!(ui, UiSettings { warp_ms: 300, tournament_map_ms: 30_000, battle_animation: BattleAnimation::Clash });
+        assert_eq!(
+            ui,
+            UiSettings { warp_ms: 300, tournament_map_ms: 30_000, battle_animation: BattleAnimation::Clash, battle_sound_at: 100 }
+        );
         let snap =
             build(&json!({ "ui": { "warp_ms": 2000, "tournament_map_seconds": 3, "battle_animation": "subtle" } }), "datei").unwrap();
-        assert_eq!(snap.ui, UiSettings { warp_ms: 2000, tournament_map_ms: 3000, battle_animation: BattleAnimation::Subtle });
+        assert_eq!(
+            snap.ui,
+            UiSettings { warp_ms: 2000, tournament_map_ms: 3000, battle_animation: BattleAnimation::Subtle, battle_sound_at: 100 }
+        );
     }
 
     #[test]

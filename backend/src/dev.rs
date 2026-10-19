@@ -1813,6 +1813,7 @@ fn schema() -> Value {
             int("ui.warp_ms", "Dauer des Warps (ms)", 300, 5000),
             int("ui.tournament_map_seconds", "Turnierkarte vor einem Match (Sekunden)", 1, 30),
             choice("ui.battle_animation", "Kampf-Animation", &json!([["clash", "Duell auf dem Tisch"], ["subtle", "dezent"], ["off", "aus"]])),
+            int("ui.battle_sound_at", "Kampf-Sound startet bei … % der Animation (100 = am Ende)", 0, 100),
         ]},
         { "title": "Rundentimer", "hint": "Zeit pro Zug. Verpasst → die KI spielt den Zug, danach gilt die kürzere Zeit, bis der Spieler wieder selbst handelt. Gilt für neue Spiele.", "fields": [
             bool_("turn_timer.enabled", "aktiv"),

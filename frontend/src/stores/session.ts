@@ -38,7 +38,7 @@ export const useSessionStore = defineStore('session', () => {
   const loginError = ref<string | null>(null)
   const user = ref<UserInfo | null>(null)
   /** Warp-Dauer, Turnierkarte (Dev-Panel) */
-  const ui = ref<UiSettings>({ warp_ms: 1300, tournament_map_ms: 5000, battle_animation: 'clash' })
+  const ui = ref<UiSettings>({ warp_ms: 1300, tournament_map_ms: 5000, battle_animation: 'clash', battle_sound_at: 100 })
   /** Draft-Turniere möglich (Dev-Panel) */
   const tournamentsEnabled = ref(false)
   const decks = ref<DeckInfo[]>([])

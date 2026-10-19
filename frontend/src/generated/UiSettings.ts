@@ -4,4 +4,8 @@ import type { BattleAnimation } from "./BattleAnimation";
 /**
  * Darstellung für alle Spieler (`[ui]`): Dauer des Warps, Anzeigedauer der Turnierkarte, Kampf-Animation
  */
-export type UiSettings = { warp_ms: number, tournament_map_ms: number, battle_animation: BattleAnimation, };
+export type UiSettings = { warp_ms: number, tournament_map_ms: number, battle_animation: BattleAnimation, 
+/**
+ * Kampf-Sound startet bei so viel Prozent der Kampf-Animation (100 = an ihrem Ende)
+ */
+battle_sound_at: number, };
