@@ -5,7 +5,10 @@ import { playSfx } from '../../utils/audio'
 import type { Card, GameEvent, GameMsg, PlayerInfo } from '../../protocol'
 
 // Kein Ton in Tests
-vi.mock('../../utils/audio', () => ({ playSfx: vi.fn(() => ({ fadeOut: () => {} })) }))
+vi.mock('../../utils/audio', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/audio')>()),
+  playSfx: vi.fn(() => ({ fadeOut: () => {} })),
+}))
 
 const player = (name: string): PlayerInfo => ({ name, avatar: '', bot: false, deck_name: '', connected: true })
 const card = (id: number): Card => ({ id, base_card_id: id * 10, name: `K${id}`, image_url: '', stats: [] })

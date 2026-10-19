@@ -6,9 +6,14 @@ import { computed, ref, watch } from 'vue'
 import { isAbility, type Ability, type Card, type GameEvent, type GameMsg, type Seat, type ServerMsg } from '../protocol'
 import { playSfx, type SfxHandle, type SfxName } from '../utils/audio'
 import { useSettingsStore } from './settings'
+import { useSessionStore } from './session'
+import { motionAllowed } from '../utils/warp'
 
 /** So lange bleibt ein Emote sichtbar */
 const EMOTE_MS = 3000
+/** Dauer der Kampf-Animation auf dem Tisch (muss zu BattleClash.vue passen) */
+export const BATTLE_ANIM_MS = { subtle: 900, clash: 1700 } as const
+export type BattleAnimMode = keyof typeof BATTLE_ANIM_MS
 
 export interface ShownEmote {
   image: string
@@ -39,6 +44,20 @@ export const useGameStore = defineStore('game', () => {
   const lastBattle = ref<BattleEvent | null>(null)
   /** Zählt Kämpfe hoch – damit die Anzeige auch bei gleichem Inhalt neu aufleuchtet */
   const battleSeq = ref(0)
+  /** Laufende Kampf-Animation; Ergebnis und Zwischenbild warten, bis sie vorbei ist */
+  const battleAnim = ref<{ battle: BattleEvent; mode: BattleAnimMode; key: number; until: number } | null>(null)
+  /** Restzeit der laufenden Kampf-Animation in ms */
+  const battleAnimLeft = () => (battleAnim.value ? Math.max(0, battleAnim.value.until - performance.now()) : 0)
+  function startBattleAnim(battle: BattleEvent) {
+    const mode = useSessionStore().ui.battle_animation
+    if (mode === 'off' || !useSettingsStore().fx || !motionAllowed()) return
+    const key = battleSeq.value
+    const ms = BATTLE_ANIM_MS[mode]
+    battleAnim.value = { battle, mode, key, until: performance.now() + ms }
+    setTimeout(() => {
+      if (battleAnim.value?.key === key) battleAnim.value = null
+    }, ms)
+  }
   /** Sieg-Sound, den das Ergebnis-Overlay beim Erscheinen abspielt (Niederlage spielt sofort) */
   const endSfx = ref<SfxName | null>(null)
   /** Aktion gesendet, Antwort steht aus (Schutz vor Doppel-Klicks). Jede Spiel- oder
@@ -99,6 +118,7 @@ export const useGameStore = defineStore('game', () => {
       seenCards.clear()
       abilityCounts.value = [{}, {}]
       lastBattle.value = null
+      battleAnim.value = null
       roundAbilities = [[], []]
       abilitySound = null
       ownAbilityPlayed = null
@@ -116,6 +136,7 @@ export const useGameStore = defineStore('game', () => {
           lastBattle.value = { ...ev, abilities: roundAbilities }
           roundAbilities = [[], []]
           battleSeq.value++
+          startBattleAnim(lastBattle.value)
           playBattleSound()
           break
         case 'ability_used': {
@@ -141,6 +162,8 @@ export const useGameStore = defineStore('game', () => {
           // Ergebnis-Overlay (dort startet die Supernova, siehe ResultOverlay)
           if (you !== null && ev.outcome.winner !== null) {
             if (ev.outcome.winner === you) endSfx.value = 'win'
+            // mit dem Glitch, der nach der Kampf-Animation startet
+            else if (battleAnim.value) setTimeout(() => playSfx('loss'), battleAnimLeft())
             else playSfx('loss')
           }
           break
@@ -186,6 +209,7 @@ export const useGameStore = defineStore('game', () => {
     current.value = null
     closed.value = false
     lastBattle.value = null
+    battleAnim.value = null
     endSfx.value = null
   }
 
@@ -194,6 +218,8 @@ export const useGameStore = defineStore('game', () => {
     closed,
     lastBattle,
     battleSeq,
+    battleAnim,
+    battleAnimLeft,
     endSfx,
     waiting,
     view,

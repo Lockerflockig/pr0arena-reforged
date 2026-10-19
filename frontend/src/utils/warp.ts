@@ -18,7 +18,7 @@ const STAR_COUNT = 700
 
 /** Animationen überspringen? (Hintergrund-Tab oder Systemeinstellung „Bewegung reduzieren“) */
 export function motionAllowed(): boolean {
-  return !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return !document.hidden && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 }
 
 interface Star {

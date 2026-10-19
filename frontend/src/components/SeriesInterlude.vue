@@ -42,13 +42,21 @@ const other = computed(() => (me.value === 0 ? 1 : 0))
 const shown = ref<{ n: number; g: GameSummary; wins: [number, number]; battle: BattleEvent | null } | null>(null)
 const remaining = ref(0)
 let timer: ReturnType<typeof setInterval> | null = null
+let delay: ReturnType<typeof setTimeout> | null = null
 
 watch(count, (n, before) => {
   const s = series.value
   // Serie vorbei → das normale Ergebnis übernimmt
   if (!s || n <= (before ?? 0) || game.view?.outcome) return
   const g = s.games[n - 1]!
-  shown.value = { n, g, wins: [...s.wins] as [number, number], battle: game.lastBattle }
+  const next = { n, g, wins: [...s.wins] as [number, number], battle: game.lastBattle }
+  if (delay) clearTimeout(delay)
+  delay = setTimeout(() => show(next), game.battleAnimLeft())
+})
+
+function show(next: NonNullable<typeof shown.value>) {
+  const g = next.g
+  shown.value = next
   remaining.value = SHOW_MS
   if (!game.isSpectator) playSfx(g.winner === game.me ? 'win' : 'loss')
   if (timer) clearInterval(timer)
@@ -56,9 +64,10 @@ watch(count, (n, before) => {
     remaining.value -= 100
     if (remaining.value <= 0) void close()
   }, 100)
-})
+}
 onUnmounted(() => {
   if (timer) clearInterval(timer)
+  if (delay) clearTimeout(delay)
 })
 
 async function close() {

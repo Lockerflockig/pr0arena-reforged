@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Spielbrett für Spieler UND Zuschauer. Keine Spielregeln hier: Was klickbar ist,
 // steht in `view.allowed` vom Server. Lokal gemerkt wird nur die aktuelle Auswahl.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { isAbility, type Ability, type AllowedAction, type Card, type CardId, type ClientMsg } from '../protocol'
 import { send } from '../services/connection'
 import { useGameStore } from '../stores/game'
@@ -11,6 +11,9 @@ import { ABILITIES, modeUi } from '../modes'
 import { playSfx } from '../utils/audio'
 import GameCard from '../components/GameCard.vue'
 import CardBack from '../components/CardBack.vue'
+import DeckPile from '../components/DeckPile.vue'
+import BattleClash from '../components/BattleClash.vue'
+import { motionAllowed } from '../utils/warp'
 import PlayerBar from '../components/PlayerBar.vue'
 import StatPicker from '../components/StatPicker.vue'
 import AbilityBar from '../components/AbilityBar.vue'
@@ -169,6 +172,48 @@ watch(battleOptions, (opts) => {
 })
 const pickedCard = computed<Card | null>(() => me.value.hand?.find((c) => c.id === picked.value) ?? null)
 /** Offen liegende Angriffskarte (Classic/Chaos) */
+// Nachziehen: neue Handkarten fliegen vom Stapel in die Hand
+const handMine = ref<HTMLElement | null>(null)
+const handOpp = ref<HTMLElement | null>(null)
+const DRAW_MS = 420
+const DRAW_STAGGER_MS = 90
+function flyFromDeck(section: HTMLElement | null, cards: Element[]) {
+  if (!section || !cards.length || !settings.fx || !motionAllowed()) return
+  const pile = section.querySelector('.deck-pile .stack')
+  if (!pile) return
+  const from = pile.getBoundingClientRect()
+  cards.forEach((el, i) => {
+    const to = el.getBoundingClientRect()
+    if (!to.width) return
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2)
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2)
+    el.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`, opacity: 0.3 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: DRAW_MS, delay: i * DRAW_STAGGER_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
+    )
+  })
+}
+/** Karten einer Hand, die neu sind: offene Hand über die IDs, verdeckte über die Anzahl (neue liegen hinten) */
+async function animateDraw(section: HTMLElement | null, ids: number[], before: number[] | undefined, count: number, countBefore: number | undefined) {
+  await nextTick()
+  if (!section) return
+  if (ids.length) {
+    const old = new Set(before ?? [])
+    const els = ids.filter((id) => !old.has(id)).map((id) => section.querySelector(`:scope > [data-card-id="${id}"]`))
+    flyFromDeck(section, els.filter((e): e is Element => !!e))
+  } else if (count > (countBefore ?? 0)) {
+    const backs = [...section.querySelectorAll(':scope > .back')]
+    flyFromDeck(section, backs.slice(countBefore ?? 0))
+  }
+}
+const mineIds = computed(() => me.value.hand?.map((c) => c.id) ?? [])
+const oppIds = computed(() => opp.value.hand?.map((c) => c.id) ?? [])
+watch([mineIds, () => me.value.hand_count], ([ids, n], [before, nBefore]) => animateDraw(handMine.value, ids, before, n, nBefore))
+watch([oppIds, () => opp.value.hand_count], ([ids, n], [before, nBefore]) => animateDraw(handOpp.value, ids, before, n, nBefore))
+
 const attacker = computed(() => view.value.turn)
 const tableCard = computed(() => view.value.players[attacker.value].played)
 
@@ -259,13 +304,14 @@ const yourMove = computed(() => !!main.value && !view.value.outcome)
 /** Spielende (Test-Animationen): Niederlage = „Systemausfall“ auf dem Brett, Sieg = Effekt im Ergebnis-Overlay */
 const endClass = computed(() => {
   const o = view.value.outcome
-  if (!o || game.isSpectator || o.winner === null || !settings.fx || !session.feature('end_effects')) return ''
+  // erst nach der Kampf-Animation, sonst überlagern sich beide
+  if (!o || game.isSpectator || o.winner === null || !settings.fx || !session.feature('end_effects') || game.battleAnim) return ''
   return o.winner === game.me ? 'end-win' : 'end-loss'
 })
 </script>
 
 <template>
-  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting }]">
+  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting || !!game.battleAnim }]">
     <!-- Kopf -->
     <header class="top">
       <PlayerBar
@@ -298,13 +344,15 @@ const endClass = computed(() => {
     </header>
 
     <!-- Gegnerhand -->
-    <section class="hand opp" :class="{ scanned: scanning }">
+    <section ref="handOpp" class="hand opp" :class="{ scanned: scanning }">
+      <DeckPile :count="opp.deck_count" :image="players[game.opp].card_back" mirrored />
       <span v-if="scanning" class="scan-tag">{{ t('game.scan') }}</span>
       <span v-else-if="game.isSpectator && players[game.opp].hides_hand" class="hidden-tag">🔒 {{ t('game.handHidden') }}</span>
       <template v-if="opp.hand">
         <GameCard
           v-for="c in opp.hand"
           :key="c.id"
+          :data-card-id="c.id"
           :card="c"
           small
           zoom="down"
@@ -320,7 +368,8 @@ const endClass = computed(() => {
 
     <!-- Tisch -->
     <section class="table">
-      <div v-if="tableCard" class="played">
+      <BattleClash v-if="game.battleAnim" :key="game.battleAnim.key" :battle="game.battleAnim.battle" :mode="game.battleAnim.mode" />
+      <div v-if="tableCard && !game.battleAnim" class="played">
         <GameCard
           :card="tableCard"
           zoom="center"
@@ -385,7 +434,8 @@ const endClass = computed(() => {
     </section>
 
     <!-- Eigene Hand -->
-    <section class="hand mine" :style="{ '--hand-n': Math.max(3, me.hand?.length ?? me.hand_count) }">
+    <section ref="handMine" class="hand mine" :style="{ '--hand-n': Math.max(3, me.hand?.length ?? me.hand_count) }">
+      <DeckPile :count="me.deck_count" :image="players[game.me].card_back" />
       <!-- Zuschauer: Spieler hat seine Hand verborgen -->
       <template v-if="!me.hand">
         <span v-if="players[game.me].hides_hand" class="hidden-tag">🔒 {{ t('game.handHidden') }}</span>
@@ -394,6 +444,7 @@ const endClass = computed(() => {
       <GameCard
         v-for="c in me.hand ?? []"
         :key="c.id"
+        :data-card-id="c.id"
         :card="c"
         zoom="up"
         :selected="picked === c.id || mulligan.has(c.id)"
@@ -573,6 +624,7 @@ const endClass = computed(() => {
 }
 
 .table {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;

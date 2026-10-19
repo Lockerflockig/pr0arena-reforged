@@ -50,7 +50,7 @@ watch(
       await nextTick()
       if (sfx) playSfx(sfx)
       if (tone.value === 'good' && fx.value && fxOn.value && motionAllowed()) playSupernova(fx.value)
-    }, DELAY_MS)
+    }, DELAY_MS + game.battleAnimLeft())
   },
   { immediate: true },
 )
