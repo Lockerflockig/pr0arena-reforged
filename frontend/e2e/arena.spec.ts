@@ -1406,3 +1406,39 @@ test('Turnier mit eigenen Decks und Adventure-Regeln: Deck beim Eröffnen, KI-Pl
     await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
   }
 })
+
+test('Spiel verlassen: keine Konsolenfehler, alte Musik verstummt (volle Lautstärke)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.setTimeout(120_000)
+  // alle Musik-Elemente mitschreiben (sie hängen nicht im DOM)
+  await page.addInitScript(() => {
+    localStorage.setItem('pr0arena.settings', JSON.stringify({ musicVolume: 1, sfxVolume: 0.8 }))
+    const list: HTMLAudioElement[] = []
+    ;(window as unknown as { __audios: HTMLAudioElement[] }).__audios = list
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      if (this instanceof HTMLAudioElement && !list.includes(this)) list.push(this)
+      return play.call(this)
+    }
+  })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const playing = () =>
+    page.evaluate(() =>
+      (window as unknown as { __audios: HTMLAudioElement[] }).__audios
+        .filter((a) => !a.paused && !a.ended && a.src && !a.src.startsWith('blob:'))
+        .map((a) => a.src.split('/').pop()),
+    )
+  await login(page, 1002)
+  for (let round = 0; round < 2; round++) {
+    await page.getByRole('button', { name: 'KI', exact: true }).click()
+    await page.getByRole('button', { name: 'Classic spielen' }).click()
+    await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Aufgeben' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
+    await page.getByRole('button', { name: 'Zur Lobby' }).click({ timeout: 20_000 })
+  }
+  // nach dem Ausblenden läuft nur noch ein Titel
+  await expect.poll(playing, { timeout: 10_000 }).toHaveLength(1)
+  expect(errors).toEqual([])
+})

@@ -104,8 +104,11 @@ export const useGameStore = defineStore('game', () => {
     else go()
   }
 
-  const view = computed(() => current.value?.view ?? null)
-  const players = computed(() => current.value?.players ?? null)
+  /** Zuletzt gezeigter Stand. Bleibt nach `clear()` stehen: Das Brett ist beim Verlassen noch zu sehen, bis der Warp
+   *  es verdeckt – ohne Stand läsen seine Teile ins Leere. Ob ein Spiel läuft, sagt `current`. */
+  const shown = ref<GameMsg | null>(null)
+  const view = computed(() => shown.value?.view ?? null)
+  const players = computed(() => shown.value?.players ?? null)
   /** Eigener Platz; Zuschauer sehen Platz 0 unten */
   const me = computed<Seat>(() => view.value?.you ?? 0)
   const opp = computed<Seat>(() => (me.value === 0 ? 1 : 0))
@@ -134,6 +137,7 @@ export const useGameStore = defineStore('game', () => {
       if (msg.view.you !== null) playSfx('match')
     }
     current.value = msg
+    shown.value = msg
 
     const you = msg.view.you
     // Entscheidet der Kampf ein (Teil-)Spiel, ersetzt dessen Sieg-/Niederlagen-Sound den Kampf-Sound

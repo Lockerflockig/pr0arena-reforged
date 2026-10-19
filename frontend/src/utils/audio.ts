@@ -198,8 +198,8 @@ function playWithElement(name: SfxName, volume: number): SfxHandle {
       const from = a.volume
       const begin = performance.now()
       const step = (now: number) => {
-        const t = Math.min(1, (now - begin) / ms)
-        a.volume = from * (1 - t)
+        const t = Math.max(0, Math.min(1, (now - begin) / ms))
+        a.volume = Math.max(0, Math.min(1, from * (1 - t)))
         if (t < 1) requestAnimationFrame(step)
         else a.pause()
       }
@@ -294,10 +294,12 @@ function volumeWorks(a: HTMLAudioElement): boolean {
   return !volumeIgnored
 }
 
+/** Lautstärke 0..1 – außerhalb wirft der Browser, und eine abgebrochene Ausblendung ließe den Titel ewig weiterlaufen */
 function setVolume(a: HTMLAudioElement, v: number) {
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
   const g = gains.get(a)
-  if (g) g.gain.value = v
-  else a.volume = v
+  if (g) g.gain.value = clamped
+  else a.volume = clamped
 }
 
 function getVolume(a: HTMLAudioElement): number {
@@ -457,7 +459,7 @@ function fadeIn(a: HTMLAudioElement, secs: number) {
   const begin = performance.now()
   const step = (now: number) => {
     if (fading !== a || music !== a) return
-    const t = Math.min(1, (now - begin) / (secs * 1000))
+    const t = Math.max(0, Math.min(1, (now - begin) / (secs * 1000)))
     // leicht beschleunigt einblenden – klingt natürlicher als linear
     setVolume(a, musicLevel() * t * t)
     if (t < 1) requestAnimationFrame(step)
@@ -479,14 +481,20 @@ function fadeOutAndStop(a: HTMLAudioElement, ms: number) {
   fadingOut.add(a)
   const from = getVolume(a)
   const begin = performance.now()
+  const stop = () => {
+    a.pause()
+    fadingOut.delete(a)
+  }
   const step = (now: number) => {
-    const t = Math.min(1, (now - begin) / ms)
-    setVolume(a, from * (1 - t))
-    if (t < 1) requestAnimationFrame(step)
-    else {
-      a.pause()
-      fadingOut.delete(a)
+    const t = Math.max(0, Math.min(1, (now - begin) / ms))
+    try {
+      setVolume(a, from * (1 - t))
+    } catch {
+      // nie einen Titel unkontrolliert weiterlaufen lassen
+      return stop()
     }
+    if (t < 1) requestAnimationFrame(step)
+    else stop()
   }
   requestAnimationFrame(step)
 }
@@ -704,7 +712,7 @@ export function duckMusic(factor: number, ms = 600) {
   const to = Math.min(1, Math.max(0, factor))
   const begin = performance.now()
   const step = (now: number) => {
-    const t = Math.min(1, (now - begin) / ms)
+    const t = Math.max(0, Math.min(1, (now - begin) / ms))
     musicDuck = from + (to - from) * t
     if (music && fading !== music) setVolume(music, musicLevel())
     if (t < 1) requestAnimationFrame(step)

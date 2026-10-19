@@ -83,7 +83,7 @@ export function playWarp({ reverse = false }: { reverse?: boolean } = {}): Promi
 
     const frame = (now: number) => {
       if (finished) return
-      const t = Math.min(1, (now - begin) / WARP_MS)
+      const t = Math.max(0, Math.min(1, (now - begin) / WARP_MS))
       // Vorwärts: kräftig beschleunigen (ease-in). Rückwärts: von voller Fahrt abbremsen.
       const speed = reverse ? 4 + 120 * (1 - t) ** 3 : 4 + 120 * t * t * t
       const darken = Math.min(1, t / (reverse ? 0.18 : 0.12))
@@ -200,7 +200,7 @@ export function playSupernova(canvas: HTMLCanvasElement, rgb = '255, 238, 190') 
   const begin = performance.now()
 
   const frame = (now: number) => {
-    const t = Math.min(1, (now - begin) / DURATION)
+    const t = Math.max(0, Math.min(1, (now - begin) / DURATION))
     g.clearRect(0, 0, w, h)
     // Funken: schnell raus, dann ausrollen (ease-out), am Ende verglühen
     const travel = 1 - (1 - t) ** 3
