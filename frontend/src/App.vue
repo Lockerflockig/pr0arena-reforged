@@ -23,6 +23,7 @@ import PlaylistDialog from './components/PlaylistDialog.vue'
 import BoosterOpening from './components/BoosterOpening.vue'
 import NowPlaying from './components/NowPlaying.vue'
 import ProfileView from './views/ProfileView.vue'
+import { useBoosterStore } from './stores/boosters'
 import CollectionView from './views/CollectionView.vue'
 import DraftView from './views/DraftView.vue'
 import TournamentMapView from './views/TournamentMapView.vue'
@@ -35,7 +36,15 @@ const settings = useSettingsStore()
 
 const session = useSessionStore()
 const game = useGameStore()
+const boosters = useBoosterStore()
 const lobby = useLobbyStore()
+// Funktion aus → nicht auf der Sammlung stehen bleiben (auch nicht für später, wenn sie wieder angeht)
+watch(
+  () => boosters.enabled,
+  (on) => {
+    if (!on && lobby.page === 'collection') lobby.page = 'main'
+  },
+)
 const cardBacks = useCardBackStore()
 const draft = useDraftStore()
 
@@ -69,7 +78,8 @@ const screen = computed(() => {
   if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return tournamentIntro.value ? 'tournament' : 'game'
   if (draft.state) return 'draft'
-  if (lobby.page === 'collection') return 'collection'
+  // Sammlung nur mit Funktion „boosters“ – egal, wie man hingekommen ist
+  if (lobby.page === 'collection' && boosters.enabled) return 'collection'
   return lobby.page === 'decks' ? 'decks' : lobby.page === 'profile' ? 'profile' : 'lobby'
 })
 

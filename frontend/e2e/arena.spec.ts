@@ -1575,11 +1575,12 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
     await page.getByRole('button', { name: 'Sammlung', exact: true }).click()
     await expect(collection.locator('.tile').first()).toBeVisible()
     await expect(collection.locator('.tile.fresh')).toHaveCount(0)
-    await collection.getByRole('button', { name: /Lobby/ }).click()
 
-    // Funktion aus: Kategorie und Sammlung weg (Sammlung im Deck-Editor prüft der Server-Test – die Testspieler haben
-    // hier schon alle Karten)
+    // Funktion aus, während man in der Sammlung ist: sofort zurück in die Lobby, Menüpunkt weg (ohne Neuladen).
+    // Sammlung im Deck-Editor prüft der Server-Test – die Testspieler haben hier schon alle Karten.
     await boosters(false)
+    await expect(collection).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Sammlung', exact: true })).toHaveCount(0)
     await page.reload()
     await expect(page.getByRole('button', { name: 'Sammlung', exact: true })).toHaveCount(0)
     await shopButton.click()
