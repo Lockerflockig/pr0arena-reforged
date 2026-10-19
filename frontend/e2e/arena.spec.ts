@@ -1309,6 +1309,10 @@ test('Musik: Nennung der Künstler in der Playlist und als Einblendung beim Tite
     await expect(dialog).toContainText('Adrift')
     await expect(dialog).toContainText('Hayden Folker')
     await expect(dialog.getByRole('link', { name: /youtube\.com/ })).toHaveAttribute('href', track.link)
+    // Musik direkt im Dialog aus- und wieder einschalten
+    await dialog.getByRole('button', { name: /Musik aus/ }).click()
+    await dialog.getByRole('button', { name: /Musik an/ }).click()
+    await expect(dialog.getByRole('button', { name: /Musik aus/ })).toBeVisible()
     if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'playlist.png') })
     await dialog.getByRole('button', { name: 'Schließen' }).click()
     // Musik startet nach der ersten Interaktion → Einblendung „♪ Adrift · Hayden Folker“

@@ -115,6 +115,8 @@ export default {
     playing: 'läuft gerade',
     play: 'Diesen Titel spielen',
     thanks: 'Danke an alle Künstler für ihre Musik!',
+    mute: 'Musik aus',
+    unmute: 'Musik an',
   },
   modes: {
     classic: 'Classic',

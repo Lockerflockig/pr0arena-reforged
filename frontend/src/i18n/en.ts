@@ -116,6 +116,8 @@ const en: Messages = {
     playing: 'now playing',
     play: 'Play this track',
     thanks: 'Thanks to all artists for their music!',
+    mute: 'Mute music',
+    unmute: 'Unmute music',
   },
   modes: {
     classic: 'Classic',

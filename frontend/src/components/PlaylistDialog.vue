@@ -3,12 +3,23 @@
 // Geöffnet aus der Lobby, den Einstellungen und der Titel-Einblendung.
 import { ref, watch } from 'vue'
 import { useLobbyStore } from '../stores/lobby'
+import { useSettingsStore } from '../stores/settings'
 import { nowPlaying, playlistInfo, playTrack, type TrackInfo } from '../utils/audio'
 import { vFocusTrap } from '../utils/focusTrap'
 import { useBackButton } from '../utils/backButton'
 import { t } from '../i18n'
 
 const lobby = useLobbyStore()
+const settings = useSettingsStore()
+
+/** Titel wählen; ist die Musik aus, wird sie dabei eingeschaltet */
+function pick(list: 'lobby' | 'game', i: number) {
+  if (!settings.musicOn) {
+    settings.musicOn = true
+    settings.applyVolumes()
+  }
+  playTrack(list, i)
+}
 const lists = ref<{ lobby: TrackInfo[]; game: TrackInfo[] } | null>(null)
 
 watch(
@@ -42,7 +53,12 @@ const host = (link: string) => {
     <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="t('music.title')">
       <div class="head">
         <h2>{{ t('music.title') }}</h2>
-        <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
+        <div class="head-actions">
+          <button class="ghost mute" @click="settings.musicOn = !settings.musicOn">
+            {{ settings.musicOn ? '🔊 ' + t('music.mute') : '🔇 ' + t('music.unmute') }}
+          </button>
+          <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
+        </div>
       </div>
       <p v-if="!lists" class="muted">{{ t('common.loading') }}</p>
       <div v-else class="lists">
@@ -51,7 +67,7 @@ const host = (link: string) => {
           <ol>
             <li v-for="(tr, i) in lists[key]" :key="i" :class="{ playing: isPlaying(key, i) }">
               <span class="note" aria-hidden="true">{{ isPlaying(key, i) ? '♪' : '' }}</span>
-              <button v-if="nowPlaying?.list === key" class="what pick" :title="t('music.play')" @click="playTrack(key, i)">
+              <button v-if="nowPlaying?.list === key" class="what pick" :title="t('music.play')" @click="pick(key, i)">
                 <span class="name">{{ tr.title || t('music.unknown') }}</span>
                 <span v-if="tr.artist" class="muted"> · {{ tr.artist }}</span>
                 <span v-if="isPlaying(key, i)" class="sr-only">{{ t('music.playing') }}</span>
@@ -138,6 +154,14 @@ li.playing .name,
   font-weight: 600;
 }
 .link {
+  white-space: nowrap;
+}
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mute {
   white-space: nowrap;
 }
 .pick {
