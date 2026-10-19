@@ -89,6 +89,10 @@ pub enum ClientMsg {
     TournamentStart,
     /// Nur der Eröffner: freien Platz mit KI füllen
     TournamentAddBot,
+    /// Nur der Eröffner, nur vor dem Start
+    TournamentRemoveBot {
+        id: i64,
+    },
     Spectate {
         game_id: String,
     },

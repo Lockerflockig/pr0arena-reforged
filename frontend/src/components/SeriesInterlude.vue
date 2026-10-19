@@ -2,7 +2,8 @@
 // Draft „Best of“: Zwischenbild nach jedem Teilspiel – Sieg/Niederlage, Punkte, Runden, Stand der Serie.
 // Schließt nach ein paar Sekunden oder per Klick; mit Animationen als Warp ins nächste Spiel.
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { useGameStore } from '../stores/game'
+import { useGameStore, type BattleEvent } from '../stores/game'
+import DecidingRound from './DecidingRound.vue'
 import { useSettingsStore } from '../stores/settings'
 import { useSessionStore } from '../stores/session'
 import { playSfx } from '../utils/audio'
@@ -37,7 +38,7 @@ const count = computed(() => series.value?.games.length ?? 0)
 const me = computed(() => (game.isSpectator ? 0 : game.me))
 const other = computed(() => (me.value === 0 ? 1 : 0))
 
-const shown = ref<{ n: number; g: GameSummary; wins: [number, number] } | null>(null)
+const shown = ref<{ n: number; g: GameSummary; wins: [number, number]; battle: BattleEvent | null } | null>(null)
 const remaining = ref(0)
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -46,7 +47,7 @@ watch(count, (n, before) => {
   // Serie vorbei → das normale Ergebnis übernimmt
   if (!s || n <= (before ?? 0) || game.view?.outcome) return
   const g = s.games[n - 1]!
-  shown.value = { n, g, wins: [...s.wins] as [number, number] }
+  shown.value = { n, g, wins: [...s.wins] as [number, number], battle: game.lastBattle }
   remaining.value = SHOW_MS
   if (!game.isSpectator) playSfx(g.winner === game.me ? 'win' : 'loss')
   if (timer) clearInterval(timer)
@@ -93,6 +94,8 @@ const name = (seat: number) => (game.players ? playerName(game.players[seat]!) :
       <div class="muted small">
         {{ t('interlude.rounds', { n: shown.g.rounds }) }}<template v-if="shown.g.duel"> · {{ t('interlude.duel') }}</template>
       </div>
+
+      <DecidingRound v-if="shown.battle" :battle="shown.battle" />
 
       <div class="series">
         <div v-for="seat in [me, other]" :key="seat" class="side">

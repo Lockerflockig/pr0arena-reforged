@@ -164,6 +164,8 @@ pub enum GameCmd {
     },
     /// Spiel von außen beenden (Admin, Herunterfahren)
     End(Outcome),
+    /// Dev-Panel: Stechen erzwingen; Antwort, ob das ging
+    ForceTiebreak(tokio::sync::oneshot::Sender<bool>),
 }
 
 /// So oft darf ein Spieler höchstens ein Emote zeigen
@@ -355,6 +357,13 @@ impl GameActor {
                 self.spectators.retain(|s| s.send(msg.clone()));
             }
             GameCmd::End(outcome) => self.end(outcome),
+            GameCmd::ForceTiebreak(reply) => {
+                let ok = self.game.force_tiebreak();
+                if ok {
+                    self.broadcast(Vec::new(), None);
+                }
+                let _ = reply.send(ok);
+            }
         }
     }
 

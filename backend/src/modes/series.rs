@@ -62,6 +62,8 @@ pub struct Series {
     best_of: u32,
     rng: StdRng,
     wins: [u32; 2],
+    /// Wer das laufende Teilspiel begonnen hat; im nächsten beginnt der andere
+    starter: Seat,
     /// Gewinner der bisherigen Teilspiele
     results: Vec<Seat>,
     /// Zusammenfassung je Teilspiel (Zwischenbildschirm im Client)
@@ -97,6 +99,7 @@ impl Series {
             best_of: best_of.max(1),
             rng,
             wins: [0, 0],
+            starter,
             results: Vec::new(),
             games: Vec::new(),
             points: [0, 0],
@@ -134,7 +137,7 @@ impl Series {
         }
     }
 
-    /// Teilspiel entschieden → Serie zu Ende oder nächstes Teilspiel (Verlierer beginnt)
+    /// Teilspiel entschieden → Serie zu Ende oder nächstes Teilspiel (Beginner wechselt)
     fn game_won(&mut self, winner: Seat, events: &mut Vec<Event>) {
         self.wins[winner.index()] += 1;
         self.results.push(winner);
@@ -153,7 +156,8 @@ impl Series {
             return;
         }
         let seed = self.rng.r#gen();
-        match self.inner.create_starting(self.decks.clone(), seed, Some(winner.other())) {
+        self.starter = self.starter.other();
+        match self.inner.create_starting(self.decks.clone(), seed, Some(self.starter)) {
             Ok(g) => self.stage = Stage::Play(g),
             Err(e) => {
                 tracing::error!("Serie: nächstes Teilspiel nicht startbar ({e}) – Serie endet");
@@ -365,6 +369,15 @@ impl Game for Series {
         self.wins
     }
 
+    fn force_tiebreak(&mut self) -> bool {
+        if self.outcome.is_some() || !matches!(self.stage, Stage::Play(_)) {
+            return false;
+        }
+        self.sync_log();
+        self.start_duel();
+        true
+    }
+
     fn log(&self) -> &[RoundRecord] {
         &self.log
     }
@@ -409,16 +422,17 @@ mod tests {
     }
 
     #[test]
-    fn best_of_three_needs_two_wins_and_loser_starts_next() {
+    fn best_of_three_needs_two_wins_and_starter_alternates() {
         // Sitz 1 hat überall 90, Sitz 2 überall 10 → Sitz 1 gewinnt jedes Teilspiel
         let mut g = Series::new(classic(3), Some("draft"), [same_deck(90), same_deck(10)], 3, 1).unwrap();
+        let starter = g.starter;
         play_game(&mut g);
         assert_eq!(g.wins, [1, 0]);
         assert!(g.outcome.is_none(), "eine Serie ist nach einem Sieg nicht vorbei");
         let v = g.view(Viewer::Spectator);
         assert_eq!(v.mode, "draft");
         assert_eq!(v.phase, Phase::Mulligan, "nächstes Teilspiel beginnt mit der Starthand");
-        assert_eq!(v.turn, Seat::Two, "Verlierer beginnt");
+        assert_eq!(v.turn, starter.other(), "Beginner wechselt");
         assert_eq!(v.extra["series"]["game"], 2);
         assert_eq!(v.extra["max_score"], 3, "Zusatzinfos des Teilspiels bleiben");
         let first = &v.extra["series"]["games"][0];
@@ -470,6 +484,19 @@ mod tests {
         let summary = &g.series()["games"][0];
         assert_eq!(summary["duel"], true);
         assert_eq!(summary["points"], json!([0, 0]), "Punktestand vor dem Stechen");
+    }
+
+    #[test]
+    fn force_tiebreak_starts_duel() {
+        let mut g = Series::new(classic(3), Some("draft"), [same_deck(90), same_deck(10)], 3, 1).unwrap();
+        assert!(g.force_tiebreak());
+        assert_eq!(g.view(Viewer::Spectator).phase, Phase::Duel);
+        assert!(!g.force_tiebreak(), "nicht zweimal");
+        let pick = |g: &Series, s: Seat| g.view(Viewer::Player(s)).players[s.index()].hand.as_ref().unwrap()[0].id;
+        let (a, b) = (pick(&g, Seat::One), pick(&g, Seat::Two));
+        g.apply(Seat::One, Action::Defend { card_id: a, ability: None }).unwrap();
+        g.apply(Seat::Two, Action::Defend { card_id: b, ability: None }).unwrap();
+        assert_eq!(g.wins, [1, 0], "Stechen entscheidet das Teilspiel");
     }
 
     #[test]

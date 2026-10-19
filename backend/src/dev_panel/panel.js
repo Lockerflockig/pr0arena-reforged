@@ -954,6 +954,15 @@ async function loadGames() {
       notify('Nicht beendet: ' + e.message, true)
     }
   }
+  const tiebreak = (g) => async () => {
+    if (!(await ask('Spiel ' + g.game_id + ': laufendes Teilspiel sofort in den Tiebreaker schicken?', 'Tiebreaker'))) return
+    try {
+      await api('/games/' + encodeURIComponent(g.game_id) + '/tiebreak', { method: 'POST' })
+      notify('Tiebreaker gestartet')
+    } catch (e) {
+      notify('Kein Tiebreaker: ' + e.message, true)
+    }
+  }
   const ids = (g) => Object.fromEntries(g.humans.map((h) => [h.name, h.user_id]))
   const player = (p, idOf) =>
     el('span', {},
@@ -973,7 +982,8 @@ async function loadGames() {
         smallButton('Abbrechen', 'ohne Wertung', end(g, 'abort', 'abbrechen ohne Wertung')),
         smallButton('Remis', 'Unentschieden', end(g, 'draw', 'Unentschieden')),
         smallButton('Sieg 1', 'Sieg für ' + g.players[0].name, end(g, 'win0', 'Sieg für ' + g.players[0].name)),
-        smallButton('Sieg 2', 'Sieg für ' + g.players[1].name, end(g, 'win1', 'Sieg für ' + g.players[1].name))),
+        smallButton('Sieg 2', 'Sieg für ' + g.players[1].name, end(g, 'win1', 'Sieg für ' + g.players[1].name)),
+        smallButton('Tiebreaker', 'Teilspiel einer Serie sofort in den Tiebreaker (zum Testen)', tiebreak(g))),
     )
   })
   document.getElementById('gameList').replaceChildren(

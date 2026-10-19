@@ -644,6 +644,14 @@ export function nextTrack() {
   return advance()
 }
 
+/** Titel aus der Playlist-Ansicht wählen; nur in der Playlist, die gerade läuft */
+export function playTrack(list: MusicTrack, i: number) {
+  if (!playlists || playing !== list || !playlists[list][i] || musicVolume <= 0) return
+  failures = 0
+  index = i
+  playIndex(playlists[list])
+}
+
 /** Zuordnung aus dem Dev-Panel übernehmen. Neue Effekte gelten sofort, neue Musik blendet über. */
 export function setLiveAudio(sfx: Partial<Record<string, string>>, music: Partial<Record<MusicTrack, unknown[]>>) {
   const sfxKey = JSON.stringify(sfx)

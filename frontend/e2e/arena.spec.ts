@@ -20,7 +20,7 @@ async function playToEnd(page: Page) {
   const keep = page.getByRole('button', { name: /^(Behalten|\d+ tauschen)$/ })
   const myCards = page.locator('section.hand.mine .card.interactive')
   const stat = page.locator('.actions button.stat:not([disabled])').first()
-  // Draft-Stechen: „Karte wählen“ statt „Kontern“
+  // Tiebreaker: „Karte wählen“ statt „Kontern“
   const counter = page.getByRole('button', { name: /^(Kontern|Karte wählen)/ })
 
   // Draft Best of 3: Zwischenbild nach jedem Teilspiel
@@ -1059,7 +1059,7 @@ test('Draft: Bewertung und Stufen im Dev-Panel, eigene Bewertung setzen und zur�
   await expect(rows.locator('td').last()).toHaveText('5')
 })
 
-test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async ({ page }, info) => {
+test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async ({ page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   test.setTimeout(240_000)
   await login(page, 1002)
@@ -1091,10 +1091,23 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
   await playUntil(page, interlude)
   await expect(interlude).toContainText(/SIEG|NIEDERLAGE/)
   await expect(interlude.locator('.dot.on')).toHaveCount(1)
+  await expect(interlude.locator('.deciding')).toContainText('Siegkarte')
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'interlude.png') })
   await interlude.getByRole('button', { name: 'Weiter zu Spiel 2' }).click()
   await expect(interlude).toHaveCount(0)
   await expect(page.locator('.center-info')).toContainText(/Spiel 2/)
+  // Dev-Panel: Spiel 2 sofort in den Tiebreaker
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const games = (await (await request.get('http://localhost:18080/dev/api/games', { headers: admin })).json()).games as {
+    game_id: string
+    players: { name: string }[]
+  }[]
+  const mine = games.find((g) => g.players.some((p) => p.name === 'Testspieler2'))!
+  const tb = await request.post(`http://localhost:18080/dev/api/games/${mine.game_id}/tiebreak`, { headers: admin })
+  expect(tb.ok()).toBe(true)
+  await expect(page.locator('.center-info')).toContainText(/Tiebreaker/)
+  await expect(page.getByText(/Unentschieden → Tiebreaker/)).toBeVisible()
   await playToEnd(page)
   await expect(page.getByText(/^(SIEG|NIEDERLAGE)$/)).toBeVisible()
   await page.getByRole('button', { name: 'Zur Lobby' }).click()
@@ -1212,11 +1225,14 @@ test('Draft-Turnier mit KI-Plätzen: 4 Spieler, Turnierbaum mit Ergebnissen, Zwi
   await register(page, name)
   await page.getByRole('button', { name: 'Turnier eröffnen' }).click()
   const card = page.locator('.tournament', { hasText: name })
-  for (let i = 0; i < 3; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
+  for (let i = 0; i < 4; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
+  await expect(card.locator('.players li')).toHaveCount(5)
+  await card.getByRole('button', { name: 'KI 4 entfernen' }).click()
   await expect(card.locator('.players li')).toHaveCount(4)
   await expect(card.locator('.bot-tag')).toHaveCount(3)
   // KI zählt nicht für den Topf: 50 + 1 × 25
   await expect(card).toContainText('Topf 75')
+  await expect(card.locator('.facts')).toContainText('KO · Best of 1, Finale Best of 3')
   await card.getByRole('button', { name: 'Turnier starten' }).click()
 
   // gemeinsamer Draft (KI wählt sofort), dann Turnierkarte, dann Halbfinale
@@ -1299,7 +1315,7 @@ test('Dev-Panel: Bereiche der Einstellungen; Turniere aus → kein Turnier-Berei
 
   const player = await browser.newPage()
   await login(player, 1002)
-  await expect(player.getByText('Draft-Turniere')).toBeVisible()
+  await expect(player.getByText('Turniere', { exact: true })).toBeVisible()
 
   await page.goto('http://localhost:18080/dev/login')
   await page.getByLabel('Name').fill('e2e-settings')
@@ -1322,11 +1338,11 @@ test('Dev-Panel: Bereiche der Einstellungen; Turniere aus → kein Turnier-Berei
   await expect(page.getByText('1 ungespeicherte Änderung(en)')).toBeHidden()
 
   // sofort beim Spieler, ohne Neuladen
-  await expect(player.getByText('Draft-Turniere')).toHaveCount(0)
+  await expect(player.getByText('Turniere', { exact: true })).toHaveCount(0)
   try {
     const reset = await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
     expect(reset.status()).toBe(200)
-    await expect(player.getByText('Draft-Turniere')).toBeVisible()
+    await expect(player.getByText('Turniere', { exact: true })).toBeVisible()
   } finally {
     await player.close()
   }
@@ -1348,7 +1364,8 @@ test('Turnier mit eigenen Decks und Adventure-Regeln: Deck beim Eröffnen, KI-Pl
     const deckName = await page.getByRole('combobox', { name: 'Deck' }).locator('option:checked').textContent()
     await page.getByRole('button', { name: 'Turnier eröffnen' }).click()
     const card = page.locator('.tournament', { hasText: 'Testspieler1' })
-    await expect(card).toContainText('Adventure · eigene Decks')
+    await expect(card.locator('.fact.mode')).toHaveText('Adventure')
+    await expect(card).toContainText('eigene Decks')
     await expect(card.locator('.players li').first()).toContainText(deckName!.trim())
     for (let i = 0; i < 3; i++) await card.getByRole('button', { name: '+ KI-Platz' }).click()
     await card.getByRole('button', { name: 'Turnier starten' }).click()

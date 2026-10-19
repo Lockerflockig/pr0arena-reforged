@@ -66,6 +66,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/tournaments/:id/cancel", post(tournament_cancel))
         .route("/dev/api/games", get(games_list))
         .route("/dev/api/games/:id/end", post(game_end))
+        .route("/dev/api/games/:id/tiebreak", post(game_tiebreak))
         .route("/dev/api/players", get(players_list))
         .route("/dev/api/players/:id/reset-password", post(player_reset_password))
         .route("/dev/api/players/:id/export", get(player_export))
@@ -1151,6 +1152,21 @@ async fn game_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Pat
     Json(json!({ "ok": true })).into_response()
 }
 
+async fn game_tiebreak(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.force_tiebreak(&id).await {
+        None => error(StatusCode::NOT_FOUND, "Dieses Spiel läuft nicht mehr"),
+        Some(false) => error(StatusCode::CONFLICT, "Nur in Serien (Best of) und nicht schon im Tiebreaker"),
+        Some(true) => {
+            app.hub.changelog.record(&me.username, "games", vec![format!("Spiel {id}: Tiebreaker erzwungen")], json!({ "game_id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+    }
+}
+
 /// Alle, die die Arena benutzt haben: Spielerliste, dazu Namen aus der Integritätsprüfung (ältere Konten),
 /// letzte Spiele, Markierung, Online-Status
 async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
@@ -1843,7 +1859,7 @@ fn schema() -> Value {
             int("tournament.share_second", "Anteil Finalist (%)", 0, 100),
             int("tournament.share_semis", "Anteil Halbfinalisten (%)", 0, 100),
         ]},
-        { "title": "Draft-Spiel", "hint": "Classic-Regeln mit dem Draft-Deck. Unentschieden → Stechen: beide wählen geheim eine Karte, die Eigenschaft wird ausgelost. „Best of“ gilt für 1 gegen 1 aus der Lobby.", "fields": [
+        { "title": "Draft-Spiel", "hint": "Classic-Regeln mit dem Draft-Deck. Unentschieden → Tiebreaker: beide wählen geheim eine Karte, die Eigenschaft wird ausgelost. „Best of“ gilt für 1 gegen 1 aus der Lobby.", "fields": [
             bool_("modes.draft.enabled", "aktiv"),
             int("modes.draft.max_score", "Punkte zum Sieg (Teilspiel)", 1, 50),
             int("modes.draft.hand_size", "Handkarten", 1, 10),

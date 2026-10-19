@@ -2,7 +2,7 @@
 // Ergebnis-Bildschirm: Rundenverlauf, beste Karte, Highlights, Revanche gegen die KI.
 // Effekte (Supernova, Glitch in GameView) nur mit Einstellung „Animationen“; nichts wartet aufs Animationsende.
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import type { Card, EndReason, Seat } from '../protocol'
+import type { EndReason, Seat } from '../protocol'
 import { send } from '../services/connection'
 import { useGameStore } from '../stores/game'
 import { useLobbyStore } from '../stores/lobby'
@@ -14,7 +14,7 @@ import { motionAllowed, playSupernova } from '../utils/warp'
 import { t, tp, type Key } from '../i18n'
 import { playerName } from '../utils/players'
 import { vFocusTrap } from '../utils/focusTrap'
-import StatOverlay from './StatOverlay.vue'
+import DecidingRound from './DecidingRound.vue'
 
 const emit = defineEmits<{ leave: [] }>()
 
@@ -115,21 +115,10 @@ const rounds = computed(() =>
   }),
 )
 
-// ---------- Beste Karte: meiste gewonnene Runden, bei Gleichstand höchster Wert ----------
-const mvp = computed<{ card: Card; wins: number } | null>(() => {
-  const s = subject.value
-  const wins = new Map<number, { wins: number; best: number }>()
-  for (const r of log.value) {
-    if (r.winner !== s) continue
-    const id = r.base_card_ids[s]
-    const e = wins.get(id) ?? { wins: 0, best: 0 }
-    wins.set(id, { wins: e.wins + 1, best: Math.max(e.best, r.values[s]) })
-  }
-  let top: { id: number; wins: number; best: number } | null = null
-  for (const [id, e] of wins) if (!top || e.wins > top.wins || (e.wins === top.wins && e.best > top.best)) top = { id, ...e }
-  const card = top ? game.cardByBase(top.id) : null
-  return card && top ? { card, wins: top.wins } : null
-})
+// Entscheidende Runde – nur wenn das Spiel durch Runden endete (nicht bei Aufgabe usw.)
+const deciding = computed(() =>
+  outcome.value && ['score_reached', 'out_of_cards', 'round_limit'].includes(outcome.value.reason) ? game.lastBattle : null,
+)
 
 // ---------- Highlights ----------
 const highlights = computed(() => {
@@ -211,17 +200,7 @@ function leave() {
         </li>
       </ol>
 
-      <div v-if="mvp" class="mvp">
-        <div class="mvp-card">
-          <img :src="mvp.card.image_url" :alt="mvp.card.name" />
-          <StatOverlay :card="mvp.card" />
-        </div>
-        <div class="mvp-text">
-          <span class="label">{{ t('result.bestCard') }}</span>
-          <strong>{{ mvp.card.name }}</strong>
-          <span class="muted">{{ tp('result.roundsWon', mvp.wins) }}</span>
-        </div>
-      </div>
+      <DecidingRound v-if="deciding" :battle="deciding" class="deciding-round" />
 
       <ul v-if="highlights.length" class="highlights">
         <li v-for="h in highlights" :key="h">{{ h }}</li>
@@ -385,38 +364,7 @@ function leave() {
 }
 
 /* Beste Karte */
-.mvp {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  text-align: left;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.mvp-card {
-  position: relative;
-  width: 64px;
-  flex: none;
-}
-.mvp img {
-  width: 64px;
-  aspect-ratio: 2 / 3;
-  object-fit: contain;
-  display: block;
-}
-.mvp-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.mvp-text strong {
-  font-size: 1.05rem;
-}
-.mvp-text .muted {
-  font-size: 0.8rem;
-}
-.fx .mvp {
+.fx .deciding-round {
   animation: pip-in 300ms var(--ease) 1100ms backwards;
 }
 

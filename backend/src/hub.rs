@@ -1214,6 +1214,9 @@ impl Hub {
                     own_decks: false,
                     rounds: Vec::new(),
                     pot: 0,
+                    best_of_two: 1,
+                    best_of_rounds: 1,
+                    best_of_final: 1,
                 };
                 st.tournaments.insert(id, TournamentEntry { tx: Some(tx), view });
             }
@@ -1272,6 +1275,11 @@ impl Hub {
             return Err(UserError::new("bots_disabled", "Spiele gegen die KI sind gerade deaktiviert"));
         }
         let _ = self.my_tournament(user_id)?.send(crate::tournament::TournamentCmd::AddBot { user_id });
+        Ok(())
+    }
+
+    pub fn tournament_remove_bot(&self, user_id: i64, bot_id: i64) -> Result<(), UserError> {
+        let _ = self.my_tournament(user_id)?.send(crate::tournament::TournamentCmd::RemoveBot { user_id, bot_id });
         Ok(())
     }
 
@@ -1489,6 +1497,13 @@ impl Hub {
     }
 
     /// Spiel per Admin beenden (abbrechen oder mit festgelegtem Ergebnis).
+    /// `None` = Spiel läuft nicht, `Some(false)` = keine Serie bzw. schon im Stechen
+    pub async fn force_tiebreak(&self, game_id: &str) -> Option<bool> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.lock().games.get(game_id)?.tx.send(GameCmd::ForceTiebreak(tx)).ok()?;
+        rx.await.ok()
+    }
+
     pub fn end_game(&self, game_id: &str, outcome: Outcome) -> bool {
         self.lock().games.get(game_id).is_some_and(|g| g.tx.send(GameCmd::End(outcome)).is_ok())
     }

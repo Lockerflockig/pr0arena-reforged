@@ -29,6 +29,11 @@ pub trait Game: Send {
 
     fn log(&self) -> &[RoundRecord];
 
+    /// Dev-Panel: laufendes Teilspiel sofort ins Stechen schicken. Nur Serien können das.
+    fn force_tiebreak(&mut self) -> bool {
+        false
+    }
+
     /// Die nächsten `n` Karten im Deck von `seat`. Nur für die schummelnde Test-KI
     /// (`bots.cheat`), geht nie an einen Client.
     fn peek_deck(&self, _seat: Seat, _n: usize) -> Vec<Card> {

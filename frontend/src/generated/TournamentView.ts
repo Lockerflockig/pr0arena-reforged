@@ -19,4 +19,4 @@ own_decks: boolean, rounds: Array<Array<MatchView>>,
 /**
  * Topf bei der aktuellen Spielerzahl
  */
-pot: number, };
+pot: number, best_of_two: number, best_of_rounds: number, best_of_final: number, };

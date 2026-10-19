@@ -330,6 +330,9 @@ pub struct TournamentView {
     pub rounds: Vec<Vec<MatchView>>,
     /// Topf bei der aktuellen Spielerzahl
     pub pot: i64,
+    pub best_of_two: u32,
+    pub best_of_rounds: u32,
+    pub best_of_final: u32,
 }
 
 // ==================== Turnier-Task ====================
@@ -352,6 +355,10 @@ pub enum TournamentCmd {
     /// Eröffner füllt einen Platz mit KI
     AddBot {
         user_id: i64,
+    },
+    RemoveBot {
+        user_id: i64,
+        bot_id: i64,
     },
     /// Draft für alle fertig
     DraftDone(Result<DraftEnd, UserError>),
@@ -536,6 +543,7 @@ impl Tournament {
             TournamentCmd::Leave { user_id } => self.leave(user_id),
             TournamentCmd::Start { user_id } => self.start(user_id),
             TournamentCmd::AddBot { user_id } => self.add_bot(user_id),
+            TournamentCmd::RemoveBot { user_id, bot_id } => self.remove_bot(user_id, bot_id),
             TournamentCmd::DraftDone(end) => self.draft_done(end),
             TournamentCmd::MatchDraftDone { round, idx, end } => self.match_draft_done(round, idx, end),
             TournamentCmd::GameEnded { game_id, winner, scores } => self.game_ended(&game_id, winner, Some(scores)),
@@ -574,19 +582,31 @@ impl Tournament {
         self.publish();
     }
 
+    fn remove_bot(&mut self, user_id: i64, bot_id: i64) {
+        if user_id != self.host || self.status != TournamentStatus::Open {
+            return;
+        }
+        let before = self.players.len();
+        self.players.retain(|p| !(p.bot && p.user_id == bot_id));
+        if self.players.len() != before {
+            self.publish();
+        }
+    }
+
     fn leave(&mut self, user_id: i64) {
         let Some(i) = self.index_of(user_id) else { return };
         match self.status {
             TournamentStatus::Open => {
                 self.players.remove(i);
                 self.hub.tournament_released(&self.id, user_id);
-                if self.players.is_empty() {
+                // nur noch KI: niemand könnte starten
+                let Some(next) = self.players.iter().find(|p| !p.bot) else {
                     self.cancel();
                     return;
-                }
+                };
                 if self.host == user_id {
-                    self.host = self.players[0].user_id;
-                    self.name = format!("Turnier von {}", self.players[0].name);
+                    self.host = next.user_id;
+                    self.name = format!("Turnier von {}", next.name);
                 }
             }
             TournamentStatus::Draft | TournamentStatus::Running => {
@@ -930,6 +950,9 @@ impl Tournament {
             own_decks: self.s.own_decks(),
             rounds,
             pot: self.s.pot(self.humans()),
+            best_of_two: self.s.best_of_two,
+            best_of_rounds: self.s.best_of_rounds,
+            best_of_final: self.s.best_of_final,
         }
     }
 

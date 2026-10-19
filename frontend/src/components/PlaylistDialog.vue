@@ -3,7 +3,7 @@
 // Geöffnet aus der Lobby, den Einstellungen und der Titel-Einblendung.
 import { ref, watch } from 'vue'
 import { useLobbyStore } from '../stores/lobby'
-import { nowPlaying, playlistInfo, type TrackInfo } from '../utils/audio'
+import { nowPlaying, playlistInfo, playTrack, type TrackInfo } from '../utils/audio'
 import { vFocusTrap } from '../utils/focusTrap'
 import { useBackButton } from '../utils/backButton'
 import { t } from '../i18n'
@@ -51,10 +51,14 @@ const host = (link: string) => {
           <ol>
             <li v-for="(tr, i) in lists[key]" :key="i" :class="{ playing: isPlaying(key, i) }">
               <span class="note" aria-hidden="true">{{ isPlaying(key, i) ? '♪' : '' }}</span>
-              <span class="what">
+              <button v-if="nowPlaying?.list === key" class="what pick" :title="t('music.play')" @click="playTrack(key, i)">
                 <span class="name">{{ tr.title || t('music.unknown') }}</span>
                 <span v-if="tr.artist" class="muted"> · {{ tr.artist }}</span>
                 <span v-if="isPlaying(key, i)" class="sr-only">{{ t('music.playing') }}</span>
+              </button>
+              <span v-else class="what">
+                <span class="name">{{ tr.title || t('music.unknown') }}</span>
+                <span v-if="tr.artist" class="muted"> · {{ tr.artist }}</span>
               </span>
               <a v-if="tr.link" :href="tr.link" target="_blank" rel="noopener noreferrer" class="link small">↗ {{ host(tr.link) }}</a>
             </li>
@@ -135,6 +139,15 @@ li.playing .name,
 }
 .link {
   white-space: nowrap;
+}
+.pick {
+  all: unset;
+  cursor: pointer;
+}
+.pick:hover .name,
+.pick:focus-visible .name {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .sr-only {
   position: absolute;

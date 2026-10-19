@@ -32,6 +32,14 @@ const canStart = (x: TournamentView) => x.status === 'open' && isHost(x) && x.si
 function addBot() {
   send({ type: 'tournament_add_bot' })
 }
+function removeBot(id: number) {
+  send({ type: 'tournament_remove_bot', id })
+}
+function format(x: TournamentView): string {
+  if (x.max_players === 2) return t('tournament.bestOf', { n: x.best_of_two })
+  if (x.best_of_rounds === x.best_of_final) return t('tournament.ko', { n: x.best_of_rounds })
+  return t('tournament.koFinal', { n: x.best_of_rounds, f: x.best_of_final })
+}
 
 function create() {
   send({ type: 'tournament_create', deck_id: session.deckId ?? undefined })
@@ -66,9 +74,13 @@ function watch(gameId: string) {
           <strong>{{ x.name }}</strong>
           <span class="status">{{ t(`tournament.status.${x.status}`) }}</span>
         </div>
+        <div class="facts">
+          <span class="fact mode">{{ modeName(x.rules) }}</span>
+          <span class="fact">{{ format(x) }}</span>
+          <span class="fact pot">{{ t('tournament.pot', { n: x.pot }) }}</span>
+        </div>
         <div class="muted small">
-          {{ t('tournament.players', { n: x.players.length, max: x.max_players }) }} · {{ t('tournament.pot', { n: x.pot }) }} ·
-          {{ modeName(x.rules) }} ·
+          {{ t('tournament.players', { n: x.players.length, max: x.max_players }) }} ·
           {{ x.own_decks ? t('tournament.ownDecks') : x.draft_once ? t('tournament.draftOnce') : t('tournament.draftPerMatch') }}
         </div>
       </header>
@@ -81,6 +93,15 @@ function watch(gameId: string) {
           <span v-if="p.deck" class="muted small" :title="t('lobby.deck')">· {{ p.deck }}</span>
           <span v-if="p.user_id === x.host_id" class="muted small" :title="t('tournament.host')">★</span>
           <span v-if="p.prize" class="prize">+{{ p.prize }}</span>
+          <button
+            v-if="p.bot && x.status === 'open' && isHost(x)"
+            class="remove"
+            :aria-label="t('tournament.removeBot', { name: p.name })"
+            :title="t('tournament.removeBot', { name: p.name })"
+            @click="removeBot(p.user_id)"
+          >
+            ✕
+          </button>
         </li>
       </ul>
 
@@ -136,6 +157,34 @@ function watch(gameId: string) {
 .tournament.finished,
 .tournament.cancelled {
   opacity: 0.75;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.fact {
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.fact.mode {
+  color: var(--accent);
+  border-color: var(--accent-soft);
+}
+.remove {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  margin-left: 2px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+.remove:hover {
+  color: var(--bad);
 }
 header > div:first-child {
   display: flex;
