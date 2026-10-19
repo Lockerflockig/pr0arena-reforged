@@ -12,18 +12,30 @@ import { modeName } from '../modes'
 import { vFocusTrap } from '../utils/focusTrap'
 import { useBackButton } from '../utils/backButton'
 import { askConfirm, pendingConfirm } from '../utils/confirm'
+import { useBoosterStore } from '../stores/boosters'
+import BoosterShop from './BoosterShop.vue'
 
 const store = useCardBackStore()
 const session = useSessionStore()
 
 type Tab = 'shop' | 'earn'
 const tab = ref<Tab>('shop')
-const category = ref<ItemKind>('card_back')
-const categories: { kind: ItemKind; label: Key }[] = [
+/** `booster`: Booster-Packs (nur mit Funktion `boosters`) */
+const category = ref<ItemKind | 'booster'>('card_back')
+const boosters = useBoosterStore()
+const categories = computed<{ kind: ItemKind | 'booster'; label: Key }[]>(() => [
   { kind: 'card_back', label: 'cardbacks.catBacks' },
   { kind: 'background', label: 'cardbacks.catBackgrounds' },
   { kind: 'emote', label: 'cardbacks.catEmotes' },
-]
+  ...(boosters.enabled ? [{ kind: 'booster' as const, label: 'boosters.cat' as Key }] : []),
+])
+// Funktion ausgeschaltet, während die Kategorie offen ist
+watch(
+  () => boosters.enabled,
+  (on) => {
+    if (!on && category.value === 'booster') category.value = 'card_back'
+  },
+)
 watch(
   () => store.open,
   (open) => {
@@ -114,6 +126,8 @@ const activeBackground = computed(() => (store.backs ?? []).find((b) => b.id ===
           {{ t(c.label) }}
         </button>
       </div>
+      <BoosterShop v-if="category === 'booster'" />
+      <template v-else>
       <div class="tabs" role="tablist">
         <button role="tab" class="chip" :class="{ on: tab === 'shop' }" :aria-selected="tab === 'shop'" @click="tab = 'shop'">
           {{ t('cardbacks.tabShop') }}
@@ -166,6 +180,7 @@ const activeBackground = computed(() => (store.backs ?? []).find((b) => b.id ===
       <p class="muted small">
         {{ t(category === 'background' ? 'cardbacks.bgHint' : category === 'emote' ? 'cardbacks.emoteHint' : 'cardbacks.hint') }}
       </p>
+      </template>
     </div>
   </div>
 </template>

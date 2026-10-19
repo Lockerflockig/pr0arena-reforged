@@ -1178,3 +1178,46 @@ async fn game_against_a_flagged_account_rewards_only_the_unflagged_player() {
     assert_eq!(hub.cardbacks.coins(2), 0, "das markierte Konto bekommt nichts");
     assert!(hub.cardbacks.stats(2).is_empty());
 }
+
+#[tokio::test]
+async fn boosters_buy_open_collect_and_vanish_when_switched_off() {
+    let (addr, data) = start_with_overrides(config(Duration::from_secs(60)), json!({ "features": { "boosters": true } })).await;
+    let hub = data.hub.get().unwrap().clone();
+    let repo = pr0_arena::card_repo::CardRepo::open(std::path::Path::new("gibt-es-nicht"), None).unwrap();
+    let _ = hub.card_repo.set(Arc::new(repo));
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+
+    a.send(json!({ "type": "get_boosters" })).await;
+    let shop = a.expect("boosters").await;
+    assert!(shop["packs"].as_array().unwrap().iter().any(|p| p["id"] == "classic"));
+    // ohne Dunkle Materie kein Kauf
+    a.send(json!({ "type": "buy_boosters", "id": "classic", "count": 2 })).await;
+    assert_eq!(a.expect("error").await["code"], "cardback_too_poor");
+
+    hub.cardbacks.add_coins(1, 500, "Test").unwrap();
+    a.send(json!({ "type": "buy_boosters", "id": "classic", "count": 2 })).await;
+    let shop = a.expect("boosters").await;
+    let classic = shop["packs"].as_array().unwrap().iter().find(|p| p["id"] == "classic").unwrap().clone();
+    assert_eq!(classic["owned"], 2);
+    assert_eq!(shop["coins"], 400);
+
+    a.send(json!({ "type": "open_boosters", "id": "classic", "count": 2 })).await;
+    let opened = a.expect("boosters_opened").await;
+    let packs = opened["packs"].as_array().unwrap();
+    assert_eq!(packs.len(), 2);
+    assert!(packs.iter().all(|p| p.as_array().unwrap().len() == 5));
+
+    // gezogene Karten stehen in der Sammlung (pr0data-Konto, eigener ID-Bereich)
+    let pulled = |coll: &Value| {
+        coll["cards"].as_array().unwrap().iter().filter(|c| c["id"].as_i64().unwrap() >= pr0_arena::boosters::PULL_ID_OFFSET).count()
+    };
+    a.send(json!({ "type": "get_collection" })).await;
+    assert!(pulled(&a.expect("collection").await) > 0);
+
+    // Funktion aus: keine Spur – nichts in der Sammlung, Anfragen abgelehnt
+    hub.settings.set_overrides(json!({ "features": { "boosters": false } })).unwrap();
+    a.send(json!({ "type": "get_collection" })).await;
+    assert_eq!(pulled(&a.expect("collection").await), 0);
+    a.send(json!({ "type": "get_boosters" })).await;
+    assert_eq!(a.expect("error").await["code"], "feature_off");
+}

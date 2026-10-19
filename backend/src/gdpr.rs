@@ -80,6 +80,8 @@ pub fn player_data(hub: &crate::hub::Hub, id: i64) -> Value {
             "rueckseite_je_deck": hub.cardbacks.deck_backs(id).into_iter().map(|(deck, b)| (deck.to_string(), json!(name_of(&b)))).collect::<serde_json::Map<_, _>>(),
             "hintergrund": hub.cardbacks.background(id).map(|b| name_of(&b.id)),
             "zaehler": hub.cardbacks.stats(id),
+            "booster_ungeoeffnet": hub.boosters.inventory(id),
+            "booster_gezogen": hub.boosters.pulls(id),
         },
         "meldungen": reports,
         "integritaet": {

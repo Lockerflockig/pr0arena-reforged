@@ -466,6 +466,10 @@ fn send_card_backs(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
     });
 }
 
+fn send_boosters(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox) {
+    out.send(ServerMsg::Boosters { packs: hub.boosters.views(user.id), coins: hub.cardbacks.coins(user.id) });
+}
+
 fn cardback_error(e: crate::cardbacks::CardBackError) -> UserError {
     if let crate::cardbacks::CardBackError::Db(err) = &e {
         tracing::error!("Kartenrückseiten-DB: {err}");
@@ -632,7 +636,16 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             let entries = list.iter().take(LEADERBOARD_LIMIT).cloned().collect();
             out.send(ServerMsg::Leaderboard { entries });
         }),
-        ClientMsg::GetCollection => match hub.data.user_cards(user.id).await {
+        ClientMsg::GetBoosters => hub.boosters_allowed().map(|_| send_boosters(hub, user, out)),
+        ClientMsg::BuyBoosters { id, count } => hub.buy_boosters(user.id, &id, count).map(|_| {
+            send_boosters(hub, user, out);
+            send_card_backs(hub, user, out);
+        }),
+        ClientMsg::OpenBoosters { id, count } => hub.open_boosters(user.id, &id, count).map(|packs| {
+            out.send(ServerMsg::BoostersOpened { pack_id: id, packs });
+            send_boosters(hub, user, out);
+        }),
+        ClientMsg::GetCollection => match hub.user_cards(user.id).await {
             Ok(mut cards) => {
                 // immer frisch laden (neue Karten sofort sichtbar) und fürs Spielen merken
                 hub.remember_collection(user.id, std::sync::Arc::new(cards.clone()));

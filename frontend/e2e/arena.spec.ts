@@ -1482,3 +1482,72 @@ test('Kampf-Animation (im Test-Stack sonst aus): Duell auf dem Tisch, Ergebnis e
     await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
   }
 })
+
+test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere als Übersicht', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.setTimeout(150_000)
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const settings = 'http://localhost:18080/dev/api/settings'
+  const before = (await (await request.get(settings, { headers: admin })).json()).layers.overrides
+  const boosters = async (on: boolean) =>
+    expect((await request.put(settings, { headers: admin, data: { ...before, features: { ...before.features, boosters: on } } })).status()).toBe(200)
+  const shopButton = page.getByRole('button', { name: /Shop & Dunkle Materie/ })
+  const shop = page.getByRole('dialog', { name: 'Shop' })
+  try {
+    await boosters(false)
+    await login(page, 1002)
+    await shopButton.click()
+    await expect(shop.getByRole('tab', { name: 'Booster' })).toHaveCount(0)
+    await shop.getByRole('button', { name: 'Schließen' }).click()
+
+    await boosters(true)
+    await request.post('http://localhost:18080/dev/api/cardbacks/players/1002/coins', { headers: admin, data: { delta: 1000, reason: 'E2E Booster' } })
+    await page.reload()
+    await shopButton.click()
+    await shop.getByRole('tab', { name: 'Booster' }).click()
+    const pack = shop.locator('li.pack', { hasText: 'Classic-Pack' })
+    await pack.getByLabel('Anzahl').fill('4')
+    await pack.getByRole('button', { name: /Kaufen/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Kaufen' }).click()
+    await expect(pack.locator('.owned')).toHaveText(/×4/)
+
+    // ein Pack: verdeckt, einzeln und dann alle aufdecken
+    await pack.getByRole('button', { name: '1 öffnen' }).click()
+    const opening = page.getByRole('dialog', { name: /Classic-Pack/ })
+    await expect(opening.locator('.slot')).toHaveCount(5)
+    await expect(opening.locator('.slot.flipped')).toHaveCount(0)
+    await opening.locator('.slot').first().hover()
+    await opening.getByRole('button', { name: 'Karte aufdecken' }).first().click()
+    await expect(opening.locator('.slot.flipped')).toHaveCount(1)
+    await opening.getByRole('button', { name: 'Alle aufdecken' }).click()
+    await expect(opening.locator('.slot.flipped')).toHaveCount(5)
+    // letzte Karte mindestens Common Holo
+    await expect(opening.locator('.slot').last().locator('.rarity')).not.toHaveText('Common')
+    if (process.env.SHOT_DIR) {
+      await page.waitForTimeout(700)
+      await page.screenshot({ path: join(process.env.SHOT_DIR, 'booster-single.png') })
+    }
+    await opening.locator('.actions').getByRole('button', { name: 'Schließen' }).click()
+
+    // die übrigen drei auf einmal: Übersicht mit Anzahl je Karte
+    await pack.getByRole('button', { name: '3 öffnen' }).click()
+    await expect(opening).toContainText('3 Packs · 15 Karten')
+    await expect(opening.locator('.tile').first()).toBeVisible()
+    if (process.env.SHOT_DIR) {
+      await page.waitForTimeout(600)
+      await page.screenshot({ path: join(process.env.SHOT_DIR, 'booster-multi.png') })
+    }
+    await opening.locator('.actions').getByRole('button', { name: 'Schließen' }).click()
+    await expect(pack.locator('.owned')).toHaveCount(0)
+    await shop.getByRole('button', { name: 'Schließen' }).click()
+
+    // Funktion aus: Kategorie weg (Sammlung prüft der Server-Test – die Testspieler haben hier schon alle Karten)
+    await boosters(false)
+    await page.reload()
+    await shopButton.click()
+    await expect(shop.getByRole('tab', { name: 'Booster' })).toHaveCount(0)
+  } finally {
+    await request.put(settings, { headers: admin, data: before })
+  }
+})

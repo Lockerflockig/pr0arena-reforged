@@ -123,7 +123,7 @@ pub async fn save(
     if let Some(id) = deck_id {
         hub.decks.get_owned(user.id, id).map_err(store_err("deck_load_failed", "Deck laden"))?;
     }
-    let owned = hub.data.user_cards(user.id).await.map_err(api_err("collection_load_failed", "Sammlung laden"))?;
+    let owned = hub.user_cards(user.id).await.map_err(api_err("collection_load_failed", "Sammlung laden"))?;
     // frische Sammlung auch fürs Spielen merken (sonst fehlen gerade erhaltene Karten bis zu 30 s)
     hub.remember_collection(user.id, std::sync::Arc::new(owned.clone()));
     let name = validate(name, card_ids, &owned, |s| settings.set_enabled(s), settings.deck_rules)?;

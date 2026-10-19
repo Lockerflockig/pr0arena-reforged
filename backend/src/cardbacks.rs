@@ -569,6 +569,15 @@ impl CardBackStore {
         Ok(next)
     }
 
+    /// Dunkle Materie für etwas außerhalb des Katalogs ausgeben (z.B. Booster); gibt den neuen Stand zurück
+    pub fn spend(&self, user_id: i64, amount: i64, reason: &str) -> Result<i64, CardBackError> {
+        let db = self.lock();
+        if Self::coins_in(&db, user_id) < amount {
+            return Err(CardBackError::TooPoor);
+        }
+        Ok(Self::add_coins_in(&db, user_id, -amount, reason)?)
+    }
+
     /// Münzen von Hand (Dev-Panel)
     pub fn add_coins(&self, user_id: i64, delta: i64, reason: &str) -> rusqlite::Result<i64> {
         Self::add_coins_in(&self.lock(), user_id, delta, reason)

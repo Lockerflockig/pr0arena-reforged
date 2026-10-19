@@ -20,6 +20,7 @@ import ReportDialog from './components/ReportDialog.vue'
 import CardBackShop from './components/CardBackShop.vue'
 import PrivacyDialog from './components/PrivacyDialog.vue'
 import PlaylistDialog from './components/PlaylistDialog.vue'
+import BoosterOpening from './components/BoosterOpening.vue'
 import NowPlaying from './components/NowPlaying.vue'
 import ProfileView from './views/ProfileView.vue'
 import DraftView from './views/DraftView.vue'
@@ -172,6 +173,7 @@ onMounted(() => {
     <CardBackShop />
     <PrivacyDialog />
     <PlaylistDialog />
+    <BoosterOpening />
     <NowPlaying v-if="session.user" />
     <ToastHost />
   </div>

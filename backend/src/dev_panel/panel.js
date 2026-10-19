@@ -1669,7 +1669,129 @@ async function loadCardBacks() {
   } catch (e) {
     notify('Shop nicht ladbar: ' + e.message, true)
   }
+  loadBoosters()
 }
+
+// Booster-Packs
+let bData = null
+const RARITY_NAMES = {
+  common: 'Common', common_holo: 'Common Holo', semi_rare: 'Semi Rare', semi_rare_holo: 'Semi Rare Holo',
+  rainbow_rare: 'Rainbow Rare', rainbow_rare_holo: 'Rainbow Rare Holo', artwork: 'Artwork', artwork_holo: 'Artwork Holo',
+  gold: 'Gold', common_animated: 'Common animiert', semi_rare_animated: 'Semi Rare animiert',
+  rainbow_rare_animated: 'Rainbow Rare animiert', tagteam_common_animated: 'Tagteam Common animiert',
+  tagteam_rainbow_rare_animated: 'Tagteam Rainbow Rare animiert',
+}
+
+async function loadBoosters() {
+  try {
+    bData = await api('/boosters', { method: 'GET' })
+  } catch (e) {
+    return notify('Booster nicht ladbar: ' + e.message, true)
+  }
+  renderBoosters()
+}
+
+function renderBoosters(fresh = null) {
+  const note = []
+  if (!bData.enabled) note.push('Funktion „Booster-Packs“ ist aus (Einstellungen → Funktionen) – Spieler sehen nichts davon.')
+  if (!bData.repo) note.push('Kein Karten-Repo (CARDS_DIR) – Packs lassen sich nicht öffnen.')
+  const noteEl = document.getElementById('boosterNote')
+  noteEl.textContent = note.join(' ')
+  noteEl.hidden = !note.length
+  const rows = bData.packs.map((p) => boosterRow(p))
+  if (fresh) rows.unshift(boosterRow(fresh, true))
+  if (!rows.length) rows.push(el('div', { className: 'empty', textContent: 'noch keine Packs' }))
+  document.getElementById('boosterList').replaceChildren(...rows)
+}
+
+function boosterRow(def, isNew = false) {
+  const name = el('input', { value: def.name, maxLength: 60, placeholder: 'Name' })
+  const newId = isNew ? el('input', { value: def.id, maxLength: 40, placeholder: 'ID (aus dem Namen)' }) : null
+  const uploaded = (cbData?.images || []).filter((i) => i.startsWith('/live/files/'))
+  const images = Object.fromEntries([['', '– gezeichnet –'], ...[...new Set([def.image, ...uploaded])].filter(Boolean).map((i) => [i, i.replace(/^.*\//, '')])])
+  const image = select(images, def.image)
+  const price = numInput(def.price, 0, 1000000)
+  const cards = numInput(def.cards, 1, 15, 60)
+  const lastMin = select(Object.fromEntries(bData.rarities.map((r) => [r, RARITY_NAMES[r] || r])), def.last_min)
+  const active = el('input', { type: 'checkbox', checked: def.active })
+  const order = numInput(def.order, -100000, 100000, 70)
+  const sets = bData.sets.map((s) => {
+    const box = el('input', { type: 'checkbox', checked: def.sets.includes(s) })
+    box.dataset.set = s
+    return box
+  })
+  const weights = bData.rarities.map((r) => {
+    const i = numInput(def.weights[r] ?? 0, 0, 1000000, 70)
+    i.dataset.rarity = r
+    return i
+  })
+  const collect = () => ({
+    id: isNew ? newId.value.trim() || freeBoosterId(name.value) : def.id,
+    name: name.value.trim(),
+    image: image.value,
+    price: Number(price.value),
+    cards: Number(cards.value),
+    sets: sets.filter((b) => b.checked).map((b) => b.dataset.set),
+    weights: Object.fromEntries(weights.filter((i) => Number(i.value) > 0).map((i) => [i.dataset.rarity, Number(i.value)])),
+    last_min: lastMin.value,
+    active: active.checked,
+    order: Number(order.value),
+  })
+  const save = button('Speichern', async () => {
+    const next = collect()
+    try {
+      bData.packs = (await api('/boosters/packs/' + encodeURIComponent(next.id), { method: 'PUT', body: JSON.stringify(next) })).packs
+      notify('Pack gespeichert')
+      renderBoosters()
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }, 'primary')
+  const del = isNew ? button('Verwerfen', () => renderBoosters()) : button('Löschen', async () => {
+    if (!(await ask('Pack „' + def.name + '“ löschen? Ungeöffnete Packs der Spieler verfallen.', 'Löschen', true))) return
+    try {
+      bData.packs = (await api('/boosters/packs/' + encodeURIComponent(def.id), { method: 'DELETE' })).packs
+      notify('Pack gelöscht')
+      renderBoosters()
+    } catch (e) {
+      notify('Nicht gelöscht: ' + e.message, true)
+    }
+  })
+  const total = () => weights.reduce((sum, i) => sum + Number(i.value), 0)
+  const share = weights.map((i) => el('span', { className: 'muted small' }))
+  const updateShares = () => {
+    const t = total()
+    share.forEach((s, k) => (s.textContent = t && Number(weights[k].value) ? ((Number(weights[k].value) / t) * 100).toFixed(1) + ' %' : ''))
+  }
+  weights.forEach((i) => i.addEventListener('input', updateShares))
+  updateShares()
+  return el('div', { className: 'group booster' },
+    el('div', { className: 'newacc' },
+      ...(isNew ? [newId] : [el('span', { className: 'mono muted', textContent: def.id })]),
+      name, labeled('Bild', image), labeled('Preis', price), labeled('Karten', cards), labeled('letzte ab', lastMin),
+      labeled('aktiv', active), labeled('Reihenfolge', order), save, del),
+    el('div', { className: 'newacc' }, el('span', { className: 'muted', textContent: 'Sets (keins = alle):' }),
+      ...sets.map((b) => labeled(b.dataset.set, b))),
+    el('div', { className: 'newacc booster-weights' },
+      ...weights.map((i, k) => el('label', {}, RARITY_NAMES[i.dataset.rarity] || i.dataset.rarity, i, share[k]))),
+  )
+}
+
+/** Freie Pack-ID aus einem Namen */
+function freeBoosterId(name) {
+  const base = (name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 34)) || 'pack'
+  const taken = new Set(bData.packs.map((p) => p.id))
+  let id = base
+  for (let i = 2; taken.has(id); i++) id = base + '_' + i
+  return id
+}
+
+document.getElementById('boosterNew').addEventListener('click', () => {
+  if (!bData) return
+  const weights = Object.fromEntries(bData.packs[0] ? Object.entries(bData.packs[0].weights) : [['common', 600], ['common_holo', 200]])
+  renderBoosters({ id: '', name: '', image: '', price: 50, cards: 5, sets: [], weights, last_min: 'common_holo', active: false, order: 100 })
+})
 
 document.getElementById('cbNew').addEventListener('click', () => cbData && newShopItem())
 document.querySelectorAll('#shopCategories button[data-kind]').forEach((b) =>
@@ -1739,6 +1861,7 @@ async function loadCardBackPlayer() {
       grantSel, button('Vergeben', () => grantSel.value && post('/grant', { id: grantSel.value }, 'vergeben'), 'primary'),
       labeled('Dunkle Materie ±', delta), reason,
       button('Buchen', () => post('/coins', { delta: Number(delta.value), reason: reason.value }, 'gebucht'))),
+    ...boosterPlayer(p, id),
     el('h3', { textContent: 'Zähler' }),
     ...(stats.length ? stats : [el('div', { className: 'empty', textContent: 'noch keine gewerteten Spiele' })]),
     el('h3', { textContent: 'Buchungen Dunkle Materie (letzte 30)' }),
@@ -1746,6 +1869,31 @@ async function loadCardBackPlayer() {
   )
 }
 document.getElementById('cbUserLoad').addEventListener('click', loadCardBackPlayer)
+
+/** Booster eines Spielers: ungeöffnete Packs, Gezogenes, Packs vergeben */
+function boosterPlayer(p, id) {
+  if (!bData) return []
+  const names = Object.fromEntries(bData.packs.map((b) => [b.id, b.name]))
+  const packs = Object.entries(p.boosters.packs).map(([k, n]) =>
+    el('div', { className: 'row' }, el('span', { className: 'label', textContent: (names[k] || k) + ' (' + k + ')' }), el('span', { textContent: n + ' ungeöffnet' })))
+  const pick = select(names, Object.keys(names)[0])
+  const count = numInput(1, 1, 100, 60)
+  const grant = button('Packs vergeben', async () => {
+    try {
+      await api('/boosters/players/' + id + '/grant', { method: 'POST', body: JSON.stringify({ pack_id: pick.value, count: Number(count.value) }) })
+      notify('Packs vergeben')
+      loadCardBackPlayer()
+    } catch (e) {
+      notify('Nicht vergeben: ' + e.message, true)
+    }
+  }, 'primary')
+  return [
+    el('h3', { textContent: 'Booster' }),
+    ...(packs.length ? packs : [el('div', { className: 'empty', textContent: 'keine ungeöffneten Packs' })]),
+    el('div', { className: 'empty', textContent: 'gezogen: ' + p.boosters.pulled + ' Karten, ' + p.boosters.distinct + ' verschiedene' }),
+    el('div', { className: 'newacc' }, pick, labeled('Anzahl', count), grant),
+  ]
+}
 
 // ==================== Kartenlayouts (Klick-Werkzeug) ====================
 const CL_STATS = ['REP', 'DIP', 'AGG', 'END', 'TAC', 'ACT']

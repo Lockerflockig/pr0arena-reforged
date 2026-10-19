@@ -135,6 +135,8 @@ pub struct Hub {
     pub cardbacks: CardBackStore,
     /// Decks der Spieler (eigene DB; pr0data liefert nur die Sammlung)
     pub decks: DeckStore,
+    /// Booster-Packs: Packs, ungeöffnete Packs, gezogene Karten (eigene DB)
+    pub boosters: crate::boosters::BoosterStore,
 }
 
 /// Ende eines Spiels aus Sicht von Münzen und Meilensteinen
@@ -149,6 +151,14 @@ pub struct GameEnd {
 
 /// Modus-ID des Drafts (Lobby: ohne eigenes Deck, erst Draft-Runde)
 pub const DRAFT: &str = "draft";
+
+fn booster_error(e: crate::boosters::BoosterError) -> UserError {
+    if let crate::boosters::BoosterError::Db(err) = &e {
+        tracing::error!("Booster-DB: {err}");
+        return UserError::new(e.code(), "Das hat nicht geklappt – bitte später erneut versuchen");
+    }
+    UserError::new(e.code(), e.to_string())
+}
 
 fn not_logged_in() -> UserError {
     UserError::new("not_logged_in", "Nicht angemeldet")
@@ -210,6 +220,9 @@ impl Hub {
         let cardbacks_path = data_dir.as_ref().map(|d| d.join("cardbacks.sqlite"));
         let cardbacks = CardBackStore::open(cardbacks_path.as_deref())
             .unwrap_or_else(|e| panic!("Kartenrückseiten-DB {cardbacks_path:?} nicht nutzbar: {e}"));
+        let boosters_path = data_dir.as_ref().map(|d| d.join("boosters.sqlite"));
+        let boosters = crate::boosters::BoosterStore::open(boosters_path.as_deref())
+            .unwrap_or_else(|e| panic!("Booster-DB {boosters_path:?} nicht nutzbar: {e}"));
         Arc::new(Self {
             state: Mutex::new(State::default()),
             deck_ranking: Mutex::new(None),
@@ -232,6 +245,7 @@ impl Hub {
             integrity,
             cardbacks,
             decks,
+            boosters,
             cfg,
         })
     }
@@ -494,12 +508,73 @@ impl Hub {
         {
             return Ok(cards.clone());
         }
-        let cards = Arc::new(self.data.user_cards(user_id).await.map_err(|e| {
+        let cards = Arc::new(self.user_cards(user_id).await.map_err(|e| {
             tracing::warn!("Sammlung von {user_id} nicht ladbar: {e}");
             UserError::new("collection_load_failed", "Die Sammlung konnte nicht geladen werden")
         })?);
         self.remember_collection(user_id, cards.clone());
         Ok(cards)
+    }
+
+    /// Sammlung frisch laden: pr0data bzw. Karten-Repo, dazu gezogene Booster-Karten (pr0data-Konten, Funktion an)
+    pub async fn user_cards(&self, user_id: i64) -> Result<Vec<crate::data::OwnedCard>, crate::api::ApiError> {
+        let mut cards = self.data.user_cards(user_id).await?;
+        if self.boosters_on()
+            && !crate::player_accounts::is_own(user_id)
+            && let Some(repo) = self.card_repo.get()
+        {
+            // schon besessene Karte in derselben Version nicht doppelt anbieten
+            let key = |c: &crate::data::OwnedCard| (c.base_card_id, c.variant.as_deref().unwrap_or("").to_lowercase());
+            let have: std::collections::HashSet<_> = cards.iter().map(key).collect();
+            let pulled = self.boosters.collection(user_id, &repo.all());
+            cards.extend(pulled.into_iter().filter(|c| !have.contains(&key(c))));
+        }
+        Ok(cards)
+    }
+
+    pub fn boosters_on(&self) -> bool {
+        self.settings.get().features.get(crate::boosters::FEATURE).copied().unwrap_or(false)
+    }
+
+    pub fn boosters_allowed(&self) -> Result<(), UserError> {
+        if self.boosters_on() { Ok(()) } else { Err(UserError::new("feature_off", "Diese Funktion ist gerade aus")) }
+    }
+
+    /// Packs kaufen: Dunkle Materie abziehen, ungeöffnete Packs gutschreiben
+    pub fn buy_boosters(&self, user_id: i64, pack_id: &str, count: u32) -> Result<(), UserError> {
+        use crate::boosters::{BoosterError, MAX_AT_ONCE};
+        self.boosters_allowed()?;
+        if !(1..=MAX_AT_ONCE).contains(&count) {
+            return Err(booster_error(BoosterError::Invalid(format!("1–{MAX_AT_ONCE} Packs auf einmal"))));
+        }
+        let def = self.boosters.pack(pack_id).filter(|p| p.active).ok_or_else(|| booster_error(BoosterError::Unknown))?;
+        let total = i64::from(def.price) * i64::from(count);
+        self.cardbacks
+            .spend(user_id, total, &format!("Booster: {count} × {}", def.name))
+            .map_err(|e| UserError::new(e.code(), e.to_string()))?;
+        if let Err(e) = self.boosters.add(user_id, pack_id, count) {
+            // Packs nicht gutgeschrieben → Dunkle Materie zurück
+            if let Err(refund) = self.cardbacks.add_coins(user_id, total, "Booster: Erstattung") {
+                tracing::error!("Booster-Kauf von {user_id}: Erstattung von {total} fehlgeschlagen: {refund}");
+            }
+            return Err(booster_error(e));
+        }
+        Ok(())
+    }
+
+    /// Packs öffnen; die Sammlung wird danach frisch geladen (neue Karten im Deck-Editor)
+    pub fn open_boosters(&self, user_id: i64, pack_id: &str, count: u32) -> Result<Vec<Vec<crate::boosters::PulledCard>>, UserError> {
+        use crate::boosters::{BoosterError, MAX_AT_ONCE};
+        self.boosters_allowed()?;
+        if !(1..=MAX_AT_ONCE).contains(&count) {
+            return Err(booster_error(BoosterError::Invalid(format!("1–{MAX_AT_ONCE} Packs auf einmal"))));
+        }
+        let repo = self.card_repo.get().ok_or_else(|| booster_error(BoosterError::NoCards))?;
+        let disabled = self.settings.get().disabled_sets.clone();
+        let packs =
+            self.boosters.open_packs(user_id, pack_id, count, &repo.all(), &disabled, &mut rand::thread_rng()).map_err(booster_error)?;
+        self.collections.lock().expect("Mutex vergiftet").remove(&user_id);
+        Ok(packs)
     }
 
     /// Frisch geladene Sammlung merken (z.B. aus dem Deck-Editor); alte Einträge fallen dabei raus

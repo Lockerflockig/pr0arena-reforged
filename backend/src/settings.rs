@@ -20,7 +20,10 @@ use crate::user_error::UserError;
 
 /// Funktionen, die für alle Spieler an- und abgeschaltet werden können (Standard: an).
 /// Ausgewertet im Frontend; die Beschriftungen stehen im Dev-Panel.
-pub const FEATURES: &[&str] = &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview"];
+pub const FEATURES: &[&str] =
+    &["leaderboard", "patchnotes", "stat_overlay", "screen_transitions", "end_effects", "touch_preview", crate::boosters::FEATURE];
+/// Funktionen, die neu und deshalb zunächst aus sind
+const FEATURES_OFF: &[&str] = &[crate::boosters::FEATURE];
 
 /// Kampf-Animation auf dem Tisch: aus, dezent (Karte rein, Wert pulsiert) oder Duell (dazu Zusammenstoß, Verlierer zerbricht)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, ts_rs::TS)]
@@ -310,7 +313,7 @@ pub fn defaults() -> Value {
             "deck_size": 8, "offer_size": 3, "pick_seconds": 20, "tier_pattern": "",
             "show_opponent_picks": false, "allow_repeats": false,
         },
-        "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(true))).collect::<serde_json::Map<_, _>>(),
+        "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(!FEATURES_OFF.contains(f)))).collect::<serde_json::Map<_, _>>(),
     })
 }
 
@@ -365,7 +368,7 @@ fn build_layers(file: &Value, overrides: &Value, source: &'static str) -> Result
         _ => return Err(SettingsError::Invalid("[sets] muss eine Tabelle sein".into())),
     };
     let deck_rules = deck_rules(&effective["decks"])?;
-    let mut features: BTreeMap<String, bool> = FEATURES.iter().map(|f| (f.to_string(), true)).collect();
+    let mut features: BTreeMap<String, bool> = FEATURES.iter().map(|f| (f.to_string(), !FEATURES_OFF.contains(f))).collect();
     match &effective["features"] {
         Value::Null => {}
         Value::Object(map) => {
@@ -521,6 +524,7 @@ mod tests {
         assert_eq!(snap.effective["modes"]["supertrumpf"]["max_rounds"], 30, "sonst Datei");
         assert!(!snap.features["leaderboard"]);
         assert!(snap.features["patchnotes"], "nicht genannt → an");
+        assert!(!snap.features[crate::boosters::FEATURE], "neue Funktionen sind zunächst aus");
         assert_eq!(snap.effective["modes"]["chaos"]["overload_bonus"], 10, "Standardwert sichtbar");
         assert!(build_layers(&file(), &json!({ "features": { "gibtsnicht": true } }), "datei").is_err());
     }

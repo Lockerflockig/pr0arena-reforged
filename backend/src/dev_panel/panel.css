@@ -209,3 +209,11 @@ tr.own-rating input { border-color: var(--accent); }
 .subtabs { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
 .subtabs button { display: inline-flex; align-items: center; gap: 6px; }
 .subtabs button.on { border-color: var(--accent); color: var(--accent); }
+
+/* Booster-Packs: Gewichte je Seltenheit mit Anteil */
+.booster-weights label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}

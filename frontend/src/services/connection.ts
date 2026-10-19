@@ -15,6 +15,7 @@ import { logger } from '../utils/logger'
 import { t, tMaybe } from '../i18n'
 import { useReportStore } from '../stores/report'
 import { useProfileStore } from '../stores/profile'
+import { useBoosterStore } from '../stores/boosters'
 import { useCardBackStore } from '../stores/cardbacks'
 import { useDraftStore } from '../stores/draft'
 
@@ -282,6 +283,12 @@ function handle(msg: ServerMsg) {
     case 'card_backs':
       useCardBackStore().onCardBacks(msg)
       break
+    case 'boosters':
+      useBoosterStore().onBoosters(msg)
+      break
+    case 'boosters_opened':
+      useBoosterStore().onOpened(msg)
+      break
     case 'rewards': {
       const { earned, unlocked } = useCardBackStore().onRewards(msg)
       if (earned > 0) session.notify(t('cardbacks.earned', { n: earned }))
@@ -334,6 +341,7 @@ function handle(msg: ServerMsg) {
       useReportStore().busy = false
       if (msg.code === 'reports_load_failed') useReportStore().mineFailed = true
       useCardBackStore().busy = false
+      useBoosterStore().busy = false
       game.waiting = false
       lobby.startingGame = false
       useDeckStore().busy = false

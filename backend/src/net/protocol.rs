@@ -124,6 +124,18 @@ pub enum ClientMsg {
     },
     /// Kartenrückseiten mit Besitz und Fortschritt → `card_backs`
     GetCardBacks,
+    /// Booster-Packs im Shop mit ungeöffneten Packs → `boosters` (nur mit Funktion `boosters`)
+    GetBoosters,
+    /// Packs kaufen → `boosters`
+    BuyBoosters {
+        id: String,
+        count: u32,
+    },
+    /// Packs öffnen → `boosters_opened` und `boosters`
+    OpenBoosters {
+        id: String,
+        count: u32,
+    },
     /// Im Shop kaufen → `card_backs`
     BuyCardBack {
         id: String,
@@ -385,6 +397,15 @@ pub enum ServerMsg {
         tournaments: Vec<crate::tournament::TournamentRecord>,
     },
     /// Kartenrückseiten (Antwort auf `get_card_backs`, `buy_card_back`, `set_deck_card_back`)
+    Boosters {
+        packs: Vec<crate::boosters::PackView>,
+        coins: i64,
+    },
+    /// Gezogene Karten, je geöffnetem Pack eine Liste
+    BoostersOpened {
+        pack_id: String,
+        packs: Vec<Vec<crate::boosters::PulledCard>>,
+    },
     CardBacks {
         backs: Vec<CardBackView>,
         coins: i64,

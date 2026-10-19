@@ -83,6 +83,9 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/cardbacks/players/:user_id/grant", post(cardbacks_grant))
         .route("/dev/api/cardbacks/players/:user_id/revoke", post(cardbacks_revoke))
         .route("/dev/api/cardbacks/players/:user_id/coins", post(cardbacks_coins))
+        .route("/dev/api/boosters", get(boosters_overview))
+        .route("/dev/api/boosters/packs/:id", put(boosters_upsert).delete(boosters_delete))
+        .route("/dev/api/boosters/players/:user_id/grant", post(boosters_grant))
         .route("/dev/api/tickets/:id", put(ticket_update))
 }
 
@@ -1649,6 +1652,11 @@ async fn cardbacks_player(State(app): State<Arc<App>>, headers: HeaderMap, Path(
         "stats": cb.stats(user_id),
         "ledger": cb.ledger(user_id, 30).unwrap_or_default(),
         "flagged": app.hub.integrity.is_flagged(user_id),
+        "boosters": {
+            "packs": app.hub.boosters.inventory(user_id),
+            "pulled": app.hub.boosters.pulls(user_id).values().sum::<u32>(),
+            "distinct": app.hub.boosters.pulls(user_id).len(),
+        },
     });
     ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
 }
@@ -1656,6 +1664,105 @@ async fn cardbacks_player(State(app): State<Arc<App>>, headers: HeaderMap, Path(
 #[derive(Deserialize)]
 struct BackReq {
     id: String,
+}
+
+fn booster_error(e: crate::boosters::BoosterError) -> Response {
+    match e {
+        crate::boosters::BoosterError::Db(err) => {
+            tracing::error!("Booster-DB: {err}");
+            error(StatusCode::INTERNAL_SERVER_ERROR, "Datenbankfehler")
+        }
+        crate::boosters::BoosterError::Unknown => error(StatusCode::NOT_FOUND, e.to_string()),
+        e => error(StatusCode::BAD_REQUEST, e.to_string()),
+    }
+}
+
+/// Booster-Packs, Seltenheiten (Reihenfolge = Rang) und Kartensets zum Auswählen
+async fn boosters_overview(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("cardbacks")) {
+        return r;
+    }
+    let sets: std::collections::BTreeSet<String> =
+        app.hub.card_repo.get().map(|r| r.all().into_iter().filter_map(|c| c.set).collect()).unwrap_or_default();
+    let body = json!({
+        "packs": app.hub.boosters.packs(),
+        "rarities": crate::boosters::RARITIES,
+        "sets": sets,
+        "enabled": app.hub.boosters_on(),
+        "repo": app.hub.card_repo.get().is_some(),
+    });
+    ([(header::CACHE_CONTROL, "no-store")], Json(body)).into_response()
+}
+
+async fn boosters_upsert(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(def): Json<crate::boosters::PackDef>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if def.id != id {
+        return error(StatusCode::BAD_REQUEST, "ID passt nicht zur Adresse");
+    }
+    let new = app.hub.boosters.pack(&id).is_none();
+    if let Err(e) = app.hub.boosters.upsert(&def) {
+        return booster_error(e);
+    }
+    let line = format!("Booster {} {}: {} ({id}), {} Dunkle Materie", if new { "neu" } else { "geändert" }, def.name, def.cards, def.price);
+    app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "booster": def }));
+    Json(json!({ "packs": app.hub.boosters.packs() })).into_response()
+}
+
+async fn boosters_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.boosters.delete(&id) {
+        Ok(true) => {
+            app.hub.changelog.record(&me.username, "cardbacks", vec![format!("Booster gelöscht: {id}")], json!({ "booster": id }));
+            Json(json!({ "packs": app.hub.boosters.packs() })).into_response()
+        }
+        Ok(false) => error(StatusCode::NOT_FOUND, "Dieses Pack gibt es nicht"),
+        Err(e) => booster_error(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct GrantPacksReq {
+    pack_id: String,
+    count: u32,
+}
+
+/// Ungeöffnete Packs von Hand vergeben (z.B. für Playtester)
+async fn boosters_grant(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    Path(user_id): Path<i64>,
+    Json(r): Json<GrantPacksReq>,
+) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !(1..=crate::boosters::MAX_AT_ONCE).contains(&r.count) {
+        return error(StatusCode::BAD_REQUEST, "1–100 Packs auf einmal");
+    }
+    match app.hub.boosters.add(user_id, &r.pack_id, r.count) {
+        Ok(now) => {
+            app.hub.changelog.record(
+                &me.username,
+                "cardbacks",
+                vec![format!("{} × Booster {} an {user_id} vergeben", r.count, r.pack_id)],
+                json!({ "user_id": user_id }),
+            );
+            Json(json!({ "ok": true, "owned": now })).into_response()
+        }
+        Err(e) => booster_error(e),
+    }
 }
 
 async fn cardbacks_grant(State(app): State<Arc<App>>, headers: HeaderMap, Path(user_id): Path<i64>, Json(r): Json<BackReq>) -> Response {
@@ -1801,6 +1908,7 @@ fn schema() -> Value {
             bool_("features.screen_transitions", "Übergänge Lobby ↔ Spiel (Warp)"),
             bool_("features.end_effects", "Effekte am Spielende"),
             bool_("features.touch_preview", "Handy: Kartenvorschau beim Halten"),
+            bool_("features.boosters", "Booster-Packs im Shop (aus = für Spieler unsichtbar, gezogene Karten nicht in der Sammlung)"),
         ]},
         { "title": "Kartensets", "hint": "aus = Karten können nicht ins Deck; Decks mit solchen Karten können nicht spielen (Hinweis in der Lobby). Die KI lässt sie weg.", "fields": [
             bool_("sets.classic", "Classic"),
