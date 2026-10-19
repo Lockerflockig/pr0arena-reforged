@@ -184,7 +184,7 @@ const isCurrent = (r: number, pair: number, i: number) =>
 }
 .match.current {
   border-color: var(--accent);
-  box-shadow: 0 0 22px rgba(94, 231, 255, 0.35);
-  transform: scale(1.04);
+  /* kein transform: sonst rutscht das Match aus der Flucht und die Linien passen nicht mehr */
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 22px rgba(94, 231, 255, 0.35);
 }
 </style>
