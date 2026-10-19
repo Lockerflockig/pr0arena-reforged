@@ -318,6 +318,9 @@ export default {
     cost: '{n} Energie',
   },
   settings: {
+    cardZoom: 'Karten-Zoom beim Darüberfahren',
+    cardZoomPct: 'Zoom in Prozent',
+    cardZoomHint: 'Deck-Editor, Sammlung und Pack-Übersicht (nur mit Maus).',
     hideHand: 'Karten vor Zuschauern verbergen',
     accountNote: 'Gilt für dein Konto, ab dem nächsten Spiel.',
     battleDisplay: 'Rundenergebnis',

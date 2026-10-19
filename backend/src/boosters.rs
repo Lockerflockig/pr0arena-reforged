@@ -82,16 +82,17 @@ impl UpgradeRules {
     }
 }
 
-/// Karten im Repo nach Basiskarte und Version (für Aufwertungsziele)
+/// Karten im Repo nach Basiskarte und Version (für Aufwertungsziele). `available`: mögliche Ziele (Versionen mit
+/// Bild); gezogene Karten selbst findet der Index in `repo`, auch wenn ihr Bild inzwischen fehlt.
 struct RepoIndex<'a> {
     by_id: HashMap<i64, &'a OwnedCard>,
     versions: HashMap<i64, HashMap<&'static str, i64>>,
 }
 
 impl<'a> RepoIndex<'a> {
-    fn new(repo: &'a [OwnedCard]) -> Self {
+    fn new(repo: &'a [OwnedCard], available: &[OwnedCard]) -> Self {
         let mut versions: HashMap<i64, HashMap<&'static str, i64>> = HashMap::new();
-        for c in repo {
+        for c in available {
             if let Some(v) = version_of(c) {
                 versions.entry(c.base_card_id).or_default().insert(v, c.id);
             }
@@ -569,9 +570,9 @@ impl BoosterStore {
     }
 
     /// Sammlung eines Spielers: gezogene Karten mit Anzahl, neu-Markierung und Aufwertungsziel
-    pub fn collection_view(&self, user_id: i64, repo: &[OwnedCard]) -> Vec<PullView> {
+    pub fn collection_view(&self, user_id: i64, repo: &[OwnedCard], available: &[OwnedCard]) -> Vec<PullView> {
         let rules = self.upgrade_rules();
-        let index = RepoIndex::new(repo);
+        let index = RepoIndex::new(repo, available);
         let db = self.lock();
         let read = || -> rusqlite::Result<Vec<(i64, u32, bool)>> {
             let mut stmt = db.prepare("SELECT card_id, count, unseen FROM pulls WHERE user_id = ?1 AND count > 0")?;
@@ -617,9 +618,9 @@ impl BoosterStore {
     }
 
     /// Eine Karte einmal aufwerten (darf auch die letzte Kopie verbrauchen)
-    pub fn upgrade(&self, user_id: i64, card_id: i64, repo: &[OwnedCard]) -> Result<UpgradeStep, BoosterError> {
+    pub fn upgrade(&self, user_id: i64, card_id: i64, repo: &[OwnedCard], available: &[OwnedCard]) -> Result<UpgradeStep, BoosterError> {
         let rules = self.upgrade_rules();
-        let index = RepoIndex::new(repo);
+        let index = RepoIndex::new(repo, available);
         let card = *index.by_id.get(&card_id).ok_or(BoosterError::Unknown)?;
         let from = version_of(card).ok_or(BoosterError::Unknown)?;
         let (to_id, to) = index.target(card).ok_or_else(|| BoosterError::Invalid("höchste Stufe erreicht".into()))?;
@@ -640,9 +641,9 @@ impl BoosterStore {
 
     /// Alles aufwerten, was geht, und dabei von jeder Version eine Kopie behalten. Läuft von unten nach oben,
     /// damit Aufgewertetes gleich weiter aufsteigen kann.
-    pub fn auto_upgrade(&self, user_id: i64, repo: &[OwnedCard]) -> Result<Vec<UpgradeStep>, BoosterError> {
+    pub fn auto_upgrade(&self, user_id: i64, repo: &[OwnedCard], available: &[OwnedCard]) -> Result<Vec<UpgradeStep>, BoosterError> {
         let rules = self.upgrade_rules();
-        let index = RepoIndex::new(repo);
+        let index = RepoIndex::new(repo, available);
         let mut db = self.lock();
         let tx = db.transaction()?;
         let mut counts: HashMap<i64, u32> = {
@@ -808,14 +809,14 @@ mod tests {
         let p = pool();
         let id = |v: &str| 100 + VERSIONS.iter().position(|x| *x == v).unwrap() as i64;
         give(&s, id("common"), 3);
-        let step = s.upgrade(1, id("common"), &p).unwrap();
+        let step = s.upgrade(1, id("common"), &p, &p).unwrap();
         assert_eq!((step.from.as_str(), step.to.as_str(), step.count), ("common", "common_holo", 1));
         assert_eq!(count(&s, id("common")), 0, "letzte Kopie verbraucht");
         assert_eq!(count(&s, id("common_holo")), 1);
-        assert!(matches!(s.upgrade(1, id("common_holo"), &p), Err(BoosterError::TooFewCopies)));
+        assert!(matches!(s.upgrade(1, id("common_holo"), &p, &p), Err(BoosterError::TooFewCopies)));
         // semi_rare → (kein semi_rare_holo) → rainbow_rare
         give(&s, id("semi_rare"), 3);
-        assert_eq!(s.upgrade(1, id("semi_rare"), &p).unwrap().to, "rainbow_rare");
+        assert_eq!(s.upgrade(1, id("semi_rare"), &p, &p).unwrap().to, "rainbow_rare");
     }
 
     #[test]
@@ -825,20 +826,20 @@ mod tests {
         let id = |v: &str| 200 + VERSIONS.iter().position(|x| *x == v).unwrap() as i64;
         // 10 common: 9 übrig → 3 holo; holo: 3 → 2 übrig → keine weitere (Kosten 3)
         give(&s, id("common"), 10);
-        let steps = s.auto_upgrade(1, &p).unwrap();
+        let steps = s.auto_upgrade(1, &p, &p).unwrap();
         assert_eq!(steps.len(), 1);
         assert_eq!(count(&s, id("common")), 1);
         assert_eq!(count(&s, id("common_holo")), 3);
         // noch 4 holo dazu → 7 → 6 übrig → 2 semi_rare
         give(&s, id("common_holo"), 7);
-        s.auto_upgrade(1, &p).unwrap();
+        s.auto_upgrade(1, &p, &p).unwrap();
         assert_eq!(count(&s, id("common_holo")), 1);
         assert_eq!(count(&s, id("semi_rare")), 2);
         // Aufgewertetes ist neu, Ansehen nimmt das weg
-        let view = s.collection_view(1, &p);
+        let view = s.collection_view(1, &p, &p);
         assert!(view.iter().find(|v| v.card.id == id("semi_rare")).unwrap().new);
         s.mark_seen(1).unwrap();
-        assert!(s.collection_view(1, &p).iter().all(|v| !v.new));
+        assert!(s.collection_view(1, &p, &p).iter().all(|v| !v.new));
     }
 
     #[test]
@@ -849,7 +850,7 @@ mod tests {
         rules.costs.insert("common".into(), 2);
         s.set_upgrade_rules(&rules).unwrap();
         give(&s, 300, 2);
-        assert_eq!(s.upgrade(1, 300, &p).unwrap().to, "common_holo");
+        assert_eq!(s.upgrade(1, 300, &p, &p).unwrap().to, "common_holo");
         rules.costs.insert("common".into(), 1);
         assert!(s.set_upgrade_rules(&rules).is_err(), "mindestens 2");
         rules.costs.insert("artwork".into(), 3);

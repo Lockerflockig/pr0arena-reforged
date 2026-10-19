@@ -23,6 +23,10 @@ interface Saved {
   /** Test: aktuelle Kartenwerte über die aufgedruckten legen */
   statOverlay?: boolean
   emotes?: boolean
+  /** Deck-Editor, Sammlung, Pack-Übersicht: Karte beim Darüberfahren vergrößern */
+  cardZoom?: boolean
+  /** Vergrößerung in Prozent */
+  cardZoomPct?: number
   /** alt: Sounds an/aus */
   sound?: boolean
 }
@@ -34,6 +38,11 @@ function load(): Saved {
     return {}
   }
 }
+
+/** Karten-Zoom in Prozent */
+export const ZOOM_MIN = 110
+export const ZOOM_MAX = 250
+export const ZOOM_DEFAULT = 160
 
 const clamp = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d)
 
@@ -49,14 +58,22 @@ export const useSettingsStore = defineStore('settings', () => {
   const statOverlay = ref(true)
   /** Emotes im Spiel: aus = keine zeigen und keine schicken */
   const emotes = ref(saved.emotes !== false)
+  const cardZoom = ref(saved.cardZoom !== false)
+  const cardZoomPct = ref(
+    typeof saved.cardZoomPct === 'number' && saved.cardZoomPct >= ZOOM_MIN && saved.cardZoomPct <= ZOOM_MAX ? saved.cardZoomPct : ZOOM_DEFAULT,
+  )
+  /** Als CSS-Variable für alle Kartenraster (1 = kein Zoom) */
+  const applyZoom = () => document.documentElement.style.setProperty('--card-zoom', cardZoom.value ? String(cardZoomPct.value / 100) : '1')
+  applyZoom()
   const open = ref(false)
 
   /** Lautstärken, die tatsächlich gelten (ausgeschaltet = 0) */
   const applyVolumes = () => setVolumes(sfxOn.value ? sfxVolume.value : 0, musicOn.value ? musicVolume.value : 0)
   applyVolumes()
 
-  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, emotes], () => {
+  watch([battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, emotes, cardZoom, cardZoomPct], () => {
     applyVolumes()
+    applyZoom()
     try {
       localStorage.setItem(
         KEY,
@@ -69,6 +86,8 @@ export const useSettingsStore = defineStore('settings', () => {
           fx: fx.value,
           statOverlay: statOverlay.value,
           emotes: emotes.value,
+          cardZoom: cardZoom.value,
+          cardZoomPct: cardZoomPct.value,
         }),
       )
     } catch {
@@ -76,5 +95,5 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   })
 
-  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, emotes, open, applyVolumes }
+  return { battleDisplay, sfxVolume, musicVolume, sfxOn, musicOn, fx, statOverlay, emotes, cardZoom, cardZoomPct, open, applyVolumes }
 })

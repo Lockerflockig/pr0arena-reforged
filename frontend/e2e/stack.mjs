@@ -6,9 +6,9 @@
 // nach einem Kampf endet.
 
 import { spawn } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, linkSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
@@ -90,6 +90,21 @@ if (!cardsDir) {
   // zwei noch nicht eingeordnete Bilder (Dev-Panel → Karten → Karten-Repo)
   mkdirSync(join(cardsDir, 'promo'), { recursive: true })
   for (const name of ['e2e-neu.webp', 'e2e-version.webp']) copyFileSync(join(root, 'frontend', 'public', 'cardbacks', 'jupiter.webp'), join(cardsDir, 'promo', name))
+  // Platzhalterbild für jede Version – außer den Holo-Ordnern (wie auf einem Server ohne die GIFs):
+  // Booster ziehen nur Versionen, deren Bild es gibt
+  const placeholder = join(root, 'frontend', 'public', 'cardbacks', 'jupiter.webp')
+  for (const card of JSON.parse(readFileSync(join(root, 'devapi', 'cards.json'), 'utf8'))) {
+    for (const path of Object.values(card.versions ?? {})) {
+      if (/-holo\//.test(path)) continue
+      const target = join(cardsDir, path)
+      mkdirSync(dirname(target), { recursive: true })
+      try {
+        linkSync(placeholder, target)
+      } catch {
+        copyFileSync(placeholder, target)
+      }
+    }
+  }
 }
 
 start('backend', 'cargo', cargo('backend'), {

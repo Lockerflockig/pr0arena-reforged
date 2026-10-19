@@ -319,6 +319,9 @@ const en: Messages = {
     cost: '{n} energy',
   },
   settings: {
+    cardZoom: 'Card zoom on hover',
+    cardZoomPct: 'Zoom in percent',
+    cardZoomHint: 'Deck editor, collection and pack summary (mouse only).',
     hideHand: 'Hide my cards from spectators',
     accountNote: 'Applies to your account, from your next game.',
     battleDisplay: 'Round result',

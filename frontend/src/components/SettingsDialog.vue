@@ -5,7 +5,7 @@
 // Als Dialog (⚙) nur das Nötigste; `inline` im Profil alles.
 import { computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import type { BattleDisplay } from '../stores/settings'
-import { useSettingsStore } from '../stores/settings'
+import { ZOOM_MAX, ZOOM_MIN, useSettingsStore } from '../stores/settings'
 import { useSessionStore } from '../stores/session'
 import { nextTrack, playSfx, setVolumes } from '../utils/audio'
 import { useLobbyStore } from '../stores/lobby'
@@ -36,6 +36,8 @@ const current = () => ({
   sfxOn: settings.sfxOn,
   musicOn: settings.musicOn,
   emotes: settings.emotes,
+  cardZoom: settings.cardZoom,
+  cardZoomPct: settings.cardZoomPct,
 })
 const draft = reactive(current())
 /** Konto-Einstellung (Server), getrennt von den Geräte-Einstellungen */
@@ -202,6 +204,33 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               {{ draft.emotes ? t('common.on') : t('common.off') }}
             </button>
           </div>
+        </div>
+
+        <div class="row" :class="{ muted: !draft.cardZoom }">
+          <div class="label">
+            <span>{{ t('settings.cardZoom') }}</span>
+            <button
+              class="chip toggle"
+              :class="{ on: draft.cardZoom }"
+              :aria-pressed="draft.cardZoom"
+              @click="draft.cardZoom = !draft.cardZoom"
+            >
+              {{ draft.cardZoom ? t('common.on') : t('common.off') }}
+            </button>
+          </div>
+          <label class="slider">
+            <input
+              v-model.number="draft.cardZoomPct"
+              type="range"
+              :min="ZOOM_MIN"
+              :max="ZOOM_MAX"
+              step="10"
+              :aria-label="t('settings.cardZoomPct')"
+              :disabled="!draft.cardZoom"
+            />
+            <span class="num">{{ draft.cardZoomPct }} %</span>
+          </label>
+          <p class="muted note">{{ t('settings.cardZoomHint') }}</p>
         </div>
 
         <!-- Konto: gilt auf allen Geräten, gespeichert auf dem Server -->

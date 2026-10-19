@@ -421,7 +421,7 @@ function openNext() {
     transition: z-index 0s;
   }
   .tile .pick:hover {
-    transform: scale(1.6);
+    transform: scale(var(--card-zoom, 1.6));
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
   }
 }

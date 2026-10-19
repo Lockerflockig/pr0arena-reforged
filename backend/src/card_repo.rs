@@ -209,6 +209,26 @@ impl CardRepo {
         self.state.read().expect("Karten-Lock").cards.clone()
     }
 
+    /// Nur Versionen, deren Bild im Repo wirklich liegt (Booster ziehen nichts, was sich nicht anzeigen lässt).
+    /// Gibt es gar keine Bilder (Entwicklung ohne Karten-Repo), zählt alles.
+    pub fn with_images(&self) -> Vec<OwnedCard> {
+        let st = self.state.read().expect("Karten-Lock");
+        let present: BTreeSet<i64> = st
+            .defs
+            .iter()
+            .flat_map(|d| {
+                let base = d.id.unwrap_or_default();
+                VERSIONS.iter().enumerate().filter_map(move |(slot, v)| {
+                    d.versions.get(*v).filter(|p| self.images.join(p).is_file()).map(|_| base * 100 + slot as i64)
+                })
+            })
+            .collect();
+        if present.is_empty() {
+            return st.cards.clone();
+        }
+        st.cards.iter().filter(|c| present.contains(&c.id)).cloned().collect()
+    }
+
     pub fn len(&self) -> usize {
         self.state.read().expect("Karten-Lock").cards.len()
     }
@@ -355,6 +375,25 @@ impl CardRepo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn with_images_skips_versions_whose_image_is_missing() {
+        let json = r#"[{"name":"Cornag","set":"classic","stats":{"rep":1},
+            "versions":{"common":"common/a.png","common_holo":"common-holo/a.gif"}}]"#;
+        let mut repo = CardRepo::parse(json).unwrap();
+        // ohne ein einziges Bild (Entwicklung): alles
+        repo.images = std::env::temp_dir().join(format!("pr0arena-test-noimg-{}", std::process::id()));
+        assert_eq!(repo.with_images().len(), 2);
+        // nur das PNG liegt da → das GIF fällt raus
+        let dir = std::env::temp_dir().join(format!("pr0arena-test-img-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("common")).unwrap();
+        std::fs::write(dir.join("common/a.png"), b"x").unwrap();
+        repo.images = dir.clone();
+        let cards = repo.with_images();
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].variant.as_deref(), Some("Common"));
+        std::fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn versions_ids_and_urls() {

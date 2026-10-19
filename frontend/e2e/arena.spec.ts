@@ -352,6 +352,7 @@ test('Shop: Dunkle Materie buchen, Rückseite kaufen und fürs Deck wählen, Hin
   await page.getByRole('button', { name: 'Hintergründe', exact: true }).click()
   await expect(page.locator('.cb-row', { hasText: 'e2e_bg' })).toBeVisible()
   await expect(page.locator('.cb-row', { hasText: 'circuit_orange' })).toHaveCount(0)
+  await page.locator('#shopSections').getByRole('tab', { name: 'Spieler' }).click()
   await page.locator('#cbUser').fill('1002')
   await page.getByRole('button', { name: 'Anzeigen' }).click()
   await expect(page.locator('#cbPlayer')).toContainText('circuit_orange')
@@ -1551,6 +1552,8 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
     await expect(collection.locator('.packs-bar')).toContainText('Classic-Pack ×30')
     await collection.locator('.packs-bar').getByRole('button', { name: '30 öffnen' }).click()
     await expect(opening).toContainText('30 Packs · 150 Karten')
+    // im Test-Stack fehlen die Holo-Bilder → keine Holo-Version gezogen
+    await expect(opening.locator('.tile-name', { hasText: 'Holo' })).toHaveCount(0)
     await opening.locator('.actions').getByRole('button', { name: 'Schließen' }).click()
     await expect(collection.locator('.packs-bar')).toContainText('keine')
     await expect(collection).toContainText('170 Karten')
@@ -1612,4 +1615,24 @@ test('Dev-Panel-Schalter: ohne Registrierung kein „Konto erstellen“, ohne An
   }
   await page.reload()
   await expect(page.getByRole('tab', { name: 'Konto erstellen' })).toBeVisible()
+})
+
+test('Einstellungen: Karten-Zoom beim Darüberfahren abschalten und Stärke wählen', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'nur mit Maus')
+  const zoom = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--card-zoom').trim())
+  await login(page, 1001)
+  expect(await zoom()).toBe('1.6')
+  await page.getByRole('button', { name: 'Testspieler1' }).click()
+  const row = page.locator('.row', { hasText: 'Karten-Zoom beim Darüberfahren' })
+  await row.getByLabel('Zoom in Prozent').fill('200')
+  await page.getByRole('button', { name: 'Übernehmen' }).click()
+  expect(await zoom()).toBe('2')
+  await row.getByRole('button', { name: 'An' }).click()
+  await page.getByRole('button', { name: 'Übernehmen' }).click()
+  expect(await zoom()).toBe('1')
+  // zurück auf Standard für die anderen Tests
+  await row.getByRole('button', { name: 'Aus' }).click()
+  await row.getByLabel('Zoom in Prozent').fill('160')
+  await page.getByRole('button', { name: 'Übernehmen' }).click()
+  expect(await zoom()).toBe('1.6')
 })

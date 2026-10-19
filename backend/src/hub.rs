@@ -570,17 +570,18 @@ impl Hub {
     /// Gezogene Karten mit Anzahl und Aufwertung (Seite „Sammlung“)
     pub fn pulls(&self, user_id: i64) -> Result<Vec<crate::boosters::PullView>, UserError> {
         self.boosters_allowed()?;
-        let repo = self.card_repo.get().map(|r| r.all()).unwrap_or_default();
-        Ok(self.boosters.collection_view(user_id, &repo))
+        let (repo, available) = self.card_repo.get().map(|r| (r.all(), r.with_images())).unwrap_or_default();
+        Ok(self.boosters.collection_view(user_id, &repo, &available))
     }
 
     /// Eine Karte aufwerten (`Some`) oder alles, was geht (`None`, behält je Version eine Kopie)
     pub fn upgrade_card(&self, user_id: i64, card_id: Option<i64>) -> Result<Vec<crate::boosters::UpgradeStep>, UserError> {
         self.boosters_allowed()?;
-        let repo = self.card_repo.get().ok_or_else(|| booster_error(crate::boosters::BoosterError::NoCards))?.all();
+        let cards = self.card_repo.get().ok_or_else(|| booster_error(crate::boosters::BoosterError::NoCards))?;
+        let (repo, available) = (cards.all(), cards.with_images());
         let steps = match card_id {
-            Some(id) => vec![self.boosters.upgrade(user_id, id, &repo).map_err(booster_error)?],
-            None => self.boosters.auto_upgrade(user_id, &repo).map_err(booster_error)?,
+            Some(id) => vec![self.boosters.upgrade(user_id, id, &repo, &available).map_err(booster_error)?],
+            None => self.boosters.auto_upgrade(user_id, &repo, &available).map_err(booster_error)?,
         };
         self.collections.lock().expect("Mutex vergiftet").remove(&user_id);
         Ok(steps)
@@ -595,8 +596,10 @@ impl Hub {
         }
         let repo = self.card_repo.get().ok_or_else(|| booster_error(BoosterError::NoCards))?;
         let disabled = self.settings.get().disabled_sets.clone();
-        let packs =
-            self.boosters.open_packs(user_id, pack_id, count, &repo.all(), &disabled, &mut rand::thread_rng()).map_err(booster_error)?;
+        let packs = self
+            .boosters
+            .open_packs(user_id, pack_id, count, &repo.with_images(), &disabled, &mut rand::thread_rng())
+            .map_err(booster_error)?;
         self.collections.lock().expect("Mutex vergiftet").remove(&user_id);
         Ok(packs)
     }
