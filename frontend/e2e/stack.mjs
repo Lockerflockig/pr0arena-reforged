@@ -31,7 +31,7 @@ export const ADMIN_TOKEN_FILE = join(tmpdir(), `pr0arena-e2e-${PORTS.backend}-ad
 writeFileSync(ADMIN_TOKEN_FILE, readFileSync(adminToken, 'utf8'))
 const data = join(tmp, 'data')
 mkdirSync(data)
-writeFileSync(join(data, 'overrides.json'), JSON.stringify({ modes: { classic: { max_score: 1 } } }))
+writeFileSync(join(data, 'overrides.json'), JSON.stringify({ modes: { classic: { max_score: 1 } }, ui: { battle_animation: 'off' } }))
 
 const children = []
 function start(name, cmd, args, opts) {

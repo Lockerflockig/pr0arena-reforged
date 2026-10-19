@@ -1442,3 +1442,43 @@ test('Spiel verlassen: keine Konsolenfehler, alte Musik verstummt (volle Lautst�
   await expect.poll(playing, { timeout: 10_000 }).toHaveLength(1)
   expect(errors).toEqual([])
 })
+
+test('Kampf-Animation (im Test-Stack sonst aus): Duell auf dem Tisch, Ergebnis erst danach', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const before = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
+  const on = await request.put('http://localhost:18080/dev/api/settings', {
+    headers: admin,
+    data: { ...before, ui: { ...before.ui, battle_animation: 'clash' } },
+  })
+  expect(on.status()).toBe(200)
+  try {
+    await login(page, 1002)
+    await page.getByRole('button', { name: 'KI', exact: true }).click()
+    await page.getByRole('button', { name: 'Classic spielen' }).click()
+    await expect(page.locator('section.hand.mine')).toBeVisible({ timeout: 20_000 })
+    const clash = page.locator('.clash')
+    const result = page.getByText(/^(SIEG|NIEDERLAGE)$/)
+    const stat = page.locator('.actions button.stat:not([disabled])').first()
+    const counter = page.getByRole('button', { name: /^Kontern/ })
+    const keep = page.getByRole('button', { name: /^(Behalten|\d+ tauschen)$/ })
+    for (let i = 0; i < 60 && !(await clash.isVisible()); i++) {
+      try {
+        if (await keep.isVisible()) await keep.click({ timeout: 500 })
+        await page.locator('section.hand.mine .card.interactive').first().click({ timeout: 500 })
+        if (await stat.isVisible()) await stat.click({ timeout: 500 })
+        else if (await counter.isVisible()) await counter.click({ timeout: 500 })
+      } catch {
+        // Stand hat sich geändert
+      }
+    }
+    // Classic auf 1 Punkt: dieser Kampf entscheidet – beide Karten auf dem Tisch, das Ergebnis wartet
+    await expect(clash.locator('.side')).toHaveCount(2)
+    await expect(result).toHaveCount(0)
+    await expect(clash).toHaveCount(0, { timeout: 5000 })
+    await expect(result).toBeVisible({ timeout: 5000 })
+  } finally {
+    await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
+  }
+})
