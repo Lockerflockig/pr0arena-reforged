@@ -177,6 +177,9 @@ const handMine = ref<HTMLElement | null>(null)
 const handOpp = ref<HTMLElement | null>(null)
 const DRAW_MS = 420
 const DRAW_STAGGER_MS = 90
+const DISCARD_MS = 350
+/** Bis dahin fliegen getauschte Starthand-Karten zurück auf den Stapel; die neuen kommen erst danach */
+let discardUntil = 0
 function flyFromDeck(section: HTMLElement | null, cards: Element[]) {
   if (!section || !cards.length || !settings.fx || !motionAllowed()) return
   const pile = section.querySelector('.deck-pile .stack')
@@ -192,8 +195,13 @@ function flyFromDeck(section: HTMLElement | null, cards: Element[]) {
         { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width})`, opacity: 0 },
         { transform: 'none', opacity: 1 },
       ],
-      // erst nach der Kampf-Animation; bis dahin ist die neue Karte unsichtbar
-      { duration: DRAW_MS, delay: game.battleAnimLeft() + i * DRAW_STAGGER_MS, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' },
+      // erst nach der Kampf-Animation bzw. dem Ablegen; bis dahin ist die neue Karte unsichtbar
+      {
+        duration: DRAW_MS,
+        delay: Math.max(game.battleAnimLeft(), discardUntil - performance.now(), 0) + i * DRAW_STAGGER_MS,
+        easing: 'cubic-bezier(.2,.8,.2,1)',
+        fill: 'backwards',
+      },
     )
   })
 }
@@ -210,9 +218,57 @@ async function animateDraw(section: HTMLElement | null, ids: number[], before: n
     flyFromDeck(section, backs.slice(countBefore ?? 0))
   }
 }
+/** Starthand tauschen: die abgelegten Karten fliegen zurück auf den Stapel. Läuft vor dem Neuzeichnen (die Karten
+ *  sind dann noch im DOM) – als Kopie, weil Vue die echten gleich entfernt. */
+function animateDiscard(ids: number[]) {
+  const section = handMine.value
+  const pile = section?.querySelector('.deck-pile .stack')
+  if (!section || !pile || !settings.fx || !motionAllowed()) return
+  const to = pile.getBoundingClientRect()
+  ids.forEach((id, i) => {
+    const el = section.querySelector<HTMLElement>(`:scope > [data-card-id="${id}"]`)
+    const r = el?.getBoundingClientRect()
+    if (!el || !r?.width) return
+    const ghost = el.cloneNode(true) as HTMLElement
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+      margin: '0',
+      zIndex: '50',
+      pointerEvents: 'none',
+    })
+    // Größe hängt sonst an Variablen des Bretts
+    ghost.style.setProperty('--card-w', `${r.width}px`)
+    ghost.style.setProperty('--card-w-small', `${r.width}px`)
+    document.body.appendChild(ghost)
+    const dx = to.left + to.width / 2 - (r.left + r.width / 2)
+    const dy = to.top + to.height / 2 - (r.top + r.height / 2)
+    ghost
+      .animate(
+        [
+          { transform: 'none', opacity: 1 },
+          { transform: `translate(${dx}px, ${dy}px) scale(${to.width / r.width})`, opacity: 0.2 },
+        ],
+        { duration: DISCARD_MS, delay: i * DRAW_STAGGER_MS, easing: 'cubic-bezier(.5,0,.75,.4)', fill: 'forwards' },
+      )
+      .finished.catch(() => {})
+      .finally(() => ghost.remove())
+  })
+  discardUntil = performance.now() + DISCARD_MS + (ids.length - 1) * DRAW_STAGGER_MS
+}
+
 const mineIds = computed(() => me.value.hand?.map((c) => c.id) ?? [])
 const oppIds = computed(() => opp.value.hand?.map((c) => c.id) ?? [])
 watch([mineIds, () => me.value.hand_count], ([ids, n], [before, nBefore]) => animateDraw(handMine.value, ids, before, n, nBefore))
+// nur in der Starthand-Phase verlassen Karten die Hand, ohne auf den Tisch zu kommen
+watch([mineIds, () => view.value.phase], ([ids], [before, phase]) => {
+  if (phase !== 'mulligan' || !before) return
+  const gone = before.filter((id) => !ids.includes(id))
+  if (gone.length) animateDiscard(gone)
+})
 watch([oppIds, () => opp.value.hand_count], ([ids, n], [before, nBefore]) => animateDraw(handOpp.value, ids, before, n, nBefore))
 
 const attacker = computed(() => view.value.turn)
