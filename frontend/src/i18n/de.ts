@@ -342,8 +342,11 @@ export default {
   },
   // Fehler und Hinweise vom Server (Code → Text); unbekannte Codes zeigen den Text des Servers
   collection: {
+    unopened: 'Ungeöffnete Packs',
+    noPacks: 'keine',
+    buyPacks: 'Packs kaufen',
     title: 'Sammlung',
-    empty: 'Noch keine gezogenen Karten – Booster gibt es im Shop.',
+    empty: 'Noch keine gezogenen Karten – öffne oben ein Pack oder kaufe welche.',
     kinds: { one: '{n} Karte', other: '{n} verschiedene' },
     filter: { all: 'Alle', new: 'Neu', upgrade: 'Aufwertbar' },
     auto: 'Alle aufwerten',

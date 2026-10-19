@@ -6,6 +6,7 @@ import type { PullView } from '../protocol'
 import { send } from '../services/connection'
 import { useBoosterStore } from '../stores/boosters'
 import { useLobbyStore } from '../stores/lobby'
+import { useCardBackStore } from '../stores/cardbacks'
 import { setLabel, setOrder } from '../sets'
 import StatOverlay from '../components/StatOverlay.vue'
 import { askConfirm } from '../utils/confirm'
@@ -14,11 +15,29 @@ import { t, tp, tMaybe } from '../i18n'
 
 const store = useBoosterStore()
 const lobby = useLobbyStore()
+const shop = useCardBackStore()
 
 onMounted(() => {
   store.pulls = null
   send({ type: 'get_pulls' })
+  send({ type: 'get_boosters' })
 })
+// nach dem Öffnen gleich die neuen Karten zeigen
+watch(
+  () => store.opened?.key,
+  (key) => key && send({ type: 'get_pulls' }),
+)
+
+/** Ungeöffnete Packs: hier öffnen, ohne in den Shop zu müssen */
+const unopened = computed(() => (store.packs ?? []).filter((p) => p.owned > 0))
+function openPacks(id: string, count: number) {
+  if (store.busy) return
+  if (send({ type: 'open_boosters', id, count })) store.busy = true
+}
+function buyPacks() {
+  store.showInShop = true
+  shop.open = true
+}
 onUnmounted(() => send({ type: 'mark_pulls_seen' }))
 
 const back = () => (lobby.page = 'main')
@@ -91,8 +110,23 @@ async function autoUpgrade() {
   <div class="collection">
     <header>
       <h1>{{ t('collection.title') }}</h1>
-      <button class="ghost" @click="back">{{ t('common.toLobby') }}</button>
+      <button @click="back">{{ t('common.toLobby') }}</button>
     </header>
+
+    <section class="packs-bar" :aria-label="t('collection.unopened')">
+      <span class="label">{{ t('collection.unopened') }}</span>
+      <template v-if="unopened.length">
+        <span v-for="p in unopened" :key="p.id" class="pack">
+          <strong>{{ p.name }}</strong> ×{{ p.owned }}
+          <button class="primary small-btn" :disabled="store.busy" @click="openPacks(p.id, 1)">{{ t('boosters.openOne') }}</button>
+          <button v-if="p.owned > 1" class="ghost small-btn" :disabled="store.busy" @click="openPacks(p.id, Math.min(p.owned, 100))">
+            {{ t('boosters.openMany', { n: Math.min(p.owned, 100) }) }}
+          </button>
+        </span>
+      </template>
+      <span v-else-if="store.packs" class="muted">{{ t('collection.noPacks') }}</span>
+      <button class="ghost small-btn buy" @click="buyPacks">{{ t('collection.buyPacks') }}</button>
+    </section>
 
     <p v-if="store.pulls === null" class="muted">{{ t('common.loading') }}</p>
     <p v-else-if="!store.pulls.length" class="muted">{{ t('collection.empty') }}</p>
@@ -152,8 +186,11 @@ async function autoUpgrade() {
 <style scoped>
 .collection {
   max-width: 1200px;
-  margin: 0 auto;
+  margin: 16px auto;
   padding: 18px;
+  /* lesbar auch auf hellen eigenen Hintergründen */
+  background: var(--panel-bg);
+  border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -165,6 +202,27 @@ header {
 }
 h1 {
   font-size: 1.3rem;
+}
+.packs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.packs-bar .pack {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.packs-bar .buy {
+  margin-left: auto;
+}
+.small-btn {
+  font-size: 0.8rem;
+  padding: 4px 10px;
 }
 .bar {
   display: flex;

@@ -13,6 +13,8 @@ export const useBoosterStore = defineStore('boosters', () => {
   const busy = ref(false)
   /** Seite „Sammlung“: gezogene Karten; `null` = lädt */
   const pulls = ref<PullView[] | null>(null)
+  /** Shop beim nächsten Öffnen gleich bei den Boostern zeigen (Knopf in der Sammlung) */
+  const showInShop = ref(false)
   /** Nur wenn der Server die Funktion ausdrücklich an hat – sonst keine Spur davon */
   const enabled = computed(() => useSessionStore().features.boosters === true)
 
@@ -42,5 +44,5 @@ export const useBoosterStore = defineStore('boosters', () => {
     useSessionStore().notify(t('collection.done', { list: shown }))
   }
 
-  return { packs, opened, busy, enabled, pulls, onBoosters, onOpened, onPulls, onUpgraded }
+  return { packs, opened, busy, enabled, pulls, showInShop, onBoosters, onOpened, onPulls, onUpgraded }
 })

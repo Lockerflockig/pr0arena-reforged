@@ -342,8 +342,11 @@ const en: Messages = {
     deckDeleted: 'Deck deleted',
   },
   collection: {
+    unopened: 'Unopened packs',
+    noPacks: 'none',
+    buyPacks: 'Buy packs',
     title: 'Collection',
-    empty: 'No pulled cards yet – boosters are in the shop.',
+    empty: 'No pulled cards yet – open a pack above or buy some.',
     kinds: { one: '{n} card', other: '{n} different' },
     filter: { all: 'All', new: 'New', upgrade: 'Upgradeable' },
     auto: 'Upgrade all',

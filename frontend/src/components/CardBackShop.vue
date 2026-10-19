@@ -16,13 +16,13 @@ import { useBoosterStore } from '../stores/boosters'
 import BoosterShop from './BoosterShop.vue'
 
 const store = useCardBackStore()
+const boosters = useBoosterStore()
 const session = useSessionStore()
 
 type Tab = 'shop' | 'earn'
 const tab = ref<Tab>('shop')
 /** `booster`: Booster-Packs (nur mit Funktion `boosters`) */
 const category = ref<ItemKind | 'booster'>('card_back')
-const boosters = useBoosterStore()
 const categories = computed<{ kind: ItemKind | 'booster'; label: Key }[]>(() => [
   { kind: 'card_back', label: 'cardbacks.catBacks' },
   { kind: 'background', label: 'cardbacks.catBackgrounds' },
@@ -40,6 +40,8 @@ watch(
   () => store.open,
   (open) => {
     if (open) send({ type: 'get_card_backs' })
+    if (open && boosters.showInShop) category.value = 'booster'
+    boosters.showInShop = false
   },
 )
 const list = computed(() =>
