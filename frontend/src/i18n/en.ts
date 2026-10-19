@@ -405,6 +405,8 @@ const en: Messages = {
     avatarTooBig: 'Images only (PNG, JPG, WebP, GIF), up to 5 MB',
     avatarUnreadable: "Couldn't read that image",
     look: 'Look',
+    defaultBack: 'Default card back',
+    defaultBackHint: "Used for draft decks and every deck you haven't given its own card back in the deck editor.",
     emoteSlots: 'Emotes in game',
     emoteSlotsHint: 'These emotes are in your in-game picker, in this order. Tap one to remove it, tap one below to add it.',
     emoteAdd: 'Add {name}',

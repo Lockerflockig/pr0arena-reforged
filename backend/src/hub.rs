@@ -1392,7 +1392,8 @@ impl Hub {
             .map(|u| u.info.clone())
             .ok_or_else(|| UserError::new("player_gone", "Spieler nicht mehr da"))?;
         let hide_hand = self.prefs.get(user_id).hide_hand_from_spectators;
-        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id: 0, deck_name, hide_hand, card_back: None }, cards))
+        let card_back = self.cardbacks.selected_image(user_id);
+        Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id: 0, deck_name, hide_hand, card_back }, cards))
     }
 
     /// Bewertete Karten und Einstellungen für eine neue Draft-Runde

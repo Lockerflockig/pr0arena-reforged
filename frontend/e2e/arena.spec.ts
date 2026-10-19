@@ -789,10 +789,19 @@ test('Profil: Hintergrund wählen, Emote-Plätze belegen (Anzahl aus dem Dev-Pan
     data: { id: 'e2e_bg2', kind: 'background', name: 'Profil-BG', image: '/cardbacks/jupiter.webp', unlock: { kind: 'manual' }, active: true, order: 0, dim: 30 },
   })
   await request.post('http://localhost:18080/dev/api/cardbacks/players/1001/grant', { headers: admin, data: { id: 'e2e_bg2' } })
+  // Rückseite für die Standard-Wahl
+  await request.put('http://localhost:18080/dev/api/cardbacks/catalog/e2e_back', {
+    headers: admin,
+    data: { id: 'e2e_back', kind: 'card_back', name: 'Profil-Rücken', image: '/cardbacks/jupiter.webp', unlock: { kind: 'manual' }, active: true, order: 0, dim: 30 },
+  })
+  await request.post('http://localhost:18080/dev/api/cardbacks/players/1001/grant', { headers: admin, data: { id: 'e2e_back' } })
   expect((await request.put('http://localhost:18080/dev/api/cardbacks/emote-slots', { headers: admin, data: { count: 2 } })).status()).toBe(200)
   try {
     await login(page, 1001)
     await page.getByRole('button', { name: 'Testspieler1' }).click()
+    // Standard-Rückseite (gilt auch für Draft-Decks)
+    await page.getByRole('button', { name: 'Profil-Rücken' }).click()
+    await expect(page.getByRole('button', { name: 'Profil-Rücken' })).toHaveAttribute('aria-pressed', 'true')
     // Hintergrund
     await page.getByRole('button', { name: 'Profil-BG' }).click()
     await expect(page.getByRole('button', { name: 'Profil-BG' })).toHaveAttribute('aria-pressed', 'true')

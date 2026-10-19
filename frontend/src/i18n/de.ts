@@ -405,6 +405,8 @@ export default {
     avatarTooBig: 'Nur Bilder (PNG, JPG, WebP, GIF) bis 5 MB',
     avatarUnreadable: 'Das Bild ließ sich nicht lesen',
     look: 'Aussehen',
+    defaultBack: 'Standard-Kartenrückseite',
+    defaultBackHint: 'Gilt für Draft-Decks und alle Decks, für die du im Deck-Editor keine eigene Rückseite gewählt hast.',
     emoteSlots: 'Emotes im Spiel',
     emoteSlotsHint: 'Diese Emotes stehen im Spiel zur Auswahl, in dieser Reihenfolge. Antippen nimmt eins raus, darunter legst du eins rein.',
     emoteAdd: '{name} hinzufügen',

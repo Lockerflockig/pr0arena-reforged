@@ -529,6 +529,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             tracing::info!("{} kauft Rückseite {id}", user.id);
             send_card_backs(hub, user, out)
         }),
+        ClientMsg::SetDefaultCardBack { id } => {
+            hub.cardbacks.select(user.id, &id).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
+        }
         ClientMsg::SetDeckCardBack { deck_id, id } => match hub.decks.get_owned(user.id, deck_id) {
             Ok(_) => hub
                 .cardbacks

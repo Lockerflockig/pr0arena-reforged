@@ -133,6 +133,10 @@ pub enum ClientMsg {
         deck_id: i64,
         id: Option<String>,
     },
+    /// Standard-Rückseite für Decks ohne eigene Wahl und Draft-Decks → `card_backs`
+    SetDefaultCardBack {
+        id: String,
+    },
     /// Hintergrund außerhalb von Spielen wählen; `id: None` = keiner (Hintergrund aus „Assets“) → `card_backs`
     SetBackground {
         id: Option<String>,

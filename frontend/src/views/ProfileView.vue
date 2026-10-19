@@ -49,7 +49,10 @@ async function removeAvatar() {
   if (send({ type: 'remove_avatar' })) profile.avatarBusy = true
 }
 
-// ---------- Aussehen: Hintergrund und Emote-Plätze ----------
+function useDefaultBack(id: string) {
+  if (cardBacks.busy || cardBacks.defaultBack === id) return
+  if (send({ type: 'set_default_card_back', id })) cardBacks.busy = true
+}
 function useBackground(id: string | null) {
   if (cardBacks.busy || (cardBacks.background?.id ?? null) === id) return
   if (send({ type: 'set_background', id })) cardBacks.busy = true
@@ -195,6 +198,22 @@ async function requestDeletion() {
       <h2>{{ t('profile.look') }}</h2>
       <p v-if="cardBacks.backs === null" class="muted">{{ t('common.loading') }}</p>
       <template v-else>
+        <h3>{{ t('profile.defaultBack') }}</h3>
+        <p class="muted small">{{ t('profile.defaultBackHint') }}</p>
+        <div class="picks backs">
+          <button
+            v-for="b in cardBacks.owned"
+            :key="b.id"
+            class="pick-item"
+            :class="{ on: cardBacks.defaultBack === b.id }"
+            :aria-pressed="cardBacks.defaultBack === b.id"
+            :title="b.name"
+            @click="useDefaultBack(b.id)"
+          >
+            <img :src="b.image" :alt="b.name" />
+          </button>
+        </div>
+
         <h3>{{ t('cardbacks.catBackgrounds') }}</h3>
         <div class="picks wide">
           <button class="pick-item" :class="{ on: !cardBacks.background }" :aria-pressed="!cardBacks.background" @click="useBackground(null)">
@@ -396,6 +415,10 @@ h3 {
 }
 .wide .pick-item {
   width: 112px;
+}
+.backs .pick-item {
+  width: 60px;
+  height: 90px;
 }
 .wide .pick-item img {
   width: 100%;
