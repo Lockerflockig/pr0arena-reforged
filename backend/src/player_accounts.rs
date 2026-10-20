@@ -133,6 +133,11 @@ impl PlayerAccounts {
         self.db.lock().expect("Spielerkonten-DB vergiftet")
     }
 
+    /// Eigenes Konto löschen (DSGVO): Name und Passwort weg, alte Sitzungen gelten nicht mehr
+    pub fn delete(&self, id: i64) -> rusqlite::Result<bool> {
+        Ok(self.lock().execute("DELETE FROM accounts WHERE id = ?1", [id])? > 0)
+    }
+
     /// Neues Konto. Langsam (Argon2) – im Async-Kontext per `spawn_blocking` aufrufen.
     pub fn register(&self, name: &str, password: &str, ip: Option<&str>) -> Result<PlayerAccount, PlayerAccountError> {
         let name = name.trim();

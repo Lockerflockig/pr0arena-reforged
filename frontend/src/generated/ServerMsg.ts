@@ -113,4 +113,4 @@ cause?: UserError, } | { "type": "notice", code: string, message: string, params
 /**
  * Ursache, z.B. warum ein Spiel nicht starten konnte
  */
-cause?: UserError, } | { "type": "replaced" };
+cause?: UserError, } | { "type": "replaced" } | { "type": "account_deleted" };

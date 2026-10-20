@@ -54,7 +54,8 @@ pub fn compute(results: &[GameResult]) -> Vec<LeaderboardEntry> {
         }
     }
 
-    let mut list: Vec<_> = by_user.into_values().collect();
+    // gelöschte Spieler (anonymisierte Spiele) stehen nicht in der Bestenliste
+    let mut list: Vec<_> = by_user.into_values().filter(|e| e.user_id != crate::gdpr::DELETED_ID).collect();
     list.sort_by(|a, b| b.wins.cmp(&a.wins).then(b.wins_vs_human.cmp(&a.wins_vs_human)).then(a.name.cmp(&b.name)));
     list
 }

@@ -4,6 +4,48 @@
 
 use serde_json::{Value, json};
 
+/// Steht nach dem Löschen eines Spielers in Spielen und Turnieren, die andere betreffen
+pub const DELETED_ID: i64 = 0;
+pub const DELETED_NAME: &str = "Gelöschter Spieler";
+
+/// Alle Daten eines Spielers löschen (Art. 17 DSGVO). PvP-Spiele und Turniere werden anonymisiert, damit Gegner ihre
+/// Historie behalten; Spiele gegen die KI verschwinden. Nicht, solange der Spieler spielt. Gibt eine Übersicht
+/// ohne personenbezogene Daten zurück.
+pub fn delete_player(hub: &crate::hub::Hub, id: i64) -> Result<Value, crate::user_error::UserError> {
+    use crate::user_error::UserError;
+    if id == DELETED_ID {
+        return Err(UserError::new("invalid", "Ungültige Spieler-ID"));
+    }
+    let fail = |what: &'static str| move |e: rusqlite::Error| UserError::new("delete_failed", format!("{what}: {e}"));
+    // Name vorher holen: steht ggf. in Meldungen anderer über ihn
+    let name = hub
+        .player_accounts
+        .info(id)
+        .map(|(n, _, _)| n)
+        .or_else(|| hub.prefs.seen().unwrap_or_default().into_iter().find(|p| p.user_id == id).map(|p| p.name))
+        .or_else(|| hub.integrity.name_of(id));
+    hub.forget_user(id)?;
+    let own_account = hub.player_accounts.delete(id).map_err(fail("Konto"))?;
+    if let Some(file) = hub.prefs.delete_user(id).map_err(fail("Profil"))? {
+        crate::avatars::delete_stored(hub, &file);
+    }
+    let decks = hub.decks.delete_user(id).map_err(fail("Decks"))?;
+    hub.cardbacks.delete_user(id).map_err(fail("Shop"))?;
+    hub.boosters.delete_user(id).map_err(fail("Booster"))?;
+    hub.integrity.delete_user(id).map_err(fail("Integrität"))?;
+    let tickets = hub.tickets.delete_user(id, name.as_deref()).map_err(fail("Meldungen"))?;
+    let (games_deleted, games_anonymised, tournaments) = hub.results.forget_player(id).map_err(fail("Spiele"))?;
+    Ok(json!({
+        "user_id": id,
+        "eigenes_konto": own_account,
+        "decks": decks,
+        "meldungen": tickets,
+        "spiele_geloescht": games_deleted,
+        "spiele_anonymisiert": games_anonymised,
+        "turniere_anonymisiert": tournaments,
+    }))
+}
+
 pub fn player_data(hub: &crate::hub::Hub, id: i64) -> Value {
     let seen = hub.prefs.seen().unwrap_or_default().into_iter().find(|p| p.user_id == id);
     let account = match hub.player_accounts.info(id) {

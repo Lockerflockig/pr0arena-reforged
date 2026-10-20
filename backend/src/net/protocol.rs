@@ -479,6 +479,8 @@ pub enum ServerMsg {
     },
     /// Verbindung wurde durch eine neuere ersetzt (z.B. zweiter Tab)
     Replaced,
+    /// Ein Admin hat das Konto bzw. alle Daten gelöscht – abmelden
+    AccountDeleted,
 }
 
 impl ServerMsg {

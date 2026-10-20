@@ -569,6 +569,16 @@ impl CardBackStore {
         Ok(next)
     }
 
+    /// Spieler gelöscht (DSGVO): Besitz, Wahl je Deck, Hintergrund, Emotes, Dunkle Materie samt Buchungen, Zähler
+    pub fn delete_user(&self, user_id: i64) -> rusqlite::Result<()> {
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        for table in ["owned", "selected", "equipped", "emote_slots", "deck_backs", "wallet", "ledger", "stats"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?1"), [user_id])?;
+        }
+        tx.commit()
+    }
+
     /// Dunkle Materie für etwas außerhalb des Katalogs ausgeben (z.B. Booster); gibt den neuen Stand zurück
     pub fn spend(&self, user_id: i64, amount: i64, reason: &str) -> Result<i64, CardBackError> {
         let db = self.lock();

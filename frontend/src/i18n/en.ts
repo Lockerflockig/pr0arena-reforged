@@ -31,6 +31,7 @@ const en: Messages = {
     loadingAssets: 'Loading...',
   },
   login: {
+    accountDeleted: 'Your account and your data have been deleted.',
     loginsOff: 'Logging in is not possible right now – please try again later.',
     signupsOff: 'New accounts cannot be created right now.',
     replaced: "You're playing in another tab or on another device.",

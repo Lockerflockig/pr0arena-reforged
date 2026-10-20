@@ -367,6 +367,10 @@ function handle(msg: ServerMsg) {
       stopped = true
       session.status = 'replaced'
       break
+    case 'account_deleted':
+      logout()
+      session.loginError = t('login.accountDeleted')
+      break
   }
 }
 

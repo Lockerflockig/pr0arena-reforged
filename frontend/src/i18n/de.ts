@@ -30,6 +30,7 @@ export default {
     loadingAssets: 'Lade...',
   },
   login: {
+    accountDeleted: 'Dein Konto und deine Daten wurden gelöscht.',
     loginsOff: 'Anmelden ist gerade nicht möglich – bitte später nochmal versuchen.',
     signupsOff: 'Neue Konten können gerade nicht angelegt werden.',
     replaced: 'Du spielst gerade in einem anderen Tab oder auf einem anderen Gerät.',

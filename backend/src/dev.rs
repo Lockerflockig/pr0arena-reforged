@@ -75,6 +75,7 @@ pub fn routes() -> Router<Arc<App>> {
             delete(player_remove_avatar).put(player_set_avatar).layer(DefaultBodyLimit::max(crate::avatars::MAX_UPLOAD + 1024)),
         )
         .route("/dev/api/players/:id/avatar-lock", post(player_lock_avatar))
+        .route("/dev/api/players/:id", delete(player_delete))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -1220,6 +1221,23 @@ async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, 
 }
 
 /// Eigenes Profilbild eines Spielers entfernen (z.B. unpassend); er bekommt wieder das ursprüngliche
+/// Alle Daten eines Spielers löschen (Art. 17 DSGVO) – nur Superadmins, nicht rückgängig zu machen
+async fn player_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let me = match guard(&app, &headers, Need::Super) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match crate::gdpr::delete_player(&app.hub, id) {
+        Ok(report) => {
+            // ohne Namen: das Protokoll soll keine Daten des gelöschten Spielers behalten
+            app.hub.changelog.record(&me.username, "games", vec![format!("Spielerdaten gelöscht: #{id}")], report.clone());
+            Json(report).into_response()
+        }
+        Err(e) if e.code == "player_busy" => error(StatusCode::CONFLICT, e.message),
+        Err(e) => error(StatusCode::BAD_REQUEST, e.message),
+    }
+}
+
 /// Profilbild für einen Spieler setzen (Body: die Bilddatei); sperrt es zugleich
 async fn player_set_avatar(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, body: Bytes) -> Response {
     let me = match guard(&app, &headers, Need::Right("games")) {

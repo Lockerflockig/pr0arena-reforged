@@ -127,6 +127,68 @@ impl ResultStore {
         Ok(out)
     }
 
+    /// Spieler gelöscht (DSGVO): Spiele gegen die KI weg; PvP-Spiele und Spiele, in denen die KI sein Deck spielte,
+    /// und Turniere bleiben – mit „Gelöschter Spieler“ statt Name, Bild und Deck (Gegner behalten ihre Historie).
+    /// Gibt (gelöschte Spiele, anonymisierte Spiele, anonymisierte Turniere) zurück.
+    pub fn forget_player(&self, user_id: i64) -> rusqlite::Result<(usize, usize, usize)> {
+        use crate::gdpr::{DELETED_ID, DELETED_NAME};
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        let deleted = tx.execute("DELETE FROM match_results WHERE pvp_flag = 0 AND human_id = ?1", [user_id])?;
+        let rows: Vec<(i64, String)> = {
+            let mut stmt = tx.prepare("SELECT id, payload FROM match_results WHERE winner_id = ?1 OR loser_id = ?1")?;
+            let rows = stmt.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut games = 0;
+        for (id, payload) in rows {
+            let Ok(mut g) = serde_json::from_str::<GameResult>(&payload) else { continue };
+            if g.winner_id == user_id {
+                (g.winner_id, g.winner_username, g.winner_avatar, g.winner_deck_id) = (DELETED_ID, Some(DELETED_NAME.into()), None, 0);
+            }
+            if g.loser_id == user_id {
+                (g.loser_id, g.loser_username, g.loser_avatar, g.loser_deck_id) = (DELETED_ID, Some(DELETED_NAME.into()), None, 0);
+            }
+            let payload = serde_json::to_string(&g).expect("GameResult serialisierbar");
+            tx.execute(
+                "UPDATE match_results SET payload = ?2, winner_id = ?3, loser_id = ?4 WHERE id = ?1",
+                params![id, payload, g.winner_id, g.loser_id],
+            )?;
+            games += 1;
+        }
+        let tournaments: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT id, payload FROM tournament_results")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut changed = 0;
+        for (id, payload) in tournaments {
+            let Ok(mut t) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
+            let mut hit = false;
+            if let Some(players) = t["players"].as_array_mut() {
+                for p in players.iter_mut().filter(|p| p["user_id"] == user_id) {
+                    p["user_id"] = DELETED_ID.into();
+                    p["name"] = DELETED_NAME.into();
+                    p["avatar"] = "".into();
+                    p["deck"] = serde_json::Value::Null;
+                    hit = true;
+                }
+            }
+            if t["host_id"] == user_id {
+                t["host_id"] = DELETED_ID.into();
+                t["host"] = DELETED_NAME.into();
+                t["name"] = format!("Turnier von {DELETED_NAME}").into();
+                hit = true;
+            }
+            if hit {
+                tx.execute("UPDATE tournament_results SET payload = ?2 WHERE id = ?1", params![id, t.to_string()])?;
+                changed += 1;
+            }
+        }
+        tx.commit()?;
+        Ok((deleted, games, changed))
+    }
+
     /// Alle Ergebnisse, älteste zuerst (Bestenliste, KI-Deckwahl)
     pub fn all(&self) -> rusqlite::Result<Vec<GameResult>> {
         self.rows("SELECT id, fought_at, payload FROM match_results ORDER BY id", [])

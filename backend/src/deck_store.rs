@@ -82,6 +82,17 @@ impl DeckStore {
         self.db.lock().expect("Deck-DB vergiftet")
     }
 
+    /// Spieler gelöscht (DSGVO): alle seine Decks; gibt die Anzahl zurück
+    pub fn delete_user(&self, user_id: i64) -> rusqlite::Result<usize> {
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM deck_cards WHERE deck_id IN (SELECT id FROM decks WHERE user_id = ?1)", [user_id])?;
+        let n = tx.execute("DELETE FROM decks WHERE user_id = ?1", [user_id])?;
+        tx.execute("DELETE FROM imported_users WHERE user_id = ?1", [user_id])?;
+        tx.commit()?;
+        Ok(n)
+    }
+
     fn cards_of(db: &Connection, deck_id: i64) -> rusqlite::Result<Vec<i64>> {
         let mut stmt = db.prepare("SELECT card_id FROM deck_cards WHERE deck_id = ?1 ORDER BY position")?;
         let rows = stmt.query_map([deck_id], |r| r.get(0))?;
@@ -231,6 +242,18 @@ mod tests {
     use super::*;
 
     const ME: (&str, &str) = ("Anna", "");
+
+    #[test]
+    fn delete_user_removes_all_decks_of_that_user_only() {
+        let s = DeckStore::open(None).unwrap();
+        let mine = s.save(1, ME, None, "A", &[1, 2]).unwrap();
+        s.save(1, ME, None, "B", &[3]).unwrap();
+        let other = s.save(2, ME, None, "C", &[4]).unwrap();
+        assert_eq!(s.delete_user(1).unwrap(), 2);
+        assert!(s.list(1).unwrap().is_empty());
+        assert!(s.get(mine).unwrap().is_none());
+        assert!(s.get(other).unwrap().is_some(), "andere bleiben");
+    }
 
     #[test]
     fn save_list_get_delete_with_ownership() {

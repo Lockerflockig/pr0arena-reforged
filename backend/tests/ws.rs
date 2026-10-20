@@ -1280,3 +1280,65 @@ async fn locked_avatar_cannot_be_changed_by_the_player() {
     a.send(json!({ "type": "set_avatar", "data": "aGFsbG8=" })).await;
     assert_ne!(a.expect("error").await["code"], "avatar_locked");
 }
+
+/// 1 × 1-PNG (für das Profilbild)
+const TINY_PNG: &[u8] = &[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+    0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63,
+    0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44,
+    0xAE, 0x42, 0x60, 0x82,
+];
+
+#[tokio::test]
+async fn deleting_a_player_removes_everything_and_anonymises_shared_games() {
+    let dir = std::env::temp_dir().join(format!("pr0arena-delete-{}-{}", std::process::id(), rand::random::<u32>()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.cards_dir = Some("gibt-es-nicht".into()); // eigene Konten an
+    cfg.data_dir = Some(dir.to_string_lossy().into_owned());
+    let (addr, data) = start_with(cfg).await;
+    let hub = data.hub.get().unwrap().clone();
+
+    let mut c = Client::connect(addr, json!({ "type": "register", "name": "loeschmich", "password": "geheim-123" })).await;
+    let id = c.expect("session").await["user"]["id"].as_i64().unwrap();
+    // Daten in allen Ecken
+    hub.cardbacks.add_coins(id, 70, "Test").unwrap();
+    hub.boosters.add(id, "classic", 2).unwrap();
+    let avatar = pr0_arena::avatars::set_by_admin(&hub, id, TINY_PNG, "admin").unwrap();
+    let avatar_file = dir.join("avatars").join(avatar.trim_start_matches("/avatars/"));
+    assert!(avatar_file.exists());
+    c.send(json!({ "type": "report", "category": "bug", "text": "bitte löschen", "context": {} })).await;
+    c.expect("report_received").await;
+    let game = |winner: i64, loser: i64, pvp: u8, human: Option<i64>| -> GameResult {
+        serde_json::from_value(json!({ "winner_id": winner, "winner_username": "x", "loser_id": loser, "loser_username": "y",
+                                       "pvp_flag": pvp, "human_id": human, "gamemode": "classic" }))
+        .unwrap()
+    };
+    hub.results.insert(&game(id, 7, 1, None)).unwrap(); // PvP gegen Spieler 7
+    hub.results.insert(&game(id, 99, 0, Some(id))).unwrap(); // gegen die KI
+
+    let report = pr0_arena::gdpr::delete_player(&hub, id).unwrap();
+    assert_eq!(report["eigenes_konto"], true);
+    assert_eq!(report["spiele_geloescht"], 1);
+    assert_eq!(report["spiele_anonymisiert"], 1);
+    c.expect("account_deleted").await;
+
+    assert!(hub.player_accounts.info(id).is_none(), "Konto weg");
+    assert_eq!(hub.cardbacks.coins(id), 0);
+    assert!(hub.cardbacks.ledger(id, 10).unwrap().is_empty());
+    assert!(hub.boosters.inventory(id).is_empty());
+    assert!(hub.prefs.avatar(id).unwrap().is_none() && hub.prefs.avatar_lock(id).is_none());
+    assert!(!avatar_file.exists(), "Bilddatei gelöscht");
+    assert!(hub.tickets.by_user(id, 10).unwrap().is_empty());
+    assert!(hub.results.history(id, 10).unwrap().is_empty());
+    // Gegner behält das Spiel, nur ohne Namen
+    let theirs = hub.results.history(7, 10).unwrap();
+    assert_eq!(theirs.len(), 1);
+    assert_eq!(theirs[0].winner_username.as_deref(), Some(pr0_arena::gdpr::DELETED_NAME));
+    assert_eq!(theirs[0].winner_id, pr0_arena::gdpr::DELETED_ID);
+    assert!(pr0_arena::leaderboard::compute(&hub.results.all().unwrap()).iter().all(|e| e.user_id != pr0_arena::gdpr::DELETED_ID));
+    // anmelden geht nicht mehr
+    let mut again = Client::connect(addr, json!({ "type": "login", "name": "loeschmich", "password": "geheim-123" })).await;
+    assert_ne!(again.expect_any().await["type"], "session");
+    std::fs::remove_dir_all(dir).ok();
+}

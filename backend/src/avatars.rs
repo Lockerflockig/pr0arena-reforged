@@ -199,6 +199,13 @@ pub fn remove(hub: &Hub, user_id: i64) -> Result<bool, AvatarError> {
     Ok(true)
 }
 
+/// Bilddatei eines gelöschten Spielers sofort entfernen
+pub fn delete_stored(hub: &Hub, file: &str) {
+    if let Some(dir) = dir(hub) {
+        delete_file(&dir.join(file));
+    }
+}
+
 /// Abgelöstes oder entferntes Bild löschen; schlägt das fehl, räumt `remove_orphans` später auf
 fn delete_file(path: &std::path::Path) {
     if let Err(e) = std::fs::remove_file(path)

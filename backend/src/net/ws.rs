@@ -291,6 +291,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     let cfg = &app.hub.cfg;
     let mut ping = tokio::time::interval(cfg.ping_interval);
     let mut last_pong = Instant::now();
+    let mut deleted = false;
     let mut limit = RateLimit::new(cfg.expensive_cooldown);
     // Eigene Drossel für die Deck-Prüfung der Lobby, damit sie das Anmelden nicht blockiert.
     // Gedrosselt → keine Antwort; das Anmelden prüft ohnehin noch einmal.
@@ -340,8 +341,9 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
             },
             outgoing = rx.recv() => match outgoing {
                 Some(msg) => {
-                    let replaced = matches!(msg, ServerMsg::Replaced);
-                    if !send(&mut sink, &msg).await || replaced {
+                    let last = matches!(msg, ServerMsg::Replaced | ServerMsg::AccountDeleted);
+                    deleted |= matches!(msg, ServerMsg::AccountDeleted);
+                    if !send(&mut sink, &msg).await || last {
                         break;
                     }
                 }
@@ -365,7 +367,8 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
 
     let _ = sink.close().await;
     app.hub.disconnect(user.id, outbox.conn_id);
-    if let Err(e) = app.hub.prefs.touch(user.id, &user.name) {
+    // gelöscht: nichts mehr über ihn speichern
+    if !deleted && let Err(e) = app.hub.prefs.touch(user.id, &user.name) {
         tracing::warn!("Spielerliste: {} nicht gespeichert: {e}", user.id);
     }
     tracing::info!("{} ({}) getrennt (conn {})", user.name, user.id, outbox.conn_id);

@@ -54,6 +54,40 @@ function ask(text, okLabel, danger = false) {
   })
 }
 
+/** Wie `ask`, aber erst nach Eintippen von `expected` bestätigbar (für Endgültiges) */
+function askTyped(text, expected, okLabel) {
+  return new Promise((resolve) => {
+    const input = el('input', { placeholder: expected, autocomplete: 'off' })
+    const ok = el('button', { className: 'danger-btn', textContent: okLabel, disabled: true })
+    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
+    const dlg = el('dialog', { className: 'ask' },
+      el('form', { method: 'dialog', className: 'pwform' },
+        el('p', { className: 'ask-text', textContent: text }),
+        el('label', {}, 'Zum Bestätigen „' + expected + '“ eintippen', input),
+        el('div', { className: 'row-end' }, cancel, ok),
+      ),
+    )
+    const done = (v) => {
+      dlg.close()
+      dlg.remove()
+      resolve(v)
+    }
+    input.addEventListener('input', () => (ok.disabled = input.value.trim() !== expected))
+    ok.addEventListener('click', (e) => {
+      e.preventDefault()
+      if (!ok.disabled) done(true)
+    })
+    cancel.addEventListener('click', () => done(false))
+    dlg.addEventListener('cancel', (e) => {
+      e.preventDefault()
+      done(false)
+    })
+    document.body.append(dlg)
+    dlg.showModal()
+    input.focus()
+  })
+}
+
 async function api(path, options = {}) {
   // location.origin statt relativer URL: funktioniert auch, wenn die Seite mit user:pw@ in der Adresse geöffnet wurde
   const res = await fetch(location.origin + '/dev/api' + path, {
@@ -1164,7 +1198,8 @@ function renderPlayers() {
           ? smallButton('Bild freigeben', 'Spieler darf sein Profilbild wieder ändern', () => lockPlayerAvatar(p, false))
           : smallButton('Bild sperren', 'Spieler kann sein Profilbild nicht mehr ändern oder entfernen', () => lockPlayerAvatar(p, true)),
         smallButton('Daten (lesbar)', 'Datenauskunft als Seite (zum Verschicken oder als PDF drucken)', () => exportPlayer(p, 'html')),
-        smallButton('Daten (JSON)', 'Datenauskunft maschinenlesbar (Datenübertragbarkeit)', () => exportPlayer(p, 'json'))),
+        smallButton('Daten (JSON)', 'Datenauskunft maschinenlesbar (Datenübertragbarkeit)', () => exportPlayer(p, 'json')),
+        meInfo?.superadmin ? smallButton('Daten löschen', 'Alle Daten des Spielers endgültig löschen (DSGVO)', () => deletePlayer(p)) : null),
     ))
   const cols = [['user_id', 'ID'], ['name', 'Name'], ['last_seen', 'Zuletzt gesehen'], ['last_game', 'Letztes Spiel'], ...(hasRight('cardbacks') ? [['coins', 'Dunkle Materie']] : []), [null, '']]
   const head = cols.map(([k, label]) => {
@@ -1224,6 +1259,22 @@ async function lockPlayerAvatar(p, locked) {
     renderPlayers()
   } catch (e) {
     notify('Nicht geändert: ' + e.message, true)
+  }
+}
+
+/** Alle Daten eines Spielers löschen (DSGVO). PvP-Spiele und Turniere bleiben anonymisiert für die Gegner. */
+async function deletePlayer(p) {
+  const text = 'Alle Daten von ' + p.name + ' (#' + p.user_id + ') endgültig löschen? Konto, Decks, Shop, Dunkle Materie, ' +
+    'Booster, Profilbild, Meldungen und Spiele gegen die KI verschwinden; Spiele gegen andere und Turniere bleiben als ' +
+    '„Gelöschter Spieler“. Das lässt sich nicht rückgängig machen. Tipp: vorher „Daten (JSON)“ sichern, falls nötig.'
+  if (!(await askTyped(text, p.name, 'Endgültig löschen'))) return
+  try {
+    const r = await api('/players/' + p.user_id, { method: 'DELETE' })
+    notify('Gelöscht: ' + r.decks + ' Decks, ' + r.meldungen + ' Meldungen, ' + r.spiele_geloescht + ' Spiele; ' +
+      r.spiele_anonymisiert + ' Spiele und ' + r.turniere_anonymisiert + ' Turniere anonymisiert')
+    loadPlayers()
+  } catch (e) {
+    notify('Nicht gelöscht: ' + e.message, true)
   }
 }
 

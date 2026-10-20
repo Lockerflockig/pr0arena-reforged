@@ -180,6 +180,16 @@ impl IntegrityStore {
         self.db.lock().expect("Integritäts-DB vergiftet")
     }
 
+    /// Spieler gelöscht (DSGVO): Spuren, Markierung und Verdachtsfälle, an denen er beteiligt ist
+    pub fn delete_user(&self, user_id: i64) -> rusqlite::Result<()> {
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM sightings WHERE user_id = ?1", [user_id])?;
+        tx.execute("DELETE FROM flags WHERE user_id = ?1", [user_id])?;
+        tx.execute("DELETE FROM suspicions WHERE user_a = ?1 OR user_b = ?1", [user_id])?;
+        tx.commit()
+    }
+
     /// Alte Spuren löschen (Datenschutz)
     pub fn purge_old(&self) -> rusqlite::Result<usize> {
         self.lock()

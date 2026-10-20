@@ -675,6 +675,16 @@ impl BoosterStore {
         Ok(steps)
     }
 
+    /// Spieler gelöscht (DSGVO): ungeöffnete Packs, Gezogenes, Protokoll des Öffnens
+    pub fn delete_user(&self, user_id: i64) -> rusqlite::Result<()> {
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        for table in ["inventory", "pulls", "openings"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?1"), [user_id])?;
+        }
+        tx.commit()
+    }
+
     /// Gezogene Exemplare eines Spielers: Karten-ID im Repo → Anzahl
     pub fn pulls(&self, user_id: i64) -> BTreeMap<i64, u32> {
         let db = self.lock();

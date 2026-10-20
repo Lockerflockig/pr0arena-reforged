@@ -91,6 +91,19 @@ impl PrefsStore {
         Ok(())
     }
 
+    /// Spieler gelöscht (DSGVO): Einstellungen, Profilbild samt Sperre, „zuletzt gesehen“. Gibt die Datei des
+    /// Profilbilds zurück (zum Löschen).
+    pub fn delete_user(&self, user_id: i64) -> rusqlite::Result<Option<String>> {
+        let mut db = self.db.lock().expect("Prefs-DB vergiftet");
+        let tx = db.transaction()?;
+        let file: Option<String> = tx.query_row("SELECT file FROM avatars WHERE user_id = ?1", [user_id], |r| r.get(0)).optional()?;
+        for table in ["player_prefs", "avatars", "avatar_locks", "players"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?1"), [user_id])?;
+        }
+        tx.commit()?;
+        Ok(file)
+    }
+
     /// Profilbild gesperrt? (von wem, wann)
     pub fn avatar_lock(&self, user_id: i64) -> Option<(String, String)> {
         let db = self.db.lock().expect("Prefs-DB vergiftet");

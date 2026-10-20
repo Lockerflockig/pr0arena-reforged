@@ -190,6 +190,22 @@ impl TicketStore {
         self.db.lock().expect("Ticket-DB vergiftet")
     }
 
+    /// Spieler gelöscht (DSGVO): seine Meldungen weg; in Meldungen anderer über ihn steht kein Name mehr.
+    /// Gibt die Anzahl gelöschter Meldungen zurück.
+    pub fn delete_user(&self, user_id: i64, name: Option<&str>) -> rusqlite::Result<usize> {
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        let n = tx.execute("DELETE FROM tickets WHERE user_id = ?1", [user_id])?;
+        if let Some(name) = name {
+            tx.execute(
+                "UPDATE tickets SET reported_player = ?2 WHERE reported_player = ?1 COLLATE NOCASE",
+                params![name, crate::gdpr::DELETED_NAME],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+
     /// Meldungen dieses Spielers in der letzten Stunde
     pub fn recent_count(&self, user_id: i64) -> rusqlite::Result<u32> {
         self.lock().query_row(

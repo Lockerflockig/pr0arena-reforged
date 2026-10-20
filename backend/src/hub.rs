@@ -295,6 +295,26 @@ impl Hub {
         outbox
     }
 
+    /// Spieler wird gelöscht: aus dem Hub nehmen und abmelden. Nicht, solange er spielt, draftet oder im Turnier ist.
+    pub fn forget_user(&self, user_id: i64) -> Result<(), UserError> {
+        let mut st = self.lock();
+        if let Some(entry) = st.users.get(&user_id) {
+            if entry.game.is_some() || entry.draft.is_some() || entry.tournament.is_some() {
+                return Err(UserError::new("player_busy", "Der Spieler ist gerade in einem Spiel, Draft oder Turnier – danach löschen"));
+            }
+            if let Some(conn) = &entry.conn {
+                conn.send(ServerMsg::AccountDeleted);
+            }
+        }
+        st.users.remove(&user_id);
+        self.broadcast_lobby(&st);
+        drop(st);
+        self.collections.lock().expect("Mutex vergiftet").remove(&user_id);
+        *self.leaderboard_cache.lock().expect("Mutex vergiftet") = None;
+        *self.deck_ranking.lock().expect("Mutex vergiftet") = None;
+        Ok(())
+    }
+
     pub fn disconnect(&self, user_id: i64, conn_id: u64) {
         let mut st = self.lock();
         let Some(entry) = st.users.get_mut(&user_id) else { return };
