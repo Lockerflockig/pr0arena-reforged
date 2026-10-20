@@ -532,7 +532,7 @@ async fn session_survives_server_restart() {
 }
 
 #[tokio::test]
-async fn bot_has_a_name_and_deck_owner() {
+async fn bot_plays_as_the_deck_owner() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     // ein anderer Spieler hat ein Deck (sonst spielt die KI ein Zufallsdeck aus bekannten Karten)
     let legacy = pr0_arena::deck_store::LegacyDeck { id: 990, name: "Botdeck".into(), card_ids: (10..22).map(|i| 9900 + i).collect() };
@@ -542,8 +542,8 @@ async fn bot_has_a_name_and_deck_owner() {
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
     let g = a.expect("game").await;
-    let name = g["players"][1]["name"].as_str().unwrap();
-    assert!(!name.is_empty() && name != "Botbesitzer", "eigener KI-Name, nicht der Deck-Besitzer: {name}");
+    // die KI tritt als Besitzer des Decks an (als KI markiert)
+    assert_eq!(g["players"][1]["name"], "Botbesitzer");
     assert_eq!(g["players"][1]["bot"], true);
     assert_eq!(g["players"][1]["deck_owner"], "Botbesitzer");
 }
@@ -1361,4 +1361,25 @@ async fn bot_answers_an_emote_with_one_of_its_own() {
     assert_eq!(a.expect("emote").await["seat"], 0, "eigenes Emote zuerst");
     let reply = a.expect("emote").await;
     assert_eq!((&reply["seat"], &reply["name"]), (&json!(1), &json!("Winken")), "die KI antwortet");
+}
+
+#[tokio::test]
+async fn bot_appears_as_the_deck_owner_with_his_card_back() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    hub.cardbacks.add_coins(2, 300, "Test").unwrap();
+    let (mut b, _) = Client::login(addr, 2, "Bert").await;
+    b.send(json!({ "type": "buy_card_back", "id": "circuit_orange" })).await;
+    b.expect("card_backs").await;
+    b.send(json!({ "type": "set_deck_card_back", "deck_id": 20, "id": "circuit_orange" })).await;
+    b.expect("card_backs").await;
+    drop(b);
+
+    // KI spielt Berts Deck (das einzige andere) – mit seinem Namen und der Rückseite des Decks, als KI markiert
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    let game = a.expect("game").await;
+    let bot = &game["players"][1];
+    assert_eq!((&bot["bot"], &bot["name"]), (&json!(true), &json!("Bert")));
+    assert_eq!(bot["card_back"], "/cardbacks/circuit_orange.webp");
 }

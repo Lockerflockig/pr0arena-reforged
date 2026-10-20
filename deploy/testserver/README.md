@@ -55,7 +55,7 @@ Dev-Panel und Test-Admin nutzen dieselben Konten (gespeichert im Arena-Backend, 
 
 **Protokoll** (dritter Reiter): jede Änderung im Panel mit Zeit, Konto und lesbarer Beschreibung, z.B. „Adventure · Rapidfire: Bonus: 10 → 15“. Einträge auswählen → „Patchnotes-Entwurf aus Auswahl“.
 
-**Patchnotes** (vierter Reiter): Entwurf bearbeiten (ein Punkt pro Zeile) und veröffentlichen; erscheint in der Lobby zusätzlich zu `frontend/public/patchnotes.json`. Veröffentlichte Einträge lassen sich wieder in den Editor laden oder entfernen. Protokoll und Patchnotes liegen in `/data` (Volume `backend_data`).
+**Patchnotes** (vierter Reiter): Entwurf bearbeiten (ein Punkt pro Zeile) und veröffentlichen; erscheint in der Lobby (eingebaute Patchnotes gibt es nicht mehr – alles steht hier). Veröffentlichte Einträge lassen sich wieder in den Editor laden oder entfernen. Protokoll und Patchnotes liegen in `/data` (Volume `backend_data`).
 
 **Import/Export**: Spielmechaniken (Einstellungen aus dem Dev-Panel), Kartenwerte und Patchnotes als JSON-Datei herunterladen; eine Datei hochladen zeigt erst eine Vorschau der Änderungen je Bereich, übernommen wird nur, was ausgewählt ist (Recht des jeweiligen Bereichs). Kartenwerte werden über den Namen zugeordnet, wenn sich die IDs zwischen Servern unterscheiden. Assets (laufen über die Server-Backups) und Konten sind bewusst nicht enthalten.
 

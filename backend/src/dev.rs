@@ -91,6 +91,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/boosters", get(boosters_overview))
         .route("/dev/api/boosters/packs/:id", put(boosters_upsert).delete(boosters_delete))
         .route("/dev/api/boosters/upgrade", put(boosters_upgrade_rules))
+        .route("/dev/api/boosters/odds", put(boosters_odds))
         .route("/dev/api/boosters/players/:user_id/grant", post(boosters_grant))
         .route("/dev/api/tickets/:id", put(ticket_update))
 }
@@ -1755,6 +1756,7 @@ async fn boosters_overview(State(app): State<Arc<App>>, headers: HeaderMap) -> R
         "packs": app.hub.boosters.packs(),
         "rarities": crate::boosters::RARITIES,
         "upgrade": app.hub.boosters.upgrade_rules(),
+        "odds": app.hub.boosters.odds(),
         "chain": crate::boosters::UPGRADE_CHAIN,
         "sets": sets,
         "enabled": app.hub.boosters_on(),
@@ -1816,6 +1818,20 @@ async fn boosters_upgrade_rules(
     let line = format!("Aufwertung: {}", rules.costs.iter().map(|(from, n)| format!("{from} {n}")).collect::<Vec<_>>().join(", "));
     app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "upgrade": rules }));
     Json(json!({ "upgrade": rules })).into_response()
+}
+
+/// Gemeinsame Chancen je Seltenheit (alle Packs ohne eigene)
+async fn boosters_odds(State(app): State<Arc<App>>, headers: HeaderMap, Json(odds): Json<crate::boosters::Odds>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("cardbacks")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if let Err(e) = app.hub.boosters.set_odds(&odds) {
+        return booster_error(e);
+    }
+    let line = format!("Booster-Chancen: {}", odds.weights.iter().map(|(r, w)| format!("{r} {w}")).collect::<Vec<_>>().join(", "));
+    app.hub.changelog.record(&me.username, "cardbacks", vec![line], json!({ "odds": odds }));
+    Json(json!({ "odds": odds })).into_response()
 }
 
 #[derive(Deserialize)]

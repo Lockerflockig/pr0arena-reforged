@@ -358,6 +358,20 @@ test('Shop: Dunkle Materie buchen, Rückseite kaufen und fürs Deck wählen, Hin
   await expect(page.locator('#cbPlayer')).toContainText('circuit_orange')
   await expect(page.locator('#cbPlayer')).toContainText('E2E-Nebel (e2e_bg) – gewählt')
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'devpanel.png'), fullPage: true })
+
+  // Booster: gemeinsame Chancen für alle Packs ohne eigene
+  await page.locator('#shopSections').getByRole('tab', { name: 'Booster' }).click()
+  const common = page.locator('#boosterOdds input').first()
+  await expect(common).toHaveValue('600')
+  await common.fill('601')
+  await page.locator('#boosterOdds').getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('#msg')).toHaveText('Chancen gespeichert')
+  const boosters = await (await request.get('http://localhost:18080/dev/api/boosters', { headers: admin })).json()
+  expect(boosters.odds.weights.common).toBe(601)
+  await page.locator('#boosterList details.booster > summary').first().click()
+  await expect(page.locator('#boosterList details.booster').first()).toContainText('nutzt die gemeinsamen Chancen')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'devpanel-odds.png'), fullPage: true })
+  await request.put('http://localhost:18080/dev/api/boosters/odds', { headers: admin, data: { weights: { ...boosters.odds.weights, common: 600 } } })
 })
 
 test('Handy: Zurück-Taste schließt Dialoge und führt aus dem Deck-Editor zur Lobby', async ({ page }, info) => {

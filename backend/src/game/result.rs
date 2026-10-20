@@ -96,6 +96,7 @@ mod tests {
             deck_id: 90,
             deck_name: String::new(),
             display: "KI".into(),
+            card_back: None,
         };
         let r = build("classic", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
         assert_eq!((r.pvp_flag, r.human_id, r.loser_id), (0, Some(1), 9));
@@ -107,6 +108,7 @@ mod tests {
             deck_id: 90,
             deck_name: String::new(),
             display: "KI".into(),
+            card_back: None,
         };
         let r = build("supertrumpf", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
         assert_eq!(r.gamemode, "supertrumpf_ai");

@@ -693,14 +693,22 @@ impl Hub {
                         None => self.catalog_bot_deck()?,
                     },
                 };
+                // Deck eines Spielers: die KI tritt mit seinem Namen, Bild und der Rückseite des Decks an
+                let (display, avatar, card_back) = if d.owner_id != 0 {
+                    let avatar = crate::avatars::url_of(self, d.owner_id).unwrap_or(d.owner_avatar);
+                    (d.owner_name.clone(), avatar, self.cardbacks.for_deck(d.owner_id, d.deck_id).map(|b| b.image))
+                } else {
+                    (name.clone(), String::new(), None)
+                };
                 Ok((
                     Participant::Bot {
                         owner_id: d.owner_id,
                         name: d.owner_name,
-                        avatar: d.owner_avatar,
+                        avatar,
                         deck_id: d.deck_id,
                         deck_name: d.deck_name,
-                        display: name.clone(),
+                        display,
+                        card_back,
                     },
                     d.cards,
                 ))
@@ -1506,8 +1514,15 @@ impl Hub {
     ) -> Result<(Participant, Vec<CardTemplate>), UserError> {
         let deck_name = "Draft-Deck".to_string();
         let Some(user_id) = user_id else {
-            let who =
-                Participant::Bot { owner_id: 0, name: "Arena".into(), avatar: String::new(), deck_id: 0, deck_name, display: bot_name };
+            let who = Participant::Bot {
+                owner_id: 0,
+                name: "Arena".into(),
+                avatar: String::new(),
+                deck_id: 0,
+                deck_name,
+                display: bot_name,
+                card_back: None,
+            };
             return Ok((who, cards));
         };
         let info = self

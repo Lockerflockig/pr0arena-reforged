@@ -223,5 +223,6 @@ tr.own-rating input { border-color: var(--accent); }
 .booster-sets { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 2px 12px; align-items: center; font-size: 12px; color: var(--muted); }
 .booster-sets label { display: flex; gap: 4px; align-items: center; }
 .booster-extra { padding: 0 12px 4px; }
+.booster-shared { padding: 4px 12px; margin: 0; }
 .booster-extra > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
 #boosterNote, [data-shop="boosters"] > h3 { padding: 0 12px; }

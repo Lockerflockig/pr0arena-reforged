@@ -1,5 +1,5 @@
-// Patchnotes: im Dev-Panel veröffentlichte (/live/patchnotes.json) plus eingebaute (public/patchnotes.json),
-// neueste zuerst. Neue Einträge: im Dev-Panel veröffentlichen oder die Datei ergänzen.
+// Patchnotes: im Dev-Panel veröffentlichte (/live/patchnotes.json), neueste zuerst. Es gibt keine eingebauten mehr –
+// alles lässt sich im Dev-Panel bearbeiten und entfernen.
 import { ref } from 'vue'
 
 export interface PatchNote {
@@ -27,12 +27,8 @@ async function fetchList(url: string): Promise<PatchNote[]> {
 }
 
 export async function loadPatchnotes() {
-  const [live, builtIn] = await Promise.all([
-    fetchList('/live/patchnotes.json'),
-    fetchList('/patchnotes.json'),
-  ])
-  // bei gleichem Datum stehen die veröffentlichten vorn (sort ist stabil)
-  patchnotes.value = [...live, ...builtIn].sort((a, b) => b.date.localeCompare(a.date))
+  const live = await fetchList('/live/patchnotes.json')
+  patchnotes.value = [...live].sort((a, b) => b.date.localeCompare(a.date))
   const newest = patchnotes.value[0]
   let seen: string | null = null
   try {

@@ -1826,10 +1826,59 @@ function renderBoosters(fresh = null) {
   noteEl.textContent = note.join(' ')
   noteEl.hidden = !note.length
   renderUpgradeRules()
+  renderOdds()
   const rows = bData.packs.map((p) => boosterRow(p))
   if (fresh) rows.unshift(boosterRow(fresh, true))
   if (!rows.length) rows.push(el('div', { className: 'empty', textContent: 'noch keine Packs' }))
   document.getElementById('boosterList').replaceChildren(...rows)
+}
+
+/** Eingabe der Gewichte je Seltenheit mit Anteil in %; seltene Sonderversionen eingeklappt (offen, wenn eine ein Gewicht hat) */
+function weightEditor(values) {
+  const inputs = bData.rarities.map((r) => {
+    const i = numInput(values[r] ?? 0, 0, 1000000, 70)
+    i.dataset.rarity = r
+    return i
+  })
+  const share = inputs.map(() => el('span', { className: 'muted small' }))
+  const updateShares = () => {
+    const t = inputs.reduce((sum, i) => sum + Number(i.value), 0)
+    share.forEach((s, k) => (s.textContent = t && Number(inputs[k].value) ? ((Number(inputs[k].value) / t) * 100).toFixed(1) + ' %' : ''))
+  }
+  inputs.forEach((i) => i.addEventListener('input', updateShares))
+  updateShares()
+  const cell = (i) => el('label', {}, RARITY_NAMES[i.dataset.rarity] || i.dataset.rarity, i, share[inputs.indexOf(i)])
+  const main = inputs.filter((i) => bData.chain.includes(i.dataset.rarity))
+  const extra = inputs.filter((i) => !bData.chain.includes(i.dataset.rarity))
+  const extraBox = el('details', { className: 'booster-extra' },
+    el('summary', { textContent: 'weitere Versionen (Gold, Artwork Holo, animiert …)' }),
+    el('div', { className: 'booster-grid' }, ...extra.map(cell)))
+  extraBox.open = extra.some((i) => Number(i.value) > 0)
+  return {
+    nodes: [el('div', { className: 'booster-grid' }, ...main.map(cell)), extraBox],
+    value: () => Object.fromEntries(inputs.filter((i) => Number(i.value) > 0).map((i) => [i.dataset.rarity, Number(i.value)])),
+  }
+}
+
+/** Gemeinsame Chancen aller Packs ohne eigene */
+function renderOdds() {
+  const editor = weightEditor(bData.odds.weights)
+  const save = button('Speichern', async () => {
+    try {
+      bData.odds = (await api('/boosters/odds', { method: 'PUT', body: JSON.stringify({ weights: editor.value() }) })).odds
+      notify('Chancen gespeichert')
+      renderBoosters()
+    } catch (e) {
+      notify('Nicht gespeichert: ' + e.message, true)
+    }
+  }, 'primary')
+  const own = bData.packs.filter((p) => p.own_odds).map((p) => p.name)
+  document.getElementById('boosterOdds').replaceChildren(
+    ...editor.nodes,
+    el('div', { className: 'newacc' },
+      own.length ? el('span', { className: 'muted small', textContent: 'eigene Chancen: ' + own.join(', ') }) : '',
+      el('span', { className: 'spacer' }), save),
+  )
 }
 
 function boosterRow(def, isNew = false) {
@@ -1848,11 +1897,17 @@ function boosterRow(def, isNew = false) {
     box.dataset.set = s
     return box
   })
-  const weights = bData.rarities.map((r) => {
-    const i = numInput(def.weights[r] ?? 0, 0, 1000000, 70)
-    i.dataset.rarity = r
-    return i
-  })
+  // eigene Chancen: Gewichte des Packs, sonst gelten die gemeinsamen (Vorlage beim Einschalten)
+  const ownOdds = el('input', { type: 'checkbox', checked: !!def.own_odds })
+  const weights = weightEditor(def.own_odds ? def.weights : bData.odds.weights)
+  const weightBox = el('div', {}, ...weights.nodes)
+  const sharedNote = el('p', { className: 'muted small booster-shared', textContent: 'nutzt die gemeinsamen Chancen (oben)' })
+  const showOdds = () => {
+    weightBox.hidden = !ownOdds.checked
+    sharedNote.hidden = ownOdds.checked
+  }
+  ownOdds.addEventListener('change', showOdds)
+  showOdds()
   const collect = () => ({
     id: isNew ? newId.value.trim() || freeBoosterId(name.value) : def.id,
     name: name.value.trim(),
@@ -1860,7 +1915,8 @@ function boosterRow(def, isNew = false) {
     price: Number(price.value),
     cards: Number(cards.value),
     sets: sets.filter((b) => b.checked).map((b) => b.dataset.set),
-    weights: Object.fromEntries(weights.filter((i) => Number(i.value) > 0).map((i) => [i.dataset.rarity, Number(i.value)])),
+    own_odds: ownOdds.checked,
+    weights: ownOdds.checked ? weights.value() : def.weights,
     last_min: lastMin.value,
     active: active.checked,
     order: Number(order.value),
@@ -1885,36 +1941,21 @@ function boosterRow(def, isNew = false) {
       notify('Nicht gelöscht: ' + e.message, true)
     }
   })
-  const total = () => weights.reduce((sum, i) => sum + Number(i.value), 0)
-  const share = weights.map((i) => el('span', { className: 'muted small' }))
-  const updateShares = () => {
-    const t = total()
-    share.forEach((s, k) => (s.textContent = t && Number(weights[k].value) ? ((Number(weights[k].value) / t) * 100).toFixed(1) + ' %' : ''))
-  }
-  weights.forEach((i) => i.addEventListener('input', updateShares))
-  updateShares()
-  // Gewichte: die Seltenheiten der Packs vorn, seltene Sonderversionen eingeklappt (offen, wenn eine ein Gewicht hat)
-  const cell = (i) => el('label', {}, RARITY_NAMES[i.dataset.rarity] || i.dataset.rarity, i, share[weights.indexOf(i)])
-  const main = weights.filter((i) => bData.chain.includes(i.dataset.rarity))
-  const extra = weights.filter((i) => !bData.chain.includes(i.dataset.rarity))
-  const extraBox = el('details', { className: 'booster-extra' },
-    el('summary', { textContent: 'weitere Versionen (Gold, Artwork Holo, animiert …)' }),
-    el('div', { className: 'booster-grid' }, ...extra.map(cell)))
-  extraBox.open = extra.some((i) => Number(i.value) > 0)
   // eingeklappt: eine Zeile mit dem Wichtigsten
   const box = el('details', { className: 'group booster' },
     el('summary', {},
       el('strong', { textContent: def.name || 'Neues Pack' }),
       el('span', { className: 'muted', textContent: def.price + ' Dunkle Materie · ' + def.cards + ' Karten · ' + (def.sets.length ? def.sets.join(', ') : 'alle Sets') }),
       el('span', { className: 'tag' + (def.active ? ' on' : ''), textContent: def.active ? 'aktiv' : 'aus' }),
+      def.own_odds ? el('span', { className: 'tag', textContent: 'eigene Chancen' }) : '',
       el('span', { className: 'mono muted id', textContent: def.id })),
     el('div', { className: 'booster-grid' },
       ...(isNew ? [labeled('ID', newId)] : []),
       labeled('Name', name), labeled('Bild', image), labeled('Preis', price), labeled('Karten pro Pack', cards),
-      labeled('letzte Karte ab', lastMin), labeled('Reihenfolge', order), labeled('aktiv', active)),
+      labeled('letzte Karte ab', lastMin), labeled('Reihenfolge', order), labeled('aktiv', active), labeled('eigene Chancen', ownOdds)),
     el('div', { className: 'booster-sets' }, el('span', { textContent: 'Sets (keins = alle):' }), ...sets.map((b) => labeled(b.dataset.set, b))),
-    el('div', { className: 'booster-grid' }, ...main.map(cell)),
-    extraBox,
+    sharedNote,
+    weightBox,
     el('div', { className: 'newacc' }, save, del),
   )
   box.open = isNew
@@ -1957,8 +1998,7 @@ function freeBoosterId(name) {
 
 document.getElementById('boosterNew').addEventListener('click', () => {
   if (!bData) return
-  const weights = Object.fromEntries(bData.packs[0] ? Object.entries(bData.packs[0].weights) : [['common', 600], ['common_holo', 200]])
-  renderBoosters({ id: '', name: '', image: '', price: 50, cards: 5, sets: [], weights, last_min: 'common_holo', active: false, order: 100 })
+  renderBoosters({ id: '', name: '', image: '', price: 50, cards: 5, sets: [], weights: { ...bData.odds.weights }, own_odds: false, last_min: 'common_holo', active: false, order: 100 })
 })
 
 document.getElementById('cbNew').addEventListener('click', () => cbData && newShopItem())

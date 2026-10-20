@@ -1,7 +1,8 @@
 //! Booster-Packs (Funktion `boosters`, Standard aus): im Shop für Dunkle Materie kaufen, öffnen, Karten ziehen.
 //!
 //! Seltenheit = Kartenversion aus dem Karten-Repo (common, common_holo, semi_rare …). Packs legt man im Dev-Panel an:
-//! Kartensets, Karten pro Pack, Gewicht je Seltenheit, Mindest-Seltenheit der letzten Karte. Gezogenes zählt je
+//! Kartensets, Karten pro Pack, Mindest-Seltenheit der letzten Karte. Die Chancen je Seltenheit gelten für alle Packs
+//! gemeinsam; ein Pack kann eigene haben. Gezogenes zählt je
 //! Spieler und Exemplar; pr0data-Konten bekommen es zusätzlich in ihre Sammlung, eigene Konten haben ohnehin alle
 //! Karten. Ist die Funktion aus, gibt es nichts davon – auch nicht in der Sammlung.
 //!
@@ -200,13 +201,38 @@ pub struct PackDef {
     pub sets: Vec<String>,
     /// Karten pro Pack
     pub cards: u32,
-    /// Gewicht je Seltenheit; fehlt oder 0 = kommt nicht vor
+    /// Gewicht je Seltenheit; fehlt oder 0 = kommt nicht vor. Gilt nur mit `own_odds`, sonst die gemeinsamen.
     pub weights: BTreeMap<String, u32>,
+    /// eigene Chancen statt der gemeinsamen
+    #[serde(default)]
+    pub own_odds: bool,
     /// Die letzte Karte ist mindestens so selten
     pub last_min: String,
     pub active: bool,
     #[serde(default)]
     pub order: i32,
+}
+
+impl PackDef {
+    /// Mit den Chancen, die beim Ziehen gelten
+    pub fn with_odds(mut self, odds: &Odds) -> Self {
+        if !self.own_odds {
+            self.weights = odds.weights.clone();
+        }
+        self
+    }
+}
+
+/// Gemeinsame Chancen je Seltenheit (Gewichte, relativ) für alle Packs ohne eigene
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Odds {
+    pub weights: BTreeMap<String, u32>,
+}
+
+impl Default for Odds {
+    fn default() -> Self {
+        Self { weights: default_weights() }
+    }
 }
 
 fn default_weights() -> BTreeMap<String, u32> {
@@ -234,6 +260,7 @@ pub fn builtin_packs() -> Vec<PackDef> {
         sets: sets.iter().map(|s| s.to_string()).collect(),
         cards: 5,
         weights: default_weights(),
+        own_odds: false,
         last_min: "common_holo".into(),
         active: true,
         order,
@@ -444,7 +471,7 @@ impl BoosterStore {
         let read = || -> rusqlite::Result<Vec<PackDef>> {
             let mut stmt = db.prepare("SELECT payload FROM packs")?;
             let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-            Ok(rows.filter_map(|p| p.ok().and_then(|p| serde_json::from_str(&p).ok())).collect())
+            Ok(rows.filter_map(|p| p.ok().and_then(|p| Self::parse_pack(&p))).collect())
         };
         let mut list = read().unwrap_or_else(|e| {
             tracing::warn!("Booster-Packs nicht lesbar: {e}");
@@ -452,6 +479,43 @@ impl BoosterStore {
         });
         list.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
         list
+    }
+
+    /// Packs von vor den gemeinsamen Chancen: eigene Chancen nur, wenn sie von den Standardwerten abweichen
+    fn parse_pack(payload: &str) -> Option<PackDef> {
+        let mut v: serde_json::Value = serde_json::from_str(payload).ok()?;
+        if v.get("own_odds").is_none() {
+            let weights = v.get("weights").and_then(|w| serde_json::from_value::<BTreeMap<String, u32>>(w.clone()).ok());
+            v["own_odds"] = weights.is_some_and(|w| w != default_weights()).into();
+        }
+        serde_json::from_value(v).ok()
+    }
+
+    fn odds_in(db: &Connection) -> Odds {
+        let stored: Option<String> = db.query_row("SELECT value FROM meta WHERE key = 'odds'", [], |r| r.get(0)).optional().ok().flatten();
+        stored.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    /// Gemeinsame Chancen
+    pub fn odds(&self) -> Odds {
+        Self::odds_in(&self.lock())
+    }
+
+    /// Gemeinsame Chancen ändern; jedes Pack ohne eigene muss damit gültig bleiben (letzte Karte)
+    pub fn set_odds(&self, odds: &Odds) -> Result<(), BoosterError> {
+        if let Some(k) = odds.weights.keys().find(|k| rank(k).is_none()) {
+            return Err(BoosterError::Invalid(format!("unbekannte Seltenheit „{k}“")));
+        }
+        let db = self.lock();
+        for p in Self::packs_in(&db).into_iter().filter(|p| !p.own_odds) {
+            let name = p.name.clone();
+            validate(&p.with_odds(odds)).map_err(|e| BoosterError::Invalid(format!("Pack „{name}“: {e}")))?;
+        }
+        db.execute(
+            "INSERT INTO meta (key, value) VALUES ('odds', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [serde_json::to_string(odds).expect("serialisierbar")],
+        )?;
+        Ok(())
     }
 
     /// Alle Packs (Dev-Panel), sortiert
@@ -464,7 +528,7 @@ impl BoosterStore {
     }
 
     pub fn upsert(&self, def: &PackDef) -> Result<(), BoosterError> {
-        validate(def)?;
+        validate(&def.clone().with_odds(&self.odds()))?;
         self.lock().execute(
             "INSERT INTO packs (id, payload) VALUES (?1, ?2) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload",
             params![def.id, serde_json::to_string(def).expect("serialisierbar")],
@@ -536,6 +600,7 @@ impl BoosterStore {
     ) -> Result<Vec<Vec<PulledCard>>, BoosterError> {
         let mut db = self.lock();
         let def = Self::packs_in(&db).into_iter().find(|p| p.id == pack_id).ok_or(BoosterError::Unknown)?;
+        let def = def.with_odds(&Self::odds_in(&db));
         let have: u32 = db
             .query_row("SELECT count FROM inventory WHERE user_id = ?1 AND pack_id = ?2", params![user_id, pack_id], |r| r.get(0))
             .optional()?
@@ -923,6 +988,36 @@ mod tests {
         rules.costs.insert("artwork".into(), 3);
         rules.costs.insert("common".into(), 3);
         assert!(s.set_upgrade_rules(&rules).is_err(), "Artwork ist die höchste Stufe");
+    }
+
+    #[test]
+    fn shared_odds_apply_to_packs_without_their_own() {
+        let s = BoosterStore::open(None).unwrap();
+        let mut own = builtin_packs().remove(1);
+        own.own_odds = true;
+        own.weights = [("common".to_string(), 1), ("rainbow_rare".to_string(), 1)].into();
+        s.upsert(&own).unwrap();
+        // nur Gold: für die letzte Karte (ab Common Holo) gibt es etwas – alles andere kommt nicht mehr vor
+        let gold = Odds { weights: [("gold".to_string(), 1)].into() };
+        s.set_odds(&gold).unwrap();
+        let mut rng = StdRng::seed_from_u64(3);
+        let shared = s.pack("mixed").unwrap().with_odds(&s.odds());
+        assert!(roll(&shared, &pool(), &mut rng).iter().all(|c| version_of(c) == Some("gold")));
+        let own = s.pack(&own.id).unwrap().with_odds(&s.odds());
+        assert!(roll(&own, &pool(), &mut rng).iter().all(|c| matches!(version_of(c), Some("common" | "rainbow_rare"))));
+        // nur Common: die letzte Karte der gemeinsamen Packs hätte nichts → abgelehnt
+        let err = s.set_odds(&Odds { weights: [("common".to_string(), 1)].into() }).unwrap_err();
+        assert!(err.to_string().contains("Gemischtes Pack"), "{err}");
+        assert_eq!(s.odds(), gold);
+    }
+
+    #[test]
+    fn packs_from_before_shared_odds_keep_changed_weights() {
+        let mut p = serde_json::to_value(builtin_packs().remove(0)).unwrap();
+        p.as_object_mut().unwrap().remove("own_odds");
+        assert!(!BoosterStore::parse_pack(&p.to_string()).unwrap().own_odds, "Standardwerte → gemeinsame Chancen");
+        p["weights"]["common"] = 1.into();
+        assert!(BoosterStore::parse_pack(&p.to_string()).unwrap().own_odds, "geändert → eigene Chancen");
     }
 
     #[test]
