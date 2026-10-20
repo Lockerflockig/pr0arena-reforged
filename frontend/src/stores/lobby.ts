@@ -18,10 +18,12 @@ export const useLobbyStore = defineStore('lobby', () => {
   const startingGame = ref(false)
   const history = ref<MatchResult[] | null>(null)
   const leaderboard = ref<LeaderboardEntry[] | null>(null)
+  /** Bestenliste im Dev-Panel neu begonnen: seit (UTC); `null` = alle Spiele */
+  const leaderboardSince = ref<string | null>(null)
   /** Unterseite: Lobby, Deck-Editor oder Profil */
   const page = ref<'main' | 'decks' | 'profile' | 'collection'>('main')
   /** Dieses Deck beim Öffnen des Editors laden (Hinweis „Deck bearbeiten“ in der Lobby) */
   const editDeckId = ref<number | null>(null)
 
-  return { queue, games, tournaments, tournamentHistory, tournamentHistoryOpen, playlistOpen, queuedMode, startingGame, history, leaderboard, page, editDeckId }
+  return { queue, games, tournaments, tournamentHistory, tournamentHistoryOpen, playlistOpen, queuedMode, startingGame, history, leaderboard, leaderboardSince, page, editDeckId }
 })

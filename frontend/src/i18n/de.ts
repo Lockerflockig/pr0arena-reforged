@@ -133,6 +133,7 @@ export default {
     decks: 'Decks',
     history: 'Historie',
     leaderboard: 'Bestenliste',
+    leaderboardSince: 'Gezählt seit {date}',
     patchnotes: 'Patchnotes',
     new: 'neu',
     logout: 'Abmelden',

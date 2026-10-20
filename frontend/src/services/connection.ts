@@ -273,6 +273,7 @@ function handle(msg: ServerMsg) {
       break
     case 'leaderboard':
       lobby.leaderboard = msg.entries
+      lobby.leaderboardSince = msg.since
       break
     case 'collection':
       useDeckStore().setCollection(msg.cards, msg.disabled_sets)

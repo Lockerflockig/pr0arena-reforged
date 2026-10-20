@@ -287,6 +287,9 @@ function formatDate(s?: string) {
           <h2>{{ t('lobby.leaderboard') }}</h2>
           <button class="ghost" :aria-label="t('common.close')" @click="showLeaderboard = false">✕</button>
         </div>
+        <p v-if="lobby.leaderboard !== null && lobby.leaderboardSince" class="muted small since">
+          {{ t('lobby.leaderboardSince', { date: formatDate(lobby.leaderboardSince) }) }}
+        </p>
         <p v-if="lobby.leaderboard === null" class="muted">{{ t('common.loading') }}</p>
         <p v-else-if="lobby.leaderboard.length === 0" class="muted">{{ t('lobby.noGames') }}</p>
         <table v-else class="leaderboard">

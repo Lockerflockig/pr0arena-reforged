@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::api::types::GameResult;
 
@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS match_results (
 CREATE INDEX IF NOT EXISTS mr_winner ON match_results (winner_id);
 CREATE INDEX IF NOT EXISTS mr_loser ON match_results (loser_id);
 CREATE INDEX IF NOT EXISTS mr_human ON match_results (human_id);
+-- Bestenliste zurückgesetzt: zählt nur Spiele nach `leaderboard_since` (ID), die Historie bleibt
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tournament_results (
     id           TEXT PRIMARY KEY,
     finished_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now')),
@@ -50,6 +52,46 @@ impl ResultStore {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.db.lock().expect("Ergebnis-DB vergiftet")
+    }
+
+    /// Bestenliste zählt ab hier neu: (letzte nicht mehr gezählte Spiel-ID, Zeitpunkt UTC); `None` = alle Spiele
+    pub fn leaderboard_since(&self) -> Option<(i64, String)> {
+        Self::since_in(&self.lock())
+    }
+
+    fn since_in(db: &Connection) -> Option<(i64, String)> {
+        let stored: Option<String> =
+            db.query_row("SELECT value FROM meta WHERE key = 'leaderboard_since'", [], |r| r.get(0)).optional().unwrap_or_else(|e| {
+                tracing::warn!("Neustart der Bestenliste nicht lesbar: {e}");
+                None
+            });
+        let v: serde_json::Value = serde_json::from_str(&stored?).ok()?;
+        Some((v["id"].as_i64()?, v["at"].as_str()?.to_string()))
+    }
+
+    /// Bestenliste neu beginnen: bisherige Spiele zählen nicht mehr (bleiben in der Historie)
+    pub fn reset_leaderboard(&self) -> rusqlite::Result<(i64, String)> {
+        let db = self.lock();
+        let (id, at): (i64, String) =
+            db.query_row("SELECT COALESCE(MAX(id), 0), strftime('%Y-%m-%d %H:%M:%S', 'now') FROM match_results", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        db.execute(
+            "INSERT INTO meta (key, value) VALUES ('leaderboard_since', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [serde_json::json!({ "id": id, "at": at }).to_string()],
+        )?;
+        Ok((id, at))
+    }
+
+    /// Wieder alle Spiele zählen
+    pub fn clear_leaderboard_reset(&self) -> rusqlite::Result<bool> {
+        Ok(self.lock().execute("DELETE FROM meta WHERE key = 'leaderboard_since'", [])? > 0)
+    }
+
+    /// Spiele, die für die Bestenliste (und die Profil-Statistik) zählen
+    pub fn leaderboard_results(&self) -> rusqlite::Result<Vec<GameResult>> {
+        let since = self.leaderboard_since().map_or(0, |(id, _)| id);
+        self.rows("SELECT id, fought_at, payload FROM match_results WHERE id > ?1 ORDER BY id", [since])
     }
 
     pub fn is_empty(&self) -> rusqlite::Result<bool> {
@@ -225,12 +267,13 @@ impl ResultStore {
         let list = excluded.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
         let filter = if list.is_empty() { String::new() } else { format!("AND winner_id NOT IN ({list})") };
         let db = self.lock();
+        let since = Self::since_in(&db).map_or(0, |(id, _)| id);
         let mut stmt = db.prepare(&format!(
             "SELECT winner_id, count(*) AS w, sum(pvp_flag != 0) AS wh FROM match_results
-              WHERE (pvp_flag != 0 OR human_id = winner_id) {filter}
+              WHERE (pvp_flag != 0 OR human_id = winner_id) AND id > ?1 {filter}
               GROUP BY winner_id ORDER BY w DESC, wh DESC LIMIT 2"
         ))?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let rows = stmt.query_map([since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         rows.collect()
     }
 

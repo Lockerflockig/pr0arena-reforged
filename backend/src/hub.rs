@@ -849,7 +849,7 @@ impl Hub {
             return Ok(list.clone());
         }
         let hub = self.clone();
-        let list = tokio::task::spawn_blocking(move || hub.results.all().map(|all| hub.leaderboard(&all)))
+        let list = tokio::task::spawn_blocking(move || hub.results.leaderboard_results().map(|all| hub.leaderboard(&all)))
             .await
             .map_err(|_| UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden"))?
             .map_err(|e| {
@@ -876,7 +876,7 @@ impl Hub {
             [(id, w, _)] => (*w > 0).then_some(*id),
             [(id, w, wh), (_, w2, wh2)] if (w, wh) != (w2, wh2) => (*w > 0).then_some(*id),
             _ => {
-                let all = self.results.all().ok()?;
+                let all = self.results.leaderboard_results().ok()?;
                 self.leaderboard(&all).into_iter().next().filter(|t| t.wins > 0).map(|t| t.user_id)
             }
         }

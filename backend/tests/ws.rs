@@ -1383,3 +1383,50 @@ async fn bot_appears_as_the_deck_owner_with_his_card_back() {
     assert_eq!((&bot["bot"], &bot["name"]), (&json!(true), &json!("Bert")));
     assert_eq!(bot["card_back"], "/cardbacks/circuit_orange.webp");
 }
+
+#[tokio::test]
+async fn leaderboard_reset_counts_only_new_games_and_can_be_undone() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    let (addr, data) = start_with(cfg).await;
+    let hub = data.hub.get().unwrap().clone();
+    let name = |id: i64| if id == 1 { "Anna" } else { "Bert" };
+    let game = |winner: i64, loser: i64| -> GameResult {
+        serde_json::from_value(
+            json!({ "winner_id": winner, "winner_username": name(winner), "loser_id": loser, "loser_username": name(loser),
+                                       "pvp_flag": 1, "human_id": null, "gamemode": "classic" }),
+        )
+        .unwrap()
+    };
+    hub.results.insert(&game(1, 2)).unwrap();
+    hub.results.insert(&game(1, 2)).unwrap();
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    let board = |c: &Value| c["entries"].as_array().unwrap().iter().find(|e| e["user_id"] == 1).map(|e| e["wins"].clone());
+    a.send(json!({ "type": "get_leaderboard" })).await;
+    let lb = a.expect("leaderboard").await;
+    assert_eq!((board(&lb), &lb["since"]), (Some(json!(2)), &Value::Null));
+
+    let http = reqwest::Client::new();
+    let url = format!("http://{addr}/dev/api/leaderboard/reset");
+    let admin = |r: reqwest::RequestBuilder| r.bearer_auth("admin").header("X-Admin", "1");
+    let reset: Value = admin(http.post(&url)).send().await.unwrap().json().await.unwrap();
+    assert_eq!(reset["counted"], 0);
+    // nur das neue Spiel zählt – in der Bestenliste und im Profil; die Historie bleibt
+    hub.results.insert(&game(2, 1)).unwrap();
+    hub.leaderboard_changed();
+    a.send(json!({ "type": "get_leaderboard" })).await;
+    let lb = a.expect("leaderboard").await;
+    assert_eq!(board(&lb), Some(json!(0)), "Anna hat seit dem Neustart nur verloren: {lb}");
+    assert!(lb["since"].is_string());
+    a.send(json!({ "type": "get_profile" })).await;
+    let p = a.expect("profile").await;
+    assert_eq!((&p["games"], &p["wins"]), (&json!(1), &json!(0)));
+    assert_eq!(hub.results.history(1, 10).unwrap().len(), 3);
+
+    // rückgängig: wieder alle Spiele
+    let undo: Value = admin(http.delete(&url)).send().await.unwrap().json().await.unwrap();
+    assert_eq!(undo["counted"], 3);
+    a.send(json!({ "type": "get_leaderboard" })).await;
+    let lb = a.expect("leaderboard").await;
+    assert_eq!((board(&lb), &lb["since"]), (Some(json!(2)), &Value::Null));
+}

@@ -82,7 +82,11 @@ rank?: number, coins: number,
 /**
  * Profilbild von einem Admin gesperrt (nicht änderbar)
  */
-avatar_locked: boolean, } | { "type": "avatar_changed", avatar: string, locked: boolean, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "draft", draft: DraftState, } | { "type": "draft_closed", id: string, } | { "type": "tournaments", tournaments: Array<TournamentView>, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, } | { "type": "collection", cards: Array<OwnedCard>, 
+avatar_locked: boolean, } | { "type": "avatar_changed", avatar: string, locked: boolean, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "draft", draft: DraftState, } | { "type": "draft_closed", id: string, } | { "type": "tournaments", tournaments: Array<TournamentView>, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, 
+/**
+ * im Dev-Panel neu begonnen: zählt seit (UTC, `JJJJ-MM-TT hh:mm:ss`); fehlt = alle Spiele
+ */
+since: string | null, } | { "type": "collection", cards: Array<OwnedCard>, 
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */

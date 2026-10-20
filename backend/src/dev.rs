@@ -76,6 +76,8 @@ pub fn routes() -> Router<Arc<App>> {
         )
         .route("/dev/api/players/:id/avatar-lock", post(player_lock_avatar))
         .route("/dev/api/players/:id", delete(player_delete))
+        .route("/dev/api/leaderboard", get(leaderboard_info))
+        .route("/dev/api/leaderboard/reset", post(leaderboard_reset).delete(leaderboard_unreset))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -1240,6 +1242,54 @@ async fn player_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id)
 }
 
 /// Profilbild für einen Spieler setzen (Body: die Bilddatei); sperrt es zugleich
+/// Bestenliste: seit wann sie zählt und wie viele Spiele das sind
+async fn leaderboard_info(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("games")) {
+        return r;
+    }
+    let counted = app.hub.results.leaderboard_results().map(|r| r.len()).unwrap_or(0);
+    let since = app.hub.results.leaderboard_since().map(|(id, at)| json!({ "id": id, "at": at }));
+    ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "since": since, "counted": counted }))).into_response()
+}
+
+/// Bestenliste neu beginnen (die Spielhistorie bleibt, rückgängig mit DELETE)
+async fn leaderboard_reset(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.results.reset_leaderboard() {
+        Ok((id, at)) => {
+            app.hub.leaderboard_changed();
+            app.hub.changelog.record(
+                &me.username,
+                "games",
+                vec![format!("Bestenliste zurückgesetzt (zählt ab Spiel #{})", id + 1)],
+                json!({ "since": id }),
+            );
+            Json(json!({ "since": { "id": id, "at": at }, "counted": 0 })).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+/// Neustart der Bestenliste aufheben: wieder alle Spiele zählen
+async fn leaderboard_unreset(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.results.clear_leaderboard_reset() {
+        Ok(_) => {
+            app.hub.leaderboard_changed();
+            app.hub.changelog.record(&me.username, "games", vec!["Bestenliste zählt wieder alle Spiele".into()], json!({}));
+            let counted = app.hub.results.leaderboard_results().map(|r| r.len()).unwrap_or(0);
+            Json(json!({ "since": null, "counted": counted })).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
 async fn player_set_avatar(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, body: Bytes) -> Response {
     let me = match guard(&app, &headers, Need::Right("games")) {
         Ok(p) => p,

@@ -134,6 +134,7 @@ const en: Messages = {
     decks: 'Decks',
     history: 'History',
     leaderboard: 'Leaderboard',
+    leaderboardSince: 'Counted since {date}',
     patchnotes: 'Patch notes',
     new: 'new',
     logout: 'Log out',

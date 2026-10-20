@@ -448,9 +448,9 @@ fn report(
     Ok(())
 }
 
-/// Profil: Statistik aus den Ergebnissen (wie die Bestenliste), Serie aus den Zählern
+/// Profil: Statistik aus den Ergebnissen (wie die Bestenliste, also seit deren Neustart), Serie aus den Zählern
 fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
-    let all = hub.results.all().unwrap_or_default();
+    let all = hub.results.leaderboard_results().unwrap_or_default();
     let me = crate::leaderboard::compute(&all).into_iter().find(|e| e.user_id == user_id);
     // Platz wie in der angezeigten Bestenliste (ohne markierte Konten)
     let rank = hub.leaderboard(&all).iter().position(|e| e.user_id == user_id).map(|i| i as u32 + 1);
@@ -670,7 +670,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         // Spiele zählen für beide Seiten; markierte Konten stehen nur selbst nicht in der Liste
         ClientMsg::GetLeaderboard => app.hub.leaderboard_cached().await.map(|list| {
             let entries = list.iter().take(LEADERBOARD_LIMIT).cloned().collect();
-            out.send(ServerMsg::Leaderboard { entries });
+            out.send(ServerMsg::Leaderboard { entries, since: hub.results.leaderboard_since().map(|(_, at)| at) });
         }),
         ClientMsg::GetBoosters => hub.boosters_allowed().map(|_| send_boosters(hub, user, out)),
         ClientMsg::BuyBoosters { id, count } => hub.buy_boosters(user.id, &id, count).map(|_| {

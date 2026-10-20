@@ -1746,3 +1746,38 @@ test('Dev-Panel: Spielerdaten löschen (DSGVO) – nur nach Eintippen des Namens
   await expect(page.getByRole('button', { name })).toHaveCount(0)
   await expect(form).toBeVisible()
 })
+
+test('Dev-Panel: Bestenliste neu beginnen und rückgängig – Lobby zeigt „Gezählt seit“', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const created = await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' },
+    data: { username: 'e2e-super', password: 'e2e-passwort-123', rights: [], superadmin: true },
+  })
+  expect([200, 201, 400, 409]).toContain(created.status())
+  const admin = await browser.newPage()
+  try {
+    await admin.goto('http://localhost:18080/dev/login')
+    await admin.getByLabel('Name').fill('e2e-super')
+    await admin.getByLabel('Passwort', { exact: true }).fill('e2e-passwort-123')
+    await admin.getByRole('button', { name: 'Anmelden' }).click()
+    await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
+    const info = admin.locator('#leaderboardInfo')
+    await expect(info).toContainText('zählt alle Spiele')
+    await info.getByRole('button', { name: 'Bestenliste neu beginnen' }).click()
+    await admin.getByRole('dialog').getByRole('button', { name: 'Neu beginnen' }).click()
+    await expect(info).toContainText('zählt seit')
+
+    await login(page, 1001)
+    await page.getByRole('button', { name: 'Bestenliste' }).click()
+    const board = page.getByRole('dialog', { name: 'Bestenliste' })
+    await expect(board).toContainText('Gezählt seit')
+    await expect(board).toContainText('noch keine Spiele')
+  } finally {
+    await request.delete('http://localhost:18080/dev/api/leaderboard/reset', { headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' } })
+  }
+  await admin.reload()
+  await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
+  await expect(admin.locator('#leaderboardInfo')).toContainText('zählt alle Spiele')
+  await admin.close()
+})

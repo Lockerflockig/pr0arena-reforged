@@ -391,6 +391,8 @@ pub enum ServerMsg {
     },
     Leaderboard {
         entries: Vec<LeaderboardEntry>,
+        /// im Dev-Panel neu begonnen: zählt seit (UTC, `JJJJ-MM-TT hh:mm:ss`); fehlt = alle Spiele
+        since: Option<String>,
     },
     /// Alle Karten des Users (Deck-Editor)
     Collection {
