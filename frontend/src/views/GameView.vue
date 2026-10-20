@@ -377,7 +377,7 @@ const endClass = computed(() => {
         :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.opp"
         :energy="energyOf(game.opp)"
-        :mutable="settings.emotes && !players[game.opp]?.bot"
+        :mutable="settings.emotes"
         :muted="game.muted[game.opp]"
         @toggle-mute="game.toggleMute(game.opp)"
       />
@@ -521,7 +521,7 @@ const endClass = computed(() => {
         :score-label="t(mode.scoreLabel)"
         :active="!view.outcome && view.turn === game.me"
         :energy="energyOf(game.me)"
-        :mutable="settings.emotes && game.isSpectator && !players[game.me]?.bot"
+        :mutable="settings.emotes && game.isSpectator"
         :muted="game.muted[game.me]"
         @toggle-mute="game.toggleMute(game.me)"
       />

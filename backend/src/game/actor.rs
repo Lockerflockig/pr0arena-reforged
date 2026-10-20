@@ -171,6 +171,14 @@ pub enum GameCmd {
 /// So oft darf ein Spieler höchstens ein Emote zeigen
 const EMOTE_COOLDOWN: Duration = Duration::from_secs(3);
 
+/// Antwort der KI auf ein Emote, kommt kurz danach
+struct BotEmote {
+    due: Instant,
+    seat: Seat,
+    image: String,
+    name: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct ActorConfig {
     pub disconnect_grace: Duration,
@@ -206,6 +214,7 @@ pub struct GameActor {
     version: u64,
     last_activity: Instant,
     bot_due: Option<Instant>,
+    bot_emote: Option<BotEmote>,
     cfg: ActorConfig,
     hub: Arc<Hub>,
 }
@@ -241,6 +250,7 @@ impl GameActor {
             version: 0,
             last_activity: now,
             bot_due: None,
+            bot_emote: None,
             cfg,
             hub,
         };
@@ -350,11 +360,8 @@ impl GameActor {
                     return;
                 }
                 s.last_emote = Some(Instant::now());
-                let msg = ServerMsg::Emote { game_id: self.id.clone(), seat, image, name };
-                for conn in self.seats.iter().filter_map(|s| s.conn.as_ref()) {
-                    conn.send(msg.clone());
-                }
-                self.spectators.retain(|s| s.send(msg.clone()));
+                self.send_emote(seat, image, name);
+                self.queue_bot_emote(seat.other());
             }
             GameCmd::End(outcome) => self.end(outcome),
             GameCmd::ForceTiebreak(reply) => {
@@ -367,10 +374,35 @@ impl GameActor {
         }
     }
 
+    fn send_emote(&mut self, seat: Seat, image: String, name: String) {
+        let msg = ServerMsg::Emote { game_id: self.id.clone(), seat, image, name };
+        for conn in self.seats.iter().filter_map(|s| s.conn.as_ref()) {
+            conn.send(msg.clone());
+        }
+        self.spectators.retain(|s| s.send(msg.clone()));
+    }
+
+    /// Die KI antwortet auf ein Emote mit einem zufälligen aktiven Emote aus dem Katalog –
+    /// nach einer kurzen Pause wie ein Mensch, höchstens eine Antwort gleichzeitig
+    fn queue_bot_emote(&mut self, bot: Seat) {
+        use rand::Rng;
+        use rand::seq::SliceRandom;
+        if !self.seats[bot.index()].who.is_bot() || self.bot_emote.is_some() {
+            return;
+        }
+        let emotes: Vec<_> =
+            self.hub.cardbacks.catalog().into_iter().filter(|d| d.active && d.kind == crate::cardbacks::ItemKind::Emote).collect();
+        let mut rng = rand::thread_rng();
+        let Some(def) = emotes.choose(&mut rng) else { return };
+        let delay = self.cfg.bot_delay.mul_f64(rng.gen_range(1.0..2.0));
+        self.bot_emote = Some(BotEmote { due: Instant::now() + delay, seat: bot, image: def.image.clone(), name: def.name.clone() });
+    }
+
     fn next_deadline(&self) -> Instant {
         let disconnects = self.seats.iter().filter_map(|s| s.disconnected_at).map(|t| t + self.cfg.disconnect_grace);
         disconnects
             .chain(self.bot_due)
+            .chain(self.bot_emote.as_ref().map(|e| e.due))
             .chain(self.seats.iter().filter_map(|s| s.turn_due))
             .chain([self.last_activity + self.cfg.idle_timeout])
             .min()
@@ -389,6 +421,12 @@ impl GameActor {
         if let Some((seat, _)) = expired {
             tracing::info!("Spiel {}: {} zu lange getrennt", self.id, self.seats[seat.index()].who.name());
             self.end(Outcome::win(seat.other(), EndReason::Disconnect));
+            return;
+        }
+
+        if let Some(e) = self.bot_emote.take_if(|e| e.due <= now) {
+            self.seats[e.seat.index()].last_emote = Some(now);
+            self.send_emote(e.seat, e.image, e.name);
             return;
         }
 

@@ -19,9 +19,11 @@ use crate::{App, decks};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
-/// Größte Nachricht überhaupt: nur `set_avatar` (Bild als Base64) darf größer als `MAX_MESSAGE_BYTES` sein
 /// Mindestabstand zwischen zwei Profilbildern
 const AVATAR_COOLDOWN: Duration = Duration::from_secs(2);
+/// Nach der letzten Nachricht so lange auf das Close des Clients warten
+const FAREWELL_WAIT: Duration = Duration::from_secs(2);
+/// Größte Nachricht überhaupt: nur `set_avatar` (Bild als Base64) darf größer als `MAX_MESSAGE_BYTES` sein
 const MAX_FRAME_BYTES: usize = crate::avatars::MAX_UPLOAD * 4 / 3 + 1024;
 const HISTORY_LIMIT: usize = 50;
 const LEADERBOARD_LIMIT: usize = 50;
@@ -292,6 +294,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     let mut ping = tokio::time::interval(cfg.ping_interval);
     let mut last_pong = Instant::now();
     let mut deleted = false;
+    let mut farewell = false;
     let mut limit = RateLimit::new(cfg.expensive_cooldown);
     // Eigene Drossel für die Deck-Prüfung der Lobby, damit sie das Anmelden nicht blockiert.
     // Gedrosselt → keine Antwort; das Anmelden prüft ohnehin noch einmal.
@@ -343,7 +346,11 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
                 Some(msg) => {
                     let last = matches!(msg, ServerMsg::Replaced | ServerMsg::AccountDeleted);
                     deleted |= matches!(msg, ServerMsg::AccountDeleted);
-                    if !send(&mut sink, &msg).await || last {
+                    if !send(&mut sink, &msg).await {
+                        break;
+                    }
+                    if last {
+                        farewell = true;
                         break;
                     }
                 }
@@ -366,6 +373,18 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     }
 
     let _ = sink.close().await;
+    // Letzte Nachricht vom Server (abgelöst, gelöscht): auf das Close des Clients warten. Ein hartes
+    // Schließen kann als Reset ankommen, und der verwirft beim Client die noch ungelesene Nachricht.
+    if farewell {
+        let _ = tokio::time::timeout(FAREWELL_WAIT, async {
+            while let Some(Ok(m)) = stream.next().await {
+                if matches!(m, Message::Close(_)) {
+                    break;
+                }
+            }
+        })
+        .await;
+    }
     app.hub.disconnect(user.id, outbox.conn_id);
     // gelöscht: nichts mehr über ihn speichern
     if !deleted && let Err(e) = app.hub.prefs.touch(user.id, &user.name) {

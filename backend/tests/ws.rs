@@ -1342,3 +1342,20 @@ async fn deleting_a_player_removes_everything_and_anonymises_shared_games() {
     assert_ne!(again.expect_any().await["type"], "session");
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[tokio::test]
+async fn bot_answers_an_emote_with_one_of_its_own() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap();
+    let wave =
+        json!({ "id": "winken", "kind": "emote", "name": "Winken", "image": "/cardbacks/standard.webp", "unlock": { "kind": "default" } });
+    hub.cardbacks.upsert(&serde_json::from_value(wave).unwrap()).unwrap();
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
+    a.expect("game").await;
+
+    a.send(json!({ "type": "emote", "id": "winken" })).await;
+    assert_eq!(a.expect("emote").await["seat"], 0, "eigenes Emote zuerst");
+    let reply = a.expect("emote").await;
+    assert_eq!((&reply["seat"], &reply["name"]), (&json!(1), &json!("Winken")), "die KI antwortet");
+}
