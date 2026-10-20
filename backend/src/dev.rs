@@ -70,7 +70,11 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/players", get(players_list))
         .route("/dev/api/players/:id/reset-password", post(player_reset_password))
         .route("/dev/api/players/:id/export", get(player_export))
-        .route("/dev/api/players/:id/avatar", delete(player_remove_avatar))
+        .route(
+            "/dev/api/players/:id/avatar",
+            delete(player_remove_avatar).put(player_set_avatar).layer(DefaultBodyLimit::max(crate::avatars::MAX_UPLOAD + 1024)),
+        )
+        .route("/dev/api/players/:id/avatar-lock", post(player_lock_avatar))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -1216,6 +1220,49 @@ async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, 
 }
 
 /// Eigenes Profilbild eines Spielers entfernen (z.B. unpassend); er bekommt wieder das ursprüngliche
+/// Profilbild für einen Spieler setzen (Body: die Bilddatei); sperrt es zugleich
+async fn player_set_avatar(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, body: Bytes) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let (hub, admin) = (app.hub.clone(), me.username.clone());
+    match tokio::task::spawn_blocking(move || crate::avatars::set_by_admin(&hub, id, &body, &admin)).await {
+        Ok(Ok(url)) => {
+            app.hub.changelog.record(
+                &me.username,
+                "games",
+                vec![format!("Profilbild gesetzt und gesperrt: {id}")],
+                json!({ "user_id": id }),
+            );
+            Json(json!({ "ok": true, "avatar": url })).into_response()
+        }
+        Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e.to_string()),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+#[derive(Deserialize)]
+struct LockReq {
+    locked: bool,
+}
+
+/// Profilbild sperren (der Spieler kann es nicht mehr ändern) oder wieder freigeben
+async fn player_lock_avatar(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(r): Json<LockReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match crate::avatars::set_lock(&app.hub, id, r.locked.then_some(me.username.as_str())) {
+        Ok(()) => {
+            let line = format!("Profilbild {}: {id}", if r.locked { "gesperrt" } else { "freigegeben" });
+            app.hub.changelog.record(&me.username, "games", vec![line], json!({ "user_id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 async fn player_remove_avatar(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
     let me = match guard(&app, &headers, Need::Right("games")) {
         Ok(p) => p,
@@ -1281,6 +1328,7 @@ fn player_rows(hub: &crate::hub::Hub, with_flags: bool, with_coins: bool) -> Vec
             }
             p["own_account"] = json!(crate::player_accounts::is_own(id));
             p["avatar"] = json!(crate::avatars::url_of(hub, id));
+            p["avatar_locked"] = json!(hub.prefs.avatar_lock(id).map(|(by, at)| json!({ "by": by, "at": at })));
             p
         })
         .collect();

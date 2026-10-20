@@ -140,7 +140,8 @@ async function requestDeletion() {
           {{ p?.own_account ? t('profile.ownAccount') : t('profile.pr0dataAccount') }}
           <template v-if="p?.created_at"> · {{ t('profile.since', { date: p.created_at.slice(0, 10) }) }}</template>
         </div>
-        <div class="row avatar-actions">
+        <p v-if="p?.avatar_locked" class="muted small locked">🔒 {{ t('profile.avatarLocked') }}</p>
+        <div v-else class="row avatar-actions">
           <button class="ghost small" :disabled="profile.avatarBusy" @click="avatarInput?.click()">
             {{ ownAvatar ? t('profile.avatarChange') : t('profile.avatarUpload') }}
           </button>

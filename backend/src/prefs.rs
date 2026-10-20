@@ -42,6 +42,12 @@ impl PrefsStore {
                  -- Bild vor dem ersten eigenen (pr0data) – gilt nach dem Entfernen wieder
                  original TEXT NOT NULL DEFAULT ''
              );
+             -- Profilbild gesperrt (Admin): der Spieler kann es nicht mehr ändern oder entfernen
+             CREATE TABLE IF NOT EXISTS avatar_locks (
+                 user_id INTEGER PRIMARY KEY,
+                 by      TEXT NOT NULL,
+                 at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now'))
+             );
              CREATE TABLE IF NOT EXISTS players (
                  user_id    INTEGER PRIMARY KEY,
                  name       TEXT NOT NULL,
@@ -83,6 +89,39 @@ impl PrefsStore {
             params![user_id, name],
         )?;
         Ok(())
+    }
+
+    /// Profilbild gesperrt? (von wem, wann)
+    pub fn avatar_lock(&self, user_id: i64) -> Option<(String, String)> {
+        let db = self.db.lock().expect("Prefs-DB vergiftet");
+        db.query_row("SELECT by, at FROM avatar_locks WHERE user_id = ?1", [user_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .unwrap_or_else(|e| {
+                tracing::warn!("Sperre des Profilbilds von {user_id} nicht lesbar: {e}");
+                None
+            })
+    }
+
+    /// Sperren (`Some(admin)`) oder freigeben (`None`)
+    pub fn set_avatar_lock(&self, user_id: i64, by: Option<&str>) -> rusqlite::Result<()> {
+        let db = self.db.lock().expect("Prefs-DB vergiftet");
+        match by {
+            Some(by) => db.execute(
+                "INSERT INTO avatar_locks (user_id, by) VALUES (?1, ?2)
+                 ON CONFLICT(user_id) DO UPDATE SET by = excluded.by, at = strftime('%Y-%m-%d %H:%M:%S', 'now')",
+                params![user_id, by],
+            )?,
+            None => db.execute("DELETE FROM avatar_locks WHERE user_id = ?1", [user_id])?,
+        };
+        Ok(())
+    }
+
+    /// Alle Dateien, die noch als Profilbild gelten (zum Aufräumen von `DATA_DIR/avatars`)
+    pub fn avatar_files(&self) -> rusqlite::Result<std::collections::HashSet<String>> {
+        let db = self.db.lock().expect("Prefs-DB vergiftet");
+        let mut stmt = db.prepare("SELECT file FROM avatars")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        rows.collect()
     }
 
     /// Eigenes Profilbild (Dateiname in `DATA_DIR/avatars`)

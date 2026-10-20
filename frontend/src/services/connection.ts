@@ -325,6 +325,7 @@ function handle(msg: ServerMsg) {
       break
     case 'avatar_changed':
       if (session.user) session.user.avatar = msg.avatar
+      if (useProfileStore().data) useProfileStore().data!.avatar_locked = msg.locked
       if (useProfileStore().avatarBusy) session.notify(t(msg.avatar ? 'profile.avatarSaved' : 'profile.avatarRemoved'))
       useProfileStore().avatarBusy = false
       break

@@ -1026,11 +1026,26 @@ test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel'
   await row.getByRole('button', { name: 'Bild entfernen' }).click()
   await admin.getByRole('dialog').getByRole('button', { name: 'Entfernen' }).click()
   await expect(row.locator('img.avatar')).toHaveCount(0)
-  await admin.close()
 
   // der Spieler sieht es sofort
   await expect(img).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Profilbild hochladen' })).toBeVisible()
+
+  // Admin setzt ein eigenes Bild – das sperrt das Profilbild: der Spieler kann es nicht mehr ändern
+  const chooser = admin.waitForEvent('filechooser')
+  await row.getByRole('button', { name: 'Bild setzen' }).click()
+  await (await chooser).setFiles({ name: 'admin.png', mimeType: 'image/png', buffer: noisePng(300, 300) })
+  await expect(row.locator('img.avatar')).toBeVisible()
+  await expect(row).toContainText('🔒')
+  await expect(img).toBeVisible()
+  await expect(page.getByText('Dein Profilbild wurde von einem Admin gesperrt')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Profilbild hochladen|Bild ändern)$/ })).toHaveCount(0)
+
+  // freigeben: der Spieler darf wieder
+  await row.getByRole('button', { name: 'Bild freigeben' }).click()
+  await expect(row).not.toContainText('🔒')
+  await expect(page.getByRole('button', { name: /^(Profilbild hochladen|Bild ändern)$/ })).toBeVisible()
+  await admin.close()
 })
 
 test('Draft: Bewertung und Stufen im Dev-Panel, eigene Bewertung setzen und zurücknehmen', async ({ page, request }, info) => {

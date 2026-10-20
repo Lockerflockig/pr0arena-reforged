@@ -69,6 +69,7 @@ pub fn player_data(hub: &crate::hub::Hub, id: i64) -> Value {
         "konto": account,
         "online": seen.map(|s| json!({ "zuerst": s.first_seen, "zuletzt": s.last_seen })),
         "profilbild": crate::avatars::url_of(hub, id),
+        "profilbild_gesperrt": hub.prefs.avatar_lock(id).map(|(_, at)| at),
         "einstellungen": hub.prefs.get(id),
         "decks": decks,
         "spiele": games,

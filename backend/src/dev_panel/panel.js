@@ -1148,7 +1148,8 @@ function renderPlayers() {
         el('span', { className: 'dot' + (p.in_game ? ' play' : p.online ? ' on' : ''), title: p.in_game ? 'im Spiel' : p.online ? 'online' : 'offline' }),
         p.avatar ? el('img', { className: 'avatar', src: p.avatar, alt: '', title: 'eigenes Profilbild' }) : null,
         p.name,
-        p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null),
+        p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null,
+        p.avatar_locked ? el('span', { textContent: ' 🔒', title: 'Profilbild gesperrt von ' + p.avatar_locked.by + ' (' + p.avatar_locked.at + ')' }) : null),
       el('td', { className: 'muted', textContent: p.online ? (p.in_game ? 'im Spiel' : 'online') : (p.last_seen || '–') }),
       el('td', { className: 'muted', textContent: p.last_game ? p.last_game + ' (' + p.games + ')' : '–' }),
       // Dunkle Materie nur mit Recht „Shop“ (der Server liefert sie sonst nicht)
@@ -1158,6 +1159,10 @@ function renderPlayers() {
         hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
         p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null,
         p.avatar ? smallButton('Bild entfernen', 'Eigenes Profilbild löschen (z.B. unpassend)', () => removePlayerAvatar(p)) : null,
+        smallButton('Bild setzen', 'Eigenes Bild für den Spieler hochladen – sperrt sein Profilbild', () => setPlayerAvatar(p)),
+        p.avatar_locked
+          ? smallButton('Bild freigeben', 'Spieler darf sein Profilbild wieder ändern', () => lockPlayerAvatar(p, false))
+          : smallButton('Bild sperren', 'Spieler kann sein Profilbild nicht mehr ändern oder entfernen', () => lockPlayerAvatar(p, true)),
         smallButton('Daten (lesbar)', 'Datenauskunft als Seite (zum Verschicken oder als PDF drucken)', () => exportPlayer(p, 'html')),
         smallButton('Daten (JSON)', 'Datenauskunft maschinenlesbar (Datenübertragbarkeit)', () => exportPlayer(p, 'json'))),
     ))
@@ -1179,6 +1184,47 @@ function renderPlayers() {
         ? el('table', { className: 'files' }, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))
         : el('div', { className: 'empty', textContent: 'keine Spieler' })),
   )
+}
+
+/** Bild für einen Spieler hochladen (sperrt sein Profilbild). Standbilder vorher wie im Spiel auf 256 × 256 zuschneiden. */
+function setPlayerAvatar(p) {
+  const input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' })
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const body = file.type === 'image/gif' || file.type === 'image/webp' ? file : await squareImage(file, 256)
+      const res = await api('/players/' + p.user_id + '/avatar', { method: 'PUT', body, headers: { 'Content-Type': 'application/octet-stream' } })
+      notify('Profilbild gesetzt und gesperrt')
+      p.avatar = res.avatar
+      p.avatar_locked = { by: meInfo?.username ?? '', at: 'jetzt' }
+      renderPlayers()
+    } catch (e) {
+      notify('Nicht gesetzt: ' + e.message, true)
+    }
+  })
+  input.click()
+}
+
+/** Quadratisch aus der Mitte schneiden und verkleinern (PNG) */
+async function squareImage(file, size) {
+  const img = await createImageBitmap(file)
+  const side = Math.min(img.width, img.height)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = Math.min(size, side)
+  canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height)
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Bild nicht lesbar'))), 'image/png'))
+}
+
+async function lockPlayerAvatar(p, locked) {
+  try {
+    await api('/players/' + p.user_id + '/avatar-lock', { method: 'POST', body: JSON.stringify({ locked }) })
+    notify(locked ? 'Profilbild gesperrt' : 'Profilbild freigegeben')
+    p.avatar_locked = locked ? { by: meInfo?.username ?? '', at: 'jetzt' } : null
+    renderPlayers()
+  } catch (e) {
+    notify('Nicht geändert: ' + e.message, true)
+  }
 }
 
 async function removePlayerAvatar(p) {

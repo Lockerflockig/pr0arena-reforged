@@ -2,7 +2,8 @@
 //! Art und Größe und legt die Datei in `DATA_DIR/avatars/` (ausgeliefert unter `/avatars/…`).
 //! GIFs kommen unverändert und werden hier Bild für Bild verkleinert, damit die Animation bleibt.
 //! Welches Bild gilt, steht in `players.sqlite` (`prefs.rs`) – samt dem ursprünglichen Bild (pr0data),
-//! das nach dem Entfernen wieder gilt. Admins können Bilder im Dev-Panel entfernen.
+//! das nach dem Entfernen wieder gilt. Admins können Bilder im Dev-Panel entfernen, selbst eins setzen und das
+//! Profilbild sperren (dann kann der Spieler es weder ändern noch entfernen).
 
 use rand::RngCore;
 
@@ -23,6 +24,8 @@ const MAX_GIF_FRAMES: usize = 400;
 pub enum AvatarError {
     #[error("Profilbilder sind auf diesem Server aus")]
     Off,
+    #[error("Dein Profilbild wurde von einem Admin gesperrt")]
+    Locked,
     #[error("Nur Bilder (PNG, JPG, WebP, GIF) bis 5 MB")]
     Invalid,
     #[error("GIF zu groß: höchstens 2048 × 2048 Pixel")]
@@ -37,6 +40,7 @@ impl AvatarError {
     pub fn code(&self) -> &'static str {
         match self {
             AvatarError::Off => "avatar_off",
+            AvatarError::Locked => "avatar_locked",
             AvatarError::Invalid => "avatar_invalid",
             AvatarError::GifTooLarge => "avatar_gif_large",
             AvatarError::GifTooLong => "avatar_gif_long",
@@ -54,9 +58,33 @@ pub fn url_of(hub: &Hub, user_id: i64) -> Option<String> {
     hub.prefs.avatar(user_id).ok().flatten().map(|file| format!("/avatars/{file}"))
 }
 
+/// Neues Bild vom Spieler selbst; gesperrt → abgelehnt
+pub fn set(hub: &Hub, user_id: i64, current: &str, bytes: &[u8]) -> Result<String, AvatarError> {
+    if hub.prefs.avatar_lock(user_id).is_some() {
+        return Err(AvatarError::Locked);
+    }
+    store(hub, user_id, current, bytes)
+}
+
+/// Bild von einem Admin setzen und das Profilbild dabei sperren
+pub fn set_by_admin(hub: &Hub, user_id: i64, bytes: &[u8], admin: &str) -> Result<String, AvatarError> {
+    let current = hub.user_avatar(user_id).unwrap_or_default();
+    hub.prefs.set_avatar_lock(user_id, Some(admin)).map_err(|e| AvatarError::Io(e.to_string()))?;
+    store(hub, user_id, &current, bytes)
+}
+
+/// Sperre setzen oder aufheben; der Spieler sieht es sofort im Profil
+pub fn set_lock(hub: &Hub, user_id: i64, admin: Option<&str>) -> Result<(), AvatarError> {
+    hub.prefs.set_avatar_lock(user_id, admin).map_err(|e| AvatarError::Io(e.to_string()))?;
+    if let Some(url) = hub.user_avatar(user_id) {
+        announce(hub, user_id, &url);
+    }
+    Ok(())
+}
+
 /// Neues Bild speichern; `current` = das Bild, das gerade gilt (wird beim ersten eigenen Bild als
 /// ursprüngliches gemerkt). Gibt die neue URL zurück und meldet sie dem Spieler.
-pub fn set(hub: &Hub, user_id: i64, current: &str, bytes: &[u8]) -> Result<String, AvatarError> {
+fn store(hub: &Hub, user_id: i64, current: &str, bytes: &[u8]) -> Result<String, AvatarError> {
     let dir = dir(hub).ok_or(AvatarError::Off)?;
     let ext = match crate::assets::sniff(bytes) {
         Some((crate::assets::Kind::Image, ext)) if ["png", "jpg", "webp", "gif"].contains(&ext) => ext,
@@ -85,7 +113,7 @@ pub fn set(hub: &Hub, user_id: i64, current: &str, bytes: &[u8]) -> Result<Strin
     let original = if hub.prefs.avatar(user_id).ok().flatten().is_some() { None } else { Some(current) };
     let old = hub.prefs.set_avatar(user_id, &file, original).map_err(|e| AvatarError::Io(e.to_string()))?;
     if let Some(old) = old {
-        let _ = std::fs::remove_file(dir.join(old));
+        delete_file(&dir.join(old));
     }
     let url = format!("/avatars/{file}");
     announce(hub, user_id, &url);
@@ -151,22 +179,67 @@ fn encode_frames(w: u32, h: u32, frames: image::Frames<'_>) -> Result<Vec<u8>, A
     Ok(out)
 }
 
-/// Eigenes Bild entfernen (Spieler oder Admin); danach gilt wieder das ursprüngliche. `false` = gab keins.
+/// Der Spieler entfernt sein Bild selbst; gesperrt → abgelehnt
+pub fn remove_own(hub: &Hub, user_id: i64) -> Result<bool, AvatarError> {
+    if hub.prefs.avatar_lock(user_id).is_some() {
+        return Err(AvatarError::Locked);
+    }
+    remove(hub, user_id)
+}
+
+/// Eigenes Bild entfernen (Admin; eine Sperre bleibt); danach gilt wieder das ursprüngliche. `false` = gab keins.
 pub fn remove(hub: &Hub, user_id: i64) -> Result<bool, AvatarError> {
     let Some((file, original)) = hub.prefs.remove_avatar(user_id).map_err(|e| AvatarError::Io(e.to_string()))? else {
         return Ok(false);
     };
     if let Some(dir) = dir(hub) {
-        let _ = std::fs::remove_file(dir.join(file));
+        delete_file(&dir.join(file));
     }
     announce(hub, user_id, &original);
     Ok(true)
 }
 
+/// Abgelöstes oder entferntes Bild löschen; schlägt das fehl, räumt `remove_orphans` später auf
+fn delete_file(path: &std::path::Path) {
+    if let Err(e) = std::fs::remove_file(path)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!("Profilbild {} nicht gelöscht: {e}", path.display());
+    }
+}
+
+/// Dateien in `DATA_DIR/avatars`, die kein Profilbild mehr sind, endgültig löschen (beim Start und täglich).
+/// Gibt die Anzahl zurück.
+pub fn remove_orphans(hub: &Hub) -> usize {
+    let Some(dir) = dir(hub) else { return 0 };
+    match hub.prefs.avatar_files() {
+        Ok(used) => delete_unreferenced(&dir, &used),
+        Err(e) => {
+            tracing::warn!("Profilbilder nicht aufgeräumt: {e}");
+            0
+        }
+    }
+}
+
+fn delete_unreferenced(dir: &std::path::Path, used: &std::collections::HashSet<String>) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let mut n = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if entry.path().is_file() && !used.contains(&name) {
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => n += 1,
+                Err(e) => tracing::warn!("Altes Profilbild {name} nicht gelöscht: {e}"),
+            }
+        }
+    }
+    n
+}
+
 /// Lobby, laufende Spiele (ab dem nächsten) und der Spieler selbst sehen das neue Bild
 fn announce(hub: &Hub, user_id: i64, url: &str) {
     hub.set_user_avatar(user_id, url);
-    hub.send_to(user_id, ServerMsg::AvatarChanged { avatar: url.to_string() });
+    hub.send_to(user_id, ServerMsg::AvatarChanged { avatar: url.to_string(), locked: hub.prefs.avatar_lock(user_id).is_some() });
 }
 
 #[cfg(test)]
@@ -187,6 +260,20 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn unreferenced_files_are_deleted() {
+        let dir = std::env::temp_dir().join(format!("pr0arena-avatars-{}-{}", std::process::id(), rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["1-aa.webp", "2-bb.gif", "3-cc.png"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let used: std::collections::HashSet<String> = ["2-bb.gif".to_string()].into();
+        assert_eq!(delete_unreferenced(&dir, &used), 2);
+        let left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(left, ["2-bb.gif"]);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

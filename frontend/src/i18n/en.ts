@@ -439,6 +439,7 @@ const en: Messages = {
     unlocked: 'Unlocked: {name}',
   },
   profile: {
+    avatarLocked: 'Your profile picture was locked by an admin and cannot be changed right now.',
     title: 'Profile',
     ownAccount: 'Own account',
     pr0dataAccount: 'pr0data account',
@@ -505,6 +506,7 @@ const en: Messages = {
     reply: 'Reply:',
   },
   server: {
+    avatar_locked: 'Your profile picture was locked by an admin',
     signups_off: 'New accounts cannot be created right now',
     logins_off: 'Logging in is not possible right now – please try again later',
     too_busy: 'Lots of logins right now – please try again in a moment',

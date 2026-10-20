@@ -443,6 +443,7 @@ fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
         best_streak: hub.cardbacks.stats(user_id).get("best_streak").copied().unwrap_or(0),
         rank,
         coins: hub.cardbacks.coins(user_id),
+        avatar_locked: hub.prefs.avatar_lock(user_id).is_some(),
     }
 }
 
@@ -593,7 +594,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 }
             }
         }
-        ClientMsg::RemoveAvatar => crate::avatars::remove(hub, user.id).map(|_| ()).map_err(|e| UserError::new(e.code(), e.to_string())),
+        ClientMsg::RemoveAvatar => {
+            crate::avatars::remove_own(hub, user.id).map(|_| ()).map_err(|e| UserError::new(e.code(), e.to_string()))
+        }
         ClientMsg::SetEmoteSlots { ids } => {
             hub.cardbacks.set_emote_slots(user.id, &ids).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
         }

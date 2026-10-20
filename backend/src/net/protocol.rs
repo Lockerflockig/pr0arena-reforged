@@ -342,10 +342,13 @@ pub enum ServerMsg {
         #[ts(optional)]
         rank: Option<u32>,
         coins: i64,
+        /// Profilbild von einem Admin gesperrt (nicht änderbar)
+        avatar_locked: bool,
     },
     /// Profilbild geändert (auch wenn ein Admin es entfernt hat); leer = keins
     AvatarChanged {
         avatar: String,
+        locked: bool,
     },
     /// Passwort geändert: neue Sitzung für dieses Gerät
     PasswordChanged {

@@ -1262,3 +1262,21 @@ async fn signups_and_logins_can_be_switched_off_running_sessions_stay() {
     let mut c = Client::connect(addr, json!({ "type": "resume", "session": session })).await;
     c.expect("session").await;
 }
+
+#[tokio::test]
+async fn locked_avatar_cannot_be_changed_by_the_player() {
+    let (addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap().clone();
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    pr0_arena::avatars::set_lock(&hub, 1, Some("admin")).unwrap();
+    a.send(json!({ "type": "get_profile" })).await;
+    assert_eq!(a.expect("profile").await["avatar_locked"], true);
+    a.send(json!({ "type": "set_avatar", "data": "aGFsbG8=" })).await;
+    assert_eq!(a.expect("error").await["code"], "avatar_locked");
+    a.send(json!({ "type": "remove_avatar" })).await;
+    assert_eq!(a.expect("error").await["code"], "avatar_locked");
+    // freigegeben: wieder normal (hier: ungültiges Bild statt gesperrt)
+    pr0_arena::avatars::set_lock(&hub, 1, None).unwrap();
+    a.send(json!({ "type": "set_avatar", "data": "aGFsbG8=" })).await;
+    assert_ne!(a.expect("error").await["code"], "avatar_locked");
+}

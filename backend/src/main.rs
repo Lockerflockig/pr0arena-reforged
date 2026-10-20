@@ -98,6 +98,11 @@ async fn main() {
                     Ok(_) => {}
                     Err(e) => tracing::warn!("Alte Verbindungsspuren nicht gelöscht: {e}"),
                 }
+                // Profilbilder, die keinem Spieler mehr gehören, nicht liegen lassen
+                let n = pr0_arena::avatars::remove_orphans(&hub);
+                if n > 0 {
+                    tracing::info!("{n} alte Profilbilder gelöscht");
+                }
             }
         });
     }

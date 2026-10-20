@@ -439,6 +439,7 @@ export default {
     unlocked: 'Neu freigeschaltet: {name}',
   },
   profile: {
+    avatarLocked: 'Dein Profilbild wurde von einem Admin gesperrt und lässt sich gerade nicht ändern.',
     title: 'Profil',
     ownAccount: 'Eigenes Konto',
     pr0dataAccount: 'pr0data-Konto',
@@ -505,6 +506,7 @@ export default {
     reply: 'Antwort:',
   },
   server: {
+    avatar_locked: 'Dein Profilbild wurde von einem Admin gesperrt',
     signups_off: 'Neue Konten können gerade nicht angelegt werden',
     logins_off: 'Anmelden ist gerade nicht möglich – bitte später nochmal versuchen',
     too_busy: 'Gerade sehr viele Anmeldungen – bitte gleich nochmal versuchen',
