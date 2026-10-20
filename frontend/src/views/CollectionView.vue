@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Sammlung (Funktion `boosters`): gezogene Karten mit Anzahl, neue hervorgehoben, Aufwerten einzeln oder alles.
+// Reiter je Set mit Fortschritt (gesammelte Versionen / ziehbare Versionen).
 // „Neu“ bleibt während des Besuchs stehen und gilt beim Verlassen als gesehen.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { PullView } from '../protocol'
@@ -11,6 +12,7 @@ import { setLabel, setOrder } from '../sets'
 import StatOverlay from '../components/StatOverlay.vue'
 import { askConfirm } from '../utils/confirm'
 import { useBackButton } from '../utils/backButton'
+import { vZoomFit } from '../utils/zoomFit'
 import { t, tp, tMaybe } from '../i18n'
 
 const store = useBoosterStore()
@@ -69,8 +71,26 @@ const canUpgrade = (p: PullView) => !!p.upgrade && p.count >= p.upgrade.cost
 /** „Alle aufwerten“ lohnt sich: irgendwo mehr Kopien als Kosten (eine bleibt) */
 const autoPossible = computed(() => (store.pulls ?? []).some((p) => p.upgrade && p.count - 1 >= p.upgrade.cost))
 
+/** Set-Reiter: '' = alle */
+const setTab = ref('')
+const setOf = (p: PullView) => p.card.set ?? ''
+/** Alle Sets mit Fortschritt: gesammelte Versionen / ziehbare Versionen */
+const sets = computed(() => {
+  const owned = new Map<string, number>()
+  for (const p of store.pulls ?? []) owned.set(setOf(p), (owned.get(setOf(p)) ?? 0) + 1)
+  const total = new Map(store.setTotals.map((s) => [s.set, s.total]))
+  return [...new Set([...total.keys(), ...owned.keys()])]
+    .sort((a, b) => setOrder(a) - setOrder(b))
+    .map((set) => ({ set, title: setLabel(set), owned: owned.get(set) ?? 0, total: Math.max(total.get(set) ?? 0, owned.get(set) ?? 0) }))
+})
+// Set verschwunden (z.B. Karten-Repo geändert) → wieder alle
+watch(sets, (list) => setTab.value && !list.some((s) => s.set === setTab.value) && (setTab.value = ''))
+
 const shown = computed(() =>
-  (store.pulls ?? []).filter((p) => filter.value === 'all' || (filter.value === 'new' ? p.new : canUpgrade(p))),
+  (store.pulls ?? []).filter(
+    (p) =>
+      (!setTab.value || setOf(p) === setTab.value) && (filter.value === 'all' || (filter.value === 'new' ? p.new : canUpgrade(p))),
+  ),
 )
 /** Nach Set gruppiert wie im Deck-Editor; im Set: Name, dann Seltenheit */
 const sections = computed(() => {
@@ -84,6 +104,7 @@ const sections = computed(() => {
     .map(([set, cards]) => ({
       set,
       title: setLabel(set),
+      progress: sets.value.find((s) => s.set === set),
       cards: cards.sort((a, b) => a.card.name.localeCompare(b.card.name) || a.rarity - b.rarity),
     }))
 })
@@ -108,7 +129,7 @@ async function upgrade(p: PullView) {
 async function autoUpgrade() {
   if (store.busy) return
   if (!(await askConfirm(t('collection.autoConfirm'), { ok: t('collection.auto') }))) return
-  if (send({ type: 'auto_upgrade' })) store.busy = true
+  if (send({ type: 'auto_upgrade' })) store.busy = store.autoPending = true
 }
 </script>
 
@@ -157,14 +178,36 @@ async function autoUpgrade() {
         </div>
         <button class="primary" :disabled="store.busy || !autoPossible" @click="autoUpgrade">{{ t('collection.auto') }}</button>
       </div>
+      <div class="chips sets" role="tablist" :aria-label="t('collection.sets')">
+        <button role="tab" class="chip" :class="{ on: !setTab }" :aria-selected="!setTab" @click="setTab = ''">
+          {{ t('collection.allSets') }}
+        </button>
+        <button
+          v-for="s in sets"
+          :key="s.set"
+          role="tab"
+          class="chip"
+          :class="{ on: setTab === s.set }"
+          :aria-selected="setTab === s.set"
+          :title="t('collection.progress', { owned: s.owned, total: s.total })"
+          @click="setTab = s.set"
+        >
+          {{ s.title }} <span class="num">{{ s.owned }}/{{ s.total }}</span>
+        </button>
+      </div>
       <p class="muted small">{{ t('collection.hint') }}</p>
 
       <p v-if="!shown.length" class="muted">{{ t('common.empty') }}</p>
       <section v-for="s in sections" :key="s.set">
-        <h3>{{ s.title }} <span class="muted">· {{ s.cards.length }}</span></h3>
+        <h3>
+          {{ s.title }}
+          <span v-if="s.progress" class="muted" :title="t('collection.progress', { owned: s.progress.owned, total: s.progress.total })">
+            · {{ s.progress.owned }}/{{ s.progress.total }}
+          </span>
+        </h3>
         <div class="grid">
           <div v-for="p in s.cards" :key="p.card.id" class="tile" :class="[`tier-${tier(p)}`, { fresh: isNew(p) }]">
-            <div class="pick" @mouseenter="look(p)" @focusin="look(p)">
+            <div v-zoom-fit class="pick" @mouseenter="look(p)" @focusin="look(p)">
               <img :src="p.card.image_url" :alt="p.card.name" loading="lazy" />
               <StatOverlay :card="p.card" />
               <span v-if="p.count > 1" class="count">×{{ p.count }}</span>
@@ -242,6 +285,15 @@ h1 {
 .chips {
   display: flex;
   gap: 6px;
+}
+.chips.sets {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.chips.sets .num {
+  margin-left: 4px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
 }
 section h3 {
   font-size: 0.95rem;

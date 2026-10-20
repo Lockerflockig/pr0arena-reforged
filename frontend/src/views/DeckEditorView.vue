@@ -11,6 +11,7 @@ import { t, tp } from '../i18n'
 import { askConfirm } from '../utils/confirm'
 import { vFocusTrap } from '../utils/focusTrap'
 import { useBackButton } from '../utils/backButton'
+import { vZoomFit } from '../utils/zoomFit'
 import { useCardBackStore } from '../stores/cardbacks'
 
 const session = useSessionStore()
@@ -303,6 +304,7 @@ useBackButton(
             <div class="grid">
               <div v-for="g in s.groups" :key="g.baseId" class="tile" :class="{ in: !!g.chosen, off: g.off }">
                 <button
+                  v-zoom-fit
                   class="pick"
                   :aria-pressed="!!g.chosen"
                   :disabled="!touch && g.off && !g.chosen"

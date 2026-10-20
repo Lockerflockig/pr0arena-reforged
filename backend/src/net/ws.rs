@@ -681,22 +681,22 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             out.send(ServerMsg::BoostersOpened { pack_id: id, packs });
             send_boosters(hub, user, out);
         }),
-        ClientMsg::GetPulls => hub.pulls(user.id).map(|cards| {
-            out.send(ServerMsg::Pulls { cards });
+        ClientMsg::GetPulls => hub.pulls(user.id).map(|msg| {
+            out.send(msg);
         }),
         ClientMsg::MarkPullsSeen => {
             hub.boosters_allowed().and_then(|_| hub.boosters.mark_seen(user.id).map_err(|e| UserError::new(e.code(), e.to_string())))
         }
         ClientMsg::UpgradeCard { card_id } => hub.upgrade_card(user.id, Some(card_id)).and_then(|steps| {
             out.send(ServerMsg::Upgraded { steps });
-            hub.pulls(user.id).map(|cards| {
-                out.send(ServerMsg::Pulls { cards });
+            hub.pulls(user.id).map(|msg| {
+                out.send(msg);
             })
         }),
         ClientMsg::AutoUpgrade => hub.upgrade_card(user.id, None).and_then(|steps| {
             out.send(ServerMsg::Upgraded { steps });
-            hub.pulls(user.id).map(|cards| {
-                out.send(ServerMsg::Pulls { cards });
+            hub.pulls(user.id).map(|msg| {
+                out.send(msg);
             })
         }),
         ClientMsg::GetCollection => match hub.user_cards(user.id).await {

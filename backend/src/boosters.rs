@@ -129,6 +129,24 @@ pub struct UpgradeTarget {
     pub cost: u32,
 }
 
+/// So viele Karten (Versionen mit Bild) lassen sich aus einem Set ziehen – für „Classic 120/420“ in der Sammlung
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct SetTotal {
+    /// Set-ID wie `classic`; leer = ohne Set
+    pub set: String,
+    pub total: u32,
+}
+
+/// Ziehbare Versionen je Set
+pub fn set_totals(available: &[OwnedCard]) -> Vec<SetTotal> {
+    let mut by_set: BTreeMap<String, u32> = BTreeMap::new();
+    for c in available.iter().filter(|c| version_of(c).is_some()) {
+        *by_set.entry(c.set.clone().unwrap_or_default()).or_default() += 1;
+    }
+    by_set.into_iter().map(|(set, total)| SetTotal { set, total }).collect()
+}
+
 /// Ergebnis einer Aufwertung: `count` × `from` → `to`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[ts(export)]
@@ -137,6 +155,26 @@ pub struct UpgradeStep {
     pub from: String,
     pub to: String,
     pub count: u32,
+    /// die neue Version (Bild, Werte) – das Ergebnis wird wie gezogene Karten gezeigt
+    pub card: OwnedCard,
+    /// Rang der neuen Version
+    pub rarity: u32,
+    /// diese Version gab es vorher nicht in der Sammlung
+    pub new: bool,
+}
+
+impl UpgradeStep {
+    fn new(card: &OwnedCard, from: &str, target: &OwnedCard, to: &str, count: u32, new: bool) -> Self {
+        UpgradeStep {
+            name: card.name.clone(),
+            from: from.into(),
+            to: to.into(),
+            count,
+            card: target.clone(),
+            rarity: rank(to).unwrap_or(0) as u32,
+            new,
+        }
+    }
 }
 
 pub fn rank(version: &str) -> Option<usize> {
@@ -625,18 +663,22 @@ impl BoosterStore {
         let from = version_of(card).ok_or(BoosterError::Unknown)?;
         let (to_id, to) = index.target(card).ok_or_else(|| BoosterError::Invalid("höchste Stufe erreicht".into()))?;
         let cost = rules.cost(from);
+        let target = *index.by_id.get(&to_id).ok_or(BoosterError::Unknown)?;
         let mut db = self.lock();
-        let have: u32 = db
-            .query_row("SELECT count FROM pulls WHERE user_id = ?1 AND card_id = ?2", params![user_id, card_id], |r| r.get(0))
-            .optional()?
-            .unwrap_or(0);
-        if have < cost {
+        let count_of = |db: &Connection, id: i64| -> rusqlite::Result<u32> {
+            Ok(db
+                .query_row("SELECT count FROM pulls WHERE user_id = ?1 AND card_id = ?2", params![user_id, id], |r| r.get(0))
+                .optional()?
+                .unwrap_or(0))
+        };
+        if count_of(&db, card_id)? < cost {
             return Err(BoosterError::TooFewCopies);
         }
+        let new = count_of(&db, to_id)? == 0;
         let tx = db.transaction()?;
         Self::apply_upgrade(&tx, user_id, card_id, to_id, cost, 1)?;
         tx.commit()?;
-        Ok(UpgradeStep { name: card.name.clone(), from: from.into(), to: to.into(), count: 1 })
+        Ok(UpgradeStep::new(card, from, target, to, 1, new))
     }
 
     /// Alles aufwerten, was geht, und dabei von jeder Version eine Kopie behalten. Läuft von unten nach oben,
@@ -660,6 +702,7 @@ impl BoosterStore {
             for id in ids {
                 let card = index.by_id[&id];
                 let Some((to_id, to)) = index.target(card) else { continue };
+                let Some(target) = index.by_id.get(&to_id).copied() else { continue };
                 let spare = counts[&id].saturating_sub(1);
                 let times = spare / cost;
                 if times == 0 {
@@ -667,8 +710,10 @@ impl BoosterStore {
                 }
                 Self::apply_upgrade(&tx, user_id, id, to_id, cost, times)?;
                 *counts.get_mut(&id).expect("vorhanden") -= cost * times;
-                *counts.entry(to_id).or_insert(0) += times;
-                steps.push(UpgradeStep { name: card.name.clone(), from: (*from).into(), to: to.into(), count: times });
+                let had = counts.entry(to_id).or_insert(0);
+                let new = *had == 0;
+                *had += times;
+                steps.push(UpgradeStep::new(card, from, target, to, times, new));
             }
         }
         tx.commit()?;
@@ -731,6 +776,15 @@ mod tests {
             p.extend(cards(b, if b <= 5 { "classic" } else { "u1l" }, &["common", "common_holo", "semi_rare", "rainbow_rare", "gold"]));
         }
         p
+    }
+
+    #[test]
+    fn set_totals_count_pullable_versions() {
+        let mut p = pool();
+        // unbekannte Version zählt nicht (lässt sich nicht ziehen)
+        p.push(OwnedCard { id: 99_99, ..p[0].clone() });
+        let totals = set_totals(&p);
+        assert_eq!(totals, [SetTotal { set: "classic".into(), total: 25 }, SetTotal { set: "u1l".into(), total: 25 }]);
     }
 
     #[test]
@@ -838,6 +892,9 @@ mod tests {
         give(&s, id("common"), 10);
         let steps = s.auto_upgrade(1, &p, &p).unwrap();
         assert_eq!(steps.len(), 1);
+        // Ergebnis zeigt die neue Version
+        assert_eq!((steps[0].card.id, steps[0].count, steps[0].new), (id("common_holo"), 3, true));
+        assert_eq!(steps[0].rarity as usize, rank("common_holo").unwrap());
         assert_eq!(count(&s, id("common")), 1);
         assert_eq!(count(&s, id("common_holo")), 3);
         // noch 4 holo dazu → 7 → 6 übrig → 2 semi_rare

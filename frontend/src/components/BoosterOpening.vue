@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Geöffnete Booster. Ein Pack: Karten liegen verdeckt, seltene leuchten schon beim Darüberfahren, Klick deckt auf.
 // Mehrere Packs: Übersicht wie im Deck-Editor, gleiche Karten zusammengefasst („Aalmann (Common) ×3“).
+// „Alle aufwerten“ in der Sammlung zeigt die neuen Versionen in derselben Übersicht.
 import { computed, ref, watch } from 'vue'
 import type { PulledCard } from '../protocol'
 import { send } from '../services/connection'
@@ -9,6 +10,7 @@ import { DEFAULT_CARD_BACK, useCardBackStore } from '../stores/cardbacks'
 import { setOrder } from '../sets'
 import StatOverlay from './StatOverlay.vue'
 import { vFocusTrap } from '../utils/focusTrap'
+import { vZoomFit } from '../utils/zoomFit'
 import { useBackButton } from '../utils/backButton'
 import { t, tp, tMaybe } from '../i18n'
 
@@ -16,8 +18,10 @@ const store = useBoosterStore()
 const cardBacks = useCardBackStore()
 
 const result = computed(() => store.opened)
-const single = computed(() => result.value?.packs.length === 1)
+const upgrades = computed(() => result.value?.upgrades ?? null)
+const single = computed(() => !upgrades.value && result.value?.packs.length === 1)
 const pack = computed(() => store.packs?.find((p) => p.id === result.value?.packId) ?? null)
+const title = computed(() => (upgrades.value ? t('collection.upgradedTitle') : (pack.value?.name ?? t('boosters.openedTitle'))))
 const backImage = computed(() => cardBacks.backFor(null)?.image ?? DEFAULT_CARD_BACK)
 
 /** Name der Seltenheit (Version) */
@@ -41,9 +45,17 @@ function revealAll() {
 }
 
 // ---- mehrere Packs: zusammenfassen ----
-const summary = computed(() => {
+type Entry = { c: PulledCard; count: number; isNew: boolean; from?: string }
+const byRarity = (a: Entry, b: Entry) =>
+  b.c.rarity - a.c.rarity || setOrder(a.c.card.set) - setOrder(b.c.card.set) || a.c.card.name.localeCompare(b.c.card.name)
+const summary = computed((): Entry[] => {
   if (!result.value || single.value) return []
-  const byCard = new Map<number, { c: PulledCard; count: number; isNew: boolean }>()
+  if (upgrades.value) {
+    return upgrades.value
+      .map((s) => ({ c: { card: s.card, version: s.to, rarity: s.rarity, new: s.new }, count: s.count, isNew: s.new, from: s.from }))
+      .sort(byRarity)
+  }
+  const byCard = new Map<number, Entry>()
   for (const c of result.value.packs.flat()) {
     const e = byCard.get(c.card.id)
     if (e) {
@@ -51,9 +63,7 @@ const summary = computed(() => {
       e.isNew ||= c.new
     } else byCard.set(c.card.id, { c, count: 1, isNew: c.new })
   }
-  return [...byCard.values()].sort(
-    (a, b) => b.c.rarity - a.c.rarity || setOrder(a.c.card.set) - setOrder(b.c.card.set) || a.c.card.name.localeCompare(b.c.card.name),
-  )
+  return [...byCard.values()].sort(byRarity)
 })
 /** Darübergefahren: Karte nicht mehr als „neu“ markieren */
 const looked = ref(new Set<number>())
@@ -66,8 +76,8 @@ watch(
 )
 
 const totals = computed(() => {
-  const all = result.value?.packs.flat() ?? []
-  return { packs: result.value?.packs.length ?? 0, cards: all.length, fresh: summary.value.filter((e) => e.isNew).length }
+  const cards = summary.value.reduce((n, e) => n + e.count, 0)
+  return { packs: result.value?.packs.length ?? 0, cards, fresh: summary.value.filter((e) => e.isNew).length }
 })
 
 function close() {
@@ -89,18 +99,18 @@ function openNext() {
 
 <template>
   <div v-if="result" class="opening pop-in" @click.self="close" @keydown.esc="close">
-    <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="pack?.name ?? t('boosters.openedTitle')">
+    <div v-focus-trap class="box panel" role="dialog" aria-modal="true" :aria-label="title">
       <div class="head">
-        <h2>{{ pack?.name ?? t('boosters.openedTitle') }}</h2>
+        <h2>{{ title }}</h2>
         <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
       </div>
 
-      <!-- ein Pack -->
+      <!-- ein Pack (neue Elemente je Öffnung: sonst zeigen Umdrehen und Ausblenden kurz die neuen Karten) -->
       <template v-if="single">
         <ul class="row">
           <li
             v-for="(c, i) in cards"
-            :key="i"
+            :key="`${result.key}-${i}`"
             class="slot"
             :class="[`tier-${tier(c)}`, { flipped: revealed.has(i) }]"
             @mouseenter="revealed.has(i) && look(c.card.id)"
@@ -137,15 +147,18 @@ function openNext() {
         </div>
       </template>
 
-      <!-- mehrere Packs -->
+      <!-- mehrere Packs / Aufwertungen -->
       <template v-else>
-        <p class="muted">
+        <p v-if="upgrades" class="muted">
+          {{ tp('collection.upgradedCards', totals.cards) }} · {{ tp('boosters.summaryNew', totals.fresh) }}
+        </p>
+        <p v-else class="muted">
           {{ tp('boosters.summaryPacks', totals.packs) }} · {{ tp('boosters.summaryCards', totals.cards) }} ·
           {{ tp('boosters.summaryNew', totals.fresh) }}
         </p>
         <div class="grid">
           <div v-for="e in summary" :key="e.c.card.id" class="tile" :class="`tier-${tier(e.c)}`">
-            <div class="pick" @mouseenter="look(e.c.card.id)">
+            <div v-zoom-fit class="pick" @mouseenter="look(e.c.card.id)">
               <img :src="e.c.card.image_url" :alt="e.c.card.name" loading="lazy" />
               <StatOverlay :card="e.c.card" />
               <span v-if="e.count > 1" class="count">×{{ e.count }}</span>
@@ -154,6 +167,7 @@ function openNext() {
             <div class="tile-name">
               {{ e.c.card.name }} <span class="rarity" :class="`tier-${tier(e.c)}`">({{ rarityName(e.c.version) }})</span>
               <template v-if="e.count > 1"> ×{{ e.count }}</template>
+              <div v-if="e.from" class="from muted">{{ t('collection.upgradedFrom', { from: rarityName(e.from) }) }}</div>
             </div>
           </div>
         </div>
@@ -402,6 +416,9 @@ function openNext() {
 }
 .tile-name {
   font-size: 0.8rem;
+}
+.from {
+  font-size: 0.72rem;
 }
 /* Hover-Zoom wie im Deck-Editor (nur mit Maus): Karte wächst nach oben und liegt vorn */
 @media (hover: hover) and (pointer: fine) {

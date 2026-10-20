@@ -1547,12 +1547,26 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
       await page.waitForTimeout(700)
       await page.screenshot({ path: join(process.env.SHOT_DIR, 'booster-single.png') })
     }
-    await opening.locator('.actions').getByRole('button', { name: 'Schließen' }).click()
+    // nächstes Pack direkt im Fenster: wieder alles verdeckt, Namen und Seltenheit blitzen nicht kurz auf
+    await expect(opening.locator('.caption').last()).toHaveCSS('opacity', '1')
+    await opening.getByRole('button', { name: 'Nächstes öffnen (3 übrig)' }).click()
+    await expect(opening.getByRole('button', { name: 'Alle aufdecken' })).toBeVisible()
+    expect(await opening.locator('.caption').evaluateAll((els) => els.filter((e) => getComputedStyle(e).opacity !== '0').length)).toBe(0)
+    await expect(opening.locator('.slot.flipped')).toHaveCount(0)
+    await opening.locator('.head').getByRole('button', { name: 'Schließen' }).click()
 
-    // die übrigen drei auf einmal: Übersicht mit Anzahl je Karte
-    await pack.getByRole('button', { name: '3 öffnen' }).click()
-    await expect(opening).toContainText('3 Packs · 15 Karten')
+    // die übrigen zwei auf einmal: Übersicht mit Anzahl je Karte
+    await pack.getByRole('button', { name: '2 öffnen' }).click()
+    await expect(opening).toContainText('2 Packs · 10 Karten')
     await expect(opening.locator('.tile').first()).toBeVisible()
+    // vergrößerte Karte am Rand bleibt im Fenster (wächst zur freien Seite)
+    const corner = opening.locator('.tile .pick').first()
+    await corner.hover()
+    await page.waitForTimeout(400)
+    const [zoomed, box] = [await corner.boundingBox(), await opening.boundingBox()]
+    expect(zoomed!.width).toBeGreaterThan(150)
+    expect(zoomed!.x).toBeGreaterThanOrEqual(box!.x)
+    expect(zoomed!.y).toBeGreaterThanOrEqual(box!.y)
     if (process.env.SHOT_DIR) {
       await page.waitForTimeout(600)
       await page.screenshot({ path: join(process.env.SHOT_DIR, 'booster-multi.png') })
@@ -1588,11 +1602,27 @@ test('Booster-Packs: aus = keine Spur; an = kaufen, ein Pack aufdecken, mehrere 
     }
     await collection.getByRole('button', { name: 'Alle aufwerten' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Alle aufwerten' }).click()
-    await expect(page.getByText(/^Aufgewertet: /)).toBeVisible()
+    // Ergebnis als Kartenübersicht wie beim Ziehen: neue Version mit Bild und Herkunft
+    const upgraded = page.getByRole('dialog', { name: 'Aufgewertet' })
+    await expect(upgraded).toContainText(/\d+ Karten? aufgewertet/)
+    await expect(upgraded.locator('.tile img').first()).toBeVisible()
+    await expect(upgraded.locator('.tile .from').first()).toHaveText(/^aus /)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'upgraded.png') })
+    await upgraded.locator('.actions').getByRole('button', { name: 'Schließen' }).click()
     await collection.getByRole('button', { name: /Lobby/ }).click()
     await page.getByRole('button', { name: 'Sammlung', exact: true }).click()
     await expect(collection.locator('.tile').first()).toBeVisible()
     await expect(collection.locator('.tile.fresh')).toHaveCount(0)
+    // Reiter je Set mit Fortschritt (gesammelt/gesamt): nur Classic gezogen
+    const setTabs = collection.getByRole('tablist', { name: 'Sets' })
+    await expect(setTabs.getByRole('tab', { name: /^Classic \d+\/\d+$/ })).toBeVisible()
+    await expect(collection.locator('section h3', { hasText: 'Classic' })).toContainText(/\d+\/\d+/)
+    await setTabs.getByRole('tab', { name: /^Allstars 0\/\d+$/ }).click()
+    await expect(collection.locator('.tile')).toHaveCount(0)
+    await setTabs.getByRole('tab', { name: /^Classic / }).click()
+    await expect(collection.locator('section h3')).toHaveCount(1)
+    await expect(collection.locator('.tile').first()).toBeVisible()
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'collection-sets.png') })
 
     // Funktion aus, während man in der Sammlung ist: sofort zurück in die Lobby, Menüpunkt weg (ohne Neuladen).
     // Sammlung im Deck-Editor prüft der Server-Test – die Testspieler haben hier schon alle Karten.

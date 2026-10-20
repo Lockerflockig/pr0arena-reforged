@@ -416,6 +416,8 @@ pub enum ServerMsg {
     },
     Pulls {
         cards: Vec<crate::boosters::PullView>,
+        /// ziehbare Karten je Set (Fortschritt „gesammelt/gesamt“)
+        sets: Vec<crate::boosters::SetTotal>,
     },
     Upgraded {
         steps: Vec<crate::boosters::UpgradeStep>,

@@ -1220,6 +1220,9 @@ async fn boosters_buy_open_collect_and_vanish_when_switched_off() {
     let cards = pulls["cards"].as_array().unwrap();
     assert_eq!(cards.iter().map(|c| c["count"].as_u64().unwrap()).sum::<u64>(), 10);
     assert!(cards.iter().all(|c| c["new"] == true));
+    // Fortschritt je Set: ziehbare Karten insgesamt
+    let classic = pulls["sets"].as_array().unwrap().iter().find(|s| s["set"] == "classic").expect("Set classic").clone();
+    assert!(classic["total"].as_u64().unwrap() >= cards.len() as u64);
     a.send(json!({ "type": "mark_pulls_seen" })).await;
     a.send(json!({ "type": "auto_upgrade" })).await;
     a.expect("upgraded").await;

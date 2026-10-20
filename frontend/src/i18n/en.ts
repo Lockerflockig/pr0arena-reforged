@@ -361,6 +361,12 @@ const en: Messages = {
     top: 'highest tier',
     hint: 'Several copies of a version make one of the next version of the same card.',
     nothing: 'Nothing to upgrade',
+    upgradedTitle: 'Upgraded',
+    upgradedCards: { one: '{n} card upgraded', other: '{n} cards upgraded' },
+    upgradedFrom: 'from {from}',
+    sets: 'Sets',
+    allSets: 'All sets',
+    progress: '{owned} of {total} versions collected',
     done: 'Upgraded: {list}',
   },
   boosters: {

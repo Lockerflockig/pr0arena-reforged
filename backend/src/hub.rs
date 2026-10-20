@@ -587,11 +587,14 @@ impl Hub {
         Ok(())
     }
 
-    /// Gezogene Karten mit Anzahl und Aufwertung (Seite „Sammlung“)
-    pub fn pulls(&self, user_id: i64) -> Result<Vec<crate::boosters::PullView>, UserError> {
+    /// Gezogene Karten mit Anzahl und Aufwertung, dazu ziehbare Karten je Set (Seite „Sammlung“)
+    pub fn pulls(&self, user_id: i64) -> Result<ServerMsg, UserError> {
         self.boosters_allowed()?;
         let (repo, available) = self.card_repo.get().map(|r| (r.all(), r.with_images())).unwrap_or_default();
-        Ok(self.boosters.collection_view(user_id, &repo, &available))
+        Ok(ServerMsg::Pulls {
+            cards: self.boosters.collection_view(user_id, &repo, &available),
+            sets: crate::boosters::set_totals(&available),
+        })
     }
 
     /// Eine Karte aufwerten (`Some`) oder alles, was geht (`None`, behält je Version eine Kopie)

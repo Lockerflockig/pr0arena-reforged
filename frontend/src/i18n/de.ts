@@ -361,6 +361,12 @@ export default {
     top: 'höchste Stufe',
     hint: 'Mehrere Kopien einer Version ergeben eine der nächsten Version derselben Karte.',
     nothing: 'Nichts aufzuwerten',
+    upgradedTitle: 'Aufgewertet',
+    upgradedCards: { one: '{n} Karte aufgewertet', other: '{n} Karten aufgewertet' },
+    upgradedFrom: 'aus {from}',
+    sets: 'Sets',
+    allSets: 'Alle Sets',
+    progress: '{owned} von {total} Versionen gesammelt',
     done: 'Aufgewertet: {list}',
   },
   boosters: {
