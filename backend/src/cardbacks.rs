@@ -306,6 +306,7 @@ fn stat_key(metric: Metric, mode: Option<&str>, pvp_only: bool) -> String {
         Metric::Wins if pvp_only => "pvp_wins",
         Metric::Games => "games",
         Metric::Wins => "wins",
+        Metric::WinStreak if pvp_only => "best_pvp_streak",
         Metric::WinStreak => "best_streak",
         Metric::TopRank => return "top_rank".into(),
     };
@@ -862,19 +863,22 @@ impl CardBackStore {
         for k in &keys {
             Self::bump(&tx, user_id, k, 1)?;
         }
-        // Siegesserie gesamt und je Modus
-        for suffix in [String::new(), format!(":{}", game.mode)] {
-            let streak_key = format!("streak{suffix}");
-            if won {
-                Self::bump(&tx, user_id, &streak_key, 1)?;
-                let stats = Self::stats_in(&tx, user_id);
-                let streak = stats.get(&streak_key).copied().unwrap_or(0);
-                let best_key = format!("best_streak{suffix}");
-                if streak > stats.get(&best_key).copied().unwrap_or(0) {
-                    Self::set_stat(&tx, user_id, &best_key, streak)?;
+        // Siegesserie gesamt und je Modus; die PvP-Serie zählt nur Spiele gegen Menschen (KI-Spiele lassen sie stehen)
+        let prefixes: &[&str] = if game.pvp { &["", "pvp_"] } else { &[""] };
+        for prefix in prefixes {
+            for suffix in [String::new(), format!(":{}", game.mode)] {
+                let streak_key = format!("{prefix}streak{suffix}");
+                if won {
+                    Self::bump(&tx, user_id, &streak_key, 1)?;
+                    let stats = Self::stats_in(&tx, user_id);
+                    let streak = stats.get(&streak_key).copied().unwrap_or(0);
+                    let best_key = format!("best_{prefix}streak{suffix}");
+                    if streak > stats.get(&best_key).copied().unwrap_or(0) {
+                        Self::set_stat(&tx, user_id, &best_key, streak)?;
+                    }
+                } else {
+                    Self::set_stat(&tx, user_id, &streak_key, 0)?;
                 }
-            } else {
-                Self::set_stat(&tx, user_id, &streak_key, 0)?;
             }
         }
 
@@ -1198,6 +1202,28 @@ mod tests {
         assert_eq!(s.record_game(1, &game("classic", true, Some(true)), false).unwrap().unlocked, vec!["streak3".to_string()]);
         assert_eq!(s.mark_top_rank(1).unwrap(), vec!["black_hole".to_string()]);
         assert!(s.mark_top_rank(1).unwrap().is_empty(), "nur einmal");
+    }
+
+    #[test]
+    fn pvp_win_streak_counts_only_games_against_humans() {
+        let s = CardBackStore::open(None).unwrap();
+        s.upsert(&CardBackDef {
+            id: "pvp3".into(),
+            kind: ItemKind::CardBack,
+            name: "PvP-Serie".into(),
+            image: "/live/files/x.webp".into(),
+            unlock: Unlock::Milestone { metric: Metric::WinStreak, mode: None, pvp_only: true, count: 3 },
+            active: true,
+            order: 0,
+            dim: 50,
+        })
+        .unwrap();
+        // KI-Siege zählen nicht, eine KI-Niederlage bricht die PvP-Serie nicht – eine PvP-Niederlage schon
+        for (pvp, won) in [(true, true), (false, true), (false, true), (true, false), (true, true), (true, true), (false, false)] {
+            assert!(s.record_game(1, &game("classic", pvp, Some(won)), false).unwrap().unlocked.is_empty(), "{pvp} {won}");
+        }
+        assert_eq!(s.record_game(1, &game("classic", true, Some(true)), false).unwrap().unlocked, vec!["pvp3".to_string()]);
+        assert_eq!(s.stats(1)["best_pvp_streak"], 3);
     }
 
     #[test]

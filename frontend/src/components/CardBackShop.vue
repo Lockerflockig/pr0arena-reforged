@@ -83,8 +83,8 @@ function howTo(b: CardBackView): string {
       return t('cardbacks.manual')
     case 'milestone': {
       if (u.metric === 'top_rank') return t('cardbacks.topRank')
-      if (u.metric === 'win_streak') return tp('cardbacks.winStreak', u.count)
-      const what = tp(u.metric === 'wins' ? 'cardbacks.wins' : 'cardbacks.games', u.count)
+      const what =
+        u.metric === 'win_streak' ? tp('cardbacks.winStreak', u.count) : tp(u.metric === 'wins' ? 'cardbacks.wins' : 'cardbacks.games', u.count)
       const where = u.mode ? ' ' + t('cardbacks.inMode', { mode: mode(u.mode) }) : ''
       return what + where + (u.pvp_only ? ' ' + t('cardbacks.pvpOnly') : '')
     }

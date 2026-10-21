@@ -1691,7 +1691,10 @@ const itemKind = (d) => d.kind || 'card_back'
 let shopCategory = 'card_back'
 
 const CB_METRICS = { games: 'Spiele', wins: 'Siege', win_streak: 'Siegesserie', top_rank: 'Platz 1 der Bestenliste' }
-const CB_STATS = { games: 'Spiele', wins: 'Siege', pvp_games: 'PvP-Spiele', pvp_wins: 'PvP-Siege', streak: 'aktuelle Serie', best_streak: 'beste Serie', top_rank: 'war Platz 1' }
+const CB_STATS = {
+  games: 'Spiele', wins: 'Siege', pvp_games: 'PvP-Spiele', pvp_wins: 'PvP-Siege', streak: 'aktuelle Serie', best_streak: 'beste Serie',
+  pvp_streak: 'aktuelle PvP-Serie', best_pvp_streak: 'beste PvP-Serie', top_rank: 'war Platz 1',
+}
 let cbData = null
 
 function numInput(value, min, max, width = 80) {
@@ -1786,7 +1789,7 @@ function catalogRow(def, isNew = false) {
     const top = metric.value === 'top_rank'
     count.parentElement.hidden = top
     mode.parentElement.hidden = top
-    pvp.parentElement.hidden = top || metric.value === 'win_streak'
+    pvp.parentElement.hidden = top
   }
   kind.addEventListener('change', sync)
   metric.addEventListener('change', sync)
