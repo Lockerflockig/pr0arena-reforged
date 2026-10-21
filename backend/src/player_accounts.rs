@@ -1,6 +1,9 @@
 //! Eigene Spielerkonten (ohne pr0data): Name + Passwort, Passwort nur als Argon2-Hash
 //! (`DATA_DIR/player_accounts.sqlite`, ohne `DATA_DIR` im Speicher).
 //!
+//! Angezeigt wird der Anzeigename (`nick`), nie der Anmeldename. Ohne Anzeigenamen wählt der Spieler gleich nach dem
+//! Anmelden einen (ein Admin kann ihn zurücksetzen, dann wieder).
+//!
 //! IDs beginnen bei [`FIRST_ID`], damit sie nie mit pr0data-IDs kollidieren – später lässt sich ein
 //! pr0data-Konto verknüpfen. `version` steigt beim Zurücksetzen des Passworts; Sitzungen mit älterer
 //! Version gelten dann nicht mehr.
@@ -54,6 +57,12 @@ pub enum PlayerAccountError {
     Locked,
     #[error("Zu viele neue Konten – bitte später nochmal")]
     TooManyRegistrations,
+    #[error("Anzeigename: {min}–{max} Zeichen, nur Buchstaben, Ziffern, _ - .", min = NAME_LEN.start(), max = NAME_LEN.end())]
+    NickInvalid,
+    #[error("Diesen Anzeigenamen gibt es schon")]
+    NickTaken,
+    #[error("Der Anzeigename muss sich vom Anmeldenamen unterscheiden")]
+    NickIsLogin,
     #[error("Konto gibt es nicht")]
     Unknown,
     #[error("Datenbankfehler: {0}")]
@@ -70,6 +79,9 @@ impl PlayerAccountError {
             PlayerAccountError::BadLogin => "login_bad",
             PlayerAccountError::Locked => "login_locked",
             PlayerAccountError::TooManyRegistrations => "too_many_registrations",
+            PlayerAccountError::NickInvalid => "nick_invalid",
+            PlayerAccountError::NickTaken => "nick_taken",
+            PlayerAccountError::NickIsLogin => "nick_is_login",
             PlayerAccountError::Unknown => "account_unknown",
             PlayerAccountError::Db(_) => "account_failed",
         }
@@ -126,6 +138,13 @@ impl PlayerAccounts {
                  pr0data_user_id INTEGER
              );",
         )?;
+        // Anzeigename (ältere Datenbanken haben die Spalte noch nicht)
+        let has_nick: bool =
+            db.query_row("SELECT count(*) > 0 FROM pragma_table_info('accounts') WHERE name = 'nick'", [], |r| r.get(0))?;
+        if !has_nick {
+            db.execute_batch("ALTER TABLE accounts ADD COLUMN nick TEXT")?;
+        }
+        db.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS accounts_nick ON accounts (nick COLLATE NOCASE)")?;
         Ok(Self { db: Mutex::new(db), failures: Mutex::new(HashMap::new()), registrations: Mutex::new(HashMap::new()) })
     }
 
@@ -250,6 +269,45 @@ impl PlayerAccounts {
             .flatten()
     }
 
+    /// Anzeigename; `None` = noch keiner gewählt (oder Konto gibt es nicht)
+    pub fn nick(&self, id: i64) -> Option<String> {
+        self.lock().query_row("SELECT nick FROM accounts WHERE id = ?1", [id], |r| r.get(0)).optional().ok().flatten().flatten()
+    }
+
+    /// Anzeigenamen festlegen: gleiche Regeln wie der Anmeldename, nicht derselbe wie der eigene Anmeldename und
+    /// unter den Anzeigenamen eindeutig. Gegen Anmeldenamen anderer wird bewusst nicht geprüft – sonst verriete
+    /// „gibt es schon“, welche Anmeldenamen es gibt.
+    pub fn set_nick(&self, id: i64, nick: &str) -> Result<String, PlayerAccountError> {
+        let nick = nick.trim();
+        if !valid_name(nick) {
+            return Err(PlayerAccountError::NickInvalid);
+        }
+        let db = self.lock();
+        let login: Option<String> = db.query_row("SELECT name FROM accounts WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        let login = login.ok_or(PlayerAccountError::Unknown)?;
+        if login.to_lowercase() == nick.to_lowercase() {
+            return Err(PlayerAccountError::NickIsLogin);
+        }
+        let taken: bool =
+            db.query_row("SELECT count(*) > 0 FROM accounts WHERE nick = ?1 COLLATE NOCASE AND id != ?2", params![nick, id], |r| r.get(0))?;
+        if taken {
+            return Err(PlayerAccountError::NickTaken);
+        }
+        match db.execute("UPDATE accounts SET nick = ?2 WHERE id = ?1", params![id, nick]) {
+            Ok(_) => Ok(nick.to_string()),
+            // gleichzeitig vergeben (eindeutiger Index)
+            Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::ConstraintViolation => {
+                Err(PlayerAccountError::NickTaken)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Anzeigenamen zurücksetzen (Dev-Panel) – der Spieler wählt beim nächsten Verbinden einen neuen
+    pub fn clear_nick(&self, id: i64) -> rusqlite::Result<bool> {
+        Ok(self.lock().execute("UPDATE accounts SET nick = NULL WHERE id = ?1 AND nick IS NOT NULL", [id])? > 0)
+    }
+
     /// Aktuelle Version (für die Prüfung von Sitzungen); `None` = Konto gibt es nicht
     pub fn version(&self, id: i64) -> Option<u32> {
         self.lock().query_row("SELECT version FROM accounts WHERE id = ?1", [id], |r| r.get(0)).optional().ok().flatten()
@@ -259,6 +317,26 @@ impl PlayerAccounts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nick_rules() {
+        let a = PlayerAccounts::open(None).unwrap();
+        let anna = a.register("anna_login", "geheim123", None).unwrap();
+        let bob = a.register("bob_login", "geheim123", None).unwrap();
+        assert_eq!(a.nick(anna.id), None);
+        assert_eq!(a.set_nick(anna.id, "ANNA_LOGIN"), Err(PlayerAccountError::NickIsLogin));
+        assert_eq!(a.set_nick(anna.id, "x"), Err(PlayerAccountError::NickInvalid));
+        assert_eq!(a.set_nick(anna.id, "admin"), Err(PlayerAccountError::NickInvalid));
+        assert_eq!(a.set_nick(anna.id, " Sternenkind "), Ok("Sternenkind".into()));
+        assert_eq!(a.set_nick(bob.id, "sternenkind"), Err(PlayerAccountError::NickTaken), "Groß-/Kleinschreibung egal");
+        // fremder Anmeldename als Anzeigename verrät nichts – erlaubt
+        assert_eq!(a.set_nick(bob.id, "anna_login"), Ok("anna_login".into()));
+        // Anmelden bleibt beim Anmeldenamen
+        assert_eq!(a.login("anna_login", "geheim123", None).unwrap().id, anna.id);
+        assert!(a.clear_nick(anna.id).unwrap());
+        assert_eq!(a.nick(anna.id), None);
+        assert_eq!(a.set_nick(bob.id, "Sternenkind"), Ok("Sternenkind".into()), "nach dem Zurücksetzen frei");
+    }
 
     #[test]
     fn register_login_and_rules() {

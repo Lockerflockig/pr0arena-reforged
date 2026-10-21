@@ -174,6 +174,10 @@ pub enum ClientMsg {
     GetMyData,
     /// Löschung des Kontos beantragen (Meldung an die Admins) → `report_received`
     RequestDeletion,
+    /// Anzeigenamen wählen (nur nach `nick_required`) → `session` oder Fehler
+    SetNick {
+        nick: String,
+    },
     /// Emotes für die Auswahl im Spiel festlegen (Profil) → `card_backs`
     SetEmoteSlots {
         ids: Vec<String>,
@@ -332,6 +336,10 @@ pub enum ServerMsg {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         created_at: Option<String>,
+        /// Anmeldename (eigene Konten) – sieht nur der Spieler selbst
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        login_name: Option<String>,
         games: u32,
         wins: u32,
         wins_vs_human: u32,
@@ -485,6 +493,12 @@ pub enum ServerMsg {
     Replaced,
     /// Ein Admin hat das Konto bzw. alle Daten gelöscht – abmelden
     AccountDeleted,
+    /// Eigenes Konto ohne Anzeigenamen: erst `set_nick`, dann kommt `session`. `session` = Sitzung zum Fortsetzen.
+    NickRequired {
+        session: String,
+    },
+    /// Ein Admin hat den Anzeigenamen zurückgesetzt – neu verbinden, dann einen neuen wählen
+    NickReset,
 }
 
 impl ServerMsg {

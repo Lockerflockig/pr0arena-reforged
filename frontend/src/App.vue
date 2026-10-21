@@ -10,6 +10,7 @@ import { assembleFromCenter, motionAllowed, playWarp, riseFromCenter } from './u
 import { preloadAssets } from './utils/preload'
 import { liveBackground } from './utils/liveAssets'
 import LoginView from './views/LoginView.vue'
+import NickView from './views/NickView.vue'
 import LobbyView from './views/LobbyView.vue'
 import GameView from './views/GameView.vue'
 import DeckEditorView from './views/DeckEditorView.vue'
@@ -75,6 +76,7 @@ const tournamentIntro = computed(() => {
 
 const screen = computed(() => {
   if (session.status === 'login_required' || session.status === 'replaced') return 'login'
+  if (session.status === 'nick') return 'nick'
   if (!session.user || !assetsReady.value) return 'loading'
   if (game.current) return tournamentIntro.value ? 'tournament' : 'game'
   if (draft.state) return 'draft'
@@ -162,6 +164,7 @@ onMounted(() => {
     <!-- Reine Einblend-Animation per CSS: blockiert nie (auch nicht in Hintergrund-Tabs) -->
     <div :key="shown" class="screen" :class="{ warped: arrivedByWarp }">
       <LoginView v-if="shown === 'login'" />
+      <NickView v-else-if="shown === 'nick'" />
       <main v-else-if="shown === 'loading'" class="loading">
         <div v-if="session.user" class="loader">
           <span class="label">{{ t('app.loadingAssets') }}</span>

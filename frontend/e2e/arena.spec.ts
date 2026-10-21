@@ -14,6 +14,13 @@ async function login(page: Page, userId: number) {
   await expect(page).toHaveURL(/localhost:15173/)
 }
 
+/** Eigenes Konto: gleich nach dem Anmelden den Anzeigenamen wählen – in den Tests „N“ + Anmeldename */
+async function pickNick(page: Page, login: string) {
+  await expect(page.getByRole('heading', { name: 'Wähle deinen Anzeigenamen' })).toBeVisible()
+  await page.getByLabel('Anzeigename').fill('N' + login)
+  await page.getByRole('button', { name: 'Festlegen' }).click()
+}
+
 /** Spielt Züge, bis das Ergebnis da ist: Starthand behalten, erste erlaubte Karte + Eigenschaft bzw. kontern */
 async function playToEnd(page: Page) {
   const toLobby = page.getByRole('button', { name: 'Zur Lobby' })
@@ -591,6 +598,17 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
 
+  // Anzeigename vor der Lobby: nicht der Anmeldename; danach überall nur er
+  await expect(page.getByRole('heading', { name: 'Wähle deinen Anzeigenamen' })).toBeVisible()
+  await page.getByLabel('Anzeigename').fill(name.toUpperCase())
+  await page.getByRole('button', { name: 'Festlegen' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Der Anzeigename muss sich vom Anmeldenamen unterscheiden')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'nick.png') })
+  await page.getByLabel('Anzeigename').fill('N' + name)
+  await page.getByRole('button', { name: 'Festlegen' }).click()
+  await expect(page.getByRole('button', { name: 'N' + name, exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+
   // Alle Karten aus dem Karten-Repo: Deck bauen und gegen die KI spielen
   await page.getByRole('button', { name: 'Jetzt erstellen →' }).click()
   await expect(page.getByRole('heading', { name: /^Classic · 29/ })).toBeVisible({ timeout: 20_000 })
@@ -627,6 +645,15 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await admin.getByRole('button', { name: 'Anmelden' }).click()
   await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
   await admin.locator('#playerSearch').fill(name)
+  // Liste: Anzeigename und Anmeldename; Anzeigename zurücksetzen → der Spieler wählt sofort einen neuen
+  await expect(admin.locator('#playerList tbody tr')).toContainText('N' + name + ' · Login: ' + name)
+  await admin.locator('#playerList tbody tr').getByRole('button', { name: 'Anzeigename' }).click()
+  await admin.getByRole('dialog').getByRole('button', { name: 'Zurücksetzen' }).click()
+  await expect(admin.locator('#msg')).toHaveText('Anzeigename zurückgesetzt')
+  await expect(page.getByRole('alert')).toHaveText('Ein Admin hat deinen Anzeigenamen zurückgesetzt – bitte wähle einen neuen.')
+  await page.getByLabel('Anzeigename').fill('M' + name)
+  await page.getByRole('button', { name: 'Festlegen' }).click()
+  await expect(page.getByRole('button', { name: 'M' + name, exact: true })).toBeVisible()
   await admin.locator('#playerList tbody tr').getByRole('button', { name: 'Passwort' }).click()
   await admin.getByRole('dialog').getByRole('button', { name: 'Zurücksetzen' }).click()
   const shown = admin.getByRole('dialog').locator('.ask-text')
@@ -749,12 +776,15 @@ test('Profil: Statistik, kurze Einstellungen, Passwort ändern, eigene Daten, Da
   await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
   await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
+  await pickNick(page, name)
 
   // Profil: Klick auf den eigenen Namen (kein ⚙ mehr in der Lobby)
   await expect(page.getByRole('button', { name: 'Einstellungen' })).toHaveCount(0)
   await page.getByRole('button', { name: name }).click()
   await expect(page.getByRole('heading', { name: 'Profil' })).toBeVisible()
   await expect(page.getByText('Eigenes Konto')).toBeVisible()
+  // den Anmeldenamen sieht nur der Spieler selbst – im Profil
+  await expect(page.getByText('Anmeldename: ' + name)).toBeVisible()
   await expect(page.locator('.stats')).toContainText('Spiele')
   await expect(page.locator('.profile')).toContainText('Sprache')
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'profile.png'), fullPage: true })
@@ -985,6 +1015,7 @@ test('Profilbild: hochladen, in der Lobby sehen, Admin entfernt es im Dev-Panel'
   await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
   await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
+  await pickNick(page, name)
   await page.getByRole('button', { name: name }).click()
 
   // Rauschen 600 × 400 – auch verkleinert deutlich größer als normale Nachrichten (16 KB)
@@ -1166,6 +1197,7 @@ async function register(page: Page, name: string) {
   await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
   await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
+  await pickNick(page, name)
   await expect(page.getByRole('button', { name })).toBeVisible()
 }
 
@@ -1710,6 +1742,7 @@ test('Dev-Panel: Spielerdaten löschen (DSGVO) – nur nach Eintippen des Namens
   await form.getByLabel('Passwort', { exact: true }).fill('geheim123')
   await form.getByLabel('Passwort wiederholen').fill('geheim123')
   await form.getByRole('button', { name: 'Konto erstellen' }).click()
+  await pickNick(page, name)
   await expect(page.getByRole('button', { name })).toBeVisible()
 
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
@@ -1731,7 +1764,7 @@ test('Dev-Panel: Spielerdaten löschen (DSGVO) – nur nach Eintippen des Namens
   const dialog = admin.getByRole('dialog')
   const confirm = dialog.getByRole('button', { name: 'Endgültig löschen' })
   await expect(confirm).toBeDisabled()
-  await dialog.getByRole('textbox').fill(name)
+  await dialog.getByRole('textbox').fill('N' + name)
   await confirm.click()
   await expect(admin.getByText(/^Gelöscht: /)).toBeVisible()
   await expect(row).toHaveCount(0)

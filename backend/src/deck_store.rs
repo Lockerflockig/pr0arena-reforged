@@ -82,6 +82,11 @@ impl DeckStore {
         self.db.lock().expect("Deck-DB vergiftet")
     }
 
+    /// Neuer Anzeigename: Besitzername an allen Decks (die KI zeigt ihn, wenn sie das Deck spielt)
+    pub fn rename_owner(&self, user_id: i64, name: &str) -> rusqlite::Result<usize> {
+        self.lock().execute("UPDATE decks SET owner_name = ?2 WHERE user_id = ?1", params![user_id, name])
+    }
+
     /// Spieler gelöscht (DSGVO): alle seine Decks; gibt die Anzahl zurück
     pub fn delete_user(&self, user_id: i64) -> rusqlite::Result<usize> {
         let mut db = self.lock();

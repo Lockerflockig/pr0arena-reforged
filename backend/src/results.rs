@@ -231,6 +231,60 @@ impl ResultStore {
         Ok((deleted, games, changed))
     }
 
+    /// Neuer Anzeigename (eigene Konten): in allen Spielen und Turnieren des Spielers. Gibt die Anzahl Spiele zurück.
+    pub fn rename_player(&self, user_id: i64, name: &str) -> rusqlite::Result<usize> {
+        let mut db = self.lock();
+        let tx = db.transaction()?;
+        let rows: Vec<(i64, String)> = {
+            let mut stmt = tx.prepare("SELECT id, payload FROM match_results WHERE winner_id = ?1 OR loser_id = ?1")?;
+            let rows = stmt.query_map([user_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut games = 0;
+        for (id, payload) in rows {
+            let Ok(mut g) = serde_json::from_str::<GameResult>(&payload) else { continue };
+            if g.winner_id == user_id {
+                g.winner_username = Some(name.into());
+            }
+            if g.loser_id == user_id {
+                g.loser_username = Some(name.into());
+            }
+            tx.execute(
+                "UPDATE match_results SET payload = ?2 WHERE id = ?1",
+                params![id, serde_json::to_string(&g).expect("GameResult serialisierbar")],
+            )?;
+            games += 1;
+        }
+        let tournaments: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT id, payload FROM tournament_results")?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        for (id, payload) in tournaments {
+            let Ok(mut t) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
+            let mut hit = false;
+            if let Some(players) = t["players"].as_array_mut() {
+                for p in players.iter_mut().filter(|p| p["user_id"] == user_id) {
+                    p["name"] = name.into();
+                    hit = true;
+                }
+            }
+            if t["host_id"] == user_id {
+                // Standardname „Turnier von …“ mitziehen, eigene Turniernamen bleiben
+                if t["host"].as_str().is_some_and(|old| t["name"] == format!("Turnier von {old}").as_str()) {
+                    t["name"] = format!("Turnier von {name}").into();
+                }
+                t["host"] = name.into();
+                hit = true;
+            }
+            if hit {
+                tx.execute("UPDATE tournament_results SET payload = ?2 WHERE id = ?1", params![id, t.to_string()])?;
+            }
+        }
+        tx.commit()?;
+        Ok(games)
+    }
+
     /// Alle Ergebnisse, älteste zuerst (Bestenliste, KI-Deckwahl)
     pub fn all(&self) -> rusqlite::Result<Vec<GameResult>> {
         self.rows("SELECT id, fought_at, payload FROM match_results ORDER BY id", [])

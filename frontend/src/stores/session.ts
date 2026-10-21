@@ -5,7 +5,8 @@ import { computed, ref } from 'vue'
 import type { DeckInfo, DeckRules, LiveAssets, ModeInfo, PlayerPrefs, ServerMsg, ServerText, UserInfo } from '../protocol'
 import { applyLiveAssets } from '../utils/liveAssets'
 
-export type Status = 'connecting' | 'reconnecting' | 'online' | 'login_required' | 'replaced'
+/** `nick`: eigenes Konto ohne Anzeigenamen – erst einen wählen */
+export type Status = 'connecting' | 'reconnecting' | 'online' | 'login_required' | 'replaced' | 'nick'
 
 export interface Toast {
   id: number
@@ -36,6 +37,9 @@ function remember(key: string, value: string) {
 export const useSessionStore = defineStore('session', () => {
   const status = ref<Status>('connecting')
   const loginError = ref<string | null>(null)
+  /** Anzeigename wählen: Fehler vom Server bzw. Hinweis, Anfrage läuft */
+  const nickError = ref<string | null>(null)
+  const nickBusy = ref(false)
   const user = ref<UserInfo | null>(null)
   /** Warp-Dauer, Turnierkarte (Dev-Panel) */
   const ui = ref<UiSettings>({ warp_ms: 1300, tournament_map_ms: 5000, battle_animation: 'clash', battle_sound_at: 100 })
@@ -135,6 +139,8 @@ export const useSessionStore = defineStore('session', () => {
     ui,
     tournamentsEnabled,
     status,
+    nickError,
+    nickBusy,
     loginError,
     user,
     decks,

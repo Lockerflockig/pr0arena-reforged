@@ -295,6 +295,53 @@ impl Hub {
         outbox
     }
 
+    /// Anzeigenamen festlegen (eigene Konten, gleich nach dem Anmelden): darf auch keinem pr0data-Spieler gehören.
+    /// Danach steht er in allen bisherigen Spielen, Turnieren und Decks. Langsam (schreibt die Historie um) –
+    /// per `spawn_blocking` aufrufen.
+    pub fn set_nick(&self, user_id: i64, nick: &str) -> Result<String, UserError> {
+        let err = |e: crate::player_accounts::PlayerAccountError| UserError::new(e.code(), e.to_string());
+        if !crate::player_accounts::is_own(user_id) {
+            return Err(UserError::new("nick_own_only", "Nur eigene Konten wählen einen Anzeigenamen"));
+        }
+        let wanted = nick.trim().to_lowercase();
+        let pr0data_name = self
+            .prefs
+            .seen()
+            .unwrap_or_default()
+            .into_iter()
+            .any(|p| !crate::player_accounts::is_own(p.user_id) && p.name.to_lowercase() == wanted);
+        if pr0data_name {
+            return Err(err(crate::player_accounts::PlayerAccountError::NickTaken));
+        }
+        let nick = self.player_accounts.set_nick(user_id, nick).map_err(err)?;
+        if let Err(e) = self.results.rename_player(user_id, &nick) {
+            tracing::error!("Ergebnis-DB: Anzeigename von {user_id} nicht übernommen: {e}");
+        }
+        if let Err(e) = self.decks.rename_owner(user_id, &nick) {
+            tracing::error!("Deck-DB: Anzeigename von {user_id} nicht übernommen: {e}");
+        }
+        *self.leaderboard_cache.lock().expect("Mutex vergiftet") = None;
+        *self.deck_ranking.lock().expect("Mutex vergiftet") = None;
+        tracing::info!("Anzeigename gewählt: {user_id} → {nick}");
+        Ok(nick)
+    }
+
+    /// Anzeigenamen zurücksetzen (Dev-Panel): Ein angemeldeter Spieler wird getrennt und wählt beim Wiederverbinden
+    /// einen neuen. Nicht, solange er spielt, draftet oder im Turnier ist.
+    pub fn reset_nick(&self, user_id: i64) -> Result<bool, UserError> {
+        let st = self.lock();
+        if let Some(entry) = st.users.get(&user_id)
+            && (entry.game.is_some() || entry.draft.is_some() || entry.tournament.is_some())
+        {
+            return Err(UserError::new("player_busy", "Der Spieler ist gerade in einem Spiel, Draft oder Turnier – danach zurücksetzen"));
+        }
+        let changed = self.player_accounts.clear_nick(user_id).map_err(|e| UserError::new("account_failed", e.to_string()))?;
+        if changed && let Some(conn) = st.users.get(&user_id).and_then(|e| e.conn.as_ref()) {
+            conn.send(ServerMsg::NickReset);
+        }
+        Ok(changed)
+    }
+
     /// Spieler wird gelöscht: aus dem Hub nehmen und abmelden. Nicht, solange er spielt, draftet oder im Turnier ist.
     pub fn forget_user(&self, user_id: i64) -> Result<(), UserError> {
         let mut st = self.lock();
@@ -693,17 +740,25 @@ impl Hub {
                         None => self.catalog_bot_deck()?,
                     },
                 };
-                // Deck eines Spielers: die KI tritt mit seinem Namen, Bild und der Rückseite des Decks an
-                let (display, avatar, card_back) = if d.owner_id != 0 {
-                    let avatar = crate::avatars::url_of(self, d.owner_id).unwrap_or(d.owner_avatar);
-                    (d.owner_name.clone(), avatar, self.cardbacks.for_deck(d.owner_id, d.deck_id).map(|b| b.image))
-                } else {
-                    (name.clone(), String::new(), None)
+                // Deck eines Spielers: die KI tritt mit seinem Namen (eigene Konten: Anzeigename), Bild und der
+                // Rückseite des Decks an. Eigenes Konto ohne Anzeigenamen: KI-Name – nie den Anmeldenamen.
+                let shown = match d.owner_id {
+                    0 => None,
+                    id if crate::player_accounts::is_own(id) => self.player_accounts.nick(id),
+                    _ => Some(d.owner_name.clone()),
+                };
+                let (owner, display, avatar, card_back) = match shown {
+                    Some(n) => {
+                        let avatar = crate::avatars::url_of(self, d.owner_id).unwrap_or(d.owner_avatar);
+                        (n.clone(), n, avatar, self.cardbacks.for_deck(d.owner_id, d.deck_id).map(|b| b.image))
+                    }
+                    None if d.owner_id == 0 => (d.owner_name, name.clone(), String::new(), None),
+                    None => (name.clone(), name.clone(), String::new(), None),
                 };
                 Ok((
                     Participant::Bot {
                         owner_id: d.owner_id,
-                        name: d.owner_name,
+                        name: owner,
                         avatar,
                         deck_id: d.deck_id,
                         deck_name: d.deck_name,

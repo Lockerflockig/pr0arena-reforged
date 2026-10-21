@@ -76,6 +76,7 @@ pub fn routes() -> Router<Arc<App>> {
         )
         .route("/dev/api/players/:id/avatar-lock", post(player_lock_avatar))
         .route("/dev/api/players/:id", delete(player_delete))
+        .route("/dev/api/players/:id/nick-reset", post(player_reset_nick))
         .route("/dev/api/leaderboard", get(leaderboard_info))
         .route("/dev/api/leaderboard/reset", post(leaderboard_reset).delete(leaderboard_unreset))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
@@ -1196,6 +1197,29 @@ async fn players_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Respon
     }
 }
 
+/// Anzeigenamen eines eigenen Kontos zurücksetzen (z.B. anstößig): Der Spieler wählt beim nächsten Verbinden einen
+/// neuen; ist er online, wird er dafür kurz getrennt.
+async fn player_reset_nick(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if !crate::player_accounts::is_own(id) {
+        return error(StatusCode::BAD_REQUEST, "Nur eigene Konten haben einen Anzeigenamen");
+    }
+    let old = app.hub.player_accounts.nick(id);
+    match app.hub.reset_nick(id) {
+        Ok(true) => {
+            let line = format!("Anzeigename zurückgesetzt: {} ({id})", old.unwrap_or_default());
+            app.hub.changelog.record(&me.username, "games", vec![line], json!({ "user_id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::BAD_REQUEST, "Dieses Konto hat keinen Anzeigenamen"),
+        Err(e) if e.code == "player_busy" => error(StatusCode::CONFLICT, e.message),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.message),
+    }
+}
+
 /// Passwort eines eigenen Kontos zurücksetzen: neues Einmal-Passwort (wird nur hier einmal angezeigt),
 /// alte Sitzungen gelten nicht mehr
 async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
@@ -1396,6 +1420,10 @@ fn player_rows(hub: &crate::hub::Hub, with_flags: bool, with_coins: bool) -> Vec
                 p["coins"] = json!(coins.get(&id).copied().unwrap_or(0));
             }
             p["own_account"] = json!(crate::player_accounts::is_own(id));
+            if crate::player_accounts::is_own(id) {
+                p["login"] = json!(hub.player_accounts.info(id).map(|(name, _, _)| name));
+                p["nick"] = json!(hub.player_accounts.nick(id));
+            }
             p["avatar"] = json!(crate::avatars::url_of(hub, id));
             p["avatar_locked"] = json!(hub.prefs.avatar_lock(id).map(|(by, at)| json!({ "by": by, "at": at })));
             p

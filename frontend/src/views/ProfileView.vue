@@ -139,6 +139,7 @@ async function requestDeletion() {
         <div class="muted small">
           {{ p?.own_account ? t('profile.ownAccount') : t('profile.pr0dataAccount') }}
           <template v-if="p?.created_at"> · {{ t('profile.since', { date: p.created_at.slice(0, 10) }) }}</template>
+          <template v-if="p?.login_name"> · <span :title="t('profile.loginNameHint')">{{ t('profile.loginName', { name: p.login_name }) }}</span></template>
         </div>
         <p v-if="p?.avatar_locked" class="muted small locked">🔒 {{ t('profile.avatarLocked') }}</p>
         <div v-else class="row avatar-actions">

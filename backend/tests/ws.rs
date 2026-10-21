@@ -229,6 +229,13 @@ impl Client {
         }
     }
 
+    /// Eigenes Konto ohne Anzeigenamen: `nick_required` abwarten, Namen wählen, `session` zurückgeben
+    async fn choose_nick(&mut self, nick: &str) -> Value {
+        assert!(self.expect("nick_required").await["session"].is_string());
+        self.send(json!({ "type": "set_nick", "nick": nick })).await;
+        self.expect("session").await
+    }
+
     /// Nächste Nachricht, egal welche (auch Fehler)
     async fn expect_any(&mut self) -> Value {
         self.recv(Duration::from_secs(5)).await.expect("keine Nachricht erhalten")
@@ -1248,7 +1255,7 @@ async fn signups_and_logins_can_be_switched_off_running_sessions_stay() {
     let hub = data.hub.get().unwrap().clone();
     // Konto anlegen, solange alles an ist
     let mut c = Client::connect(addr, json!({ "type": "register", "name": "schalter", "password": "geheim-123" })).await;
-    let session = c.expect("session").await["session"].clone();
+    let session = c.choose_nick("Schalterfan").await["session"].clone();
 
     hub.settings.set_overrides(json!({ "features": { "signups": false } })).unwrap();
     let mut c = Client::connect(addr, json!({ "type": "register", "name": "neuling", "password": "geheim-123" })).await;
@@ -1303,7 +1310,7 @@ async fn deleting_a_player_removes_everything_and_anonymises_shared_games() {
     let hub = data.hub.get().unwrap().clone();
 
     let mut c = Client::connect(addr, json!({ "type": "register", "name": "loeschmich", "password": "geheim-123" })).await;
-    let id = c.expect("session").await["user"]["id"].as_i64().unwrap();
+    let id = c.choose_nick("Weg_damit").await["user"]["id"].as_i64().unwrap();
     // Daten in allen Ecken
     hub.cardbacks.add_coins(id, 70, "Test").unwrap();
     hub.boosters.add(id, "classic", 2).unwrap();
@@ -1429,4 +1436,56 @@ async fn leaderboard_reset_counts_only_new_games_and_can_be_undone() {
     a.send(json!({ "type": "get_leaderboard" })).await;
     let lb = a.expect("leaderboard").await;
     assert_eq!((board(&lb), &lb["since"]), (Some(json!(2)), &Value::Null));
+}
+
+#[tokio::test]
+async fn own_account_picks_a_nick_after_login_and_never_shows_the_login_name() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.cards_dir = Some("gibt-es-nicht".into()); // eigene Konten an
+    let (addr, data) = start_with(cfg).await;
+    let hub = data.hub.get().unwrap().clone();
+    let id = pr0_arena::player_accounts::FIRST_ID;
+    // pr0data-Spielerin „Anna“ ist bekannt – ihr Name ist als Anzeigename tabu
+    drop(Client::login(addr, 1, "Anna").await);
+    // ein altes Spiel steht noch unter dem Anmeldenamen
+    let old: GameResult = serde_json::from_value(json!({ "winner_id": id, "winner_username": "geheimlogin", "loser_id": 1,
+        "loser_username": "Anna", "pvp_flag": 1, "human_id": null, "gamemode": "classic" }))
+    .unwrap();
+
+    let mut c = Client::connect(addr, json!({ "type": "register", "name": "geheimlogin", "password": "geheim-123" })).await;
+    let session = c.expect("nick_required").await["session"].clone();
+    hub.results.insert(&old).unwrap();
+    // vor dem Anzeigenamen geht nichts anderes
+    c.send(json!({ "type": "get_profile" })).await;
+    assert_eq!(c.expect("error").await["code"], "nick_required");
+    for (nick, code) in [("GeheimLogin", "nick_is_login"), ("anna", "nick_taken"), ("x", "nick_invalid")] {
+        c.send(json!({ "type": "set_nick", "nick": nick })).await;
+        assert_eq!(c.expect("error").await["code"], code, "{nick}");
+    }
+    c.send(json!({ "type": "set_nick", "nick": "Sternenkind" })).await;
+    let s = c.expect("session").await;
+    assert_eq!((s["user"]["id"].as_i64(), s["user"]["name"].as_str()), (Some(id), Some("Sternenkind")));
+    // altes Spiel und Bestenliste zeigen den Anzeigenamen; das Profil nennt den Anmeldenamen nur ihm selbst
+    assert_eq!(hub.results.history(id, 10).unwrap()[0].winner_username.as_deref(), Some("Sternenkind"));
+    c.send(json!({ "type": "get_leaderboard" })).await;
+    let lb = c.expect("leaderboard").await;
+    assert!(lb["entries"].as_array().unwrap().iter().any(|e| e["user_id"] == id && e["name"] == "Sternenkind"), "{lb}");
+    assert!(!lb.to_string().contains("geheimlogin"));
+    c.send(json!({ "type": "get_profile" })).await;
+    assert_eq!(c.expect("profile").await["login_name"], "geheimlogin");
+    c.send(json!({ "type": "set_nick", "nick": "Anders" })).await;
+    assert_eq!(c.expect("error").await["code"], "nick_set");
+
+    // Sitzung fortsetzen: gleich mit Anzeigenamen; Anmelden weiter mit dem Anmeldenamen
+    let mut r = Client::connect(addr, json!({ "type": "resume", "session": session })).await;
+    assert_eq!(r.expect("session").await["user"]["name"], "Sternenkind");
+    drop(r);
+    let mut l = Client::connect(addr, json!({ "type": "login", "name": "geheimlogin", "password": "geheim-123" })).await;
+    assert_eq!(l.expect("session").await["user"]["name"], "Sternenkind");
+
+    // Admin setzt zurück: getrennt, beim Wiederverbinden neu wählen
+    assert!(hub.reset_nick(id).unwrap());
+    l.expect("nick_reset").await;
+    let mut again = Client::connect(addr, json!({ "type": "resume", "session": session })).await;
+    assert_eq!(again.choose_nick("Neustern").await["user"]["name"], "Neustern");
 }

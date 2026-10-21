@@ -28,6 +28,8 @@ let retry = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 /** Kein automatischer Reconnect mehr (Login nötig oder anderer Tab übernommen) */
 let stopped = false
+/** Eigenes Konto ohne Anzeigenamen: Der Server wartet auf `set_nick` (noch keine Sitzung) */
+let choosingNick = false
 /** Eigenes Konto: wird mit der nächsten Verbindung einmal geschickt */
 let pendingLogin: { type: 'login' | 'register'; name: string; password: string } | null = null
 
@@ -100,6 +102,16 @@ export function loginWithPassword(type: 'login' | 'register', name: string, pass
   connect()
 }
 
+/** Anzeigenamen wählen (nur nach `nick_required`) */
+export function chooseNick(nick: string) {
+  const session = useSessionStore()
+  if (!choosingNick || socket?.readyState !== WebSocket.OPEN) return
+  session.nickError = null
+  session.nickBusy = true
+  const msg: ClientMsg = { type: 'set_nick', nick }
+  socket.send(JSON.stringify(msg))
+}
+
 export function send(msg: ClientMsg): boolean {
   if (socket?.readyState !== WebSocket.OPEN || !authenticated) {
     useSessionStore().notify(t('toast.noConnection'), 'error')
@@ -154,6 +166,20 @@ export function connect() {
       logger.warn('Unlesbare Nachricht', ev.data)
       return
     }
+    // Eigenes Konto ohne Anzeigenamen: Sitzung merken (Neuladen fragt erneut), Namen wählen lassen
+    if (msg.type === 'nick_required') {
+      choosingNick = true
+      retry = 0
+      saveSession(msg.session)
+      session.nickBusy = false
+      session.status = 'nick'
+      return
+    }
+    if (choosingNick && msg.type === 'error') {
+      session.nickBusy = false
+      session.nickError = serverText(msg)
+      return
+    }
     if (!authenticated && msg.type === 'error') {
       // Anmeldung abgelehnt → nicht endlos neu versuchen
       saveSession(null)
@@ -169,6 +195,8 @@ export function connect() {
   ws.onclose = () => {
     if (socket === ws) socket = null
     authenticated = false
+    choosingNick = false
+    useSessionStore().nickBusy = false
     // gesendete Anfragen ohne Antwort nicht ewig „beschäftigt“ lassen
     useProfileStore().avatarBusy = false
     if (stopped) return
@@ -199,6 +227,9 @@ function handle(msg: ServerMsg) {
   switch (msg.type) {
     case 'session':
       authenticated = true
+      choosingNick = false
+      session.nickError = null
+      session.nickBusy = false
       retry = 0
       saveSession(msg.session)
       session.onSession(msg)
@@ -367,6 +398,10 @@ function handle(msg: ServerMsg) {
     case 'replaced':
       stopped = true
       session.status = 'replaced'
+      break
+    case 'nick_reset':
+      // Der Server trennt gleich; beim Wiederverbinden kommt `nick_required`
+      session.nickError = t('nick.wasReset')
       break
     case 'account_deleted':
       logout()

@@ -1162,8 +1162,10 @@ let playerSort = { key: 'last_seen', desc: true }
 function renderPlayers() {
   const q = document.getElementById('playerSearch').value.trim().toLowerCase()
   const filter = document.getElementById('playerFilter').value
+  // eigene Konten: auch nach Anzeige- und Anmeldenamen suchen
+  const matches = (p) => [p.name, p.nick, p.login].some((n) => n && n.toLowerCase().includes(q)) || String(p.user_id) === q
   let list = playersData.filter((p) =>
-    (!q || p.name.toLowerCase().includes(q) || String(p.user_id) === q) &&
+    (!q || matches(p)) &&
     (filter !== 'online' || p.online) && (filter !== 'flagged' || p.flagged))
   const { key, desc } = playerSort
   list = list.slice().sort((a, b) => {
@@ -1184,7 +1186,9 @@ function renderPlayers() {
       el('td', {},
         el('span', { className: 'dot' + (p.in_game ? ' play' : p.online ? ' on' : ''), title: p.in_game ? 'im Spiel' : p.online ? 'online' : 'offline' }),
         p.avatar ? el('img', { className: 'avatar', src: p.avatar, alt: '', title: 'eigenes Profilbild' }) : null,
-        p.name,
+        // eigene Konten: Anzeigename (sehen alle), Anmeldename nur hier
+        p.own_account ? (p.nick || el('em', { className: 'muted', textContent: 'kein Anzeigename' })) : p.name,
+        p.own_account && p.login ? el('span', { className: 'muted small', textContent: ' · Login: ' + p.login }) : null,
         p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null,
         p.avatar_locked ? el('span', { textContent: ' 🔒', title: 'Profilbild gesperrt von ' + p.avatar_locked.by + ' (' + p.avatar_locked.at + ')' }) : null),
       el('td', { className: 'muted', textContent: p.online ? (p.in_game ? 'im Spiel' : 'online') : (p.last_seen || '–') }),
@@ -1195,6 +1199,9 @@ function renderPlayers() {
         hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
         hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
         p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null,
+        p.own_account && p.nick
+          ? smallButton('Anzeigename', 'Anzeigenamen zurücksetzen (z.B. unpassend) – der Spieler wählt beim nächsten Verbinden einen neuen', () => resetPlayerNick(p))
+          : null,
         p.avatar ? smallButton('Bild entfernen', 'Eigenes Profilbild löschen (z.B. unpassend)', () => removePlayerAvatar(p)) : null,
         smallButton('Bild setzen', 'Eigenes Bild für den Spieler hochladen – sperrt sein Profilbild', () => setPlayerAvatar(p)),
         p.avatar_locked
@@ -1222,6 +1229,18 @@ function renderPlayers() {
         ? el('table', { className: 'files' }, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))
         : el('div', { className: 'empty', textContent: 'keine Spieler' })),
   )
+}
+
+/** Anzeigenamen zurücksetzen: Der Spieler wird (falls online) getrennt und wählt einen neuen */
+async function resetPlayerNick(p) {
+  if (!(await ask('Anzeigenamen „' + p.nick + '“ zurücksetzen? Der Spieler muss beim nächsten Verbinden einen neuen wählen.', 'Zurücksetzen', true))) return
+  try {
+    await api('/players/' + p.user_id + '/nick-reset', { method: 'POST' })
+    notify('Anzeigename zurückgesetzt')
+    loadPlayers()
+  } catch (e) {
+    notify('Nicht zurückgesetzt: ' + e.message, true)
+  }
 }
 
 /** Bild für einen Spieler hochladen (sperrt sein Profilbild). Standbilder vorher wie im Spiel auf 256 × 256 zuschneiden. */

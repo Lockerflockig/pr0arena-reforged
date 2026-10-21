@@ -18,6 +18,10 @@ use crate::game::Outbox;
 use crate::{App, decks};
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
+/// So lange darf das Wählen des Anzeigenamens dauern
+const NICK_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+/// Versuche je Verbindung
+const MAX_NICK_ATTEMPTS: u32 = 50;
 const MAX_MESSAGE_BYTES: usize = 16 * 1024;
 /// Mindestabstand zwischen zwei Profilbildern
 const AVATAR_COOLDOWN: Duration = Duration::from_secs(2);
@@ -175,6 +179,57 @@ async fn own_login(app: &App, name: String, password: String, register: bool, ip
     Ok((user, session))
 }
 
+/// Eigenes Konto ohne Anzeigenamen: vor der Lobby einen wählen lassen. `None` = Verbindung weg oder zu lange.
+async fn choose_nick(
+    app: &App,
+    sink: &mut futures::stream::SplitSink<WebSocket, Message>,
+    stream: &mut futures::stream::SplitStream<WebSocket>,
+    user_id: i64,
+    session: &str,
+) -> Option<String> {
+    if !send(sink, &ServerMsg::NickRequired { session: session.to_string() }).await {
+        return None;
+    }
+    let deadline = tokio::time::sleep(NICK_TIMEOUT);
+    tokio::pin!(deadline);
+    let mut ping = tokio::time::interval(app.hub.cfg.ping_interval);
+    let mut attempts = 0;
+    loop {
+        tokio::select! {
+            incoming = stream.next() => match incoming {
+                Some(Ok(Message::Text(text))) if text.len() <= MAX_MESSAGE_BYTES => {
+                    let reply = match serde_json::from_str::<ClientMsg>(&text) {
+                        Ok(ClientMsg::SetNick { nick }) => {
+                            attempts += 1;
+                            if attempts > MAX_NICK_ATTEMPTS {
+                                return None;
+                            }
+                            let hub = app.hub.clone();
+                            match tokio::task::spawn_blocking(move || hub.set_nick(user_id, &nick)).await {
+                                Ok(Ok(nick)) => return Some(nick),
+                                Ok(Err(e)) => e,
+                                Err(_) => UserError::new("account_failed", "Das hat nicht geklappt – bitte erneut versuchen"),
+                            }
+                        }
+                        _ => UserError::new("nick_required", "Bitte zuerst einen Anzeigenamen wählen"),
+                    };
+                    if !send(sink, &ServerMsg::error(reply)).await {
+                        return None;
+                    }
+                }
+                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return None,
+                Some(Ok(_)) => {}
+            },
+            _ = ping.tick() => {
+                if sink.send(Message::Ping(Vec::new())).await.is_err() {
+                    return None;
+                }
+            }
+            _ = &mut deadline => return None,
+        }
+    }
+}
+
 /// Erste Nachricht muss `authenticate`, `login`, `register` oder `resume` sein.
 async fn authenticate(app: &App, msg: ClientMsg, ip: Option<String>) -> Result<(UserInfo, String), UserError> {
     // Schalter im Dev-Panel; laufende Sitzungen (`resume`) bleiben
@@ -252,6 +307,20 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     // eigenes Profilbild geht vor (das ursprüngliche bleibt im Sitzungs-Token)
     if let Some(url) = crate::avatars::url_of(&app.hub, user.id) {
         user.avatar = url;
+    }
+
+    // Eigene Konten: angezeigt wird der Anzeigename, nie der Anmeldename – fehlt er, zuerst wählen
+    if crate::player_accounts::is_own(user.id) {
+        user.name = match app.hub.player_accounts.nick(user.id) {
+            Some(nick) => nick,
+            None => match choose_nick(&app, &mut sink, &mut stream, user.id, &session).await {
+                Some(nick) => nick,
+                None => {
+                    let _ = sink.close().await;
+                    return;
+                }
+            },
+        };
     }
 
     // Hinweise auf Mehrfach-Accounts (nur als Hash gespeichert, siehe integrity.rs)
@@ -344,7 +413,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
             },
             outgoing = rx.recv() => match outgoing {
                 Some(msg) => {
-                    let last = matches!(msg, ServerMsg::Replaced | ServerMsg::AccountDeleted);
+                    let last = matches!(msg, ServerMsg::Replaced | ServerMsg::AccountDeleted | ServerMsg::NickReset);
                     deleted |= matches!(msg, ServerMsg::AccountDeleted);
                     if !send(&mut sink, &msg).await {
                         break;
@@ -458,6 +527,7 @@ fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
     ServerMsg::Profile {
         own_account: own,
         created_at: own.then(|| hub.player_accounts.info(user_id).map(|(_, at, _)| at)).flatten(),
+        login_name: own.then(|| hub.player_accounts.info(user_id).map(|(name, _, _)| name)).flatten(),
         games: me.as_ref().map_or(0, |e| e.games),
         wins: me.as_ref().map_or(0, |e| e.wins),
         wins_vs_human: me.as_ref().map_or(0, |e| e.wins_vs_human),
@@ -619,6 +689,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::RemoveAvatar => {
             crate::avatars::remove_own(hub, user.id).map(|_| ()).map_err(|e| UserError::new(e.code(), e.to_string()))
         }
+        ClientMsg::SetNick { .. } => Err(UserError::new("nick_set", "Der Anzeigename steht schon fest")),
         ClientMsg::SetEmoteSlots { ids } => {
             hub.cardbacks.set_emote_slots(user.id, &ids).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
         }

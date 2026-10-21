@@ -52,6 +52,7 @@ pub fn player_data(hub: &crate::hub::Hub, id: i64) -> Value {
         Some((name, created_at, pr0data)) => json!({
             "art": "eigenes Konto (Name + Passwort)",
             "name": name,
+            "anzeigename": hub.player_accounts.nick(id),
             "angelegt": created_at,
             "passwort": "nur als Hash gespeichert (Argon2), nicht lesbar",
             "verknuepftes_pr0data_konto": pr0data,
