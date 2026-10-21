@@ -413,6 +413,10 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
             },
             outgoing = rx.recv() => match outgoing {
                 Some(msg) => {
+                    // neuer Anzeigename gilt ab sofort auch für diese Verbindung (Decks, Meldungen …)
+                    if let ServerMsg::NickChanged { name, .. } = &msg {
+                        user.name = name.clone();
+                    }
                     let last = matches!(msg, ServerMsg::Replaced | ServerMsg::AccountDeleted | ServerMsg::NickReset);
                     deleted |= matches!(msg, ServerMsg::AccountDeleted);
                     if !send(&mut sink, &msg).await {
@@ -528,6 +532,8 @@ fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
         own_account: own,
         created_at: own.then(|| hub.player_accounts.info(user_id).map(|(_, at, _)| at)).flatten(),
         login_name: own.then(|| hub.player_accounts.info(user_id).map(|(name, _, _)| name)).flatten(),
+        nick_locked: own && hub.player_accounts.nick_lock(user_id).is_some(),
+        nick_change_after: own.then(|| hub.player_accounts.nick_cooldown_until(user_id)).flatten(),
         games: me.as_ref().map_or(0, |e| e.games),
         wins: me.as_ref().map_or(0, |e| e.wins),
         wins_vs_human: me.as_ref().map_or(0, |e| e.wins_vs_human),
@@ -689,7 +695,15 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::RemoveAvatar => {
             crate::avatars::remove_own(hub, user.id).map(|_| ()).map_err(|e| UserError::new(e.code(), e.to_string()))
         }
-        ClientMsg::SetNick { .. } => Err(UserError::new("nick_set", "Der Anzeigename steht schon fest")),
+        ClientMsg::SetNick { nick } => {
+            let (h, id) = (app.hub.clone(), user.id);
+            match tokio::task::spawn_blocking(move || h.change_nick(id, &nick)).await {
+                Ok(r) => r.map(|_| {
+                    out.send(profile(hub, id));
+                }),
+                Err(_) => Err(UserError::new("account_failed", "Das hat nicht geklappt – bitte erneut versuchen")),
+            }
+        }
         ClientMsg::SetEmoteSlots { ids } => {
             hub.cardbacks.set_emote_slots(user.id, &ids).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
         }

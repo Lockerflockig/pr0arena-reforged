@@ -30,6 +30,8 @@ export default {
     loadingAssets: 'Lade...',
   },
   nick: {
+    changed: 'Anzeigename geändert: {name}',
+    changedByAdmin: 'Ein Admin hat deinen Anzeigenamen geändert: {name}',
     title: 'Wähle deinen Anzeigenamen',
     intro: 'Unter diesem Namen sehen dich andere. Dein Anmeldename bleibt geheim und ändert sich nicht. Ändern kann den Anzeigenamen danach nur ein Admin.',
     label: 'Anzeigename',
@@ -456,6 +458,14 @@ export default {
     unlocked: 'Neu freigeschaltet: {name}',
   },
   profile: {
+    nick: 'Anzeigename',
+    newNick: 'Neuer Anzeigename',
+    changeNick: 'Ändern',
+    nickHint: 'Andere sehen nur ihn. Nach einer Änderung erst wieder nach {days} Tagen.',
+    nickAgainAt: 'Wieder änderbar ab {date}.',
+    nickLocked: 'Dein Anzeigename wurde von einem Admin festgelegt und lässt sich gerade nicht ändern.',
+    nickConfirm: 'Anzeigenamen zu „{name}“ ändern? Danach geht das erst wieder in {days} Tagen. Deine bisherigen Spiele bekommen den neuen Namen.',
+    password: 'Passwort',
     avatarLocked: 'Dein Profilbild wurde von einem Admin gesperrt und lässt sich gerade nicht ändern.',
     title: 'Profil',
     ownAccount: 'Eigenes Konto',
@@ -525,6 +535,9 @@ export default {
     reply: 'Antwort:',
   },
   server: {
+    nick_locked: 'Dein Anzeigename wurde von einem Admin festgelegt',
+    nick_cooldown: 'Anzeigename erst ab {until} (UTC) wieder änderbar',
+    nick_busy: 'Während eines Spiels, Drafts oder Turniers nicht änderbar',
     nick_invalid: 'Anzeigename: 3–24 Zeichen, nur Buchstaben, Ziffern, _ - .',
     nick_taken: 'Diesen Anzeigenamen gibt es schon',
     nick_is_login: 'Der Anzeigename muss sich vom Anmeldenamen unterscheiden',

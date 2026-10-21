@@ -2,7 +2,8 @@
 //! (`DATA_DIR/player_accounts.sqlite`, ohne `DATA_DIR` im Speicher).
 //!
 //! Angezeigt wird der Anzeigename (`nick`), nie der Anmeldename. Ohne Anzeigenamen wählt der Spieler gleich nach dem
-//! Anmelden einen (ein Admin kann ihn zurücksetzen, dann wieder).
+//! Anmelden einen (ein Admin kann ihn zurücksetzen, dann wieder). Ändern im Profil höchstens alle
+//! [`NICK_COOLDOWN_DAYS`] Tage; ein Admin kann einen Namen setzen und sperren.
 //!
 //! IDs beginnen bei [`FIRST_ID`], damit sie nie mit pr0data-IDs kollidieren – später lässt sich ein
 //! pr0data-Konto verknüpfen. `version` steigt beim Zurücksetzen des Passworts; Sitzungen mit älterer
@@ -25,6 +26,8 @@ const MAX_PASSWORD: usize = 200;
 const NAME_LEN: std::ops::RangeInclusive<usize> = 3..=24;
 /// Namen, die niemand bekommt (Groß-/Kleinschreibung egal)
 const RESERVED: &[&str] = &["admin", "superadmin", "ki", "ai", "system", "server", "pr0data", "arena", "mod", "moderator"];
+/// So viele Tage nach einer Änderung des Anzeigenamens erst die nächste (das erste Wählen zählt nicht)
+pub const NICK_COOLDOWN_DAYS: u32 = 7;
 const MAX_FAILURES: u32 = 5;
 const LOCKOUT: Duration = Duration::from_secs(10 * 60);
 /// Neue Konten je IP und Stunde
@@ -63,6 +66,11 @@ pub enum PlayerAccountError {
     NickTaken,
     #[error("Der Anzeigename muss sich vom Anmeldenamen unterscheiden")]
     NickIsLogin,
+    #[error("Dein Anzeigename wurde von einem Admin festgelegt")]
+    NickLocked,
+    /// Zeitpunkt (UTC), ab dem wieder geändert werden darf
+    #[error("Anzeigename erst ab {0} (UTC) wieder änderbar")]
+    NickCooldown(String),
     #[error("Konto gibt es nicht")]
     Unknown,
     #[error("Datenbankfehler: {0}")]
@@ -82,6 +90,8 @@ impl PlayerAccountError {
             PlayerAccountError::NickInvalid => "nick_invalid",
             PlayerAccountError::NickTaken => "nick_taken",
             PlayerAccountError::NickIsLogin => "nick_is_login",
+            PlayerAccountError::NickLocked => "nick_locked",
+            PlayerAccountError::NickCooldown(_) => "nick_cooldown",
             PlayerAccountError::Unknown => "account_unknown",
             PlayerAccountError::Db(_) => "account_failed",
         }
@@ -138,11 +148,13 @@ impl PlayerAccounts {
                  pr0data_user_id INTEGER
              );",
         )?;
-        // Anzeigename (ältere Datenbanken haben die Spalte noch nicht)
-        let has_nick: bool =
-            db.query_row("SELECT count(*) > 0 FROM pragma_table_info('accounts') WHERE name = 'nick'", [], |r| r.get(0))?;
-        if !has_nick {
-            db.execute_batch("ALTER TABLE accounts ADD COLUMN nick TEXT")?;
+        // Anzeigename samt letzter Änderung und Sperre (ältere Datenbanken haben die Spalten noch nicht)
+        for column in ["nick", "nick_changed_at", "nick_locked_by", "nick_locked_at"] {
+            let has: bool =
+                db.query_row("SELECT count(*) > 0 FROM pragma_table_info('accounts') WHERE name = ?1", [column], |r| r.get(0))?;
+            if !has {
+                db.execute_batch(&format!("ALTER TABLE accounts ADD COLUMN {column} TEXT"))?;
+            }
         }
         db.execute_batch("CREATE UNIQUE INDEX IF NOT EXISTS accounts_nick ON accounts (nick COLLATE NOCASE)")?;
         Ok(Self { db: Mutex::new(db), failures: Mutex::new(HashMap::new()), registrations: Mutex::new(HashMap::new()) })
@@ -303,9 +315,76 @@ impl PlayerAccounts {
         }
     }
 
-    /// Anzeigenamen zurücksetzen (Dev-Panel) – der Spieler wählt beim nächsten Verbinden einen neuen
+    /// Anzeigenamen zurücksetzen (Dev-Panel) – der Spieler wählt beim nächsten Verbinden einen neuen; eine Sperre fällt weg
     pub fn clear_nick(&self, id: i64) -> rusqlite::Result<bool> {
-        Ok(self.lock().execute("UPDATE accounts SET nick = NULL WHERE id = ?1 AND nick IS NOT NULL", [id])? > 0)
+        Ok(self.lock().execute(
+            "UPDATE accounts SET nick = NULL, nick_locked_by = NULL, nick_locked_at = NULL WHERE id = ?1 AND nick IS NOT NULL",
+            [id],
+        )? > 0)
+    }
+
+    /// Der Spieler ändert seinen Anzeigenamen selbst: nicht gesperrt, letzte Änderung lange genug her
+    pub fn change_nick(&self, id: i64, nick: &str) -> Result<String, PlayerAccountError> {
+        if self.nick_lock(id).is_some() {
+            return Err(PlayerAccountError::NickLocked);
+        }
+        if let Some(until) = self.nick_cooldown_until(id) {
+            return Err(PlayerAccountError::NickCooldown(until));
+        }
+        let nick = self.set_nick(id, nick)?;
+        self.lock().execute("UPDATE accounts SET nick_changed_at = strftime('%Y-%m-%d %H:%M:%S', 'now') WHERE id = ?1", [id])?;
+        Ok(nick)
+    }
+
+    /// Ein Admin setzt den Anzeigenamen; `lock_by` = sperren (der Spieler kann ihn nicht mehr ändern), sonst frei
+    pub fn admin_set_nick(&self, id: i64, nick: &str, lock_by: Option<&str>) -> Result<String, PlayerAccountError> {
+        let nick = self.set_nick(id, nick)?;
+        self.set_lock_columns(id, lock_by)?;
+        Ok(nick)
+    }
+
+    /// Anzeigenamen sperren (`Some(admin)`) oder freigeben; `false` = kein Anzeigename da
+    pub fn set_nick_lock(&self, id: i64, by: Option<&str>) -> rusqlite::Result<bool> {
+        if self.nick(id).is_none() {
+            return Ok(false);
+        }
+        self.set_lock_columns(id, by)?;
+        Ok(true)
+    }
+
+    fn set_lock_columns(&self, id: i64, by: Option<&str>) -> rusqlite::Result<()> {
+        self.lock().execute(
+            "UPDATE accounts SET nick_locked_by = ?2,
+                    nick_locked_at = CASE WHEN ?2 IS NULL THEN NULL ELSE strftime('%Y-%m-%d %H:%M:%S', 'now') END
+              WHERE id = ?1",
+            params![id, by],
+        )?;
+        Ok(())
+    }
+
+    /// Sperre des Anzeigenamens: (von wem, wann)
+    pub fn nick_lock(&self, id: i64) -> Option<(String, String)> {
+        self.lock()
+            .query_row("SELECT nick_locked_by, nick_locked_at FROM accounts WHERE id = ?1 AND nick_locked_by IS NOT NULL", [id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// Ab wann (UTC) der Spieler wieder ändern darf; `None` = jetzt schon
+    pub fn nick_cooldown_until(&self, id: i64) -> Option<String> {
+        self.lock()
+            .query_row(
+                "SELECT datetime(nick_changed_at, ?2) FROM accounts
+                  WHERE id = ?1 AND nick_changed_at IS NOT NULL AND datetime(nick_changed_at, ?2) > datetime('now')",
+                params![id, format!("+{NICK_COOLDOWN_DAYS} days")],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten()
     }
 
     /// Aktuelle Version (für die Prüfung von Sitzungen); `None` = Konto gibt es nicht
@@ -336,6 +415,32 @@ mod tests {
         assert!(a.clear_nick(anna.id).unwrap());
         assert_eq!(a.nick(anna.id), None);
         assert_eq!(a.set_nick(bob.id, "Sternenkind"), Ok("Sternenkind".into()), "nach dem Zurücksetzen frei");
+    }
+
+    #[test]
+    fn nick_change_has_a_cooldown_and_admin_lock_blocks_it() {
+        let a = PlayerAccounts::open(None).unwrap();
+        let id = a.register("login_x", "geheim123", None).unwrap().id;
+        a.set_nick(id, "Erster").unwrap();
+        // das erste Wählen zählt nicht: gleich ändern geht, danach Sperrfrist
+        assert_eq!(a.nick_cooldown_until(id), None);
+        assert_eq!(a.change_nick(id, "Zweiter"), Ok("Zweiter".into()));
+        let until = a.nick_cooldown_until(id).expect("Sperrfrist");
+        assert_eq!(a.change_nick(id, "Dritter"), Err(PlayerAccountError::NickCooldown(until)));
+        // Frist abgelaufen (8 Tage her)
+        a.lock().execute("UPDATE accounts SET nick_changed_at = datetime('now', '-8 days') WHERE id = ?1", [id]).unwrap();
+        assert_eq!(a.change_nick(id, "Dritter"), Ok("Dritter".into()));
+        // Admin setzt und sperrt: der Spieler kann nicht mehr ändern, auch ohne Frist
+        a.lock().execute("UPDATE accounts SET nick_changed_at = NULL WHERE id = ?1", [id]).unwrap();
+        assert_eq!(a.admin_set_nick(id, "Ordentlich", Some("admin")), Ok("Ordentlich".into()));
+        assert_eq!(a.nick_lock(id).map(|(by, _)| by), Some("admin".into()));
+        assert_eq!(a.change_nick(id, "Quatsch"), Err(PlayerAccountError::NickLocked));
+        assert!(a.set_nick_lock(id, None).unwrap());
+        assert_eq!(a.change_nick(id, "Wieder_frei"), Ok("Wieder_frei".into()));
+        // Zurücksetzen hebt eine Sperre auf
+        a.set_nick_lock(id, Some("admin")).unwrap();
+        a.clear_nick(id).unwrap();
+        assert_eq!(a.nick_lock(id), None);
     }
 
     #[test]

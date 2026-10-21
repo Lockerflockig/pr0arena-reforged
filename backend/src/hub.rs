@@ -152,6 +152,19 @@ pub struct GameEnd {
 /// Modus-ID des Drafts (Lobby: ohne eigenes Deck, erst Draft-Runde)
 pub const DRAFT: &str = "draft";
 
+/// Fehler beim Anzeigenamen fürs Frontend (Sperrfrist mit Zeitpunkt)
+fn nick_error(e: crate::player_accounts::PlayerAccountError) -> UserError {
+    let until = match &e {
+        crate::player_accounts::PlayerAccountError::NickCooldown(until) => Some(until.clone()),
+        _ => None,
+    };
+    let err = UserError::new(e.code(), e.to_string());
+    match until {
+        Some(u) => err.with("until", u),
+        None => err,
+    }
+}
+
 fn booster_error(e: crate::boosters::BoosterError) -> UserError {
     if let crate::boosters::BoosterError::Db(err) = &e {
         tracing::error!("Booster-DB: {err}");
@@ -295,13 +308,42 @@ impl Hub {
         outbox
     }
 
-    /// Anzeigenamen festlegen (eigene Konten, gleich nach dem Anmelden): darf auch keinem pr0data-Spieler gehören.
-    /// Danach steht er in allen bisherigen Spielen, Turnieren und Decks. Langsam (schreibt die Historie um) –
+    /// Anzeigenamen wählen (eigene Konten, gleich nach dem Anmelden). Langsam (schreibt die Historie um) –
     /// per `spawn_blocking` aufrufen.
     pub fn set_nick(&self, user_id: i64, nick: &str) -> Result<String, UserError> {
-        let err = |e: crate::player_accounts::PlayerAccountError| UserError::new(e.code(), e.to_string());
+        self.check_nick(user_id, nick)?;
+        let nick = self.player_accounts.set_nick(user_id, nick).map_err(nick_error)?;
+        self.apply_nick(user_id, &nick, false);
+        Ok(nick)
+    }
+
+    /// Der Spieler ändert seinen Anzeigenamen im Profil (Sperrfrist, Sperre durch einen Admin). Nicht während
+    /// eines Spiels, Drafts oder Turniers. Langsam – per `spawn_blocking`.
+    pub fn change_nick(&self, user_id: i64, nick: &str) -> Result<String, UserError> {
+        if self.busy(user_id) {
+            return Err(UserError::new("nick_busy", "Während eines Spiels, Drafts oder Turniers nicht änderbar"));
+        }
+        self.check_nick(user_id, nick)?;
+        let nick = self.player_accounts.change_nick(user_id, nick).map_err(nick_error)?;
+        self.apply_nick(user_id, &nick, false);
+        Ok(nick)
+    }
+
+    /// Ein Admin setzt den Anzeigenamen (`lock_by` = zugleich sperren). Langsam – per `spawn_blocking`.
+    pub fn admin_set_nick(&self, user_id: i64, nick: &str, lock_by: Option<&str>) -> Result<String, UserError> {
+        if self.busy(user_id) {
+            return Err(UserError::new("player_busy", "Der Spieler ist gerade in einem Spiel, Draft oder Turnier – danach ändern"));
+        }
+        self.check_nick(user_id, nick)?;
+        let nick = self.player_accounts.admin_set_nick(user_id, nick, lock_by).map_err(nick_error)?;
+        self.apply_nick(user_id, &nick, true);
+        Ok(nick)
+    }
+
+    /// Eigenes Konto, und der Name gehört keinem pr0data-Spieler
+    fn check_nick(&self, user_id: i64, nick: &str) -> Result<(), UserError> {
         if !crate::player_accounts::is_own(user_id) {
-            return Err(UserError::new("nick_own_only", "Nur eigene Konten wählen einen Anzeigenamen"));
+            return Err(UserError::new("nick_own_only", "Nur eigene Konten haben einen Anzeigenamen"));
         }
         let wanted = nick.trim().to_lowercase();
         let pr0data_name = self
@@ -311,30 +353,52 @@ impl Hub {
             .into_iter()
             .any(|p| !crate::player_accounts::is_own(p.user_id) && p.name.to_lowercase() == wanted);
         if pr0data_name {
-            return Err(err(crate::player_accounts::PlayerAccountError::NickTaken));
+            return Err(nick_error(crate::player_accounts::PlayerAccountError::NickTaken));
         }
-        let nick = self.player_accounts.set_nick(user_id, nick).map_err(err)?;
-        if let Err(e) = self.results.rename_player(user_id, &nick) {
+        Ok(())
+    }
+
+    /// Neuer Anzeigename überall: bisherige Spiele, Turniere und Decks, Spielerliste, Lobby – und beim Spieler selbst
+    fn apply_nick(&self, user_id: i64, nick: &str, by_admin: bool) {
+        if let Err(e) = self.results.rename_player(user_id, nick) {
             tracing::error!("Ergebnis-DB: Anzeigename von {user_id} nicht übernommen: {e}");
         }
-        if let Err(e) = self.decks.rename_owner(user_id, &nick) {
+        if let Err(e) = self.decks.rename_owner(user_id, nick) {
             tracing::error!("Deck-DB: Anzeigename von {user_id} nicht übernommen: {e}");
+        }
+        if let Err(e) = self.prefs.rename(user_id, nick) {
+            tracing::warn!("Spielerliste: Anzeigename von {user_id} nicht übernommen: {e}");
         }
         *self.leaderboard_cache.lock().expect("Mutex vergiftet") = None;
         *self.deck_ranking.lock().expect("Mutex vergiftet") = None;
-        tracing::info!("Anzeigename gewählt: {user_id} → {nick}");
-        Ok(nick)
+        let mut st = self.lock();
+        if let Some(u) = st.users.get_mut(&user_id) {
+            u.info.name = nick.to_string();
+            if let Some(conn) = &u.conn {
+                conn.send(ServerMsg::NickChanged { name: nick.to_string(), by_admin });
+            }
+            self.broadcast_lobby(&st);
+        }
+        tracing::info!("Anzeigename {}: {user_id} → {nick}", if by_admin { "vom Admin gesetzt" } else { "gewählt" });
+    }
+
+    /// Anzeigenamen sperren (`Some(admin)`) oder freigeben; `false` = noch kein Anzeigename
+    pub fn lock_nick(&self, user_id: i64, by: Option<&str>) -> Result<bool, UserError> {
+        self.player_accounts.set_nick_lock(user_id, by).map_err(|e| UserError::new("account_failed", e.to_string()))
+    }
+
+    /// Spielt, draftet oder ist im Turnier
+    fn busy(&self, user_id: i64) -> bool {
+        self.lock().users.get(&user_id).is_some_and(|e| e.game.is_some() || e.draft.is_some() || e.tournament.is_some())
     }
 
     /// Anzeigenamen zurücksetzen (Dev-Panel): Ein angemeldeter Spieler wird getrennt und wählt beim Wiederverbinden
     /// einen neuen. Nicht, solange er spielt, draftet oder im Turnier ist.
     pub fn reset_nick(&self, user_id: i64) -> Result<bool, UserError> {
-        let st = self.lock();
-        if let Some(entry) = st.users.get(&user_id)
-            && (entry.game.is_some() || entry.draft.is_some() || entry.tournament.is_some())
-        {
+        if self.busy(user_id) {
             return Err(UserError::new("player_busy", "Der Spieler ist gerade in einem Spiel, Draft oder Turnier – danach zurücksetzen"));
         }
+        let st = self.lock();
         let changed = self.player_accounts.clear_nick(user_id).map_err(|e| UserError::new("account_failed", e.to_string()))?;
         if changed && let Some(conn) = st.users.get(&user_id).and_then(|e| e.conn.as_ref()) {
             conn.send(ServerMsg::NickReset);

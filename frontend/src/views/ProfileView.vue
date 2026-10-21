@@ -10,7 +10,7 @@ import { askConfirm } from '../utils/confirm'
 import { useBackButton } from '../utils/backButton'
 import SettingsDialog from '../components/SettingsDialog.vue'
 import { AVATAR_MAX_FILE, isOwnAvatar, prepareAvatar } from '../utils/avatar'
-import { t } from '../i18n'
+import { localeTag, t } from '../i18n'
 
 const session = useSessionStore()
 const lobby = useLobbyStore()
@@ -93,6 +93,25 @@ const stats = computed(() => {
   ]
 })
 
+// Anzeigename ändern (nur eigene Konten): höchstens alle 7 Tage, nicht wenn ein Admin ihn gesperrt hat
+const NICK_DAYS = 7
+const newNick = ref('')
+const nickValid = computed(() => /^[\p{L}\p{N}_.-]{3,24}$/u.test(newNick.value.trim()) && newNick.value.trim() !== session.user?.name)
+const canChangeNick = computed(() => nickValid.value && !profile.busy && !p.value?.nick_locked && !p.value?.nick_change_after)
+/** UTC-Zeitpunkt vom Server lesbar */
+const whenUtc = (s: string) => {
+  const d = new Date(s.replace(' ', 'T') + 'Z')
+  return isNaN(d.getTime()) ? s : d.toLocaleString(localeTag.value, { dateStyle: 'medium', timeStyle: 'short' })
+}
+async function changeNick() {
+  const nick = newNick.value.trim()
+  if (!canChangeNick.value || !(await askConfirm(t('profile.nickConfirm', { name: nick, days: NICK_DAYS }), { ok: t('profile.changeNick') }))) return
+  if (send({ type: 'set_nick', nick })) {
+    profile.busy = true
+    newNick.value = ''
+  }
+}
+
 // Passwort ändern (nur eigene Konten)
 const oldPw = ref('')
 const newPw = ref('')
@@ -174,6 +193,23 @@ async function requestDeletion() {
 
     <section class="panel">
       <h2>{{ t('profile.account') }}</h2>
+      <template v-if="p?.own_account">
+        <h3>{{ t('profile.nick') }}</h3>
+        <p v-if="p.nick_locked" class="muted small locked">🔒 {{ t('profile.nickLocked') }}</p>
+        <template v-else>
+          <form class="pw" @submit.prevent="changeNick">
+            <label>
+              <span>{{ t('profile.newNick') }}</span>
+              <input v-model="newNick" maxlength="24" autocomplete="nickname" :placeholder="session.user?.name" :disabled="!!p.nick_change_after" />
+            </label>
+            <button class="primary" :disabled="!canChangeNick">{{ t('profile.changeNick') }}</button>
+          </form>
+          <p class="muted small">
+            {{ p.nick_change_after ? t('profile.nickAgainAt', { date: whenUtc(p.nick_change_after) }) : t('profile.nickHint', { days: NICK_DAYS }) }}
+          </p>
+        </template>
+        <h3>{{ t('profile.password') }}</h3>
+      </template>
       <form v-if="p?.own_account" class="pw" @submit.prevent="changePassword">
         <label>
           <span>{{ t('profile.oldPassword') }}</span>

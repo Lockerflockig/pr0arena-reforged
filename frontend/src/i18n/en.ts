@@ -31,6 +31,8 @@ const en: Messages = {
     loadingAssets: 'Loading...',
   },
   nick: {
+    changed: 'Display name changed: {name}',
+    changedByAdmin: 'An admin changed your display name: {name}',
     title: 'Choose your display name',
     intro: 'Others see you under this name. Your login name stays secret and does not change. Afterwards only an admin can change the display name.',
     label: 'Display name',
@@ -456,6 +458,14 @@ const en: Messages = {
     unlocked: 'Unlocked: {name}',
   },
   profile: {
+    nick: 'Display name',
+    newNick: 'New display name',
+    changeNick: 'Change',
+    nickHint: 'Others only see this name. After a change, the next one is possible after {days} days.',
+    nickAgainAt: 'Can be changed again from {date}.',
+    nickLocked: 'Your display name was set by an admin and cannot be changed right now.',
+    nickConfirm: 'Change your display name to “{name}”? You can only change it again in {days} days. Your past games get the new name.',
+    password: 'Password',
     avatarLocked: 'Your profile picture was locked by an admin and cannot be changed right now.',
     title: 'Profile',
     loginName: 'Login name: {name}',
@@ -525,6 +535,9 @@ const en: Messages = {
     reply: 'Reply:',
   },
   server: {
+    nick_locked: 'Your display name was set by an admin',
+    nick_cooldown: 'Display name can be changed again from {until} (UTC)',
+    nick_busy: 'Not possible during a game, draft or tournament',
     nick_invalid: 'Display name: 3–24 characters, only letters, digits, _ - .',
     nick_taken: 'This display name is already taken',
     nick_is_login: 'Your display name must differ from your login name',

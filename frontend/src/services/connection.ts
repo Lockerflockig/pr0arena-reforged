@@ -399,6 +399,11 @@ function handle(msg: ServerMsg) {
       stopped = true
       session.status = 'replaced'
       break
+    case 'nick_changed':
+      if (session.user) session.user.name = msg.name
+      useProfileStore().busy = false
+      session.notify(t(msg.by_admin ? 'nick.changedByAdmin' : 'nick.changed', { name: msg.name }))
+      break
     case 'nick_reset':
       // Der Server trennt gleich; beim Wiederverbinden kommt `nick_required`
       session.nickError = t('nick.wasReset')

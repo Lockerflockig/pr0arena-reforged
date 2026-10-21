@@ -1473,15 +1473,32 @@ async fn own_account_picks_a_nick_after_login_and_never_shows_the_login_name() {
     assert!(!lb.to_string().contains("geheimlogin"));
     c.send(json!({ "type": "get_profile" })).await;
     assert_eq!(c.expect("profile").await["login_name"], "geheimlogin");
-    c.send(json!({ "type": "set_nick", "nick": "Anders" })).await;
-    assert_eq!(c.expect("error").await["code"], "nick_set");
+    // im Profil ändern: das erste Wählen zählt nicht, danach 7 Tage Pause
+    c.send(json!({ "type": "set_nick", "nick": "Sternenkind2" })).await;
+    let changed = c.expect("nick_changed").await;
+    assert_eq!((&changed["name"], &changed["by_admin"]), (&json!("Sternenkind2"), &json!(false)));
+    assert!(c.expect("profile").await["nick_change_after"].is_string());
+    c.send(json!({ "type": "set_nick", "nick": "Sternenkind3" })).await;
+    let e = c.expect("error").await;
+    assert_eq!(e["code"], "nick_cooldown");
+    assert!(e["params"]["until"].is_string());
+    // ein Admin setzt einen Namen und sperrt ihn: kommt sofort an, auch in der Historie
+    hub.admin_set_nick(id, "Ordnungshueter", Some("admin")).unwrap();
+    assert_eq!(c.expect("nick_changed").await["by_admin"], true);
+    c.send(json!({ "type": "get_profile" })).await;
+    assert_eq!(c.expect("profile").await["nick_locked"], true);
+    assert_eq!(hub.results.history(id, 10).unwrap()[0].winner_username.as_deref(), Some("Ordnungshueter"));
+    hub.player_accounts.set_nick_lock(id, None).unwrap();
+    hub.player_accounts.admin_set_nick(id, "Ordnungshueter", Some("admin")).unwrap();
+    c.send(json!({ "type": "set_nick", "nick": "Wieder_ich" })).await;
+    assert_eq!(c.expect("error").await["code"], "nick_locked");
 
     // Sitzung fortsetzen: gleich mit Anzeigenamen; Anmelden weiter mit dem Anmeldenamen
     let mut r = Client::connect(addr, json!({ "type": "resume", "session": session })).await;
-    assert_eq!(r.expect("session").await["user"]["name"], "Sternenkind");
+    assert_eq!(r.expect("session").await["user"]["name"], "Ordnungshueter");
     drop(r);
     let mut l = Client::connect(addr, json!({ "type": "login", "name": "geheimlogin", "password": "geheim-123" })).await;
-    assert_eq!(l.expect("session").await["user"]["name"], "Sternenkind");
+    assert_eq!(l.expect("session").await["user"]["name"], "Ordnungshueter");
 
     // Admin setzt zurück: getrennt, beim Wiederverbinden neu wählen
     assert!(hub.reset_nick(id).unwrap());

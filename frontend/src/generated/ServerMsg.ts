@@ -78,7 +78,15 @@ created_at?: string,
 /**
  * Anmeldename (eigene Konten) – sieht nur der Spieler selbst
  */
-login_name?: string, games: number, wins: number, wins_vs_human: number, wins_vs_ai: number, best_streak: number, 
+login_name?: string, 
+/**
+ * Anzeigename von einem Admin festgelegt (nicht änderbar)
+ */
+nick_locked: boolean, 
+/**
+ * Anzeigename erst ab dann (UTC) wieder änderbar; fehlt = jetzt
+ */
+nick_change_after?: string, games: number, wins: number, wins_vs_human: number, wins_vs_ai: number, best_streak: number, 
 /**
  * Platz in der Bestenliste; fehlt = nicht drin
  */
@@ -126,4 +134,4 @@ cause?: UserError, } | { "type": "notice", code: string, message: string, params
 /**
  * Ursache, z.B. warum ein Spiel nicht starten konnte
  */
-cause?: UserError, } | { "type": "replaced" } | { "type": "account_deleted" } | { "type": "nick_required", session: string, } | { "type": "nick_reset" };
+cause?: UserError, } | { "type": "replaced" } | { "type": "account_deleted" } | { "type": "nick_required", session: string, } | { "type": "nick_reset" } | { "type": "nick_changed", name: string, by_admin: boolean, };

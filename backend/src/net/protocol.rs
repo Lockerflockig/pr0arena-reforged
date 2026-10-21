@@ -174,7 +174,7 @@ pub enum ClientMsg {
     GetMyData,
     /// Löschung des Kontos beantragen (Meldung an die Admins) → `report_received`
     RequestDeletion,
-    /// Anzeigenamen wählen (nur nach `nick_required`) → `session` oder Fehler
+    /// Anzeigenamen wählen (nach `nick_required` → `session`) bzw. im Profil ändern (→ `nick_changed` und `profile`)
     SetNick {
         nick: String,
     },
@@ -340,6 +340,12 @@ pub enum ServerMsg {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         login_name: Option<String>,
+        /// Anzeigename von einem Admin festgelegt (nicht änderbar)
+        nick_locked: bool,
+        /// Anzeigename erst ab dann (UTC) wieder änderbar; fehlt = jetzt
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        nick_change_after: Option<String>,
         games: u32,
         wins: u32,
         wins_vs_human: u32,
@@ -499,6 +505,11 @@ pub enum ServerMsg {
     },
     /// Ein Admin hat den Anzeigenamen zurückgesetzt – neu verbinden, dann einen neuen wählen
     NickReset,
+    /// Anzeigename geändert (selbst im Profil oder von einem Admin)
+    NickChanged {
+        name: String,
+        by_admin: bool,
+    },
 }
 
 impl ServerMsg {

@@ -77,6 +77,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/players/:id/avatar-lock", post(player_lock_avatar))
         .route("/dev/api/players/:id", delete(player_delete))
         .route("/dev/api/players/:id/nick-reset", post(player_reset_nick))
+        .route("/dev/api/players/:id/nick", put(player_set_nick))
+        .route("/dev/api/players/:id/nick-lock", post(player_lock_nick))
         .route("/dev/api/leaderboard", get(leaderboard_info))
         .route("/dev/api/leaderboard/reset", post(leaderboard_reset).delete(leaderboard_unreset))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
@@ -1220,6 +1222,50 @@ async fn player_reset_nick(State(app): State<Arc<App>>, headers: HeaderMap, Path
     }
 }
 
+#[derive(Deserialize)]
+struct SetNickReq {
+    nick: String,
+    #[serde(default)]
+    lock: bool,
+}
+
+/// Anzeigenamen setzen (z.B. nach unpassenden Namen), auf Wunsch gesperrt – der Spieler kann ihn dann nicht ändern
+async fn player_set_nick(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(r): Json<SetNickReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let (hub, admin) = (app.hub.clone(), me.username.clone());
+    let lock = r.lock;
+    match tokio::task::spawn_blocking(move || hub.admin_set_nick(id, &r.nick, lock.then_some(admin.as_str()))).await {
+        Ok(Ok(nick)) => {
+            let line = format!("Anzeigename gesetzt{}: {nick} ({id})", if lock { " und gesperrt" } else { "" });
+            app.hub.changelog.record(&me.username, "games", vec![line], json!({ "user_id": id }));
+            Json(json!({ "ok": true, "nick": nick })).into_response()
+        }
+        Ok(Err(e)) if e.code == "player_busy" => error(StatusCode::CONFLICT, e.message),
+        Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e.message),
+        Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+/// Anzeigenamen sperren oder freigeben
+async fn player_lock_nick(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(r): Json<LockReq>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.lock_nick(id, r.locked.then_some(me.username.as_str())) {
+        Ok(true) => {
+            let line = format!("Anzeigename {}: {id}", if r.locked { "gesperrt" } else { "freigegeben" });
+            app.hub.changelog.record(&me.username, "games", vec![line], json!({ "user_id": id }));
+            Json(json!({ "ok": true })).into_response()
+        }
+        Ok(false) => error(StatusCode::BAD_REQUEST, "Dieses Konto hat keinen Anzeigenamen"),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.message),
+    }
+}
+
 /// Passwort eines eigenen Kontos zurücksetzen: neues Einmal-Passwort (wird nur hier einmal angezeigt),
 /// alte Sitzungen gelten nicht mehr
 async fn player_reset_password(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>) -> Response {
@@ -1423,6 +1469,7 @@ fn player_rows(hub: &crate::hub::Hub, with_flags: bool, with_coins: bool) -> Vec
             if crate::player_accounts::is_own(id) {
                 p["login"] = json!(hub.player_accounts.info(id).map(|(name, _, _)| name));
                 p["nick"] = json!(hub.player_accounts.nick(id));
+                p["nick_locked"] = json!(hub.player_accounts.nick_lock(id).map(|(by, at)| json!({ "by": by, "at": at })));
             }
             p["avatar"] = json!(crate::avatars::url_of(hub, id));
             p["avatar_locked"] = json!(hub.prefs.avatar_lock(id).map(|(by, at)| json!({ "by": by, "at": at })));

@@ -1188,6 +1188,7 @@ function renderPlayers() {
         p.avatar ? el('img', { className: 'avatar', src: p.avatar, alt: '', title: 'eigenes Profilbild' }) : null,
         // eigene Konten: Anzeigename (sehen alle), Anmeldename nur hier
         p.own_account ? (p.nick || el('em', { className: 'muted', textContent: 'kein Anzeigename' })) : p.name,
+        p.nick_locked ? el('span', { textContent: ' 🔒', title: 'Anzeigename gesperrt von ' + p.nick_locked.by + ' (' + p.nick_locked.at + ')' }) : null,
         p.own_account && p.login ? el('span', { className: 'muted small', textContent: ' · Login: ' + p.login }) : null,
         p.flagged ? el('span', { className: 'flagged', textContent: ' ⚑', title: 'markiert: ' + p.flagged }) : null,
         p.avatar_locked ? el('span', { textContent: ' 🔒', title: 'Profilbild gesperrt von ' + p.avatar_locked.by + ' (' + p.avatar_locked.at + ')' }) : null),
@@ -1199,8 +1200,14 @@ function renderPlayers() {
         hasRight('cardbacks') ? smallButton('Shop', 'Besitz und Dunkle Materie', goto('cardbacks', 'cbUser', 'cbUserLoad', p.user_id)) : null,
         hasRight('integrity') ? smallButton('Integrität', 'Verknüpfte Konten', goto('integrity', 'lookupId', 'lookupLinks', p.user_id)) : null,
         p.own_account ? smallButton('Passwort', 'Neues Passwort erzeugen', () => resetPlayerPassword(p)) : null,
+        p.own_account ? smallButton('Name setzen', 'Anzeigenamen festlegen, auf Wunsch gesperrt (Spieler kann ihn dann nicht ändern)', () => setPlayerNick(p)) : null,
         p.own_account && p.nick
-          ? smallButton('Anzeigename', 'Anzeigenamen zurücksetzen (z.B. unpassend) – der Spieler wählt beim nächsten Verbinden einen neuen', () => resetPlayerNick(p))
+          ? smallButton('Name zurücksetzen', 'Anzeigenamen zurücksetzen – der Spieler wählt beim nächsten Verbinden einen neuen', () => resetPlayerNick(p))
+          : null,
+        p.own_account && p.nick
+          ? p.nick_locked
+            ? smallButton('Name freigeben', 'Spieler darf seinen Anzeigenamen wieder ändern', () => lockPlayerNick(p, false))
+            : smallButton('Name sperren', 'Spieler kann seinen Anzeigenamen nicht mehr ändern', () => lockPlayerNick(p, true))
           : null,
         p.avatar ? smallButton('Bild entfernen', 'Eigenes Profilbild löschen (z.B. unpassend)', () => removePlayerAvatar(p)) : null,
         smallButton('Bild setzen', 'Eigenes Bild für den Spieler hochladen – sperrt sein Profilbild', () => setPlayerAvatar(p)),
@@ -1229,6 +1236,63 @@ function renderPlayers() {
         ? el('table', { className: 'files' }, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))
         : el('div', { className: 'empty', textContent: 'keine Spieler' })),
   )
+}
+
+/** Dialog: neuer Anzeigename + sperren; `null` = abgebrochen */
+function askNick(p) {
+  return new Promise((resolve) => {
+    const input = el('input', { value: p.nick || '', maxLength: 24, autocomplete: 'off' })
+    const lock = el('input', { type: 'checkbox', checked: true })
+    const ok = el('button', { className: 'primary', textContent: 'Setzen' })
+    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
+    const dlg = el('dialog', { className: 'ask' },
+      el('form', { method: 'dialog', className: 'pwform' },
+        el('p', { className: 'ask-text', textContent: 'Anzeigename für #' + p.user_id + (p.login ? ' (Login: ' + p.login + ')' : '') + '. Bisherige Spiele bekommen ihn auch.' }),
+        el('label', {}, 'Anzeigename', input),
+        el('label', { className: 'check' }, lock, ' sperren – der Spieler kann ihn dann nicht ändern'),
+        el('div', { className: 'row-end' }, cancel, ok),
+      ),
+    )
+    const done = (v) => {
+      dlg.close()
+      dlg.remove()
+      resolve(v)
+    }
+    ok.addEventListener('click', (e) => {
+      e.preventDefault()
+      if (input.value.trim()) done({ nick: input.value.trim(), lock: lock.checked })
+    })
+    cancel.addEventListener('click', () => done(null))
+    dlg.addEventListener('cancel', (e) => {
+      e.preventDefault()
+      done(null)
+    })
+    document.body.append(dlg)
+    dlg.showModal()
+    input.select()
+  })
+}
+
+async function setPlayerNick(p) {
+  const r = await askNick(p)
+  if (!r) return
+  try {
+    await api('/players/' + p.user_id + '/nick', { method: 'PUT', body: JSON.stringify(r) })
+    notify(r.lock ? 'Anzeigename gesetzt und gesperrt' : 'Anzeigename gesetzt')
+    loadPlayers()
+  } catch (e) {
+    notify('Nicht gesetzt: ' + e.message, true)
+  }
+}
+
+async function lockPlayerNick(p, locked) {
+  try {
+    await api('/players/' + p.user_id + '/nick-lock', { method: 'POST', body: JSON.stringify({ locked }) })
+    notify(locked ? 'Anzeigename gesperrt' : 'Anzeigename freigegeben')
+    loadPlayers()
+  } catch (e) {
+    notify('Nicht gespeichert: ' + e.message, true)
+  }
 }
 
 /** Anzeigenamen zurücksetzen: Der Spieler wird (falls online) getrennt und wählt einen neuen */

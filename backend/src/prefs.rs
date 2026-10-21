@@ -82,6 +82,12 @@ impl PrefsStore {
 
 impl PrefsStore {
     /// Verbinden/Trennen merken: Name aktuell halten, „zuletzt gesehen“ auf jetzt
+    /// Neuer Anzeigename in der Spielerliste (ohne „zuletzt gesehen“ zu ändern)
+    pub fn rename(&self, user_id: i64, name: &str) -> rusqlite::Result<()> {
+        self.db.lock().expect("Prefs-DB vergiftet").execute("UPDATE players SET name = ?2 WHERE user_id = ?1", params![user_id, name])?;
+        Ok(())
+    }
+
     pub fn touch(&self, user_id: i64, name: &str) -> rusqlite::Result<()> {
         self.db.lock().expect("Prefs-DB vergiftet").execute(
             "INSERT INTO players (user_id, name) VALUES (?1, ?2)
