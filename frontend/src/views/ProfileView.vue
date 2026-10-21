@@ -88,7 +88,8 @@ const stats = computed(() => {
     { label: t('profile.winsHuman'), value: d.wins_vs_human },
     { label: t('profile.winsAi'), value: d.wins_vs_ai },
     { label: t('profile.bestStreak'), value: d.best_streak },
-    { label: t('profile.rank'), value: d.rank ? `#${d.rank}` : '–' },
+    { label: t('profile.rankPvp'), value: d.rank_pvp ? `#${d.rank_pvp}` : '–' },
+    { label: t('profile.rankAi'), value: d.rank_ai ? `#${d.rank_ai}` : '–' },
     { label: t('cardbacks.coins'), value: d.coins },
   ]
 })

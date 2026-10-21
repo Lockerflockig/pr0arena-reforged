@@ -314,20 +314,19 @@ impl ResultStore {
         )
     }
 
-    /// Spitze der Bestenliste ohne die JSON-Daten zu lesen (wie `leaderboard::compute`: Siege, dann
-    /// Siege gegen Menschen). Konten aus `excluded` (markiert) stehen nicht in der Liste; Siege gegen
-    /// sie zählen. Gibt bis zu zwei (User, Siege, Siege gegen Menschen) zurück (Gleichstand erkennen).
-    pub fn top_winners(&self, excluded: &[i64]) -> rusqlite::Result<Vec<(i64, u32, u32)>> {
+    /// Spitze der PvP-Rangliste ohne die JSON-Daten zu lesen: (ID, Siege gegen Menschen), höchstens zwei.
+    /// `excluded`: markierte Konten. Bei Gleichstand entscheidet der Aufrufer über die ganze Rangliste.
+    pub fn top_winners(&self, excluded: &[i64]) -> rusqlite::Result<Vec<(i64, u32)>> {
         let list = excluded.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",");
         let filter = if list.is_empty() { String::new() } else { format!("AND winner_id NOT IN ({list})") };
         let db = self.lock();
         let since = Self::since_in(&db).map_or(0, |(id, _)| id);
         let mut stmt = db.prepare(&format!(
-            "SELECT winner_id, count(*) AS w, sum(pvp_flag != 0) AS wh FROM match_results
-              WHERE (pvp_flag != 0 OR human_id = winner_id) AND id > ?1 {filter}
-              GROUP BY winner_id ORDER BY w DESC, wh DESC LIMIT 2"
+            "SELECT winner_id, count(*) AS w FROM match_results
+              WHERE pvp_flag != 0 AND winner_id != 0 AND id > ?1 {filter}
+              GROUP BY winner_id ORDER BY w DESC LIMIT 2"
         ))?;
-        let rows = stmt.query_map([since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        let rows = stmt.query_map([since], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
     }
 
@@ -399,12 +398,11 @@ mod tests {
         s.insert(&result(3, 9, 0, Some(3))).unwrap();
         s.insert(&result(9, 1, 0, Some(1))).unwrap();
         let top = s.top_winners(&[]).unwrap();
-        assert_eq!(top[0], (1, 2, 2));
-        assert_eq!(top[1], (3, 1, 0), "KI-Sieg zählt für den Menschen, nicht für den Deck-Besitzer");
-        let board = crate::leaderboard::compute(&s.all().unwrap());
-        assert_eq!(board[0].user_id, top[0].0);
-        assert_eq!(s.top_winners(&[2]).unwrap()[0], (1, 2, 2), "Siege gegen markierte Konten zählen");
-        assert_eq!(s.top_winners(&[1]).unwrap()[0].0, 3, "markierte Konten stehen nicht oben");
+        assert_eq!(top, [(1, 2)], "nur Siege gegen Menschen – der KI-Sieg von 3 zählt hier nicht");
+        let pvp = crate::leaderboard::rankings(&crate::leaderboard::compute(&s.all().unwrap())).pvp;
+        assert_eq!(pvp[0].user_id, top[0].0);
+        assert_eq!(s.top_winners(&[2]).unwrap()[0], (1, 2), "Siege gegen markierte Konten zählen");
+        assert!(s.top_winners(&[1]).unwrap().is_empty(), "markierte Konten stehen nicht oben");
     }
 
     #[test]

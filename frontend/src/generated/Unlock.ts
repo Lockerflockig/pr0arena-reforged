@@ -10,6 +10,6 @@ export type Unlock = { "kind": "default" } | { "kind": "shop", price: number, } 
  */
 mode?: string, 
 /**
- * nur Spiele gegen Menschen (nicht bei Serie/Platz 1)
+ * nur Spiele gegen Menschen (nicht bei Platz 1 – der zählt ohnehin nur gegen Menschen)
  */
 pvp_only: boolean, count: number, } | { "kind": "manual" };

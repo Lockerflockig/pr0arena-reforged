@@ -88,13 +88,13 @@ nick_locked: boolean,
  */
 nick_change_after?: string, games: number, wins: number, wins_vs_human: number, wins_vs_ai: number, best_streak: number, 
 /**
- * Platz in der Bestenliste; fehlt = nicht drin
+ * Platz in der Rangliste gegen Menschen bzw. gegen die KI; fehlt = nicht drin
  */
-rank?: number, coins: number, 
+rank_pvp?: number, rank_ai?: number, coins: number, 
 /**
  * Profilbild von einem Admin gesperrt (nicht änderbar)
  */
-avatar_locked: boolean, } | { "type": "avatar_changed", avatar: string, locked: boolean, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "draft", draft: DraftState, } | { "type": "draft_closed", id: string, } | { "type": "tournaments", tournaments: Array<TournamentView>, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", entries: Array<LeaderboardEntry>, 
+avatar_locked: boolean, } | { "type": "avatar_changed", avatar: string, locked: boolean, } | { "type": "password_changed", session: string, } | { "type": "my_data", data: Record<string, unknown>, } | { "type": "emote", game_id: string, seat: Seat, image: string, name: string, } | { "type": "draft", draft: DraftState, } | { "type": "draft_closed", id: string, } | { "type": "tournaments", tournaments: Array<TournamentView>, } | { "type": "game_closed", game_id: string, } | { "type": "spectate_left" } | { "type": "decks", decks: Array<DeckInfo>, } | { "type": "history", matches: Array<GameResult>, } | { "type": "leaderboard", pvp: Array<LeaderboardEntry>, ai: Array<LeaderboardEntry>, 
 /**
  * im Dev-Panel neu begonnen: zählt seit (UTC, `JJJJ-MM-TT hh:mm:ss`); fehlt = alle Spiele
  */

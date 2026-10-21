@@ -100,7 +100,7 @@ pub struct Hub {
     /// Erfolgreichste Decks (aus der Match-Historie), zwischengespeichert
     deck_ranking: Mutex<Option<(Instant, Arc<Vec<DeckStats>>)>>,
     /// Bestenliste, zwischengespeichert (`LEADERBOARD_TTL`, nach jedem Spielende neu)
-    leaderboard_cache: Mutex<Option<(Instant, Arc<Vec<crate::leaderboard::LeaderboardEntry>>)>>,
+    leaderboard_cache: Mutex<Option<(Instant, Arc<crate::leaderboard::Rankings>)>>,
     /// Sammlungen kurz zwischengespeichert: Deck prüfen und Spiel starten laden sonst zweimal von pr0data
     collections: Mutex<HashMap<i64, (Instant, Collection)>>,
     pub data: Arc<dyn DataSource>,
@@ -961,20 +961,22 @@ impl Hub {
     }
 
     /// Bestenliste für die Lobby: zwischengespeichert, Berechnung (ganze Historie lesen) im Blocking-Thread
-    pub async fn leaderboard_cached(self: &Arc<Self>) -> Result<Arc<Vec<crate::leaderboard::LeaderboardEntry>>, UserError> {
+    pub async fn leaderboard_cached(self: &Arc<Self>) -> Result<Arc<crate::leaderboard::Rankings>, UserError> {
         if let Some((at, list)) = &*self.leaderboard_cache.lock().expect("Mutex vergiftet")
             && at.elapsed() < LEADERBOARD_TTL
         {
             return Ok(list.clone());
         }
         let hub = self.clone();
-        let list = tokio::task::spawn_blocking(move || hub.results.leaderboard_results().map(|all| hub.leaderboard(&all)))
-            .await
-            .map_err(|_| UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden"))?
-            .map_err(|e| {
-                tracing::warn!("Bestenliste nicht ladbar: {e}");
-                UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden")
-            })?;
+        let list = tokio::task::spawn_blocking(move || {
+            hub.results.leaderboard_results().map(|all| crate::leaderboard::rankings(&hub.leaderboard(&all)))
+        })
+        .await
+        .map_err(|_| UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden"))?
+        .map_err(|e| {
+            tracing::warn!("Bestenliste nicht ladbar: {e}");
+            UserError::new("leaderboard_load_failed", "Bestenliste konnte nicht geladen werden")
+        })?;
         let list = Arc::new(list);
         *self.leaderboard_cache.lock().expect("Mutex vergiftet") = Some((Instant::now(), list.clone()));
         Ok(list)
@@ -985,18 +987,19 @@ impl Hub {
         *self.leaderboard_cache.lock().expect("Mutex vergiftet") = None;
     }
 
-    /// Platz 1 der Bestenliste (ohne markierte Konten). Per SQL über die Ergebnis-Spalten; nur bei
-    /// Gleichstand an der Spitze (dann entscheidet der Name) wird die ganze Bestenliste berechnet.
+    /// Platz 1 der PvP-Rangliste (ohne markierte Konten) – Siege gegen die KI zählen dafür nicht. Per SQL über die
+    /// Ergebnis-Spalten; nur bei Gleichstand an der Spitze wird die ganze Rangliste berechnet.
     fn top_player(&self) -> Option<i64> {
         let flagged: Vec<i64> = self.flagged_ids().into_iter().collect();
         let top = self.results.top_winners(&flagged).map_err(|e| tracing::warn!("Bestenliste nicht lesbar: {e}")).ok()?;
         match top.as_slice() {
             [] => None,
-            [(id, w, _)] => (*w > 0).then_some(*id),
-            [(id, w, wh), (_, w2, wh2)] if (w, wh) != (w2, wh2) => (*w > 0).then_some(*id),
+            [(id, w)] => (*w > 0).then_some(*id),
+            [(id, w), (_, w2)] if w != w2 => (*w > 0).then_some(*id),
             _ => {
                 let all = self.results.leaderboard_results().ok()?;
-                self.leaderboard(&all).into_iter().next().filter(|t| t.wins > 0).map(|t| t.user_id)
+                let pvp = crate::leaderboard::rankings(&self.leaderboard(&all)).pvp;
+                pvp.into_iter().next().filter(|t| t.wins_vs_human > 0).map(|t| t.user_id)
             }
         }
     }

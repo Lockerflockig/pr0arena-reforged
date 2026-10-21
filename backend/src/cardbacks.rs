@@ -29,7 +29,7 @@ pub enum Metric {
     Wins,
     /// längste Siegesserie
     WinStreak,
-    /// einmal Platz 1 der Bestenliste (`count` egal)
+    /// einmal Platz 1 der Rangliste gegen Menschen (`count` egal)
     TopRank,
 }
 
@@ -48,7 +48,7 @@ pub enum Unlock {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         mode: Option<String>,
-        /// nur Spiele gegen Menschen (nicht bei Serie/Platz 1)
+        /// nur Spiele gegen Menschen (nicht bei Platz 1 – der zählt ohnehin nur gegen Menschen)
         #[serde(default)]
         pvp_only: bool,
         #[serde(default = "one")]

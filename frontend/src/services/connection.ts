@@ -28,6 +28,10 @@ let retry = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 /** Kein automatischer Reconnect mehr (Login nötig oder anderer Tab übernommen) */
 let stopped = false
+/** Historie/Bestenliste angefragt, Antwort steht aus – drosselt der Server (`please_wait`), einmal kurz danach nochmal */
+let pendingRead: ClientMsg | null = null
+/** Etwas länger als die Drossel des Servers (EXPENSIVE_COOLDOWN_MS, Standard 800 ms) */
+const READ_RETRY_MS = 900
 /** Eigenes Konto ohne Anzeigenamen: Der Server wartet auf `set_nick` (noch keine Sitzung) */
 let choosingNick = false
 /** Eigenes Konto: wird mit der nächsten Verbindung einmal geschickt */
@@ -118,6 +122,7 @@ export function send(msg: ClientMsg): boolean {
     return false
   }
   socket.send(JSON.stringify(msg))
+  if (msg.type === 'get_history' || msg.type === 'get_leaderboard') pendingRead = msg
   return true
 }
 
@@ -300,10 +305,12 @@ function handle(msg: ServerMsg) {
       session.setDecks(msg.decks)
       break
     case 'history':
+      pendingRead = null
       lobby.history = msg.matches
       break
     case 'leaderboard':
-      lobby.leaderboard = msg.entries
+      pendingRead = null
+      lobby.leaderboard = { pvp: msg.pvp, ai: msg.ai }
       lobby.leaderboardSince = msg.since
       break
     case 'collection':
@@ -388,6 +395,13 @@ function handle(msg: ServerMsg) {
       useProfileStore().avatarBusy = false
       useDraftStore().busy = false
       useProfileStore().pendingExport = null
+      // z.B. Historie, dann gleich die Bestenliste: kein Hinweis, die Liste kommt einfach etwas später
+      if (msg.code === 'please_wait' && pendingRead) {
+        const again = pendingRead
+        pendingRead = null
+        setTimeout(() => send(again), READ_RETRY_MS)
+        break
+      }
       session.notify(serverText(msg), 'error')
       break
     case 'notice':

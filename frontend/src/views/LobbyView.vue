@@ -35,6 +35,18 @@ const deckBack = computed(() => (cardBacks.backs ? cardBacks.backFor(session.dec
 const vsBot = ref(false)
 const showHistory = ref(false)
 const showLeaderboard = ref(false)
+/** Rangliste: gegen Menschen oder gegen die KI */
+const boardTab = ref<'pvp' | 'ai'>('pvp')
+const board = computed(() => {
+  const all = lobby.leaderboard
+  if (!all) return null
+  const pvp = boardTab.value === 'pvp'
+  return all[boardTab.value].map((e) => {
+    const wins = pvp ? e.wins_vs_human : e.wins_vs_ai
+    const games = pvp ? e.games_vs_human : e.games_vs_ai
+    return { id: e.user_id, name: e.name, wins, games, rate: games ? Math.round((wins / games) * 100) : 0 }
+  })
+})
 const showPatchnotes = ref(false)
 // KI vom Server deaktiviert → Auswahl zurücksetzen (sonst würde still gegen Menschen gesucht)
 watch(
@@ -290,30 +302,42 @@ function formatDate(s?: string) {
         <p v-if="lobby.leaderboard !== null && lobby.leaderboardSince" class="muted small since">
           {{ t('lobby.leaderboardSince', { date: formatDate(lobby.leaderboardSince) }) }}
         </p>
-        <p v-if="lobby.leaderboard === null" class="muted">{{ t('common.loading') }}</p>
-        <p v-else-if="lobby.leaderboard.length === 0" class="muted">{{ t('lobby.noGames') }}</p>
+        <div class="chips board-tabs" role="tablist" :aria-label="t('lobby.leaderboard')">
+          <button
+            v-for="tab in ['pvp', 'ai'] as const"
+            :key="tab"
+            role="tab"
+            class="chip"
+            :class="{ on: boardTab === tab }"
+            :aria-selected="boardTab === tab"
+            @click="boardTab = tab"
+          >
+            {{ tab === 'pvp' ? t('lobby.boardPvp') : t('lobby.boardAi') }}
+          </button>
+        </div>
+        <p v-if="board === null" class="muted">{{ t('common.loading') }}</p>
+        <p v-else-if="board.length === 0" class="muted">{{ t('lobby.noGames') }}</p>
         <table v-else class="leaderboard">
           <thead>
             <tr>
               <th>#</th>
               <th>{{ t('lobby.player') }}</th>
               <th class="num">{{ t('lobby.wins') }}</th>
-              <th class="num">{{ t('lobby.vsHuman') }}</th>
-              <th class="num">{{ t('lobby.vsAi') }}</th>
               <th class="num">{{ t('lobby.games') }}</th>
+              <th class="num">{{ t('lobby.winRate') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(e, i) in lobby.leaderboard" :key="e.user_id" :class="{ me: e.user_id === session.user?.id }">
+            <tr v-for="(e, i) in board" :key="e.id" :class="{ me: e.id === session.user?.id }">
               <td class="muted num">{{ i + 1 }}</td>
               <td>{{ e.name }}</td>
               <td class="num"><strong>{{ e.wins }}</strong></td>
-              <td class="num">{{ e.wins_vs_human }}</td>
-              <td class="num">{{ e.wins_vs_ai }}</td>
               <td class="muted num">{{ e.games }}</td>
+              <td class="muted num">{{ e.rate }} %</td>
             </tr>
           </tbody>
         </table>
+        <p class="muted small">{{ boardTab === 'pvp' ? t('lobby.boardPvpHint') : t('lobby.boardAiHint') }}</p>
       </div>
     </div>
 
@@ -606,6 +630,11 @@ td {
     padding: 0 4px;
     margin-left: auto;
   }
+}
+.board-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 .leaderboard th {
   font-weight: 500;

@@ -525,8 +525,9 @@ fn report(
 fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
     let all = hub.results.leaderboard_results().unwrap_or_default();
     let me = crate::leaderboard::compute(&all).into_iter().find(|e| e.user_id == user_id);
-    // Platz wie in der angezeigten Bestenliste (ohne markierte Konten)
-    let rank = hub.leaderboard(&all).iter().position(|e| e.user_id == user_id).map(|i| i as u32 + 1);
+    // Plätze wie in den angezeigten Ranglisten (ohne markierte Konten)
+    let ranks = crate::leaderboard::rankings(&hub.leaderboard(&all));
+    let place = |l: &[crate::leaderboard::LeaderboardEntry]| l.iter().position(|e| e.user_id == user_id).map(|i| i as u32 + 1);
     let own = crate::player_accounts::is_own(user_id);
     ServerMsg::Profile {
         own_account: own,
@@ -539,7 +540,8 @@ fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
         wins_vs_human: me.as_ref().map_or(0, |e| e.wins_vs_human),
         wins_vs_ai: me.as_ref().map_or(0, |e| e.wins_vs_ai),
         best_streak: hub.cardbacks.stats(user_id).get("best_streak").copied().unwrap_or(0),
-        rank,
+        rank_pvp: place(&ranks.pvp),
+        rank_ai: place(&ranks.ai),
         coins: hub.cardbacks.coins(user_id),
         avatar_locked: hub.prefs.avatar_lock(user_id).is_some(),
     }
@@ -753,9 +755,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             }
         },
         // Spiele zählen für beide Seiten; markierte Konten stehen nur selbst nicht in der Liste
-        ClientMsg::GetLeaderboard => app.hub.leaderboard_cached().await.map(|list| {
-            let entries = list.iter().take(LEADERBOARD_LIMIT).cloned().collect();
-            out.send(ServerMsg::Leaderboard { entries, since: hub.results.leaderboard_since().map(|(_, at)| at) });
+        ClientMsg::GetLeaderboard => app.hub.leaderboard_cached().await.map(|r| {
+            let top = |l: &[crate::leaderboard::LeaderboardEntry]| l.iter().take(LEADERBOARD_LIMIT).cloned().collect();
+            out.send(ServerMsg::Leaderboard { pvp: top(&r.pvp), ai: top(&r.ai), since: hub.results.leaderboard_since().map(|(_, at)| at) });
         }),
         ClientMsg::GetBoosters => hub.boosters_allowed().map(|_| send_boosters(hub, user, out)),
         ClientMsg::BuyBoosters { id, count } => hub.buy_boosters(user.id, &id, count).map(|_| {

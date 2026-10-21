@@ -17,7 +17,8 @@ export const useLobbyStore = defineStore('lobby', () => {
   /** Spiel gegen KI angefragt, wird gerade geladen */
   const startingGame = ref(false)
   const history = ref<MatchResult[] | null>(null)
-  const leaderboard = ref<LeaderboardEntry[] | null>(null)
+  /** Zwei Ranglisten: gegen Menschen und gegen die KI; `null` = lädt */
+  const leaderboard = ref<{ pvp: LeaderboardEntry[]; ai: LeaderboardEntry[] } | null>(null)
   /** Bestenliste im Dev-Panel neu begonnen: seit (UTC); `null` = alle Spiele */
   const leaderboardSince = ref<string | null>(null)
   /** Unterseite: Lobby, Deck-Editor oder Profil */

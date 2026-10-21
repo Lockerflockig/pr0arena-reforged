@@ -351,10 +351,13 @@ pub enum ServerMsg {
         wins_vs_human: u32,
         wins_vs_ai: u32,
         best_streak: i64,
-        /// Platz in der Bestenliste; fehlt = nicht drin
+        /// Platz in der Rangliste gegen Menschen bzw. gegen die KI; fehlt = nicht drin
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
-        rank: Option<u32>,
+        rank_pvp: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        rank_ai: Option<u32>,
         coins: i64,
         /// Profilbild von einem Admin gesperrt (nicht änderbar)
         avatar_locked: bool,
@@ -403,8 +406,10 @@ pub enum ServerMsg {
     History {
         matches: Vec<GameResult>,
     },
+    /// Zwei Ranglisten: gegen Menschen und gegen die KI
     Leaderboard {
-        entries: Vec<LeaderboardEntry>,
+        pvp: Vec<LeaderboardEntry>,
+        ai: Vec<LeaderboardEntry>,
         /// im Dev-Panel neu begonnen: zählt seit (UTC, `JJJJ-MM-TT hh:mm:ss`); fehlt = alle Spiele
         since: Option<String>,
     },

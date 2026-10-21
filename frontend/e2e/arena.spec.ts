@@ -621,6 +621,17 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await page.getByRole('button', { name: '← Lobby' }).click()
   await playAgainstAi(page)
 
+  // Bestenliste: zwei Ranglisten – das KI-Spiel steht nur unter „Gegen die KI“
+  await page.getByRole('dialog', { name: 'Historie' }).getByRole('button', { name: 'Schließen' }).click()
+  await page.getByRole('button', { name: 'Bestenliste' }).click()
+  const board = page.getByRole('dialog', { name: 'Bestenliste' })
+  await expect(board.getByRole('tab', { name: 'Gegen Menschen' })).toHaveAttribute('aria-selected', 'true')
+  await expect(board.locator('tr.me')).toHaveCount(0)
+  await board.getByRole('tab', { name: 'Gegen die KI' }).click()
+  await expect(board.locator('tr.me')).toContainText('N' + name)
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'leaderboard-ai.png') })
+  await board.getByRole('button', { name: 'Schließen' }).click()
+
   // gleicher Name nochmal → abgelehnt
   const other = await (await browser.newContext({ locale: 'de-DE' })).newPage()
   await other.goto('http://localhost:15173/')

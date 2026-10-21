@@ -871,16 +871,23 @@ async fn flagged_accounts_see_no_hands_and_are_not_ranked() {
         hub.results.insert(&result(1, 5)).unwrap();
     }
     hub.results.insert(&result(2, 3)).unwrap();
+    // 4 gewinnt viermal gegen die KI (Deck von 2): steht nur in der KI-Rangliste, nicht vor 1
+    for _ in 0..4 {
+        hub.results.insert(&pr0_arena::api::types::GameResult { pvp_flag: 0, human_id: Some(4), ..result(4, 2) }).unwrap();
+    }
     hub.integrity.flag(5, "Alt", "Zweitaccount", "admin").unwrap();
 
     let mut c = login_on_device(addr, 9, "Leser", "x").await;
     c.send(json!({ "type": "get_leaderboard" })).await;
     let lb = c.expect("leaderboard").await;
-    let ids: Vec<i64> = lb["entries"].as_array().unwrap().iter().map(|e| e["user_id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> = lb["pvp"].as_array().unwrap().iter().map(|e| e["user_id"].as_i64().unwrap()).collect();
     assert!(!ids.contains(&5), "markierte Konten stehen nicht in der Bestenliste: {lb}");
-    assert_eq!(lb["entries"][0]["user_id"], 1, "Siege gegen ein markiertes Konto zählen für den Unmarkierten: {lb}");
-    assert_eq!(lb["entries"][0]["wins"], 3);
+    assert_eq!(lb["pvp"][0]["user_id"], 1, "Siege gegen ein markiertes Konto zählen für den Unmarkierten: {lb}");
+    assert_eq!(lb["pvp"][0]["wins"], 3);
     assert!(ids.contains(&2) && ids.contains(&3));
+    assert!(!ids.contains(&4), "Siege gegen die KI zählen nicht für die PvP-Rangliste");
+    assert_eq!((&lb["ai"][0]["user_id"], &lb["ai"][0]["wins_vs_ai"]), (&json!(4), &json!(4)));
+    assert_eq!(lb["ai"].as_array().unwrap().len(), 1, "nur wer gegen die KI gespielt hat: {lb}");
 
     // markiertes Konto als Zuschauer: keine Hände
     let a = login_on_device(addr, 1, "Anna", "a").await;
@@ -1408,7 +1415,7 @@ async fn leaderboard_reset_counts_only_new_games_and_can_be_undone() {
     hub.results.insert(&game(1, 2)).unwrap();
     hub.results.insert(&game(1, 2)).unwrap();
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
-    let board = |c: &Value| c["entries"].as_array().unwrap().iter().find(|e| e["user_id"] == 1).map(|e| e["wins"].clone());
+    let board = |c: &Value| c["pvp"].as_array().unwrap().iter().find(|e| e["user_id"] == 1).map(|e| e["wins"].clone());
     a.send(json!({ "type": "get_leaderboard" })).await;
     let lb = a.expect("leaderboard").await;
     assert_eq!((board(&lb), &lb["since"]), (Some(json!(2)), &Value::Null));
@@ -1469,7 +1476,7 @@ async fn own_account_picks_a_nick_after_login_and_never_shows_the_login_name() {
     assert_eq!(hub.results.history(id, 10).unwrap()[0].winner_username.as_deref(), Some("Sternenkind"));
     c.send(json!({ "type": "get_leaderboard" })).await;
     let lb = c.expect("leaderboard").await;
-    assert!(lb["entries"].as_array().unwrap().iter().any(|e| e["user_id"] == id && e["name"] == "Sternenkind"), "{lb}");
+    assert!(lb["pvp"].as_array().unwrap().iter().any(|e| e["user_id"] == id && e["name"] == "Sternenkind"), "{lb}");
     assert!(!lb.to_string().contains("geheimlogin"));
     c.send(json!({ "type": "get_profile" })).await;
     assert_eq!(c.expect("profile").await["login_name"], "geheimlogin");
