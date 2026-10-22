@@ -1,6 +1,8 @@
 //! Meldungen von Spielern (Fehler, Spieler melden, Sonstiges) – Warteschlange im Dev-Panel.
 //! SQLite in `DATA_DIR/tickets.sqlite` (ohne `DATA_DIR` im Speicher).
 //! Spieler sehen ihre eigenen Meldungen mit Status und Antwort (`reply`), nicht die interne Notiz.
+//! Screenshots (höchstens [`MAX_IMAGES`]) liegen als Dateien in `DATA_DIR/ticket_images` (`<Meldung>-<n>.<ext>`);
+//! der Client verkleinert sie vorher (und entfernt dabei Metadaten wie den Aufnahmeort).
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -13,6 +15,32 @@ pub const MIN_TEXT_CHARS: usize = 10;
 pub const MAX_NAME_CHARS: usize = 40;
 /// Höchstens so viele Meldungen pro Spieler und Stunde
 pub const MAX_PER_HOUR: u32 = 5;
+/// Screenshots je Meldung
+pub const MAX_IMAGES: usize = 3;
+/// Größe je Screenshot (nach dem Verkleinern im Browser)
+pub const MAX_IMAGE_BYTES: usize = 1536 * 1024;
+
+/// Screenshot prüfen: PNG, JPEG oder WebP, nicht zu groß. Gibt die Endung zurück.
+pub fn image_ext(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return None;
+    }
+    match crate::assets::sniff(bytes) {
+        Some((crate::assets::Kind::Image, ext)) if ["png", "jpg", "webp"].contains(&ext) => Some(ext),
+        _ => None,
+    }
+}
+
+/// Gültiger Dateiname eines Screenshots (`12-0.jpg`) – schützt vor Pfaden von außen
+pub fn is_image_name(name: &str) -> bool {
+    let Some((stem, ext)) = name.split_once('.') else { return false };
+    let Some((id, n)) = stem.split_once('-') else { return false };
+    ["png", "jpg", "webp"].contains(&ext)
+        && !id.is_empty()
+        && id.chars().all(|c| c.is_ascii_digit())
+        && n.len() == 1
+        && n.chars().all(|c| c.is_ascii_digit())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +122,8 @@ pub struct Ticket {
     pub reply: String,
     pub updated_at: Option<String>,
     pub updated_by: Option<String>,
+    /// Screenshots (Dateinamen)
+    pub images: Vec<String>,
 }
 
 /// Eigene Meldung aus Sicht des Spielers (ohne interne Notiz und Admin-Namen)
@@ -110,6 +140,12 @@ pub struct PlayerTicket {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    /// Anzahl angehängter Screenshots
+    pub images: u32,
+}
+
+fn split_images(s: &str) -> Vec<String> {
+    s.split(',').filter(|f| !f.is_empty()).map(str::to_string).collect()
 }
 
 fn category_from(s: &str) -> TicketCategory {
@@ -147,6 +183,8 @@ pub fn clean(text: &str, reported_player: Option<&str>) -> Result<(String, Optio
 
 pub struct TicketStore {
     db: Mutex<Connection>,
+    /// Ablage der Screenshots; ohne `DATA_DIR` keine
+    images_dir: Option<std::path::PathBuf>,
 }
 
 const SCHEMA: &str = "
@@ -183,7 +221,38 @@ impl TicketStore {
         if !has_reply {
             db.execute_batch("ALTER TABLE tickets ADD COLUMN reply TEXT NOT NULL DEFAULT ''")?;
         }
-        Ok(Self { db: Mutex::new(db) })
+        // Screenshots: Dateinamen durch Komma getrennt
+        let has_images: bool =
+            db.query_row("SELECT count(*) > 0 FROM pragma_table_info('tickets') WHERE name = 'images'", [], |r| r.get(0))?;
+        if !has_images {
+            db.execute_batch("ALTER TABLE tickets ADD COLUMN images TEXT NOT NULL DEFAULT ''")?;
+        }
+        let images_dir = path.and_then(Path::parent).map(|d| d.join("ticket_images"));
+        Ok(Self { db: Mutex::new(db), images_dir })
+    }
+
+    /// Screenshots möglich? (nur mit `DATA_DIR`)
+    pub fn images_enabled(&self) -> bool {
+        self.images_dir.is_some()
+    }
+
+    /// Screenshots einer Meldung speichern (schon geprüft: `image_ext`). Gibt die Dateinamen zurück.
+    pub fn add_images(&self, id: i64, images: &[(Vec<u8>, &'static str)]) -> std::io::Result<Vec<String>> {
+        let Some(dir) = &self.images_dir else { return Ok(Vec::new()) };
+        std::fs::create_dir_all(dir)?;
+        let mut names = Vec::new();
+        for (n, (bytes, ext)) in images.iter().enumerate().take(MAX_IMAGES) {
+            let name = format!("{id}-{n}.{ext}");
+            std::fs::write(dir.join(&name), bytes)?;
+            names.push(name);
+        }
+        self.lock().execute("UPDATE tickets SET images = ?2 WHERE id = ?1", params![id, names.join(",")]).map_err(std::io::Error::other)?;
+        Ok(names)
+    }
+
+    /// Pfad eines Screenshots (Dev-Panel); `None` = ungültiger Name oder keine Ablage
+    pub fn image_path(&self, name: &str) -> Option<std::path::PathBuf> {
+        is_image_name(name).then(|| self.images_dir.as_ref().map(|d| d.join(name))).flatten()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
@@ -194,6 +263,19 @@ impl TicketStore {
     /// Gibt die Anzahl gelöschter Meldungen zurück.
     pub fn delete_user(&self, user_id: i64, name: Option<&str>) -> rusqlite::Result<usize> {
         let mut db = self.lock();
+        // Screenshots seiner Meldungen gleich mit
+        if let Some(dir) = &self.images_dir {
+            let mut stmt = db.prepare("SELECT images FROM tickets WHERE user_id = ?1 AND images != ''")?;
+            let files: Vec<String> = stmt.query_map([user_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            drop(stmt);
+            for f in files.iter().flat_map(|l| l.split(',')).filter(|f| is_image_name(f)) {
+                if let Err(e) = std::fs::remove_file(dir.join(f))
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    tracing::warn!("Screenshot {f} nicht gelöscht: {e}");
+                }
+            }
+        }
         let tx = db.transaction()?;
         let n = tx.execute("DELETE FROM tickets WHERE user_id = ?1", [user_id])?;
         if let Some(name) = name {
@@ -232,7 +314,7 @@ impl TicketStore {
         let db = self.lock();
         let mut stmt = db.prepare(
             "SELECT id, created_at, user_id, user_name, category, text, reported_player, game_id, screen, user_agent,
-                    status, note, updated_at, updated_by, reply
+                    status, note, updated_at, updated_by, reply, images
                FROM tickets WHERE ?1 IS NULL OR status = ?1 ORDER BY id DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![status.map(TicketStatus::as_str), limit as i64], |r| {
@@ -252,6 +334,7 @@ impl TicketStore {
                 updated_at: r.get(12)?,
                 updated_by: r.get(13)?,
                 reply: r.get(14)?,
+                images: split_images(&r.get::<_, String>(15)?),
             })
         })?;
         rows.collect()
@@ -261,7 +344,7 @@ impl TicketStore {
     pub fn by_user(&self, user_id: i64, limit: usize) -> rusqlite::Result<Vec<PlayerTicket>> {
         let db = self.lock();
         let mut stmt = db.prepare(
-            "SELECT id, created_at, category, text, status, reply, updated_at FROM tickets
+            "SELECT id, created_at, category, text, status, reply, updated_at, images FROM tickets
               WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![user_id, limit as i64], |r| {
@@ -273,6 +356,7 @@ impl TicketStore {
                 status: status_from(&r.get::<_, String>(4)?),
                 reply: r.get(5)?,
                 updated_at: r.get(6)?,
+                images: split_images(&r.get::<_, String>(7)?).len() as u32,
             })
         })?;
         rows.collect()
@@ -309,6 +393,45 @@ impl TicketStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn screenshots_are_checked_stored_and_deleted_with_the_player() {
+        assert!(is_image_name("12-0.jpg") && is_image_name("3-2.webp"));
+        for bad in ["../x.jpg", "12-0.gif", "12-10.png", "a-0.png", "12-0", "12.png"] {
+            assert!(!is_image_name(bad), "{bad}");
+        }
+        let png = b"\x89PNG\r\n\x1a\nrest".to_vec();
+        assert_eq!(image_ext(&png), Some("png"));
+        assert_eq!(image_ext(b"GIF89a....."), None, "keine GIFs");
+        assert_eq!(image_ext(&vec![0u8; MAX_IMAGE_BYTES + 1]), None);
+
+        let dir = std::env::temp_dir().join(format!("pr0arena-tickets-{}-{}", std::process::id(), rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = TicketStore::open(Some(&dir.join("tickets.sqlite"))).unwrap();
+        assert!(s.images_enabled());
+        let id = s
+            .insert(&NewTicket {
+                user_id: 5,
+                user_name: "u5".into(),
+                category: TicketCategory::Bug,
+                text: "kaputt, siehe Bild".into(),
+                reported_player: None,
+                game_id: None,
+                context: TicketContext::default(),
+            })
+            .unwrap();
+        let names = s.add_images(id, &[(png.clone(), "png"), (png, "png")]).unwrap();
+        assert_eq!(names, [format!("{id}-0.png"), format!("{id}-1.png")]);
+        assert_eq!(s.list(None, 10).unwrap()[0].images, names);
+        assert_eq!(s.by_user(5, 10).unwrap()[0].images, 2);
+        let file = s.image_path(&names[0]).unwrap();
+        assert!(file.exists());
+        assert_eq!(s.image_path("../tickets.sqlite"), None);
+        s.delete_user(5, None).unwrap();
+        assert!(!file.exists(), "Screenshot mit dem Spieler gelöscht");
+        drop(s);
+        std::fs::remove_dir_all(dir).ok();
+    }
 
     fn ticket(user_id: i64, category: TicketCategory) -> NewTicket {
         NewTicket {

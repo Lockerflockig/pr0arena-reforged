@@ -1513,3 +1513,42 @@ async fn own_account_picks_a_nick_after_login_and_never_shows_the_login_name() {
     let mut again = Client::connect(addr, json!({ "type": "resume", "session": session })).await;
     assert_eq!(again.choose_nick("Neustern").await["user"]["name"], "Neustern");
 }
+
+#[tokio::test]
+async fn report_with_screenshots_is_stored_and_shown_in_the_dev_panel() {
+    use base64::Engine;
+    let png = base64::engine::general_purpose::STANDARD.encode(TINY_PNG);
+    let dir = std::env::temp_dir().join(format!("pr0arena-shots-{}-{}", std::process::id(), rand::random::<u32>()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    cfg.data_dir = Some(dir.to_string_lossy().into_owned());
+    let (addr, _data) = start_with(cfg).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    let report = |images: Value| json!({ "type": "report", "category": "bug", "text": "Knopf ist weg, siehe Bild", "images": images });
+
+    // kein Bild bzw. zu viele → abgelehnt, ohne Meldung anzulegen
+    a.send(report(json!(["bm9wZQ=="]))).await;
+    assert_eq!(a.expect("error").await["code"], "report_image_invalid");
+    a.send(report(json!([png, png, png, png]))).await;
+    assert_eq!(a.expect("error").await["code"], "report_images_many");
+
+    a.send(report(json!([png, png]))).await;
+    let id = a.expect("report_received").await["id"].as_i64().unwrap();
+    a.send(json!({ "type": "get_my_reports" })).await;
+    let mine = a.expect("my_reports").await;
+    assert_eq!(mine["reports"][0]["images"], 2, "{mine}");
+
+    // Dev-Panel: Dateinamen in der Liste, Bild mit Recht abrufbar
+    let http = reqwest::Client::new();
+    let admin = |r: reqwest::RequestBuilder| r.bearer_auth("admin").header("X-Admin", "1");
+    let list: Value = admin(http.get(format!("http://{addr}/dev/api/tickets"))).send().await.unwrap().json().await.unwrap();
+    let ticket = list["tickets"].as_array().unwrap().iter().find(|t| t["id"] == id).unwrap().clone();
+    assert_eq!(ticket["images"], json!([format!("{id}-0.png"), format!("{id}-1.png")]));
+    let img = admin(http.get(format!("http://{addr}/dev/api/tickets/images/{id}-0.png"))).send().await.unwrap();
+    assert_eq!(img.headers()["content-type"], "image/png");
+    assert_eq!(img.bytes().await.unwrap().as_ref(), TINY_PNG);
+    let bad = admin(http.get(format!("http://{addr}/dev/api/tickets/images/..%2Ftickets.sqlite"))).send().await.unwrap();
+    assert_eq!(bad.status(), 404);
+    std::fs::remove_dir_all(dir).ok();
+}

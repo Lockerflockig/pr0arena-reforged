@@ -387,7 +387,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
                         continue;
                     }
                     match serde_json::from_str::<ClientMsg>(&text) {
-                        Ok(msg) if text.len() > MAX_MESSAGE_BYTES && !matches!(msg, ClientMsg::SetAvatar { .. }) => {
+                        Ok(msg) if text.len() > MAX_MESSAGE_BYTES && !matches!(msg, ClientMsg::SetAvatar { .. } | ClientMsg::Report { .. }) => {
                             outbox.send(ServerMsg::error(invalid_message()));
                         }
                         Ok(ClientMsg::CheckDeck { .. }) if !check_limit.allow_expensive() => {}
@@ -479,19 +479,22 @@ fn played_in(m: &crate::api::types::GameResult, user_id: i64) -> bool {
     if m.pvp_flag == 0 { m.human_id == Some(user_id) } else { m.winner_id == user_id || m.loser_id == user_id }
 }
 
-/// Meldung eines Spielers speichern. Spieler, Zeit und laufendes Spiel trägt der Server ein –
-/// die kann der Client nicht vorgeben.
-fn report(
-    hub: &crate::hub::Hub,
-    user: &UserInfo,
-    out: &Outbox,
+/// Was der Spieler meldet (aus `report` bzw. dem Löschantrag im Profil)
+struct ReportIn {
     category: crate::tickets::TicketCategory,
-    text: &str,
+    text: String,
     reported_player: Option<String>,
     context: crate::tickets::TicketContext,
-) -> Result<(), UserError> {
-    use crate::tickets::{MAX_PER_HOUR, MAX_TEXT_CHARS, MIN_TEXT_CHARS, NewTicket, clean};
-    let (text, reported_player) = clean(text, reported_player.as_deref()).map_err(|code| {
+    /// Screenshots als Base64
+    images: Vec<String>,
+}
+
+/// Meldung eines Spielers speichern. Spieler, Zeit und laufendes Spiel trägt der Server ein –
+/// die kann der Client nicht vorgeben.
+fn report(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox, r: ReportIn) -> Result<(), UserError> {
+    use crate::tickets::{MAX_IMAGES, MAX_PER_HOUR, MAX_TEXT_CHARS, MIN_TEXT_CHARS, NewTicket, clean, image_ext};
+    let ReportIn { category, text, reported_player, context, images } = r;
+    let (text, reported_player) = clean(&text, reported_player.as_deref()).map_err(|code| {
         let msg = match code {
             "report_too_short" => format!("Bitte beschreibe das Problem etwas genauer (mind. {MIN_TEXT_CHARS} Zeichen)"),
             "report_too_long" => format!("Die Meldung ist zu lang (max. {MAX_TEXT_CHARS} Zeichen)"),
@@ -506,6 +509,22 @@ fn report(
     if hub.tickets.recent_count(user.id).map_err(failed)? >= MAX_PER_HOUR {
         return Err(UserError::new("too_many_reports", format!("Höchstens {MAX_PER_HOUR} Meldungen pro Stunde")).with("max", MAX_PER_HOUR));
     }
+    // Screenshots vorher prüfen – eine abgelehnte Meldung legt nichts an
+    if !images.is_empty() && !hub.tickets.images_enabled() {
+        return Err(UserError::new("report_images_off", "Screenshots sind auf diesem Server aus"));
+    }
+    if images.len() > MAX_IMAGES {
+        return Err(UserError::new("report_images_many", format!("Höchstens {MAX_IMAGES} Screenshots")).with("max", MAX_IMAGES));
+    }
+    let images = images
+        .iter()
+        .map(|b64| {
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).ok()?;
+            image_ext(&bytes).map(|ext| (bytes, ext))
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| UserError::new("report_image_invalid", "Nur Bilder (PNG, JPG, WebP) bis 1,5 MB"))?;
     let ticket = NewTicket {
         user_id: user.id,
         user_name: user.name.clone(),
@@ -516,7 +535,12 @@ fn report(
         context,
     };
     let id = hub.tickets.insert(&ticket).map_err(failed)?;
-    tracing::info!("Meldung #{id} von {} ({:?})", user.name, category);
+    if !images.is_empty()
+        && let Err(e) = hub.tickets.add_images(id, &images)
+    {
+        tracing::error!("Screenshots zu Meldung #{id} nicht gespeichert: {e}");
+    }
+    tracing::info!("Meldung #{id} von {} ({:?}, {} Screenshots)", user.name, category, images.len());
     out.send(ServerMsg::ReportReceived { id });
     Ok(())
 }
@@ -606,7 +630,9 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(e)
             }
         },
-        ClientMsg::Report { category, text, reported_player, context } => report(hub, user, out, category, &text, reported_player, context),
+        ClientMsg::Report { category, text, reported_player, context, images } => {
+            report(hub, user, out, ReportIn { category, text, reported_player, context, images })
+        }
         ClientMsg::SetPrefs { prefs } => match hub.prefs.set(user.id, prefs) {
             Ok(()) => {
                 out.send(ServerMsg::Prefs { prefs });
@@ -729,10 +755,13 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             hub,
             user,
             out,
-            crate::tickets::TicketCategory::Other,
-            "Ich möchte mein Konto und meine Daten löschen lassen (Antrag über das Profil).",
-            None,
-            crate::tickets::TicketContext { screen: "profile".into(), ..Default::default() },
+            ReportIn {
+                category: crate::tickets::TicketCategory::Other,
+                text: "Ich möchte mein Konto und meine Daten löschen lassen (Antrag über das Profil).".into(),
+                reported_player: None,
+                context: crate::tickets::TicketContext { screen: "profile".into(), ..Default::default() },
+                images: Vec::new(),
+            },
         ),
         ClientMsg::Spectate { game_id } => hub.spectate(user.id, &game_id),
         ClientMsg::SpectateLeave => {

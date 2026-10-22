@@ -227,3 +227,6 @@ tr.own-rating input { border-color: var(--accent); }
 .booster-shared { padding: 4px 12px; margin: 0; }
 .booster-extra > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
 #boosterNote, [data-shop="boosters"] > h3 { padding: 0 12px; }
+
+.ticket-shots { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
+.ticket-shots img { width: 120px; height: 80px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); cursor: zoom-in; }

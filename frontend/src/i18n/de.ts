@@ -518,6 +518,11 @@ export default {
     deleteConfirm: 'Löschung deines Kontos und deiner Daten beantragen? Ein Admin kümmert sich darum.',
   },
   report: {
+    attach: 'Screenshot anhängen',
+    attachHint: 'Bis zu {n} Bilder, sie werden verkleinert.',
+    removeImage: 'Bild entfernen',
+    imageUnreadable: 'Das Bild ließ sich nicht lesen',
+    imagesAttached: '{n} Screenshot(s) angehängt',
     open: 'Problem melden',
     title: 'Problem melden',
     category: 'Art',
@@ -542,6 +547,9 @@ export default {
     reply: 'Antwort:',
   },
   server: {
+    report_images_off: 'Screenshots sind auf diesem Server aus',
+    report_images_many: 'Höchstens {max} Screenshots',
+    report_image_invalid: 'Nur Bilder (PNG, JPG, WebP) bis 1,5 MB',
     nick_locked: 'Dein Anzeigename wurde von einem Admin festgelegt',
     nick_cooldown: 'Anzeigename erst ab {until} (UTC) wieder änderbar',
     nick_busy: 'Während eines Spiels, Drafts oder Turniers nicht änderbar',

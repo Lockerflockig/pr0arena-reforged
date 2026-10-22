@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Problem melden: Fehler, Spieler (unfaires Verhalten, Mehrfach-Accounts …) oder Sonstiges.
-// Landet als Ticket in der Warteschlange des Dev-Panels.
+// Landet als Ticket in der Warteschlange des Dev-Panels. Bis zu 3 Screenshots (im Browser verkleinert).
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { send } from '../services/connection'
 import { useReportStore } from '../stores/report'
@@ -12,6 +12,8 @@ import { useBackButton } from '../utils/backButton'
 import type { TicketCategory } from '../generated/TicketCategory'
 import type { TicketStatus } from '../generated/TicketStatus'
 import { localeTag } from '../i18n'
+import { useSessionStore } from '../stores/session'
+import { MAX_SCREENSHOTS, prepareScreenshot } from '../utils/screenshot'
 
 const MIN = 10
 const MAX = 2000
@@ -28,6 +30,34 @@ const categories: { id: TicketCategory; label: Key }[] = [
 const category = ref<TicketCategory>('bug')
 const text = ref('')
 const player = ref('')
+/** Angehängte Screenshots: Base64 für den Server, Vorschau-URL fürs Bild */
+const shots = ref<{ data: string; url: string }[]>([])
+const shotsBusy = ref(false)
+const shotInput = ref<HTMLInputElement | null>(null)
+function clearShots() {
+  for (const s of shots.value) URL.revokeObjectURL(s.url)
+  shots.value = []
+}
+async function addShots(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = [...(input.files ?? [])].slice(0, MAX_SCREENSHOTS - shots.value.length)
+  input.value = ''
+  shotsBusy.value = true
+  for (const f of files) {
+    try {
+      shots.value = [...shots.value, await prepareScreenshot(f)]
+    } catch {
+      useSessionStore().notify(t('report.imageUnreadable'), 'error')
+    }
+  }
+  shotsBusy.value = false
+}
+function removeShot(i: number) {
+  const s = shots.value[i]
+  if (s) URL.revokeObjectURL(s.url)
+  shots.value = shots.value.filter((_, k) => k !== i)
+}
+onUnmounted(clearShots)
 
 watch(
   () => report.open,
@@ -36,6 +66,7 @@ watch(
     category.value = 'bug'
     text.value = ''
     player.value = report.suggestedPlayer
+    clearShots()
   },
 )
 // „Meine Meldungen“: beim Öffnen des Reiters laden (und nach einer Bearbeitung durch einen Admin)
@@ -57,7 +88,7 @@ function when(s: string) {
 }
 
 const length = computed(() => text.value.trim().length)
-const canSend = computed(() => length.value >= MIN && length.value <= MAX && !report.busy)
+const canSend = computed(() => length.value >= MIN && length.value <= MAX && !report.busy && !shotsBusy.value)
 
 function submit() {
   if (!canSend.value) return
@@ -68,6 +99,7 @@ function submit() {
     text: text.value.trim(),
     reported_player: category.value === 'player' && player.value.trim() ? player.value.trim() : null,
     context: { screen, user_agent: navigator.userAgent },
+    images: shots.value.map((s) => s.data),
   })
   if (sent) report.busy = true
 }
@@ -116,6 +148,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             <div class="mine-head">
               <strong>#{{ r.id }}</strong>
               <span class="muted">{{ t(CATEGORY[r.category]) }} · {{ when(r.created_at) }}</span>
+              <span v-if="r.images" class="muted" :title="t('report.imagesAttached', { n: r.images })">📎 {{ r.images }}</span>
               <span class="status" :class="r.status">{{ t(STATUS[r.status]) }}</span>
             </div>
             <p class="mine-text">{{ r.text }}</p>
@@ -153,7 +186,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </span>
         <textarea v-model="text" rows="6" :maxlength="MAX + 200" :placeholder="t(`report.placeholder_${category}` as Key)" autofocus />
       </label>
-      <p class="muted note">{{ t('report.note') }}</p>
+      <div class="shots">
+        <div v-for="(s, i) in shots" :key="s.url" class="shot">
+          <img :src="s.url" alt="" />
+          <button class="ghost remove" :aria-label="t('report.removeImage')" :title="t('report.removeImage')" @click="removeShot(i)">✕</button>
+        </div>
+        <button v-if="shots.length < MAX_SCREENSHOTS" class="ghost attach" :disabled="shotsBusy" @click="shotInput?.click()">
+          📎 {{ t('report.attach') }}
+        </button>
+        <input ref="shotInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden :aria-label="t('report.attach')" @change="addShots" />
+      </div>
+      <p class="muted note">{{ t('report.attachHint', { n: MAX_SCREENSHOTS }) }} {{ t('report.note') }}</p>
 
       <div class="buttons">
         <button class="ghost" @click="close">{{ t('common.cancel') }}</button>
@@ -207,6 +250,31 @@ textarea {
 }
 .warn {
   color: var(--warn);
+}
+.shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.shot {
+  position: relative;
+}
+.shot img {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+.shot .remove {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  padding: 0 6px;
+  font-size: 0.75rem;
+  background: rgba(10, 12, 22, 0.95);
 }
 .note {
   font-size: 0.78rem;

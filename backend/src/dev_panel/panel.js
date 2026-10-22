@@ -1537,6 +1537,7 @@ function renderTickets() {
         el('span', { textContent: t.created_at + ' UTC' }),
       ),
       el('div', { className: 'text', textContent: t.text }),
+      t.images?.length ? el('div', { className: 'ticket-shots' }, ...t.images.map(ticketImage)) : null,
       ctx.length ? el('div', { className: 'ctx', textContent: ctx.join(' · ') }) : null,
       t.user_agent ? el('div', { className: 'ctx', textContent: t.user_agent, title: 'Browser' }) : null,
       el('div', { className: 'edit' }, status, note, reply, save),
@@ -1545,6 +1546,20 @@ function renderTickets() {
   document.getElementById('ticketList').replaceChildren(
     el('div', { className: 'group' }, ...(rows.length ? rows : [el('div', { className: 'empty', textContent: 'keine Tickets' })])),
   )
+}
+
+/** Screenshot einer Meldung: mit Anmeldung laden (ein <img src> schickt den X-Admin-Kopf nicht), Klick öffnet groß */
+function ticketImage(name) {
+  const img = el('img', { alt: 'Screenshot', title: 'Screenshot – klicken zum Vergrößern' })
+  fetch(location.origin + '/dev/api/tickets/images/' + encodeURIComponent(name), { headers: { 'X-Admin': '1' } })
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+    .then((b) => {
+      const url = URL.createObjectURL(b)
+      img.src = url
+      img.addEventListener('click', () => window.open(url, '_blank'))
+    })
+    .catch(() => (img.alt = 'Screenshot nicht ladbar'))
+  return img
 }
 
 async function loadTickets() {

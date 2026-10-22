@@ -205,6 +205,9 @@ pub enum ClientMsg {
         reported_player: Option<String>,
         #[serde(default)]
         context: TicketContext,
+        /// Screenshots als Base64 (höchstens 3, vom Client verkleinert)
+        #[serde(default)]
+        images: Vec<String>,
     },
 }
 

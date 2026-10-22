@@ -518,6 +518,11 @@ const en: Messages = {
     deleteConfirm: 'Request deletion of your account and data? An admin will take care of it.',
   },
   report: {
+    attach: 'Attach screenshot',
+    attachHint: 'Up to {n} images, they get scaled down.',
+    removeImage: 'Remove image',
+    imageUnreadable: "Couldn't read that image",
+    imagesAttached: '{n} screenshot(s) attached',
     open: 'Report a problem',
     title: 'Report a problem',
     category: 'Type',
@@ -542,6 +547,9 @@ const en: Messages = {
     reply: 'Reply:',
   },
   server: {
+    report_images_off: 'Screenshots are off on this server',
+    report_images_many: 'At most {max} screenshots',
+    report_image_invalid: 'Images only (PNG, JPG, WebP) up to 1.5 MB',
     nick_locked: 'Your display name was set by an admin',
     nick_cooldown: 'Display name can be changed again from {until} (UTC)',
     nick_busy: 'Not possible during a game, draft or tournament',

@@ -104,7 +104,10 @@ pub fn player_data(hub: &crate::hub::Hub, id: i64) -> Value {
         .by_user(id, 100_000)
         .unwrap_or_default()
         .into_iter()
-        .map(|t| json!({ "nr": t.id, "zeit": t.created_at, "art": t.category, "text": t.text, "status": t.status, "antwort": t.reply }))
+        .map(|t| {
+            json!({ "nr": t.id, "zeit": t.created_at, "art": t.category, "text": t.text, "status": t.status, "antwort": t.reply,
+                    "screenshots": t.images })
+        })
         .collect();
     json!({
         "erstellt": chrono_now(),

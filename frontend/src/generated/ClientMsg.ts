@@ -16,4 +16,8 @@ deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "de
 /**
  * Bei „Spieler melden“: Name des Spielers
  */
-reported_player: string | null, context: TicketContext, };
+reported_player: string | null, context: TicketContext, 
+/**
+ * Screenshots als Base64 (höchstens 3, vom Client verkleinert)
+ */
+images: Array<string>, };

@@ -198,6 +198,13 @@ test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request
   await dialog.getByPlaceholder('Name des Spielers').fill('Testspieler1')
   const text = `E2E: Verdacht auf Zweitaccount ${Date.now()}`
   await dialog.getByRole('textbox', { name: /Beschreibung/ }).fill(text)
+  // Screenshot anhängen: Vorschau, wieder entfernen geht
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'bild.png', mimeType: 'image/png', buffer: noisePng(300, 200) })
+  await expect(dialog.locator('.shot img')).toHaveCount(1)
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'bild2.png', mimeType: 'image/png', buffer: noisePng(200, 300) })
+  await expect(dialog.locator('.shot img')).toHaveCount(2)
+  await dialog.getByRole('button', { name: 'Bild entfernen' }).last().click()
+  await expect(dialog.locator('.shot img')).toHaveCount(1)
   await dialog.getByRole('button', { name: 'Senden' }).click()
   await expect(page.getByText(/Danke! Meldung #\d+ ist angekommen/)).toBeVisible()
   await expect(dialog).toBeHidden()
@@ -220,6 +227,9 @@ test('Problem melden → Ticket im Dev-Panel bearbeiten', async ({ page, request
   const ticket = page.locator('.ticket', { hasText: text })
   await expect(ticket).toBeVisible()
   await expect(ticket).toContainText('gemeldeter Spieler: Testspieler1')
+  // Screenshot geladen (mit Anmeldung, als Vorschau)
+  await expect(ticket.locator('.ticket-shots img')).toHaveCount(1)
+  await expect.poll(() => ticket.locator('.ticket-shots img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
   await expect(ticket).toContainText('Testspieler2')
   await ticket.locator('select').selectOption('closed')
   await ticket.getByPlaceholder('Interne Notiz').fill('geprüft, kein Zweitaccount')

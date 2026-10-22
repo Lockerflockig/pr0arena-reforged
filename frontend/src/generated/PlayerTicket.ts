@@ -13,4 +13,8 @@ created_at: string, category: TicketCategory, text: string, status: TicketStatus
 /**
  * Antwort bzw. Grund fürs Schließen; leer = keine
  */
-reply: string, updated_at?: string, };
+reply: string, updated_at?: string, 
+/**
+ * Anzahl angehängter Screenshots
+ */
+images: number, };

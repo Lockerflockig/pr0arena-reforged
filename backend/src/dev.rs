@@ -99,6 +99,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/boosters/odds", put(boosters_odds))
         .route("/dev/api/boosters/players/:user_id/grant", post(boosters_grant))
         .route("/dev/api/tickets/:id", put(ticket_update))
+        .route("/dev/api/tickets/images/:file", get(ticket_image))
 }
 
 /// Alle Blätter, die sich zwischen `old` und `new` unterscheiden: (Pfad, alt, neu)
@@ -1487,6 +1488,23 @@ fn player_rows(hub: &crate::hub::Hub, with_flags: bool, with_coins: bool) -> Vec
 struct ReportQuery {
     /// open | in_progress | closed; fehlt → alle
     status: Option<crate::tickets::TicketStatus>,
+}
+
+/// Screenshot einer Meldung (nur mit Recht „Tickets“)
+async fn ticket_image(State(app): State<Arc<App>>, headers: HeaderMap, Path(file): Path<String>) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("tickets")) {
+        return r;
+    }
+    let Some(path) = app.hub.tickets.image_path(&file) else { return error(StatusCode::NOT_FOUND, "Gibt es nicht") };
+    let mime = match file.rsplit('.').next() {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    };
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, no-store")], bytes).into_response(),
+        Err(_) => error(StatusCode::NOT_FOUND, "Gibt es nicht"),
+    }
 }
 
 async fn tickets_list(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<ReportQuery>) -> Response {
