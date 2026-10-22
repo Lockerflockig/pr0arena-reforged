@@ -7,6 +7,7 @@ import { useDraftStore } from '../stores/draft'
 import { askConfirm } from '../utils/confirm'
 import { playSfx } from '../utils/audio'
 import GameCard from '../components/GameCard.vue'
+import CardPreview from '../components/CardPreview.vue'
 import { t } from '../i18n'
 
 const draft = useDraftStore()
@@ -96,6 +97,8 @@ const share = computed(() => (d.value.total_ms ? remaining.value / d.value.total
         </div>
       </template>
     </section>
+    <!-- Handy: Karte gedrückt halten → groß (wie im Spiel) -->
+    <CardPreview />
   </div>
 </template>
 

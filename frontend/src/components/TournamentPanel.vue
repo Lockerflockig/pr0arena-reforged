@@ -152,14 +152,17 @@ function watch(gameId: string) {
 }
 .head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
 }
 .head-actions {
   display: flex;
   gap: 4px;
 }
 .tournament {
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;

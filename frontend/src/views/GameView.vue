@@ -368,7 +368,7 @@ const endClass = computed(() => {
 </script>
 
 <template>
-  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting || !!game.battleAnim }]">
+  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting || !!game.battleAnim, chaos: isChaos }]">
     <!-- Kopf -->
     <header class="top">
       <PlayerBar
@@ -822,15 +822,19 @@ const endClass = computed(() => {
 
 /* ---------- Handy (Hochformat) ----------
    Alles soll ohne Scrollen auf den Bildschirm passen: Kartenbreite aus Bildschirmbreite (3 Handkarten)
-   und -höhe (Gegnerhand + Tisch + eigene Hand ≈ 4,2 Kartenbreiten plus ~300px für Leisten und Knöpfe). */
+   und -höhe (Gegnerhand + Tisch + eigene Hand ≈ 4,2 Kartenbreiten plus ~340px für Leisten, Knöpfe und
+   Beschriftung; mit Fähigkeiten-Leiste (Chaos/Adventure) noch eine Zeile mehr). */
 @media (max-width: 760px) {
   .board {
-    --card-base: clamp(70px, min(calc((100vw - 40px) / 3), calc((100svh - 300px) / 4.2)), 160px);
+    --card-base: clamp(70px, min(calc((100vw - 40px) / 3), calc((100svh - 340px) / 4.2)), 160px);
     --card-back-w: calc(var(--card-base) * 0.4);
     min-height: 100svh;
     padding: 8px;
     gap: 8px;
     overflow-x: hidden;
+  }
+  .board.chaos {
+    --card-base: clamp(70px, min(calc((100vw - 40px) / 3), calc((100svh - 400px) / 4.2)), 160px);
   }
   .top {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -895,11 +899,12 @@ const endClass = computed(() => {
   width: 22px;
   height: 22px;
 }
-/* öffnet nach oben, über der eigenen Hand */
+/* öffnet nach oben, über der eigenen Hand – rechtsbündig (der Knopf sitzt rechts, am Handy am Rand) */
 .emote-picker {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 0;
+  right: 0;
+  max-width: calc(100vw - 16px);
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(4, 72px);
@@ -911,7 +916,7 @@ const endClass = computed(() => {
 }
 .emote-picker p {
   grid-column: 1 / -1;
-  width: 260px;
+  width: min(260px, calc(100vw - 40px));
   margin: 0;
 }
 .emote-picker button {

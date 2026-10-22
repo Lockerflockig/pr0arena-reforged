@@ -67,6 +67,17 @@ onMounted(() => {
 let openTimer: ReturnType<typeof setTimeout> | undefined
 onUnmounted(() => clearTimeout(openTimer))
 
+/** „Im Deck“ aus dem Blick (beim Scrollen durch die Sammlung) → unten eine Leiste mit dem Deck */
+const inDeckEl = ref<HTMLElement | null>(null)
+const inDeckVisible = ref(true)
+let inDeckObserver: IntersectionObserver | null = null
+onMounted(() => {
+  if (typeof IntersectionObserver !== 'function' || !inDeckEl.value) return
+  inDeckObserver = new IntersectionObserver(([e]) => (inDeckVisible.value = !!e?.isIntersecting))
+  inDeckObserver.observe(inDeckEl.value)
+})
+onUnmounted(() => inDeckObserver?.disconnect())
+
 const ruleText = computed(() => deckRuleText(session.deckRules))
 
 /** Sammlung gruppiert nach Basiskarte – jede Basiskarte darf nur einmal ins Deck */
@@ -256,7 +267,7 @@ useBackButton(
           </template>
         </section>
 
-        <section>
+        <section ref="inDeckEl">
           <h2>{{ t('editor.inDeck') }}</h2>
           <p v-if="deck.cards.length === 0" class="hint">{{ t('editor.emptyHint') }}</p>
           <div class="strip">
@@ -315,9 +326,10 @@ useBackButton(
                   <StatOverlay v-if="loaded.has(shown(g).image_url)" :card="shown(g)" />
                   <span class="badge" v-if="g.chosen">✓</span>
                 </button>
-                <div class="label">{{ g.name }}</div>
+                <div class="tile-name">{{ g.name }}</div>
+                <!-- Touch: Edition wählt man in der großen Ansicht (Tippen auf die Karte) -->
                 <select
-                  v-if="g.variants.length > 1"
+                  v-if="g.variants.length > 1 && !touch"
                   :value="shown(g).id"
                   :aria-label="t('editor.variant')"
                   @change="chooseVariant(g, Number(($event.target as HTMLSelectElement).value))"
@@ -329,6 +341,27 @@ useBackButton(
           </div>
         </section>
       </main>
+    </div>
+
+    <!-- Deck beim Scrollen durch die Sammlung: Anzahl, Karten (Klick nimmt raus), Speichern -->
+    <div v-if="!inDeckVisible" class="deck-dock panel" role="region" :aria-label="t('editor.inDeck')">
+      <span class="hint" :class="{ warn: deck.sizeProblem && deck.cardIds.length > 0 }">
+        {{ tp('editor.cardCount', deck.cardIds.length) }}<template v-if="ruleText"> · {{ ruleText }}</template>
+      </span>
+      <div class="dock-strip">
+        <button
+          v-for="c in deck.cards"
+          :key="c.id"
+          class="dock-mini"
+          :class="{ off: deck.isDisabled(c) }"
+          :title="t('editor.remove', { card: c.name })"
+          :aria-label="t('editor.remove', { card: c.name })"
+          @click="deck.remove(c.id)"
+        >
+          <img :src="c.image_url" alt="" />
+        </button>
+      </div>
+      <button class="primary" :disabled="!deck.dirty || !!deck.problem || deck.busy" @click="save">{{ t('common.save') }}</button>
     </div>
 
     <!-- Touch: Karte groß, darunter Edition und Ins Deck / Aus dem Deck -->
@@ -419,7 +452,8 @@ useBackButton(
 .editor {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  /* unten Platz für die Deck-Leiste */
+  padding: 24px 16px 96px;
 }
 header {
   display: flex;
@@ -643,9 +677,64 @@ input {
   place-items: center;
   font-weight: bold;
 }
-.label {
+/* Kartenname: lange Namen ohne Leerzeichen umbrechen statt in die Nachbarkarte zu laufen */
+.tile-name {
   font-size: 0.8rem;
   text-align: center;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.tile {
+  min-width: 0;
+}
+.deck-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 0;
+  background: rgba(10, 12, 22, 0.96);
+}
+.dock-strip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.dock-mini {
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+.dock-mini img {
+  width: 32px;
+  height: 48px;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--radius-sm);
+}
+.dock-mini.off {
+  opacity: 0.4;
+}
+@media (max-width: 760px) {
+  .deck-dock {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 8px;
+  }
+  .deck-dock > .hint {
+    flex: 1;
+  }
+  .dock-strip {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 select {
   font: inherit;

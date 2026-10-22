@@ -54,24 +54,21 @@ const layers = computed(() => Math.min(3, props.count))
   font-size: 0.75rem;
   color: var(--muted);
 }
-/* Handy: die Hand füllt die Breite – Stapel klein außerhalb der Reihe (eigener darüber rechts, Gegner darunter links) */
+/* Handy: die Hand füllt die Breite – Stapel klein außerhalb der Reihe: der eigene unter der Hand links neben der
+   Spielerleiste (darüber liegen Knöpfe und Fähigkeiten), der des Gegners unter seiner Hand links */
 @media (max-width: 760px) {
   .deck-pile {
     position: absolute;
     z-index: 2;
-    right: 4px;
-    bottom: 100%;
-    margin: 0;
-    flex-direction: row;
-    gap: 6px;
+    left: 4px;
+    top: 100%;
+    margin: 6px 0 0;
+    gap: 2px;
     --card-back-w: 22px;
   }
   .deck-pile.mirrored {
-    right: auto;
-    left: 4px;
-    bottom: auto;
-    top: 100%;
-    margin-top: 6px;
+    flex-direction: row;
+    gap: 6px;
   }
 }
 </style>

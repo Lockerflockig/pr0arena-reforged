@@ -292,6 +292,31 @@ const deckTitle = computed(() => {
 }
 
 @media (max-width: 760px) {
+  /* „Deck · n“ zeigt am Handy schon der Stapel neben der Hand – an seine Stelle rücken die Energie-Punkte,
+     damit der Name die ganze Breite bekommt */
+  .meta {
+    display: none;
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    column-gap: 8px;
+    row-gap: 2px;
+  }
+  .avatar,
+  .turn,
+  .mute,
+  .score {
+    grid-row: 1 / span 2;
+  }
+  .who {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .energy {
+    grid-column: 2;
+    grid-row: 2;
+  }
   .bar {
     min-width: 0;
     gap: 8px;

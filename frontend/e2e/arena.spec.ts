@@ -94,8 +94,10 @@ test('Deck anlegen und gegen die KI bis zum Ende spielen', async ({ page }, info
   const tiles = page.locator('.tile button.pick:not([disabled])')
   await expect(tiles.first()).toBeVisible({ timeout: 20_000 })
   for (let i = 0; i < 8; i++) await tiles.nth(i).click()
-  await expect(page.getByText('8 Karten')).toBeVisible()
-  await page.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.locator('section.head').getByText('8 Karten')).toBeVisible()
+  // beim Scrollen durch die Sammlung: Deck-Leiste unten mit denselben Karten
+  await expect(page.getByRole('region', { name: 'Im Deck' }).locator('.dock-mini')).toHaveCount(8)
+  await page.locator('section.head').getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByText('Deck gespeichert')).toBeVisible()
   await page.getByRole('button', { name: '← Lobby' }).click()
 
@@ -381,6 +383,26 @@ test('Shop: Dunkle Materie buchen, Rückseite kaufen und fürs Deck wählen, Hin
   await request.put('http://localhost:18080/dev/api/boosters/odds', { headers: admin, data: { weights: { ...boosters.odds.weights, common: 600 } } })
 })
 
+test('Handy: Draft – Karte gedrückt halten zeigt sie groß', async ({ page }, info) => {
+  test.skip(info.project.name !== 'handy', 'nur in Handy-Größe')
+  await login(page, 1001)
+  await page.getByRole('button', { name: 'Draft', exact: true }).click()
+  await page.getByRole('button', { name: 'KI', exact: true }).click()
+  await page.getByRole('button', { name: 'Draft spielen' }).click()
+  const card = page.locator('.pick .card').first()
+  await card.waitFor({ timeout: 20_000 })
+  const box = (await card.boundingBox())!
+  // echter Finger (Chrome DevTools): gedrückt halten → Vorschau, loslassen → weg
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
+  await expect(page.locator('.card-preview')).toBeVisible()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.locator('.card-preview')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Draft verlassen' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Draft verlassen' }).click()
+  await expect(page.getByRole('button', { name: 'Draft spielen' })).toBeVisible()
+})
+
 test('Handy: Zurück-Taste schließt Dialoge und führt aus dem Deck-Editor zur Lobby', async ({ page }, info) => {
   test.skip(info.project.name !== 'handy', 'nur in Handy-Größe')
   await login(page, 1001)
@@ -616,7 +638,7 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   await page.getByPlaceholder('Name des Decks').fill('Mein Deck')
   const tiles = page.locator('.tile button.pick:not([disabled])')
   for (let i = 0; i < 8; i++) await tiles.nth(i).click()
-  await page.getByRole('button', { name: 'Speichern' }).click()
+  await page.locator('section.head').getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByText('Deck gespeichert')).toBeVisible()
   await page.getByRole('button', { name: '← Lobby' }).click()
   await playAgainstAi(page)

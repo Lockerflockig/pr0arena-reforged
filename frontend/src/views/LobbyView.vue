@@ -450,7 +450,8 @@ nav {
 }
 main {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  /* minmax(0, …): breite Inhalte (Turnierbaum) scrollen in ihrer Karte, statt die Lobby breiter als den Bildschirm zu machen */
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 18px;
   align-items: start;
 }
@@ -608,7 +609,7 @@ td {
 }
 @media (max-width: 820px) {
   main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   aside,
   .tournament-panel {
