@@ -3,6 +3,7 @@
 //! lernt der Server aus geladenen Sammlungen und Decks (pr0data hat keine Liste aller Karten).
 //!
 //! Gespeichert in `DATA_DIR/card_overrides.json` und `DATA_DIR/card_catalog.json`.
+//! Einzeln ausgeschaltete Karten (wie ein ausgeschaltetes Set, nur für eine Karte) in `DATA_DIR/cards_off.json`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -31,6 +32,8 @@ pub struct CardBalance {
     dir: Option<PathBuf>,
     catalog: RwLock<BTreeMap<i64, CardInfo>>,
     overrides: RwLock<Overrides>,
+    /// ausgeschaltete Karten (Basis-IDs, gilt für alle Versionen)
+    disabled: RwLock<std::collections::BTreeSet<i64>>,
 }
 
 fn load<T: for<'de> Deserialize<'de> + Default>(path: Option<PathBuf>) -> T {
@@ -72,7 +75,25 @@ impl CardBalance {
     pub fn open(dir: Option<PathBuf>) -> Self {
         let catalog = load(dir.as_ref().map(|d| d.join("card_catalog.json")));
         let overrides = load(dir.as_ref().map(|d| d.join("card_overrides.json")));
-        Self { dir, catalog: RwLock::new(catalog), overrides: RwLock::new(overrides) }
+        let disabled = load(dir.as_ref().map(|d| d.join("cards_off.json")));
+        Self { dir, catalog: RwLock::new(catalog), overrides: RwLock::new(overrides), disabled: RwLock::new(disabled) }
+    }
+
+    /// Ausgeschaltete Karten (Basis-IDs)
+    pub fn disabled(&self) -> std::collections::BTreeSet<i64> {
+        self.disabled.read().expect("cards lock").clone()
+    }
+
+    /// Karte ein- oder ausschalten (alle Versionen). Gibt die Zeile fürs Protokoll zurück; `None` = unverändert.
+    pub fn set_enabled(&self, id: i64, on: bool) -> Result<Option<String>, String> {
+        let name = self.catalog.read().expect("cards lock").get(&id).map(|c| c.name.clone()).ok_or("Karte unbekannt")?;
+        let mut disabled = self.disabled.write().expect("cards lock");
+        let changed = if on { disabled.remove(&id) } else { disabled.insert(id) };
+        if !changed {
+            return Ok(None);
+        }
+        self.save("cards_off.json", &*disabled);
+        Ok(Some(format!("Karte {name} {}", if on { "eingeschaltet" } else { "ausgeschaltet" })))
     }
 
     fn save(&self, file: &str, value: &impl Serialize) {
@@ -193,6 +214,7 @@ impl CardBalance {
     pub fn view(&self) -> Value {
         let catalog = self.catalog.read().expect("cards lock");
         let overrides = self.overrides.read().expect("cards lock");
+        let disabled = self.disabled.read().expect("cards lock");
         let list: Vec<Value> = catalog
             .iter()
             .map(|(id, c)| {
@@ -200,6 +222,7 @@ impl CardBalance {
                     "id": id, "name": c.name, "image": c.image_url, "set": c.set,
                     "base": c.base.iter().map(|(n, v)| json!({ "name": n, "value": v })).collect::<Vec<_>>(),
                     "override": overrides.get(id).cloned().unwrap_or_default(),
+                    "enabled": !disabled.contains(id),
                 })
             })
             .collect();
@@ -295,6 +318,25 @@ mod tests {
             stats: vec![Stat { name: "REP".into(), value }, Stat { name: "AGG".into(), value }],
             set: Some("classic".into()),
         }
+    }
+
+    #[test]
+    fn single_cards_can_be_switched_off_and_it_persists() {
+        let dir = std::env::temp_dir().join(format!("pr0arena-cards-off-{}-{}", std::process::id(), rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let b = CardBalance::open(Some(dir.clone()));
+        assert!(b.set_enabled(1, false).is_err(), "unbekannte Karte");
+        b.apply_templates(&mut [template(1, 80), template(2, 70)]);
+        assert_eq!(b.set_enabled(1, false).unwrap().as_deref(), Some("Karte K1 ausgeschaltet"));
+        assert_eq!(b.set_enabled(1, false).unwrap(), None, "schon aus");
+        let reopened = CardBalance::open(Some(dir.clone()));
+        assert_eq!(reopened.disabled().into_iter().collect::<Vec<_>>(), [1], "überlebt Neustart");
+        let view = reopened.view();
+        let enabled = |id: i64| view["cards"].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap()["enabled"].clone();
+        assert_eq!((enabled(1), enabled(2)), (json!(false), json!(true)));
+        assert_eq!(reopened.set_enabled(1, true).unwrap().as_deref(), Some("Karte K1 eingeschaltet"));
+        assert!(reopened.disabled().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

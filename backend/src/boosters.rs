@@ -9,7 +9,7 @@
 //! Aufwerten: mehrere Kopien einer Version ergeben eine der nächsten Version derselben Karte (Kosten je Schritt im
 //! Dev-Panel). „Alle aufwerten“ behält von jeder Version eine Kopie.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -588,14 +588,15 @@ impl BoosterStore {
         Ok(db.query_row("SELECT count FROM inventory WHERE user_id = ?1 AND pack_id = ?2", params![user_id, pack_id], |r| r.get(0))?)
     }
 
-    /// `count` Packs öffnen. `pool`: alle Karten aus dem Karten-Repo (Sets filtert das Pack, `disabled_sets` sind aus).
+    /// `count` Packs öffnen. `pool`: alle Karten aus dem Karten-Repo (Sets filtert das Pack); `allowed`: Karte darf
+    /// vorkommen (Set an, Karte nicht einzeln ausgeschaltet).
     pub fn open_packs<R: Rng>(
         &self,
         user_id: i64,
         pack_id: &str,
         count: u32,
         pool: &[OwnedCard],
-        disabled_sets: &BTreeSet<String>,
+        allowed: impl Fn(&OwnedCard) -> bool,
         rng: &mut R,
     ) -> Result<Vec<Vec<PulledCard>>, BoosterError> {
         let mut db = self.lock();
@@ -612,7 +613,7 @@ impl BoosterStore {
             .iter()
             .filter(|c| {
                 let set = c.set.as_deref().unwrap_or("");
-                (def.sets.is_empty() || def.sets.iter().any(|s| s == set)) && !disabled_sets.contains(set)
+                (def.sets.is_empty() || def.sets.iter().any(|s| s == set)) && allowed(c)
             })
             .cloned()
             .collect();
@@ -818,6 +819,7 @@ mod tests {
     use super::*;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
+    use std::collections::BTreeSet;
 
     /// Karte `base` in den Versionen `versions` (Plätze in `VERSIONS`), Set `set`
     fn cards(base: i64, set: &str, versions: &[&str]) -> Vec<OwnedCard> {
@@ -889,9 +891,9 @@ mod tests {
     fn open_uses_inventory_counts_pulls_and_respects_sets() {
         let s = BoosterStore::open(None).unwrap();
         let mut rng = StdRng::seed_from_u64(3);
-        assert!(matches!(s.open_packs(1, "u1l", 1, &pool(), &BTreeSet::new(), &mut rng), Err(BoosterError::NotEnough)));
+        assert!(matches!(s.open_packs(1, "u1l", 1, &pool(), |_| true, &mut rng), Err(BoosterError::NotEnough)));
         assert_eq!(s.add(1, "u1l", 3).unwrap(), 3);
-        let packs = s.open_packs(1, "u1l", 2, &pool(), &BTreeSet::new(), &mut rng).unwrap();
+        let packs = s.open_packs(1, "u1l", 2, &pool(), |_| true, &mut rng).unwrap();
         assert_eq!(packs.len(), 2);
         assert!(packs.iter().flatten().all(|p| p.card.set.as_deref() == Some("u1l")), "nur Karten aus dem Set");
         assert_eq!(s.inventory(1)["u1l"], 1);
@@ -902,7 +904,15 @@ mod tests {
         assert_eq!(firsts, s.pulls(1).len());
         // ausgeschaltetes Set: keine Karten mehr
         let off: BTreeSet<String> = ["u1l".to_string()].into();
-        assert!(matches!(s.open_packs(1, "u1l", 1, &pool(), &off, &mut rng), Err(BoosterError::NoCards)));
+        assert!(matches!(
+            s.open_packs(1, "u1l", 1, &pool(), |c| !off.contains(c.set.as_deref().unwrap_or("")), &mut rng),
+            Err(BoosterError::NoCards)
+        ));
+        // alle u1l-Karten bis auf eine einzeln aus → nur noch diese kommt vor
+        let u1l: BTreeSet<i64> = (6..=10).filter(|b| *b != 7).collect();
+        s.add(1, "u1l", 1).unwrap();
+        let packs = s.open_packs(1, "u1l", 1, &pool(), |c| !u1l.contains(&c.base_card_id), &mut rng).unwrap();
+        assert!(packs[0].iter().all(|c| c.card.base_card_id == 7), "nur die eingeschaltete Karte");
         assert_eq!(s.inventory(1)["u1l"], 1, "nichts verbraucht");
     }
 
@@ -910,7 +920,7 @@ mod tests {
     fn pulled_cards_get_their_own_ids() {
         let s = BoosterStore::open(None).unwrap();
         s.add(5, "classic", 1).unwrap();
-        s.open_packs(5, "classic", 1, &pool(), &BTreeSet::new(), &mut StdRng::seed_from_u64(9)).unwrap();
+        s.open_packs(5, "classic", 1, &pool(), |_| true, &mut StdRng::seed_from_u64(9)).unwrap();
         let coll = s.collection(5, &pool());
         assert!(!coll.is_empty());
         assert!(coll.iter().all(|c| c.id > PULL_ID_OFFSET));

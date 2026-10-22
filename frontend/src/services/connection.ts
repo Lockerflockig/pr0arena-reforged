@@ -315,7 +315,7 @@ function handle(msg: ServerMsg) {
       lobby.leaderboardSince = msg.since
       break
     case 'collection':
-      useDeckStore().setCollection(msg.cards, msg.disabled_sets)
+      useDeckStore().setCollection(msg.cards, msg.disabled_sets, msg.disabled_cards)
       break
     case 'prefs':
       session.prefs = msg.prefs

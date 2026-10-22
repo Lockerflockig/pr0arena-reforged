@@ -1552,3 +1552,29 @@ async fn report_with_screenshots_is_stored_and_shown_in_the_dev_panel() {
     assert_eq!(bad.status(), 404);
     std::fs::remove_dir_all(dir).ok();
 }
+
+#[tokio::test]
+async fn admin_ends_a_game_with_a_reason_both_players_see_it() {
+    let mut cfg = config(Duration::from_secs(60));
+    cfg.dev_panel = true;
+    let (addr, _data) = start_with(cfg).await;
+    let (a, _) = Client::login(addr, 1, "Anna").await;
+    let (b, _) = Client::login(addr, 2, "Bert").await;
+    let (mut a, mut b, game_id) = start_pvp(a, b).await;
+    let id = game_id.as_str().unwrap().to_string();
+
+    let http = reqwest::Client::new();
+    let res = http
+        .post(format!("http://{addr}/dev/api/games/{id}/end"))
+        .bearer_auth("admin")
+        .header("X-Admin", "1")
+        .json(&json!({ "result": "abort", "reason": "  Multi-Account  " }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    for c in [&mut a, &mut b] {
+        let n = c.expect("notice").await;
+        assert_eq!((&n["code"], &n["params"]["reason"]), (&json!("game_ended_reason"), &json!("Multi-Account")));
+    }
+}

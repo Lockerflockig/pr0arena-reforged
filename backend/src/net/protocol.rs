@@ -421,6 +421,8 @@ pub enum ServerMsg {
         cards: Vec<OwnedCard>,
         /// Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
         disabled_sets: Vec<String>,
+        /// einzeln ausgeschaltete Karten (Basis-IDs) – können nicht ins Deck
+        disabled_cards: Vec<i64>,
     },
     /// Meldung angekommen (Antwort auf `report`), mit Nummer
     ReportReceived {

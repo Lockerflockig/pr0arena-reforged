@@ -54,6 +54,39 @@ function ask(text, okLabel, danger = false) {
   })
 }
 
+/** Wie `ask`, mit einem freien Textfeld; `null` = abgebrochen, sonst der (evtl. leere) Text */
+function askText(text, label, placeholder, okLabel) {
+  return new Promise((resolve) => {
+    const input = el('input', { placeholder, autocomplete: 'off', maxLength: 200 })
+    const ok = el('button', { className: 'danger-btn', textContent: okLabel })
+    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
+    const dlg = el('dialog', { className: 'ask' },
+      el('form', { method: 'dialog', className: 'pwform' },
+        el('p', { className: 'ask-text', textContent: text }),
+        el('label', {}, label, input),
+        el('div', { className: 'row-end' }, cancel, ok),
+      ),
+    )
+    const done = (v) => {
+      dlg.close()
+      dlg.remove()
+      resolve(v)
+    }
+    ok.addEventListener('click', (e) => {
+      e.preventDefault()
+      done(input.value.trim())
+    })
+    cancel.addEventListener('click', () => done(null))
+    dlg.addEventListener('cancel', (e) => {
+      e.preventDefault()
+      done(null)
+    })
+    document.body.append(dlg)
+    dlg.showModal()
+    input.focus()
+  })
+}
+
 /** Wie `ask`, aber erst nach Eintippen von `expected` bestätigbar (für Endgültiges) */
 function askTyped(text, expected, okLabel) {
   return new Promise((resolve) => {
@@ -983,9 +1016,10 @@ async function loadGames() {
   lastCounts.games = d.games.length
   document.getElementById('gamesInfo').textContent = d.games.length + ' laufend · Stand ' + new Date().toLocaleTimeString('de-DE')
   const end = (g, result, label) => async () => {
-    if (!(await ask('Spiel ' + g.game_id + ' beenden: ' + label + '?', 'Beenden', true))) return
+    const reason = await askText('Spiel ' + g.game_id + ' beenden: ' + label + '?', 'Grund (sehen die Spieler, optional)', 'z.B. Multi-Account', 'Beenden')
+    if (reason === null) return
     try {
-      await api('/games/' + encodeURIComponent(g.game_id) + '/end', { method: 'POST', body: JSON.stringify({ result }) })
+      await api('/games/' + encodeURIComponent(g.game_id) + '/end', { method: 'POST', body: JSON.stringify({ result, reason }) })
       notify('Spiel beendet')
       setTimeout(loadGames, 500)
     } catch (e) {
@@ -2674,8 +2708,11 @@ function renderCards() {
   const q = document.getElementById('cardSearch').value.trim().toLowerCase()
   const set = document.getElementById('cardSet').value
   const ownOnly = document.getElementById('cardOwnOnly').checked
+  const offOnly = document.getElementById('cardOffOnly').checked
   const list = cardsData.cards.filter(
-    (c) => (!q || c.name.toLowerCase().includes(q)) && (!set || c.set === set) && (!ownOnly || Object.keys(c.override).length),
+    (c) =>
+      (!q || c.name.toLowerCase().includes(q)) && (!set || c.set === set) && (!ownOnly || Object.keys(c.override).length) &&
+      (!offOnly || c.enabled === false),
   )
   const units = [...new Set(cardsData.cards.flatMap((c) => c.base.map((b) => b.name)))]
 
@@ -2706,8 +2743,21 @@ function renderCards() {
     const reset = button('pr0data', () => saveCard(c, Object.fromEntries(c.base.map((b) => [b.name, b.value]))), 'small')
     reset.title = 'eigene Werte entfernen'
     reset.disabled = !hasOwn
-    return el('tr', {},
+    // Karte ein-/ausschalten (alle Versionen)
+    const active = el('input', { type: 'checkbox', checked: c.enabled !== false, title: 'aktiv – aus: kann nicht ins Deck, KI/Draft/Booster lassen sie weg' })
+    active.addEventListener('change', async () => {
+      try {
+        cardsData = await api('/cards/' + c.id + '/enabled', { method: 'PUT', body: JSON.stringify({ enabled: active.checked }) })
+        renderCards()
+        notify(c.name + (active.checked ? ' eingeschaltet' : ' ausgeschaltet'))
+      } catch (e) {
+        active.checked = !active.checked
+        notify('Nicht gespeichert: ' + e.message, true)
+      }
+    })
+    return el('tr', { className: c.enabled === false ? 'card-off' : '' },
       el('td', {}, el('img', { src: c.image, alt: '', loading: 'lazy' })),
+      el('td', {}, active),
       el('td', { textContent: c.name }),
       el('td', { className: 'muted', textContent: setName(c.set) }),
       ...cells,
@@ -2715,12 +2765,13 @@ function renderCards() {
     )
   })
   const owned = cardsData.cards.filter((c) => Object.keys(c.override).length).length
+  const off = cardsData.cards.filter((c) => c.enabled === false).length
   document.getElementById('cardList').replaceChildren(
     el('div', { className: 'group' },
-      el('h2', {}, 'Karten', el('span', { className: 'muted', textContent: list.length + ' von ' + cardsData.cards.length + ' · ' + owned + ' mit eigenen Werten' })),
+      el('h2', {}, 'Karten', el('span', { className: 'muted', textContent: list.length + ' von ' + cardsData.cards.length + ' · ' + owned + ' mit eigenen Werten' + (off ? ' · ' + off + ' aus' : '') })),
       rows.length
         ? el('table', { className: 'cards' },
-            el('thead', {}, el('tr', {}, el('th'), el('th', { textContent: 'Name' }), el('th', { textContent: 'Set' }), ...units.map((u) => el('th', { textContent: u })), el('th'))),
+            el('thead', {}, el('tr', {}, el('th'), el('th', { textContent: 'aktiv' }), el('th', { textContent: 'Name' }), el('th', { textContent: 'Set' }), ...units.map((u) => el('th', { textContent: u })), el('th'))),
             el('tbody', {}, ...rows),
           )
         : el('div', { className: 'empty', textContent: cardsData.cards.length ? 'keine Treffer' : 'noch keine Karten bekannt – einmal den Deck-Editor öffnen' }),
@@ -2872,6 +2923,7 @@ async function loadCards() {
 document.getElementById('cardSearch').addEventListener('input', () => cardsData && renderCards())
 document.getElementById('cardSet').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardOwnOnly').addEventListener('change', () => cardsData && renderCards())
+document.getElementById('cardOffOnly').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardsReset').addEventListener('click', async () => {
   if (!(await ask('Alle eigenen Kartenwerte entfernen? Dann gelten wieder die von pr0data.', 'Zurücksetzen', true))) return
   try {

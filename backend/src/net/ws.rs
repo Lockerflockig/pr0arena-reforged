@@ -821,7 +821,8 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 hub.remember_collection(user.id, std::sync::Arc::new(cards.clone()));
                 hub.cards.apply_owned(&mut cards);
                 let disabled_sets = hub.settings.get().disabled_sets.iter().cloned().collect();
-                out.send(ServerMsg::Collection { cards, disabled_sets });
+                let disabled_cards = hub.cards.disabled().into_iter().collect();
+                out.send(ServerMsg::Collection { cards, disabled_sets, disabled_cards });
                 Ok(())
             }
             Err(e) => {

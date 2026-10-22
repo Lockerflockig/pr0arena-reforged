@@ -729,10 +729,11 @@ impl Hub {
             return Err(booster_error(BoosterError::Invalid(format!("1–{MAX_AT_ONCE} Packs auf einmal"))));
         }
         let repo = self.card_repo.get().ok_or_else(|| booster_error(BoosterError::NoCards))?;
-        let disabled = self.settings.get().disabled_sets.clone();
+        let (settings, off) = (self.settings.get(), self.cards.disabled());
+        let allowed = |c: &crate::data::OwnedCard| settings.set_enabled(c.set.as_deref()) && !off.contains(&c.base_card_id);
         let packs = self
             .boosters
-            .open_packs(user_id, pack_id, count, &repo.with_images(), &disabled, &mut rand::thread_rng())
+            .open_packs(user_id, pack_id, count, &repo.with_images(), allowed, &mut rand::thread_rng())
             .map_err(booster_error)?;
         self.collections.lock().expect("Mutex vergiftet").remove(&user_id);
         Ok(packs)
@@ -771,9 +772,10 @@ impl Hub {
         self.cards.apply_templates(&mut cards);
         let settings = self.settings.get();
         match seat {
-            Seat::Human { .. } | Seat::Drafted { .. } => crate::decks::check_playable(&cards, &settings)?,
+            Seat::Human { .. } | Seat::Drafted { .. } => crate::decks::check_playable(&cards, &settings, &self.cards.disabled())?,
             Seat::Bot { .. } => {
-                cards.retain(|c| settings.set_enabled(c.set.as_deref()));
+                let off = self.cards.disabled();
+                cards.retain(|c| settings.set_enabled(c.set.as_deref()) && !off.contains(&i64::from(c.base_card_id)));
                 if cards.is_empty() {
                     return Err(UserError::new(
                         "bot_deck_only_disabled_sets",
@@ -789,7 +791,7 @@ impl Hub {
     pub async fn check_deck(&self, user_id: i64, deck_id: i64) -> Result<(), UserError> {
         let (_, mut cards) = self.load_human(user_id, deck_id).await?;
         self.cards.apply_templates(&mut cards);
-        crate::decks::check_playable(&cards, &self.settings.get())
+        crate::decks::check_playable(&cards, &self.settings.get(), &self.cards.disabled())
     }
 
     async fn load_seat_raw(&self, seat: &Seat) -> Result<(Participant, Vec<CardTemplate>), UserError> {
@@ -1805,6 +1807,24 @@ impl Hub {
 
     pub fn end_game(&self, game_id: &str, outcome: Outcome) -> bool {
         self.lock().games.get(game_id).is_some_and(|g| g.tx.send(GameCmd::End(outcome)).is_ok())
+    }
+
+    /// Spiel per Admin beenden; mit Grund (z.B. „Multi-Account“) erfahren die Spieler ihn als Hinweis
+    pub fn end_game_by_admin(&self, game_id: &str, outcome: Outcome, reason: &str) -> bool {
+        let humans: Vec<i64> = match self.lock().games.get(game_id) {
+            Some(g) => g.humans.iter().map(|(id, _)| *id).collect(),
+            None => return false,
+        };
+        if !self.end_game(game_id, outcome) {
+            return false;
+        }
+        if !reason.is_empty() {
+            let notice = UserError::new("game_ended_reason", format!("Ein Admin hat das Spiel beendet: {reason}")).with("reason", reason);
+            for id in humans {
+                self.send_to(id, ServerMsg::Notice { notice: notice.clone() });
+            }
+        }
+        true
     }
 
     /// Laufende Spiele (wie in der Lobby)

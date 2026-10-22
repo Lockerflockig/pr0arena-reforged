@@ -134,6 +134,8 @@ pub fn rate(pool: &[PoolCard], s: RatingSettings, overrides: &BTreeMap<i64, u32>
 /// Aktiver Pool: alle Karten des Katalogs (Karten-Repo, sonst die gelernten Karten) mit eigenen Werten,
 /// ohne ausgeschaltete Sets und ohne Karten ganz ohne Werte
 pub fn pool(hub: &Hub) -> Vec<PoolCard> {
+    // ausgeschaltete Karten (Dev-Panel) kommen nicht ins Angebot
+    let off = hub.cards.disabled();
     let settings = hub.settings.get();
     let cards: Vec<PoolCard> = match hub.card_repo.get() {
         Some(repo) => {
@@ -155,7 +157,7 @@ pub fn pool(hub: &Hub) -> Vec<PoolCard> {
     };
     cards
         .into_iter()
-        .filter(|c| !c.stats.is_empty() && settings.set_enabled(c.set.as_deref()))
+        .filter(|c| !c.stats.is_empty() && settings.set_enabled(c.set.as_deref()) && !off.contains(&c.id))
         .map(|mut c| {
             hub.cards.apply_pairs(c.id, &mut c.stats);
             c

@@ -30,6 +30,8 @@ export const useDeckStore = defineStore('decks', () => {
   const collection = ref<OwnedCard[] | null>(null)
   /** Ausgeschaltete Kartensets (vom Server) */
   const disabledSets = ref<Set<string>>(new Set())
+  /** Einzeln ausgeschaltete Karten (Basis-IDs, vom Server) */
+  const disabledCards = ref<Set<number>>(new Set())
   /** `null` = neues Deck */
   const deckId = ref<number | null>(null)
   const name = ref('')
@@ -42,14 +44,17 @@ export const useDeckStore = defineStore('decks', () => {
   const byId = computed(() => new Map((collection.value ?? []).map((c) => [c.id, c])))
   const cards = computed(() => cardIds.value.map((id) => byId.value.get(id)).filter((c): c is OwnedCard => !!c))
 
-  const isDisabled = (c: OwnedCard) => !!c.set && disabledSets.value.has(c.set)
+  const isSetOff = (c: OwnedCard) => !!c.set && disabledSets.value.has(c.set)
+  /** Kann nicht ins Deck: Set aus oder die Karte einzeln ausgeschaltet */
+  const isDisabled = (c: OwnedCard) => isSetOff(c) || disabledCards.value.has(Number(c.base_card_id))
 
-  function setCollection(cards: OwnedCard[], disabled: string[]) {
+  function setCollection(cards: OwnedCard[], disabled: string[], cardsOff: number[] = []) {
     collection.value = cards
     disabledSets.value = new Set(disabled)
+    disabledCards.value = new Set(cardsOff.map(Number))
   }
 
-  /** Karten im Deck aus ausgeschalteten Sets */
+  /** Karten im Deck, die gerade aus sind (Set oder einzeln) */
   const disabledCount = computed(() => cards.value.filter(isDisabled).length)
 
   const session = useSessionStore()
@@ -120,6 +125,8 @@ export const useDeckStore = defineStore('decks', () => {
   return {
     collection,
     disabledSets,
+    disabledCards,
+    isSetOff,
     isDisabled,
     disabledCount,
     sizeProblem,

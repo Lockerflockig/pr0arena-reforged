@@ -583,8 +583,11 @@ test('Dev-Panel: Spieler in der Spielerliste, laufendes Spiel sehen und beenden'
   const game = page.locator('#gameList tbody tr', { hasText: '#1001' })
   await expect(game).toBeVisible()
   await game.getByRole('button', { name: 'Abbrechen' }).click()
+  // mit Grund: den sehen die Spieler
+  await page.getByRole('dialog').getByLabel(/Grund/).fill('Multi-Account')
   await page.getByRole('dialog').getByRole('button', { name: 'Beenden' }).click()
   await expect(page.locator('#gameList tbody tr', { hasText: '#1001' })).toHaveCount(0)
+  await expect(player.getByText('Ein Admin hat das Spiel beendet: Multi-Account')).toBeVisible({ timeout: 10_000 })
   await expect(player.getByRole('button', { name: 'Zur Lobby' })).toBeVisible({ timeout: 10_000 })
   await ctx.close()
 })
@@ -986,6 +989,48 @@ test('Karten-Repo: neues Bild als neue Karte und als Version einordnen, Zuordnun
   expect(removed.status()).toBe(200)
   await page.getByRole('button', { name: 'Karten neu laden' }).click()
   await expect(page.locator('#repoCount')).toHaveText('1 nicht eingeordnet')
+})
+
+test('Dev-Panel: einzelne Karte ausschalten – im Deck-Editor nicht mehr wählbar', async ({ browser, page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  await request.post('http://localhost:18080/dev/api/accounts', {
+    headers: admin,
+    data: { username: 'e2e-cards', password: 'e2e-passwort-123', rights: ['settings'] },
+  })
+  // Spieler öffnet einmal den Deck-Editor – dann kennt der Server die Karten
+  await login(page, 1002)
+  await page.getByRole('button', { name: 'Decks' }).click()
+  await page.locator('.tile').first().waitFor()
+  const cards = (await (await request.get('http://localhost:18080/dev/api/cards', { headers: admin })).json()).cards as { id: number; name: string }[]
+  const card = cards[0]!
+  const tile = page.locator('.tile', { has: page.locator('.tile-name', { hasText: new RegExp(`^${card.name}$`) }) })
+  await expect(tile.locator('button.pick')).toBeEnabled()
+
+  const dev = await browser.newPage()
+  try {
+    await dev.goto('http://localhost:18080/dev/login')
+    await dev.getByLabel('Name').fill('e2e-cards')
+    await dev.getByLabel('Passwort').fill('e2e-passwort-123')
+    await dev.getByRole('button', { name: 'Anmelden' }).click()
+    await dev.getByRole('button', { name: 'Karten', exact: true }).click()
+    await dev.locator('#cardSearch').fill(card.name)
+    const row = dev.locator('#cardList tbody tr', { hasText: card.name }).first()
+    await row.locator('td:nth-child(2) input[type=checkbox]').uncheck()
+    await expect(dev.locator('#msg')).toHaveText(card.name + ' ausgeschaltet')
+    await dev.locator('#cardOffOnly').check()
+    await expect(dev.locator('#cardList tbody tr')).toHaveCount(1)
+
+    // Deck-Editor neu geöffnet: Karte gesperrt
+    await page.getByRole('button', { name: '← Lobby' }).click()
+    await page.getByRole('button', { name: 'Decks' }).click()
+    await expect(tile.locator('button.pick')).toBeDisabled()
+    await expect(tile.locator('button.pick')).toHaveAttribute('title', 'Karte ist gerade ausgeschaltet')
+  } finally {
+    await request.put(`http://localhost:18080/dev/api/cards/${card.id}/enabled`, { headers: admin, data: { enabled: true } })
+    await dev.close()
+  }
 })
 
 /** PNG mit zufälligen Pixeln (lässt sich kaum komprimieren) */

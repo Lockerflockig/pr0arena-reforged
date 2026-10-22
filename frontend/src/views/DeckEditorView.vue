@@ -85,8 +85,10 @@ interface Group {
   baseId: number
   name: string
   set: string | null
-  /** Set ist ausgeschaltet → kann nicht ins Deck */
+  /** Set oder Karte ausgeschaltet → kann nicht ins Deck */
   off: boolean
+  /** nur diese Karte ist aus (nicht das ganze Set) */
+  cardOff: boolean
   variants: OwnedCard[]
   /** Variante, die im Deck ist (falls) */
   chosen: OwnedCard | null
@@ -110,6 +112,7 @@ const groups = computed<Group[]>(() => {
       name: variants[0]!.name,
       set: variants[0]!.set,
       off: deck.isDisabled(variants[0]!),
+      cardOff: !deck.isSetOff(variants[0]!) && deck.isDisabled(variants[0]!),
       variants,
       chosen: deck.cards.find((c) => c.base_card_id === baseId) ?? null,
     }))
@@ -126,7 +129,7 @@ const sections = computed(() => {
     const key = g.set ?? ''
     let s = out[out.length - 1]
     if (!s || s.key !== key) {
-      s = { key, title: setLabel(g.set), off: g.off, groups: [] }
+      s = { key, title: setLabel(g.set), off: !!g.set && deck.disabledSets.has(g.set), groups: [] }
       out.push(s)
     }
     s.groups.push(g)
@@ -319,7 +322,7 @@ useBackButton(
                   class="pick"
                   :aria-pressed="!!g.chosen"
                   :disabled="!touch && g.off && !g.chosen"
-                  :title="g.off ? t('editor.setDisabled') : undefined"
+                  :title="g.off ? t(g.cardOff ? 'editor.cardDisabled' : 'editor.setDisabled') : undefined"
                   @click="onTileClick(g)"
                 >
                   <img :src="shown(g).image_url" :alt="g.name" loading="lazy" @load="loaded.add(shown(g).image_url)" />
@@ -387,7 +390,7 @@ useBackButton(
             {{ variantLabel(v, i) }}
           </button>
         </div>
-        <p v-if="detail.off && !detail.chosen" class="hint warn">{{ t('editor.setDisabled') }}</p>
+        <p v-if="detail.off && !detail.chosen" class="hint warn">{{ t(detail.cardOff ? 'editor.cardDisabled' : 'editor.setDisabled') }}</p>
         <div class="detail-buttons">
           <button class="ghost" @click="detailId = null">{{ t('common.back') }}</button>
           <button

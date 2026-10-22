@@ -52,6 +52,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/cardrepo/assign", post(cardrepo_assign))
         .route("/dev/api/cardrepo/cards/:id/versions/:version", delete(cardrepo_remove_version))
         .route("/dev/api/cards/:id", put(card_set))
+        .route("/dev/api/cards/:id/enabled", put(card_enable))
         .route("/dev/api/draft/ratings", get(draft_ratings))
         .route("/dev/api/draft/ratings/:id", put(draft_rating_set))
         .route("/dev/api/export", get(export))
@@ -751,6 +752,29 @@ async fn card_set(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Pat
     }
 }
 
+#[derive(Deserialize)]
+struct CardEnabled {
+    enabled: bool,
+}
+
+/// Karte ein- oder ausschalten (alle Versionen): ausgeschaltet kann sie nicht ins Deck, Decks mit ihr spielen
+/// nicht, die KI, der Draft und Booster lassen sie weg
+async fn card_enable(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<i64>, Json(req): Json<CardEnabled>) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.cards.set_enabled(id, req.enabled) {
+        Ok(line) => {
+            if let Some(line) = line {
+                app.hub.changelog.record(&me.username, "cards", vec![line], json!({ "card": id, "enabled": req.enabled }));
+            }
+            Json(app.hub.cards.view()).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
 // ==================== Turniere ====================
 
 async fn tournaments_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
@@ -1155,17 +1179,28 @@ async fn games_list(State(app): State<Arc<App>>, headers: HeaderMap) -> Response
 #[derive(Deserialize)]
 struct GameEndReq {
     result: crate::engine::AdminResult,
+    /// Grund für die Spieler (z.B. „Multi-Account“); leer = keiner
+    #[serde(default)]
+    reason: String,
 }
+
+/// Höchstlänge des Grundes beim Beenden eines Spiels
+const END_REASON_CHARS: usize = 200;
 
 async fn game_end(State(app): State<Arc<App>>, headers: HeaderMap, Path(id): Path<String>, Json(req): Json<GameEndReq>) -> Response {
     let me = match guard(&app, &headers, Need::Right("games")) {
         Ok(p) => p,
         Err(r) => return r,
     };
-    if !app.hub.end_game(&id, req.result.outcome()) {
+    let reason: String = req.reason.trim().chars().take(END_REASON_CHARS).collect();
+    if !app.hub.end_game_by_admin(&id, req.result.outcome(), &reason) {
         return error(StatusCode::NOT_FOUND, "Dieses Spiel läuft nicht mehr");
     }
-    let line = format!("Spiel {id} beendet: {}", req.result.label());
+    let line = if reason.is_empty() {
+        format!("Spiel {id} beendet: {}", req.result.label())
+    } else {
+        format!("Spiel {id} beendet: {} – Grund: {reason}", req.result.label())
+    };
     app.hub.changelog.record(&me.username, "games", vec![line], json!({ "game_id": id }));
     Json(json!({ "ok": true })).into_response()
 }
