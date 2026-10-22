@@ -68,6 +68,14 @@ impl RateLimit {
         }
     }
 
+    /// Teure Anfrage: so lange noch warten, bis sie dran ist (die Drossel zählt ab ihrem Start)
+    fn expensive_wait(&mut self) -> Duration {
+        let now = Instant::now();
+        let start = self.last_expensive.map_or(now, |t| (t + self.cooldown).max(now));
+        self.last_expensive = Some(start);
+        start - now
+    }
+
     fn allow_expensive(&mut self) -> bool {
         let now = Instant::now();
         if self.last_expensive.is_some_and(|t| now.duration_since(t) < self.cooldown) {
@@ -78,7 +86,16 @@ impl RateLimit {
     }
 }
 
-/// Nachrichten, die pr0data-Aufrufe auslösen (gemeinsame Drossel).
+/// Darf größer als `MAX_MESSAGE_BYTES` sein: Profilbild, Meldung mit Screenshots (beide eigens gedrosselt)
+fn may_be_large(msg: &ClientMsg) -> bool {
+    match msg {
+        ClientMsg::SetAvatar { .. } => true,
+        ClientMsg::Report { images, .. } => !images.is_empty(),
+        _ => false,
+    }
+}
+
+/// Nachrichten, die pr0data-Aufrufe auslösen (gemeinsame Drossel – zu schnell hintereinander wird kurz gewartet).
 /// `QueueJoin` und `CheckDeck` haben je eine eigene – sonst blockiert z.B. das Speichern
 /// eines Decks das direkt folgende Anmelden zum Spiel („Bitte kurz warten“).
 fn is_expensive(msg: &ClientMsg) -> bool {
@@ -207,6 +224,8 @@ async fn choose_nick(
                             let hub = app.hub.clone();
                             match tokio::task::spawn_blocking(move || hub.set_nick(user_id, &nick)).await {
                                 Ok(Ok(nick)) => return Some(nick),
+                                // inzwischen anderswo gewählt (zweiter Tab) → mit dem weiter
+                                Ok(Err(e)) if e.code == "nick_set" => return app.hub.player_accounts.nick(user_id),
                                 Ok(Err(e)) => e,
                                 Err(_) => UserError::new("account_failed", "Das hat nicht geklappt – bitte erneut versuchen"),
                             }
@@ -372,6 +391,8 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
     let mut queue_limit = RateLimit::new(cfg.expensive_cooldown);
     // Profilbild: eigene Drossel (große Nachricht, Rechenzeit bei GIFs) – teilt sich nichts mit Decks/Historie
     let mut avatar_limit = RateLimit::new(AVATAR_COOLDOWN);
+    // Meldungen mit Screenshots (große Nachrichten): deutlich seltener als sonstige teure Anfragen
+    let mut report_limit = RateLimit::new(cfg.expensive_cooldown * 5);
 
     loop {
         tokio::select! {
@@ -388,7 +409,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
                         continue;
                     }
                     match serde_json::from_str::<ClientMsg>(&text) {
-                        Ok(msg) if text.len() > MAX_MESSAGE_BYTES && !matches!(msg, ClientMsg::SetAvatar { .. } | ClientMsg::Report { .. }) => {
+                        Ok(msg) if text.len() > MAX_MESSAGE_BYTES && !may_be_large(&msg) => {
                             outbox.send(ServerMsg::error(invalid_message()));
                         }
                         Ok(ClientMsg::CheckDeck { .. }) if !check_limit.allow_expensive() => {}
@@ -398,8 +419,16 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
                         Ok(ClientMsg::QueueJoin { .. }) if !queue_limit.allow_expensive() => {
                             outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
                         }
-                        Ok(msg) if is_expensive(&msg) && !limit.allow_expensive() => {
+                        Ok(ClientMsg::Report { ref images, .. }) if !images.is_empty() && !report_limit.allow_expensive() => {
                             outbox.send(ServerMsg::error(UserError::new("please_wait", "Bitte kurz warten")));
+                        }
+                        // z.B. Historie und gleich danach die Bestenliste: kurz warten statt ablehnen
+                        Ok(msg) if is_expensive(&msg) => {
+                            let wait = limit.expensive_wait();
+                            if !wait.is_zero() {
+                                tokio::time::sleep(wait).await;
+                            }
+                            dispatch(&app, &user, &outbox, msg).await
                         }
                         Ok(msg) => dispatch(&app, &user, &outbox, msg).await,
                         Err(e) => {
@@ -547,12 +576,18 @@ fn report(hub: &crate::hub::Hub, user: &UserInfo, out: &Outbox, r: ReportIn) -> 
 }
 
 /// Profil: Statistik aus den Ergebnissen (wie die Bestenliste, also seit deren Neustart), Serie aus den Zählern
-fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
-    let all = hub.results.leaderboard_results().unwrap_or_default();
-    let me = crate::leaderboard::compute(&all).into_iter().find(|e| e.user_id == user_id);
-    // Plätze wie in den angezeigten Ranglisten (ohne markierte Konten)
-    let ranks = crate::leaderboard::rankings(&hub.leaderboard(&all));
-    let place = |l: &[crate::leaderboard::LeaderboardEntry]| l.iter().position(|e| e.user_id == user_id).map(|i| i as u32 + 1);
+async fn profile(hub: &Arc<crate::hub::Hub>, user_id: i64) -> ServerMsg {
+    // eigene Zahlen per SQL; Plätze aus den zwischengespeicherten Ranglisten (wie angezeigt, ohne markierte Konten)
+    let (games, wins, wins_vs_human, wins_vs_ai) = hub.results.player_stats(user_id).unwrap_or_else(|e| {
+        tracing::warn!("Statistik von {user_id} nicht lesbar: {e}");
+        (0, 0, 0, 0)
+    });
+    let ranks = hub.leaderboard_cached().await.ok();
+    let place = |pvp: bool| {
+        let r = ranks.as_ref()?;
+        let list = if pvp { &r.pvp } else { &r.ai };
+        list.iter().position(|e| e.user_id == user_id).map(|i| i as u32 + 1)
+    };
     let own = crate::player_accounts::is_own(user_id);
     ServerMsg::Profile {
         own_account: own,
@@ -560,13 +595,13 @@ fn profile(hub: &crate::hub::Hub, user_id: i64) -> ServerMsg {
         login_name: own.then(|| hub.player_accounts.info(user_id).map(|(name, _, _)| name)).flatten(),
         nick_locked: own && hub.player_accounts.nick_lock(user_id).is_some(),
         nick_change_after: own.then(|| hub.player_accounts.nick_cooldown_until(user_id)).flatten(),
-        games: me.as_ref().map_or(0, |e| e.games),
-        wins: me.as_ref().map_or(0, |e| e.wins),
-        wins_vs_human: me.as_ref().map_or(0, |e| e.wins_vs_human),
-        wins_vs_ai: me.as_ref().map_or(0, |e| e.wins_vs_ai),
+        games,
+        wins,
+        wins_vs_human,
+        wins_vs_ai,
         best_streak: hub.cardbacks.stats(user_id).get("best_streak").copied().unwrap_or(0),
-        rank_pvp: place(&ranks.pvp),
-        rank_ai: place(&ranks.ai),
+        rank_pvp: place(true),
+        rank_ai: place(false),
         coins: hub.cardbacks.coins(user_id),
         avatar_locked: hub.prefs.avatar_lock(user_id).is_some(),
     }
@@ -731,9 +766,11 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::SetNick { nick } => {
             let (h, id) = (app.hub.clone(), user.id);
             match tokio::task::spawn_blocking(move || h.change_nick(id, &nick)).await {
-                Ok(r) => r.map(|_| {
-                    out.send(profile(hub, id));
-                }),
+                Ok(Ok(_)) => {
+                    out.send(profile(hub, id).await);
+                    Ok(())
+                }
+                Ok(Err(e)) => Err(e),
                 Err(_) => Err(UserError::new("account_failed", "Das hat nicht geklappt – bitte erneut versuchen")),
             }
         }
@@ -741,7 +778,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
             hub.cardbacks.set_emote_slots(user.id, &ids).map_err(cardback_error).map(|_| send_card_backs(hub, user, out))
         }
         ClientMsg::GetProfile => {
-            out.send(profile(hub, user.id));
+            out.send(profile(hub, user.id).await);
             Ok(())
         }
         ClientMsg::ChangePassword { old, new } => change_password(app, user, out, old, new).await,

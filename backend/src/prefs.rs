@@ -161,6 +161,15 @@ impl PrefsStore {
 
 impl PrefsStore {
     /// Verbinden/Trennen merken: Name aktuell halten, „zuletzt gesehen“ auf jetzt
+    /// Wird ein anderer Spieler gerade unter diesem Namen angezeigt? (Groß-/Kleinschreibung egal)
+    pub fn name_shown_for_other(&self, name: &str, user_id: i64) -> rusqlite::Result<bool> {
+        self.db.lock().expect("Prefs-DB vergiftet").query_row(
+            "SELECT count(*) > 0 FROM players WHERE name = ?1 COLLATE NOCASE AND user_id != ?2",
+            params![name, user_id],
+            |r| r.get(0),
+        )
+    }
+
     /// Neuer Anzeigename in der Spielerliste (ohne „zuletzt gesehen“ zu ändern)
     pub fn rename(&self, user_id: i64, name: &str) -> rusqlite::Result<()> {
         self.db.lock().expect("Prefs-DB vergiftet").execute("UPDATE players SET name = ?2 WHERE user_id = ?1", params![user_id, name])?;

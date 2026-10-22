@@ -68,6 +68,8 @@ pub enum PlayerAccountError {
     NickIsLogin,
     #[error("Dein Anzeigename wurde von einem Admin festgelegt")]
     NickLocked,
+    #[error("Der Anzeigename steht schon fest")]
+    NickSet,
     /// Zeitpunkt (UTC), ab dem wieder geändert werden darf
     #[error("Anzeigename erst ab {0} (UTC) wieder änderbar")]
     NickCooldown(String),
@@ -91,6 +93,7 @@ impl PlayerAccountError {
             PlayerAccountError::NickTaken => "nick_taken",
             PlayerAccountError::NickIsLogin => "nick_is_login",
             PlayerAccountError::NickLocked => "nick_locked",
+            PlayerAccountError::NickSet => "nick_set",
             PlayerAccountError::NickCooldown(_) => "nick_cooldown",
             PlayerAccountError::Unknown => "account_unknown",
             PlayerAccountError::Db(_) => "account_failed",
@@ -289,7 +292,15 @@ impl PlayerAccounts {
     /// Anzeigenamen festlegen: gleiche Regeln wie der Anmeldename, nicht derselbe wie der eigene Anmeldename und
     /// unter den Anzeigenamen eindeutig. Gegen Anmeldenamen anderer wird bewusst nicht geprüft – sonst verriete
     /// „gibt es schon“, welche Anmeldenamen es gibt.
+    ///
+    /// Das erste Wählen: nur, solange noch keiner gesetzt ist (eine zweite, ältere Verbindung darf einen inzwischen
+    /// gesetzten – oder vom Admin gesperrten – Namen nicht überschreiben).
     pub fn set_nick(&self, id: i64, nick: &str) -> Result<String, PlayerAccountError> {
+        self.store_nick(id, nick, true)
+    }
+
+    /// Anzeigenamen prüfen und speichern; `first` = nur, wenn noch keiner gesetzt ist
+    fn store_nick(&self, id: i64, nick: &str, first: bool) -> Result<String, PlayerAccountError> {
         let nick = nick.trim();
         if !valid_name(nick) {
             return Err(PlayerAccountError::NickInvalid);
@@ -305,7 +316,8 @@ impl PlayerAccounts {
         if taken {
             return Err(PlayerAccountError::NickTaken);
         }
-        match db.execute("UPDATE accounts SET nick = ?2 WHERE id = ?1", params![id, nick]) {
+        match db.execute("UPDATE accounts SET nick = ?2 WHERE id = ?1 AND (?3 = 0 OR nick IS NULL)", params![id, nick, first]) {
+            Ok(0) => Err(PlayerAccountError::NickSet),
             Ok(_) => Ok(nick.to_string()),
             // gleichzeitig vergeben (eindeutiger Index)
             Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::ConstraintViolation => {
@@ -331,14 +343,14 @@ impl PlayerAccounts {
         if let Some(until) = self.nick_cooldown_until(id) {
             return Err(PlayerAccountError::NickCooldown(until));
         }
-        let nick = self.set_nick(id, nick)?;
+        let nick = self.store_nick(id, nick, false)?;
         self.lock().execute("UPDATE accounts SET nick_changed_at = strftime('%Y-%m-%d %H:%M:%S', 'now') WHERE id = ?1", [id])?;
         Ok(nick)
     }
 
     /// Ein Admin setzt den Anzeigenamen; `lock_by` = sperren (der Spieler kann ihn nicht mehr ändern), sonst frei
     pub fn admin_set_nick(&self, id: i64, nick: &str, lock_by: Option<&str>) -> Result<String, PlayerAccountError> {
-        let nick = self.set_nick(id, nick)?;
+        let nick = self.store_nick(id, nick, false)?;
         self.set_lock_columns(id, lock_by)?;
         Ok(nick)
     }
@@ -414,7 +426,8 @@ mod tests {
         assert_eq!(a.login("anna_login", "geheim123", None).unwrap().id, anna.id);
         assert!(a.clear_nick(anna.id).unwrap());
         assert_eq!(a.nick(anna.id), None);
-        assert_eq!(a.set_nick(bob.id, "Sternenkind"), Ok("Sternenkind".into()), "nach dem Zurücksetzen frei");
+        assert_eq!(a.set_nick(bob.id, "Sternenkind"), Err(PlayerAccountError::NickSet), "erstes Wählen nur ohne Namen");
+        assert_eq!(a.change_nick(bob.id, "Sternenkind"), Ok("Sternenkind".into()), "nach dem Zurücksetzen frei");
     }
 
     #[test]

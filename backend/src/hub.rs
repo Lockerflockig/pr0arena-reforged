@@ -80,6 +80,8 @@ struct State {
     tournaments: HashMap<String, TournamentEntry>,
     /// Spiel-ID → Turnier
     tournament_games: HashMap<String, String>,
+    /// Turnierverlauf neu begonnen: beendete Turniere, deren Task noch kurz läuft, nicht wieder in die Lobby
+    hidden_tournaments: std::collections::HashSet<String>,
     next_conn: u64,
 }
 
@@ -340,19 +342,17 @@ impl Hub {
         Ok(nick)
     }
 
-    /// Eigenes Konto, und der Name gehört keinem pr0data-Spieler
+    /// Eigenes Konto, und kein anderer Spieler wird gerade so angezeigt (pr0data-Spieler, Anzeigenamen, ältere eigene
+    /// Konten ohne Anzeigenamen unter ihrem Anmeldenamen)
     fn check_nick(&self, user_id: i64, nick: &str) -> Result<(), UserError> {
         if !crate::player_accounts::is_own(user_id) {
             return Err(UserError::new("nick_own_only", "Nur eigene Konten haben einen Anzeigenamen"));
         }
-        let wanted = nick.trim().to_lowercase();
-        let pr0data_name = self
-            .prefs
-            .seen()
-            .unwrap_or_default()
-            .into_iter()
-            .any(|p| !crate::player_accounts::is_own(p.user_id) && p.name.to_lowercase() == wanted);
-        if pr0data_name {
+        let shown = self.prefs.name_shown_for_other(nick.trim(), user_id).unwrap_or_else(|e| {
+            tracing::warn!("Spielerliste nicht lesbar: {e}");
+            false
+        });
+        if shown {
             return Err(nick_error(crate::player_accounts::PlayerAccountError::NickTaken));
         }
         Ok(())
@@ -1316,6 +1316,9 @@ impl Hub {
     /// Stand eines Turniers an alle
     pub fn publish_tournament(&self, view: crate::tournament::TournamentView) {
         let mut st = self.lock();
+        if st.hidden_tournaments.contains(&view.id) {
+            return;
+        }
         match st.tournaments.get_mut(&view.id) {
             Some(t) => t.view = view,
             None => {
@@ -1332,9 +1335,18 @@ impl Hub {
     pub fn clear_finished_tournaments(&self) -> usize {
         use crate::tournament::TournamentStatus;
         let mut st = self.lock();
-        let before = st.tournaments.len();
-        st.tournaments.retain(|_, t| !matches!(t.view.status, TournamentStatus::Finished | TournamentStatus::Cancelled));
-        let removed = before - st.tournaments.len();
+        let done: Vec<String> = st
+            .tournaments
+            .iter()
+            .filter(|(_, t)| matches!(t.view.status, TournamentStatus::Finished | TournamentStatus::Cancelled))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &done {
+            st.tournaments.remove(id);
+        }
+        // bis ihr Task endet (`tournament_removed`), veröffentlicht er sie nicht wieder
+        st.hidden_tournaments.extend(done.iter().cloned());
+        let removed = done.len();
         if removed > 0 {
             let msg = Self::tournaments_msg(&st);
             for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
@@ -1347,6 +1359,7 @@ impl Hub {
     pub fn tournament_removed(&self, id: &str) {
         let mut st = self.lock();
         st.tournaments.remove(id);
+        st.hidden_tournaments.remove(id);
         for u in st.users.values_mut() {
             if u.tournament.as_deref() == Some(id) {
                 u.tournament = None;

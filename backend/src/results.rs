@@ -125,6 +125,23 @@ impl ResultStore {
         db.query_row("SELECT count(*) FROM tournament_results WHERE rowid > ?1", [since], |r| r.get(0))
     }
 
+    /// Zahlen eines Spielers seit dem Neustart der Bestenliste, gezählt wie `leaderboard::compute` (KI-Spiele nur für
+    /// den Menschen): (Spiele, Siege, Siege gegen Menschen, Siege gegen die KI)
+    pub fn player_stats(&self, user_id: i64) -> rusqlite::Result<(u32, u32, u32, u32)> {
+        let db = self.lock();
+        let since = Self::since_in(&db).map_or(0, |(id, _)| id);
+        db.query_row(
+            "SELECT count(*),
+                    coalesce(sum(winner_id = ?1), 0),
+                    coalesce(sum(pvp_flag != 0 AND winner_id = ?1), 0),
+                    coalesce(sum(pvp_flag = 0 AND winner_id = ?1), 0)
+               FROM match_results
+              WHERE id > ?2 AND ((pvp_flag != 0 AND (winner_id = ?1 OR loser_id = ?1)) OR (pvp_flag = 0 AND human_id = ?1))",
+            params![user_id, since],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+    }
+
     /// Spiele, die für die Bestenliste (und die Profil-Statistik) zählen
     pub fn leaderboard_results(&self) -> rusqlite::Result<Vec<GameResult>> {
         let since = self.leaderboard_since().map_or(0, |(id, _)| id);
@@ -439,8 +456,14 @@ mod tests {
         s.insert(&result(9, 1, 0, Some(1))).unwrap();
         let top = s.top_winners(&[]).unwrap();
         assert_eq!(top, [(1, 2)], "nur Siege gegen Menschen – der KI-Sieg von 3 zählt hier nicht");
-        let pvp = crate::leaderboard::rankings(&crate::leaderboard::compute(&s.all().unwrap())).pvp;
+        let board = crate::leaderboard::compute(&s.all().unwrap());
+        let pvp = crate::leaderboard::rankings(&board).pvp;
         assert_eq!(pvp[0].user_id, top[0].0);
+        // Profil-Zahlen per SQL wie die Bestenliste
+        for e in &board {
+            assert_eq!(s.player_stats(e.user_id).unwrap(), (e.games, e.wins, e.wins_vs_human, e.wins_vs_ai), "Spieler {}", e.user_id);
+        }
+        assert_eq!(s.player_stats(9).unwrap(), (0, 0, 0, 0), "KI-Deckbesitzer bekommt nichts angerechnet");
         assert_eq!(s.top_winners(&[2]).unwrap()[0], (1, 2), "Siege gegen markierte Konten zählen");
         assert!(s.top_winners(&[1]).unwrap().is_empty(), "markierte Konten stehen nicht oben");
     }

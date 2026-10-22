@@ -571,15 +571,24 @@ async fn crash_while_starting_a_game_frees_the_player() {
 }
 
 #[tokio::test]
-async fn expensive_requests_are_throttled() {
-    let (addr, _) = start_with(config_with(Duration::from_secs(60), Duration::from_secs(5))).await;
+async fn expensive_requests_are_spaced_not_rejected() {
+    let cooldown = Duration::from_millis(400);
+    let (addr, _) = start_with(config_with(Duration::from_secs(60), cooldown)).await;
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    let started = std::time::Instant::now();
     a.send(json!({ "type": "get_history" })).await;
-    a.send(json!({ "type": "get_history" })).await;
+    a.send(json!({ "type": "get_leaderboard" })).await;
     a.expect("history").await;
-    let err = a.expect("error").await;
-    assert_eq!(err["message"], "Bitte kurz warten");
-    assert_eq!(err["code"], "please_wait", "Code fürs Übersetzen im Frontend");
+    a.expect("leaderboard").await; // kein „Bitte kurz warten“ dazwischen
+    assert!(started.elapsed() >= cooldown, "die zweite Anfrage wartet die Drossel ab");
+}
+
+#[tokio::test]
+async fn oversized_messages_are_rejected_unless_they_carry_images() {
+    let (addr, _) = start(Duration::from_secs(60)).await;
+    let (mut a, _) = Client::login(addr, 1, "Anna").await;
+    a.send(json!({ "type": "report", "category": "bug", "text": "x".repeat(20_000) })).await;
+    assert_eq!(a.expect("error").await["code"], "invalid_message", "nur Text: Größengrenze gilt");
 }
 
 #[tokio::test]
@@ -1465,7 +1474,9 @@ async fn own_account_picks_a_nick_after_login_and_never_shows_the_login_name() {
     // vor dem Anzeigenamen geht nichts anderes
     c.send(json!({ "type": "get_profile" })).await;
     assert_eq!(c.expect("error").await["code"], "nick_required");
-    for (nick, code) in [("GeheimLogin", "nick_is_login"), ("anna", "nick_taken"), ("x", "nick_invalid")] {
+    // älteres eigenes Konto ohne Anzeigenamen wird unter seinem Anmeldenamen angezeigt – der ist dann vergeben
+    hub.prefs.touch(id + 50, "AltLogin").unwrap();
+    for (nick, code) in [("GeheimLogin", "nick_is_login"), ("anna", "nick_taken"), ("altlogin", "nick_taken"), ("x", "nick_invalid")] {
         c.send(json!({ "type": "set_nick", "nick": nick })).await;
         assert_eq!(c.expect("error").await["code"], code, "{nick}");
     }
@@ -1593,4 +1604,23 @@ async fn ui_prefs_follow_the_account_to_the_next_device() {
     let p = &session["ui_prefs"];
     assert_eq!((&p["lang"], &p["music_volume"], &p["music_on"]), (&json!("en"), &json!(0.25), &json!(false)), "{p}");
     assert!(p["card_zoom_pct"].is_null(), "Unsinn fällt weg");
+}
+
+#[tokio::test]
+async fn tournaments_removed_by_a_history_reset_stay_out_of_the_lobby() {
+    let (_addr, data) = start(Duration::from_secs(60)).await;
+    let hub = data.hub.get().unwrap().clone();
+    let view: pr0_arena::tournament::TournamentView = serde_json::from_value(json!({
+        "id": "t-fertig", "name": "Turnier", "host": "A", "host_id": 1, "status": "finished", "players": [],
+        "max_players": 4, "sizes": [2, 4], "draft_once": true, "rules": "draft", "own_decks": false, "rounds": [],
+        "pot": 0, "best_of_two": 1, "best_of_rounds": 1, "best_of_final": 1, "opened_at": 0
+    }))
+    .unwrap();
+    let listed = |hub: &pr0_arena::hub::Hub| serde_json::to_value(hub.tournaments()).unwrap()["tournaments"].as_array().unwrap().len();
+    hub.publish_tournament(view.clone());
+    assert_eq!(listed(&hub), 1);
+    assert_eq!(hub.clear_finished_tournaments(), 1);
+    // sein Task läuft noch kurz und veröffentlicht erneut → bleibt draußen
+    hub.publish_tournament(view.clone());
+    assert_eq!(listed(&hub), 0);
 }

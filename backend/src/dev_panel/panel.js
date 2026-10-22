@@ -23,101 +23,64 @@ function notify(text, bad = false) {
   notify.t = setTimeout(() => (m.style.display = 'none'), bad ? 8000 : 3000)
 }
 
-/** Bestätigungsdialog im Stil der Seite statt confirm() (das zeigt „Abbrechen / OK“ des Browsers) */
-function ask(text, okLabel, danger = false) {
+/**
+ * Dialog im Stil der Seite (statt confirm/prompt des Browsers): Text, optionale Felder, Abbrechen und OK.
+ * `value()` liefert beim OK das Ergebnis (`undefined` = noch nicht bestätigbar); Abbrechen/Escape → `cancelValue`.
+ * `setup(ok)` kann den OK-Knopf vorbereiten (z.B. erst freigeben, wenn etwas eingetippt ist).
+ */
+function modal({ text, fields = [], okLabel, danger = false, value = () => true, cancelValue = false, focus = null, setup = null }) {
   return new Promise((resolve) => {
     const ok = el('button', { className: danger ? 'danger-btn' : 'primary', textContent: okLabel })
     const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
     const dlg = el('dialog', { className: 'ask' },
-      el('form', { method: 'dialog', className: 'pwform' },
-        el('p', { className: 'ask-text', textContent: text }),
-        el('div', { className: 'row-end' }, cancel, ok),
-      ),
+      el('form', { method: 'dialog', className: 'pwform' }, el('p', { className: 'ask-text', textContent: text }), ...fields, el('div', { className: 'row-end' }, cancel, ok)),
     )
     const done = (v) => {
       dlg.close()
       dlg.remove()
       resolve(v)
     }
+    setup?.(ok)
     ok.addEventListener('click', (e) => {
       e.preventDefault()
-      done(true)
+      const v = ok.disabled ? undefined : value()
+      if (v !== undefined) done(v)
     })
-    cancel.addEventListener('click', () => done(false))
+    cancel.addEventListener('click', () => done(cancelValue))
     dlg.addEventListener('cancel', (e) => {
       e.preventDefault()
-      done(false)
+      done(cancelValue)
     })
     document.body.append(dlg)
     dlg.showModal()
-    ok.focus()
+    ;(focus ?? ok).focus()
   })
 }
 
-/** Wie `ask`, mit einem freien Textfeld; `null` = abgebrochen, sonst der (evtl. leere) Text */
+/** Bestätigen: `true`/`false` */
+function ask(text, okLabel, danger = false) {
+  return modal({ text, okLabel, danger })
+}
+
+/** Mit freiem Textfeld; `null` = abgebrochen, sonst der (evtl. leere) Text */
 function askText(text, label, placeholder, okLabel) {
-  return new Promise((resolve) => {
-    const input = el('input', { placeholder, autocomplete: 'off', maxLength: 200 })
-    const ok = el('button', { className: 'danger-btn', textContent: okLabel })
-    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
-    const dlg = el('dialog', { className: 'ask' },
-      el('form', { method: 'dialog', className: 'pwform' },
-        el('p', { className: 'ask-text', textContent: text }),
-        el('label', {}, label, input),
-        el('div', { className: 'row-end' }, cancel, ok),
-      ),
-    )
-    const done = (v) => {
-      dlg.close()
-      dlg.remove()
-      resolve(v)
-    }
-    ok.addEventListener('click', (e) => {
-      e.preventDefault()
-      done(input.value.trim())
-    })
-    cancel.addEventListener('click', () => done(null))
-    dlg.addEventListener('cancel', (e) => {
-      e.preventDefault()
-      done(null)
-    })
-    document.body.append(dlg)
-    dlg.showModal()
-    input.focus()
-  })
+  const input = el('input', { placeholder, autocomplete: 'off', maxLength: 200 })
+  return modal({ text, fields: [el('label', {}, label, input)], okLabel, danger: true, value: () => input.value.trim(), cancelValue: null, focus: input })
 }
 
-/** Wie `ask`, aber erst nach Eintippen von `expected` bestätigbar (für Endgültiges) */
+/** Erst nach Eintippen von `expected` bestätigbar (für Endgültiges) */
 function askTyped(text, expected, okLabel) {
-  return new Promise((resolve) => {
-    const input = el('input', { placeholder: expected, autocomplete: 'off' })
-    const ok = el('button', { className: 'danger-btn', textContent: okLabel, disabled: true })
-    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
-    const dlg = el('dialog', { className: 'ask' },
-      el('form', { method: 'dialog', className: 'pwform' },
-        el('p', { className: 'ask-text', textContent: text }),
-        el('label', {}, 'Zum Bestätigen „' + expected + '“ eintippen', input),
-        el('div', { className: 'row-end' }, cancel, ok),
-      ),
-    )
-    const done = (v) => {
-      dlg.close()
-      dlg.remove()
-      resolve(v)
-    }
-    input.addEventListener('input', () => (ok.disabled = input.value.trim() !== expected))
-    ok.addEventListener('click', (e) => {
-      e.preventDefault()
-      if (!ok.disabled) done(true)
-    })
-    cancel.addEventListener('click', () => done(false))
-    dlg.addEventListener('cancel', (e) => {
-      e.preventDefault()
-      done(false)
-    })
-    document.body.append(dlg)
-    dlg.showModal()
-    input.focus()
+  const input = el('input', { placeholder: expected, autocomplete: 'off' })
+  return modal({
+    text,
+    fields: [el('label', {}, 'Zum Bestätigen „' + expected + '“ eintippen', input)],
+    okLabel,
+    danger: true,
+    focus: input,
+    setup: (ok) => {
+      ok.disabled = true
+      input.addEventListener('input', () => (ok.disabled = input.value.trim() !== expected))
+    },
   })
 }
 
@@ -1275,36 +1238,15 @@ function renderPlayers() {
 
 /** Dialog: neuer Anzeigename + sperren; `null` = abgebrochen */
 function askNick(p) {
-  return new Promise((resolve) => {
-    const input = el('input', { value: p.nick || '', maxLength: 24, autocomplete: 'off' })
-    const lock = el('input', { type: 'checkbox', checked: true })
-    const ok = el('button', { className: 'primary', textContent: 'Setzen' })
-    const cancel = el('button', { type: 'button', textContent: 'Abbrechen' })
-    const dlg = el('dialog', { className: 'ask' },
-      el('form', { method: 'dialog', className: 'pwform' },
-        el('p', { className: 'ask-text', textContent: 'Anzeigename für #' + p.user_id + (p.login ? ' (Login: ' + p.login + ')' : '') + '. Bisherige Spiele bekommen ihn auch.' }),
-        el('label', {}, 'Anzeigename', input),
-        el('label', { className: 'check' }, lock, ' sperren – der Spieler kann ihn dann nicht ändern'),
-        el('div', { className: 'row-end' }, cancel, ok),
-      ),
-    )
-    const done = (v) => {
-      dlg.close()
-      dlg.remove()
-      resolve(v)
-    }
-    ok.addEventListener('click', (e) => {
-      e.preventDefault()
-      if (input.value.trim()) done({ nick: input.value.trim(), lock: lock.checked })
-    })
-    cancel.addEventListener('click', () => done(null))
-    dlg.addEventListener('cancel', (e) => {
-      e.preventDefault()
-      done(null)
-    })
-    document.body.append(dlg)
-    dlg.showModal()
-    input.select()
+  const input = el('input', { value: p.nick || '', maxLength: 24, autocomplete: 'off' })
+  const lock = el('input', { type: 'checkbox', checked: true })
+  return modal({
+    text: 'Anzeigename für #' + p.user_id + (p.login ? ' (Login: ' + p.login + ')' : '') + '. Bisherige Spiele bekommen ihn auch.',
+    fields: [el('label', {}, 'Anzeigename', input), el('label', { className: 'check' }, lock, ' sperren – der Spieler kann ihn dann nicht ändern')],
+    okLabel: 'Setzen',
+    value: () => (input.value.trim() ? { nick: input.value.trim(), lock: lock.checked } : undefined),
+    cancelValue: null,
+    focus: input,
   })
 }
 

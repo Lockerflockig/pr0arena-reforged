@@ -4,6 +4,7 @@
 import { watch } from 'vue'
 import type { UiPrefs } from '../protocol'
 import { useSettingsStore, ZOOM_MAX, ZOOM_MIN, type BattleDisplay } from '../stores/settings'
+import { useSessionStore } from '../stores/session'
 import { locale, setLocale } from '../i18n'
 import { sendQuiet } from './connection'
 
@@ -80,6 +81,10 @@ export function startUiPrefsSync() {
     () => JSON.stringify(collect()),
     (json) => {
       if (json === synced) return
+      // nur Änderungen angemeldet (auch kurz getrennt) gehören zum Konto – auf der Login-Seite gewählt (z.B. Sprache)
+      // gewinnt sonst beim Anmelden über die gespeicherten Einstellungen des Kontos
+      const session = useSessionStore()
+      if (!session.user || (session.status !== 'online' && session.status !== 'reconnecting')) return
       unsent = true
       if (timer) clearTimeout(timer)
       timer = setTimeout(upload, UPLOAD_DELAY_MS)

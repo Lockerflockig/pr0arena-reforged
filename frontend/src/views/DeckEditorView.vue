@@ -59,13 +59,10 @@ onMounted(() => {
   lobby.editDeckId = null
   if (wanted !== null && wanted !== deck.deckId && !deck.dirty) {
     deck.busy = true
-    // Der Server drosselt teure Anfragen (EXPENSIVE_COOLDOWN_MS, Standard 800 ms) – direkt nach
-    // get_collection käme sonst „Bitte kurz warten“
-    openTimer = setTimeout(() => send({ type: 'get_deck', deck_id: wanted }), 1000)
+    // direkt nach get_collection: der Server wartet seine Drossel selbst ab
+    send({ type: 'get_deck', deck_id: wanted })
   } else if (deck.deckId === null && !deck.dirty) deck.startNew()
 })
-let openTimer: ReturnType<typeof setTimeout> | undefined
-onUnmounted(() => clearTimeout(openTimer))
 
 /** „Im Deck“ aus dem Blick (beim Scrollen durch die Sammlung) → unten eine Leiste mit dem Deck */
 const inDeckEl = ref<HTMLElement | null>(null)
