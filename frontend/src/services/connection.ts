@@ -289,6 +289,7 @@ function handle(msg: ServerMsg) {
       break
     case 'tournament_history':
       lobby.tournamentHistory = msg.tournaments
+      lobby.tournamentHistorySince = msg.since
       break
     case 'emote':
       game.onEmote(msg)

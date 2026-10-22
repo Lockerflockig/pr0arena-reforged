@@ -645,7 +645,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         },
         ClientMsg::GetTournamentHistory => match hub.results.tournament_history(30) {
             Ok(tournaments) => {
-                out.send(ServerMsg::TournamentHistory { tournaments });
+                out.send(ServerMsg::TournamentHistory { tournaments, since: hub.results.tournaments_since().map(|(_, at)| at) });
                 Ok(())
             }
             Err(e) => {

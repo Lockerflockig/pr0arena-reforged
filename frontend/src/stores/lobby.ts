@@ -11,6 +11,8 @@ export const useLobbyStore = defineStore('lobby', () => {
   const tournaments = ref<TournamentView[]>([])
   /** Beendete Turniere; `null` = nicht geladen */
   const tournamentHistory = ref<TournamentRecord[] | null>(null)
+  /** Turnierverlauf im Dev-Panel neu begonnen: seit (UTC); `null` = alle */
+  const tournamentHistorySince = ref<string | null>(null)
   const tournamentHistoryOpen = ref(false)
   /** Modus, in dessen Warteschlange man steht */
   const queuedMode = ref<string | null>(null)
@@ -26,5 +28,5 @@ export const useLobbyStore = defineStore('lobby', () => {
   /** Dieses Deck beim Öffnen des Editors laden (Hinweis „Deck bearbeiten“ in der Lobby) */
   const editDeckId = ref<number | null>(null)
 
-  return { queue, games, tournaments, tournamentHistory, tournamentHistoryOpen, playlistOpen, queuedMode, startingGame, history, leaderboard, leaderboardSince, page, editDeckId }
+  return { queue, games, tournaments, tournamentHistory, tournamentHistorySince, tournamentHistoryOpen, playlistOpen, queuedMode, startingGame, history, leaderboard, leaderboardSince, page, editDeckId }
 })

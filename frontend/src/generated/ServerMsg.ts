@@ -102,7 +102,11 @@ since: string | null, } | { "type": "collection", cards: Array<OwnedCard>,
 /**
  * Ausgeschaltete Kartensets – deren Karten können nicht ins Deck
  */
-disabled_sets: Array<string>, } | { "type": "report_received", id: number, } | { "type": "my_reports", reports: Array<PlayerTicket>, } | { "type": "tournament_history", tournaments: Array<TournamentRecord>, } | { "type": "boosters", packs: Array<PackView>, coins: number, } | { "type": "pulls", cards: Array<PullView>, 
+disabled_sets: Array<string>, } | { "type": "report_received", id: number, } | { "type": "my_reports", reports: Array<PlayerTicket>, } | { "type": "tournament_history", tournaments: Array<TournamentRecord>, 
+/**
+ * im Dev-Panel neu begonnen: zeigt Turniere seit (UTC); fehlt = alle
+ */
+since: string | null, } | { "type": "boosters", packs: Array<PackView>, coins: number, } | { "type": "pulls", cards: Array<PullView>, 
 /**
  * ziehbare Karten je Set (Fortschritt „gesammelt/gesamt“)
  */

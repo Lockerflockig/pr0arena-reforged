@@ -81,6 +81,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/players/:id/nick-lock", post(player_lock_nick))
         .route("/dev/api/leaderboard", get(leaderboard_info))
         .route("/dev/api/leaderboard/reset", post(leaderboard_reset).delete(leaderboard_unreset))
+        .route("/dev/api/tournament-history", get(tournament_history_info))
+        .route("/dev/api/tournament-history/reset", post(tournament_history_reset).delete(tournament_history_unreset))
         .route("/dev/api/integrity/suspicions/:id", put(integrity_review))
         .route("/dev/api/integrity/flags", post(integrity_flag))
         .route("/dev/api/integrity/flags/:user_id", delete(integrity_unflag))
@@ -1313,6 +1315,56 @@ async fn player_delete(State(app): State<Arc<App>>, headers: HeaderMap, Path(id)
 }
 
 /// Profilbild für einen Spieler setzen (Body: die Bilddatei); sperrt es zugleich
+fn tournament_history_body(app: &App) -> Value {
+    let since = app.hub.results.tournaments_since().map(|(id, at)| json!({ "id": id, "at": at }));
+    json!({ "since": since, "counted": app.hub.results.tournament_history_count().unwrap_or(0) })
+}
+
+/// Turnierverlauf: seit wann er zeigt und wie viele Turniere das sind
+async fn tournament_history_info(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Err(r) = guard(&app, &headers, Need::Right("games")) {
+        return r;
+    }
+    ([(header::CACHE_CONTROL, "no-store")], Json(tournament_history_body(&app))).into_response()
+}
+
+/// Turnierverlauf neu beginnen (gespeichert bleibt alles, rückgängig mit DELETE); beendete Turniere verschwinden
+/// auch aus der Lobby
+async fn tournament_history_reset(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.results.reset_tournament_history() {
+        Ok(_) => {
+            let removed = app.hub.clear_finished_tournaments();
+            app.hub.changelog.record(
+                &me.username,
+                "games",
+                vec![format!("Turnierverlauf neu begonnen ({removed} beendete aus der Lobby genommen)")],
+                json!({}),
+            );
+            Json(tournament_history_body(&app)).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
+/// Neustart des Turnierverlaufs aufheben: wieder alle Turniere zeigen
+async fn tournament_history_unreset(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("games")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.results.clear_tournament_history_reset() {
+        Ok(_) => {
+            app.hub.changelog.record(&me.username, "games", vec!["Turnierverlauf zeigt wieder alle Turniere".into()], json!({}));
+            Json(tournament_history_body(&app)).into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("nicht gespeichert: {e}")),
+    }
+}
+
 /// Bestenliste: seit wann sie zählt und wie viele Spiele das sind
 async fn leaderboard_info(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
     if let Err(r) = guard(&app, &headers, Need::Right("games")) {

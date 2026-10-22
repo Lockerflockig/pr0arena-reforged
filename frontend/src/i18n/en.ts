@@ -89,6 +89,7 @@ const en: Messages = {
     addBot: '+ AI seat',
     removeBot: 'Remove {name}',
     history: 'History',
+    historySince: 'Tournaments since {date}',
     historyTitle: 'Tournament history',
     historyEmpty: 'No tournament finished yet.',
     bracket: 'Bracket',

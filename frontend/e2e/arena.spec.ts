@@ -1841,7 +1841,7 @@ test('Dev-Panel: Spielerdaten löschen (DSGVO) – nur nach Eintippen des Namens
   await expect(form).toBeVisible()
 })
 
-test('Dev-Panel: Bestenliste neu beginnen und rückgängig – Lobby zeigt „Gezählt seit“', async ({ browser, page, request }, info) => {
+test('Dev-Panel: Bestenliste und Turnierverlauf neu beginnen und rückgängig', async ({ browser, page, request }, info) => {
   test.skip(info.project.name !== 'desktop', 'einmal reicht')
   const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
   const created = await request.post('http://localhost:18080/dev/api/accounts', {
@@ -1867,11 +1867,26 @@ test('Dev-Panel: Bestenliste neu beginnen und rückgängig – Lobby zeigt „Ge
     const board = page.getByRole('dialog', { name: 'Bestenliste' })
     await expect(board).toContainText('Gezählt seit')
     await expect(board).toContainText('noch keine Spiele')
+    await board.getByRole('button', { name: 'Schließen' }).click()
+
+    // Turnierverlauf genauso
+    const tInfo = admin.locator('#tournamentHistoryInfo')
+    await expect(tInfo).toContainText('zeigt alle Turniere')
+    await tInfo.getByRole('button', { name: 'Turnierverlauf neu beginnen' }).click()
+    await admin.getByRole('dialog').getByRole('button', { name: 'Neu beginnen' }).click()
+    await expect(tInfo).toContainText('zeigt Turniere seit')
+    await page.getByRole('button', { name: 'Verlauf' }).click()
+    const history = page.getByRole('dialog', { name: 'Turnierverlauf' })
+    await expect(history).toContainText('Turniere seit')
+    await expect(history).toContainText('Noch kein Turnier beendet.')
   } finally {
-    await request.delete('http://localhost:18080/dev/api/leaderboard/reset', { headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' } })
+    const auth = { headers: { Authorization: `Bearer ${token}`, 'X-Admin': '1' } }
+    await request.delete('http://localhost:18080/dev/api/leaderboard/reset', auth)
+    await request.delete('http://localhost:18080/dev/api/tournament-history/reset', auth)
   }
   await admin.reload()
   await admin.getByRole('button', { name: 'Spieler', exact: true }).click()
   await expect(admin.locator('#leaderboardInfo')).toContainText('zählt alle Spiele')
+  await expect(admin.locator('#tournamentHistoryInfo')).toContainText('zeigt alle Turniere')
   await admin.close()
 })

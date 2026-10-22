@@ -88,6 +88,7 @@ export default {
     addBot: '+ KI-Platz',
     removeBot: '{name} entfernen',
     history: 'Verlauf',
+    historySince: 'Turniere seit {date}',
     historyTitle: 'Turnierverlauf',
     historyEmpty: 'Noch kein Turnier beendet.',
     bracket: 'Turnierbaum',

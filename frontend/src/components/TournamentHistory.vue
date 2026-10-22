@@ -35,6 +35,9 @@ const when = (at: string) => new Date(at.replace(' ', 'T') + 'Z').toLocaleString
         <h2>{{ t('tournament.historyTitle') }}</h2>
         <button class="ghost" :aria-label="t('common.close')" @click="close">✕</button>
       </div>
+      <p v-if="lobby.tournamentHistory && lobby.tournamentHistorySince" class="muted small since">
+        {{ t('tournament.historySince', { date: when(lobby.tournamentHistorySince) }) }}
+      </p>
       <p v-if="!lobby.tournamentHistory" class="muted">{{ t('common.loading') }}</p>
       <p v-else-if="!lobby.tournamentHistory.length" class="muted">{{ t('tournament.historyEmpty') }}</p>
       <ol v-else class="list">

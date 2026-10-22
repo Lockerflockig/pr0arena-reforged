@@ -358,6 +358,7 @@ const tabLoaders = {
   players: () => {
     loadPlayers()
     loadLeaderboardInfo()
+    loadTournamentHistoryInfo()
   },
   integrity: () => loadIntegrity(),
   cardbacks: () => loadCardBacks(),
@@ -1463,29 +1464,63 @@ async function loadLeaderboardInfo() {
   }
 }
 
-function renderLeaderboardInfo(info) {
+/** Zeile „neu beginnen / rückgängig“ (Bestenliste, Turnierverlauf); `o` = Texte und Adresse */
+function renderStartOver(target, info, o) {
   const since = info.since ? new Date(info.since.at.replace(' ', 'T') + 'Z').getTime() : null
-  const text = since
-    ? 'zählt seit ' + timeText(since) + ' (' + info.counted + ' Spiele)'
-    : 'zählt alle Spiele (' + info.counted + ')'
-  const reset = button('Bestenliste neu beginnen', async () => {
-    if (!(await ask('Bestenliste neu beginnen? Alle bisherigen Spiele zählen dann nicht mehr – auch nicht für Siege und Platz im Profil. Die Spielhistorie bleibt.', 'Neu beginnen', true))) return
+  const text = since ? o.since(timeText(since), info.counted) : o.all(info.counted)
+  const render = (next) => renderStartOver(target, next, o)
+  const reset = button(o.button, async () => {
+    if (!(await ask(o.confirm, 'Neu beginnen', true))) return
     try {
-      renderLeaderboardInfo(await api('/leaderboard/reset', { method: 'POST' }))
-      notify('Bestenliste neu begonnen')
+      render(await api(o.path, { method: 'POST' }))
+      notify(o.done)
     } catch (e) {
       notify('Nicht zurückgesetzt: ' + e.message, true)
     }
   }, 'danger-btn')
-  const undo = since ? button('Wieder alle Spiele zählen', async () => {
+  const undo = since ? button(o.undo, async () => {
     try {
-      renderLeaderboardInfo(await api('/leaderboard/reset', { method: 'DELETE' }))
-      notify('Bestenliste zählt wieder alle Spiele')
+      render(await api(o.path, { method: 'DELETE' }))
+      notify(o.undone)
     } catch (e) {
       notify('Nicht gespeichert: ' + e.message, true)
     }
   }) : null
-  document.getElementById('leaderboardInfo').replaceChildren(el('span', { className: 'muted', textContent: text }), reset, undo)
+  document.getElementById(target).replaceChildren(el('span', { className: 'muted', textContent: text }), reset, undo)
+}
+
+const LEADERBOARD_START_OVER = {
+  path: '/leaderboard/reset',
+  since: (time, n) => 'Bestenliste zählt seit ' + time + ' (' + n + ' Spiele)',
+  all: (n) => 'Bestenliste zählt alle Spiele (' + n + ')',
+  button: 'Bestenliste neu beginnen',
+  confirm: 'Bestenliste neu beginnen? Alle bisherigen Spiele zählen dann nicht mehr – auch nicht für Siege und Platz im Profil. Die Spielhistorie bleibt.',
+  done: 'Bestenliste neu begonnen',
+  undo: 'Wieder alle Spiele zählen',
+  undone: 'Bestenliste zählt wieder alle Spiele',
+}
+
+function renderLeaderboardInfo(info) {
+  renderStartOver('leaderboardInfo', info, LEADERBOARD_START_OVER)
+}
+
+const TOURNAMENT_START_OVER = {
+  path: '/tournament-history/reset',
+  since: (time, n) => 'Turnierverlauf zeigt Turniere seit ' + time + ' (' + n + ')',
+  all: (n) => 'Turnierverlauf zeigt alle Turniere (' + n + ')',
+  button: 'Turnierverlauf neu beginnen',
+  confirm: 'Turnierverlauf neu beginnen? Bisherige Turniere erscheinen nicht mehr im Verlauf, beendete verschwinden auch aus der Lobby. Gespeichert bleibt alles.',
+  done: 'Turnierverlauf neu begonnen',
+  undo: 'Wieder alle Turniere zeigen',
+  undone: 'Turnierverlauf zeigt wieder alle Turniere',
+}
+
+async function loadTournamentHistoryInfo() {
+  try {
+    renderStartOver('tournamentHistoryInfo', await api('/tournament-history', { method: 'GET' }), TOURNAMENT_START_OVER)
+  } catch (e) {
+    notify('Turnierverlauf nicht ladbar: ' + e.message, true)
+  }
 }
 
 async function loadPlayers() {

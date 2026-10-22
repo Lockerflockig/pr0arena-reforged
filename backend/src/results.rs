@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS match_results (
 CREATE INDEX IF NOT EXISTS mr_winner ON match_results (winner_id);
 CREATE INDEX IF NOT EXISTS mr_loser ON match_results (loser_id);
 CREATE INDEX IF NOT EXISTS mr_human ON match_results (human_id);
--- Bestenliste zurückgesetzt: zählt nur Spiele nach `leaderboard_since` (ID), die Historie bleibt
+-- Neu begonnen: Bestenliste zählt nur Spiele nach `leaderboard_since` (ID), der Turnierverlauf zeigt nur Turniere
+-- nach `tournaments_since` (rowid) – gespeichert bleibt alles
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tournament_results (
     id           TEXT PRIMARY KEY,
@@ -54,38 +55,74 @@ impl ResultStore {
         self.db.lock().expect("Ergebnis-DB vergiftet")
     }
 
-    /// Bestenliste zählt ab hier neu: (letzte nicht mehr gezählte Spiel-ID, Zeitpunkt UTC); `None` = alle Spiele
-    pub fn leaderboard_since(&self) -> Option<(i64, String)> {
-        Self::since_in(&self.lock())
-    }
-
-    fn since_in(db: &Connection) -> Option<(i64, String)> {
+    /// Neu-Beginn-Marke (`leaderboard_since`, `tournaments_since`): (letzte nicht mehr gezeigte Zeile, Zeitpunkt UTC)
+    fn cutoff_in(db: &Connection, key: &str) -> Option<(i64, String)> {
         let stored: Option<String> =
-            db.query_row("SELECT value FROM meta WHERE key = 'leaderboard_since'", [], |r| r.get(0)).optional().unwrap_or_else(|e| {
-                tracing::warn!("Neustart der Bestenliste nicht lesbar: {e}");
+            db.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0)).optional().unwrap_or_else(|e| {
+                tracing::warn!("Neustart „{key}“ nicht lesbar: {e}");
                 None
             });
         let v: serde_json::Value = serde_json::from_str(&stored?).ok()?;
         Some((v["id"].as_i64()?, v["at"].as_str()?.to_string()))
     }
 
-    /// Bestenliste neu beginnen: bisherige Spiele zählen nicht mehr (bleiben in der Historie)
-    pub fn reset_leaderboard(&self) -> rusqlite::Result<(i64, String)> {
+    /// Marke auf die letzte Zeile setzen (`last_sql` liefert deren ID bzw. rowid)
+    fn set_cutoff(&self, key: &str, last_sql: &str) -> rusqlite::Result<(i64, String)> {
         let db = self.lock();
         let (id, at): (i64, String) =
-            db.query_row("SELECT COALESCE(MAX(id), 0), strftime('%Y-%m-%d %H:%M:%S', 'now') FROM match_results", [], |r| {
+            db.query_row(&format!("SELECT COALESCE(({last_sql}), 0), strftime('%Y-%m-%d %H:%M:%S', 'now')"), [], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
         db.execute(
-            "INSERT INTO meta (key, value) VALUES ('leaderboard_since', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            [serde_json::json!({ "id": id, "at": at }).to_string()],
+            "INSERT INTO meta (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, serde_json::json!({ "id": id, "at": at }).to_string()],
         )?;
         Ok((id, at))
     }
 
+    fn clear_cutoff(&self, key: &str) -> rusqlite::Result<bool> {
+        Ok(self.lock().execute("DELETE FROM meta WHERE key = ?1", [key])? > 0)
+    }
+
+    fn since_in(db: &Connection) -> Option<(i64, String)> {
+        Self::cutoff_in(db, "leaderboard_since")
+    }
+
+    /// Bestenliste zählt ab hier neu: (letzte nicht mehr gezählte Spiel-ID, Zeitpunkt UTC); `None` = alle Spiele
+    pub fn leaderboard_since(&self) -> Option<(i64, String)> {
+        Self::since_in(&self.lock())
+    }
+
+    /// Bestenliste neu beginnen: bisherige Spiele zählen nicht mehr (bleiben in der Historie)
+    pub fn reset_leaderboard(&self) -> rusqlite::Result<(i64, String)> {
+        self.set_cutoff("leaderboard_since", "SELECT MAX(id) FROM match_results")
+    }
+
     /// Wieder alle Spiele zählen
     pub fn clear_leaderboard_reset(&self) -> rusqlite::Result<bool> {
-        Ok(self.lock().execute("DELETE FROM meta WHERE key = 'leaderboard_since'", [])? > 0)
+        self.clear_cutoff("leaderboard_since")
+    }
+
+    /// Turnierverlauf zeigt ab hier neu: (letzte nicht mehr gezeigte rowid, Zeitpunkt UTC); `None` = alle
+    pub fn tournaments_since(&self) -> Option<(i64, String)> {
+        Self::cutoff_in(&self.lock(), "tournaments_since")
+    }
+
+    /// Turnierverlauf neu beginnen: bisherige Turniere erscheinen nicht mehr (bleiben gespeichert)
+    pub fn reset_tournament_history(&self) -> rusqlite::Result<(i64, String)> {
+        self.set_cutoff("tournaments_since", "SELECT MAX(rowid) FROM tournament_results")
+    }
+
+    /// Wieder alle Turniere zeigen
+    pub fn clear_tournament_history_reset(&self) -> rusqlite::Result<bool> {
+        self.clear_cutoff("tournaments_since")
+    }
+
+    /// Turniere, die der Verlauf gerade zeigt
+    pub fn tournament_history_count(&self) -> rusqlite::Result<u32> {
+        let db = self.lock();
+        let since = Self::cutoff_in(&db, "tournaments_since").map_or(0, |(id, _)| id);
+        db.query_row("SELECT count(*) FROM tournament_results WHERE rowid > ?1", [since], |r| r.get(0))
     }
 
     /// Spiele, die für die Bestenliste (und die Profil-Statistik) zählen
@@ -153,11 +190,14 @@ impl ResultStore {
         Ok(())
     }
 
-    /// Beendete Turniere, neueste zuerst
+    /// Beendete Turniere, neueste zuerst (seit dem Neubeginn des Verlaufs)
     pub fn tournament_history(&self, limit: usize) -> rusqlite::Result<Vec<crate::tournament::TournamentRecord>> {
         let db = self.lock();
-        let mut stmt = db.prepare("SELECT finished_at, payload FROM tournament_results ORDER BY finished_at DESC, rowid DESC LIMIT ?1")?;
-        let rows = stmt.query_map(params![limit as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let since = Self::cutoff_in(&db, "tournaments_since").map_or(0, |(id, _)| id);
+        let mut stmt = db.prepare(
+            "SELECT finished_at, payload FROM tournament_results WHERE rowid > ?2 ORDER BY finished_at DESC, rowid DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64, since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         let mut out = Vec::new();
         for row in rows {
             let (finished_at, payload) = row?;
@@ -403,6 +443,30 @@ mod tests {
         assert_eq!(pvp[0].user_id, top[0].0);
         assert_eq!(s.top_winners(&[2]).unwrap()[0], (1, 2), "Siege gegen markierte Konten zählen");
         assert!(s.top_winners(&[1]).unwrap().is_empty(), "markierte Konten stehen nicht oben");
+    }
+
+    #[test]
+    fn tournament_history_can_start_over_and_undo() {
+        let s = ResultStore::open(None).unwrap();
+        let t = |id: &str| -> crate::tournament::TournamentView {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "name": format!("Turnier {id}"), "host": "A", "host_id": 1, "status": "finished", "players": [],
+                "max_players": 4, "sizes": [2, 4], "draft_once": true, "rules": "draft", "own_decks": false, "rounds": [],
+                "pot": 0, "best_of_two": 1, "best_of_rounds": 1, "best_of_final": 1, "opened_at": 0
+            }))
+            .unwrap()
+        };
+        let ids = |s: &ResultStore| s.tournament_history(10).unwrap().into_iter().map(|r| r.tournament.id).collect::<Vec<_>>();
+        s.insert_tournament(&t("alt")).unwrap();
+        assert_eq!(ids(&s), ["alt"]);
+        s.reset_tournament_history().unwrap();
+        assert!(ids(&s).is_empty(), "nach dem Neubeginn nichts Altes");
+        assert_eq!(s.tournament_history_count().unwrap(), 0);
+        s.insert_tournament(&t("neu")).unwrap();
+        assert_eq!(ids(&s), ["neu"]);
+        assert!(s.tournaments_since().is_some() && s.leaderboard_since().is_none(), "Bestenliste unberührt");
+        assert!(s.clear_tournament_history_reset().unwrap());
+        assert_eq!(s.tournament_history_count().unwrap(), 2, "rückgängig: wieder alle");
     }
 
     #[test]

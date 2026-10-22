@@ -1326,6 +1326,22 @@ impl Hub {
         }
     }
 
+    /// Turnierverlauf neu begonnen: beendete und abgebrochene Turniere aus der Lobby nehmen
+    pub fn clear_finished_tournaments(&self) -> usize {
+        use crate::tournament::TournamentStatus;
+        let mut st = self.lock();
+        let before = st.tournaments.len();
+        st.tournaments.retain(|_, t| !matches!(t.view.status, TournamentStatus::Finished | TournamentStatus::Cancelled));
+        let removed = before - st.tournaments.len();
+        if removed > 0 {
+            let msg = Self::tournaments_msg(&st);
+            for conn in st.users.values().filter_map(|u| u.conn.as_ref()) {
+                conn.send(msg.clone());
+            }
+        }
+        removed
+    }
+
     pub fn tournament_removed(&self, id: &str) {
         let mut st = self.lock();
         st.tournaments.remove(id);

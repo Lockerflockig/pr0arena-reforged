@@ -432,6 +432,8 @@ pub enum ServerMsg {
     },
     TournamentHistory {
         tournaments: Vec<crate::tournament::TournamentRecord>,
+        /// im Dev-Panel neu begonnen: zeigt Turniere seit (UTC); fehlt = alle
+        since: Option<String>,
     },
     /// Kartenrückseiten (Antwort auf `get_card_backs`, `buy_card_back`, `set_deck_card_back`)
     Boosters {
