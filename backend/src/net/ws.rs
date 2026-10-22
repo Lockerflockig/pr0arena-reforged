@@ -343,6 +343,7 @@ async fn run(socket: WebSocket, app: Arc<App>, ip: Option<String>) {
         bots_enabled: snapshot.bots_enabled,
         deck_rules: snapshot.deck_rules,
         prefs: app.hub.prefs.get(user.id),
+        ui_prefs: app.hub.prefs.ui(user.id),
         coins: app.hub.cardbacks.coins(user.id),
         background: app.hub.cardbacks.background(user.id),
         features: snapshot.features.clone(),
@@ -643,6 +644,10 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
                 Err(UserError::new("prefs_save_failed", "Einstellungen konnten nicht gespeichert werden"))
             }
         },
+        ClientMsg::SetUiPrefs { prefs } => hub.prefs.set_ui(user.id, prefs).map(|_| ()).map_err(|e| {
+            tracing::warn!("Oberflächen-Einstellungen von {} nicht gespeichert: {e}", user.id);
+            UserError::new("prefs_save_failed", "Einstellungen konnten nicht gespeichert werden")
+        }),
         ClientMsg::GetTournamentHistory => match hub.results.tournament_history(30) {
             Ok(tournaments) => {
                 out.send(ServerMsg::TournamentHistory { tournaments, since: hub.results.tournaments_since().map(|(_, at)| at) });

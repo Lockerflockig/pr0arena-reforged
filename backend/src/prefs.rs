@@ -7,6 +7,62 @@ use std::sync::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+/// Oberflächen-Einstellungen, die mit dem Konto auf jedes Gerät mitkommen: Sprache, Ton, Anzeige. Fehlt ein Wert,
+/// gilt der des Geräts. Neue Felder einfach dazu (alles optional).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export)]
+pub struct UiPrefs {
+    /// „de“ oder „en“
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub lang: Option<String>,
+    /// Rundenergebnis: „auto“, „panel“, „banner“
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub battle_display: Option<String>,
+    /// 0–1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sfx_volume: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub music_volume: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sfx_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub music_on: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub emotes: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub card_zoom: Option<bool>,
+    /// 110–250
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub card_zoom_pct: Option<u32>,
+}
+
+impl UiPrefs {
+    /// Unbekannte oder unsinnige Werte fallen weg (dann gilt der des Geräts)
+    pub fn sanitized(self) -> Self {
+        let vol = |v: Option<f32>| v.filter(|v| v.is_finite() && (0.0..=1.0).contains(v));
+        UiPrefs {
+            lang: self.lang.filter(|l| l == "de" || l == "en"),
+            battle_display: self.battle_display.filter(|d| ["auto", "panel", "banner"].contains(&d.as_str())),
+            sfx_volume: vol(self.sfx_volume),
+            music_volume: vol(self.music_volume),
+            sfx_on: self.sfx_on,
+            music_on: self.music_on,
+            emotes: self.emotes,
+            card_zoom: self.card_zoom,
+            card_zoom_pct: self.card_zoom_pct.filter(|p| (110..=250).contains(p)),
+        }
+    }
+}
+
 /// Einstellungen eines Spielers. Neue Felder immer mit `#[serde(default)]` – alte Einträge bleiben lesbar.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct PlayerPrefs {
@@ -36,6 +92,8 @@ impl PrefsStore {
         };
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS player_prefs (user_id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
+             -- Oberflächen-Einstellungen fürs Konto (auf allen Geräten)
+             CREATE TABLE IF NOT EXISTS ui_prefs (user_id INTEGER PRIMARY KEY, payload TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS avatars (
                  user_id  INTEGER PRIMARY KEY,
                  file     TEXT NOT NULL,
@@ -67,6 +125,27 @@ impl PrefsStore {
                 None
             });
         payload.and_then(|p| serde_json::from_str(&p).ok()).unwrap_or_default()
+    }
+
+    /// Oberflächen-Einstellungen des Kontos; `None` = noch nie gespeichert (dann lädt das Gerät seine hoch)
+    pub fn ui(&self, user_id: i64) -> Option<UiPrefs> {
+        let db = self.db.lock().expect("Prefs-DB vergiftet");
+        let payload: Option<String> =
+            db.query_row("SELECT payload FROM ui_prefs WHERE user_id = ?1", [user_id], |r| r.get(0)).optional().unwrap_or_else(|e| {
+                tracing::warn!("Oberflächen-Einstellungen von {user_id} nicht lesbar: {e}");
+                None
+            });
+        payload.and_then(|p| serde_json::from_str(&p).ok())
+    }
+
+    /// Oberflächen-Einstellungen speichern (bereinigt)
+    pub fn set_ui(&self, user_id: i64, prefs: UiPrefs) -> rusqlite::Result<UiPrefs> {
+        let prefs = prefs.sanitized();
+        self.db.lock().expect("Prefs-DB vergiftet").execute(
+            "INSERT INTO ui_prefs (user_id, payload) VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload",
+            params![user_id, serde_json::to_string(&prefs).expect("serialisierbar")],
+        )?;
+        Ok(prefs)
     }
 
     pub fn set(&self, user_id: i64, prefs: PlayerPrefs) -> rusqlite::Result<()> {
@@ -103,7 +182,7 @@ impl PrefsStore {
         let mut db = self.db.lock().expect("Prefs-DB vergiftet");
         let tx = db.transaction()?;
         let file: Option<String> = tx.query_row("SELECT file FROM avatars WHERE user_id = ?1", [user_id], |r| r.get(0)).optional()?;
-        for table in ["player_prefs", "avatars", "avatar_locks", "players"] {
+        for table in ["player_prefs", "ui_prefs", "avatars", "avatar_locks", "players"] {
             tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?1"), [user_id])?;
         }
         tx.commit()?;
@@ -186,6 +265,31 @@ impl PrefsStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_prefs_are_sanitized_stored_and_deleted() {
+        let s = PrefsStore::open(None).unwrap();
+        assert_eq!(s.ui(5), None, "noch nie gespeichert");
+        let stored = s
+            .set_ui(
+                5,
+                UiPrefs {
+                    lang: Some("fr".into()),
+                    battle_display: Some("banner".into()),
+                    sfx_volume: Some(0.3),
+                    music_volume: Some(7.0),
+                    card_zoom_pct: Some(500),
+                    emotes: Some(false),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!((stored.lang, stored.music_volume, stored.card_zoom_pct), (None, None, None), "Unsinn fällt weg");
+        let back = s.ui(5).unwrap();
+        assert_eq!((back.battle_display.as_deref(), back.sfx_volume, back.emotes), (Some("banner"), Some(0.3), Some(false)));
+        s.delete_user(5).unwrap();
+        assert_eq!(s.ui(5), None, "mit dem Spieler gelöscht");
+    }
 
     #[test]
     fn default_set_and_reopen() {

@@ -18,6 +18,7 @@ import { useProfileStore } from '../stores/profile'
 import { useBoosterStore } from '../stores/boosters'
 import { useCardBackStore } from '../stores/cardbacks'
 import { useDraftStore } from '../stores/draft'
+import { onSessionUiPrefs } from './uiPrefs'
 
 const SESSION_KEY = 'pr0arena.session'
 const MAX_BACKOFF_MS = 15_000
@@ -114,6 +115,13 @@ export function chooseNick(nick: string) {
   session.nickBusy = true
   const msg: ClientMsg = { type: 'set_nick', nick }
   socket.send(JSON.stringify(msg))
+}
+
+/** Wie `send`, aber ohne Hinweis, wenn gerade keine Verbindung besteht (für Hintergrund-Abgleich) */
+export function sendQuiet(msg: ClientMsg): boolean {
+  if (socket?.readyState !== WebSocket.OPEN || !authenticated) return false
+  socket.send(JSON.stringify(msg))
+  return true
 }
 
 export function send(msg: ClientMsg): boolean {
@@ -238,6 +246,8 @@ function handle(msg: ServerMsg) {
       retry = 0
       saveSession(msg.session)
       session.onSession(msg)
+      // Einstellungen des Kontos (Sprache, Ton, Anzeige …) übernehmen bzw. die eigenen hochladen
+      onSessionUiPrefs(msg.ui_prefs)
       useCardBackStore().coins = msg.coins
       useCardBackStore().background = msg.background
       // Abgleich nach (Re-)Connect: Der Server hat Warteschlange/Zuschauen beim Trennen beendet.

@@ -3,6 +3,7 @@ import type { Action } from "./Action";
 import type { PlayerPrefs } from "./PlayerPrefs";
 import type { TicketCategory } from "./TicketCategory";
 import type { TicketContext } from "./TicketContext";
+import type { UiPrefs } from "./UiPrefs";
 
 export type ClientMsg = { "type": "authenticate", token: string, 
 /**
@@ -12,7 +13,7 @@ device?: string, } | { "type": "login", name: string, password: string, device?:
 /**
  * `None` = neues Deck
  */
-deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "delete_deck", deck_id: number, } | { "type": "check_deck", deck_id: number, } | { "type": "set_prefs", prefs: PlayerPrefs, } | { "type": "get_card_backs" } | { "type": "get_boosters" } | { "type": "buy_boosters", id: string, count: number, } | { "type": "open_boosters", id: string, count: number, } | { "type": "get_pulls" } | { "type": "mark_pulls_seen" } | { "type": "upgrade_card", card_id: number, } | { "type": "auto_upgrade" } | { "type": "buy_card_back", id: string, } | { "type": "set_deck_card_back", deck_id: number, id: string | null, } | { "type": "set_default_card_back", id: string, } | { "type": "set_background", id: string | null, } | { "type": "get_profile" } | { "type": "change_password", old: string, new: string, } | { "type": "get_my_data" } | { "type": "request_deletion" } | { "type": "set_nick", nick: string, } | { "type": "set_emote_slots", ids: Array<string>, } | { "type": "set_avatar", data: string, } | { "type": "remove_avatar" } | { "type": "emote", id: string, } | { "type": "get_my_reports" } | { "type": "get_tournament_history" } | { "type": "report", category: TicketCategory, text: string, 
+deck_id: number | null, name: string, card_ids: Array<number>, } | { "type": "delete_deck", deck_id: number, } | { "type": "check_deck", deck_id: number, } | { "type": "set_prefs", prefs: PlayerPrefs, } | { "type": "set_ui_prefs", prefs: UiPrefs, } | { "type": "get_card_backs" } | { "type": "get_boosters" } | { "type": "buy_boosters", id: string, count: number, } | { "type": "open_boosters", id: string, count: number, } | { "type": "get_pulls" } | { "type": "mark_pulls_seen" } | { "type": "upgrade_card", card_id: number, } | { "type": "auto_upgrade" } | { "type": "buy_card_back", id: string, } | { "type": "set_deck_card_back", deck_id: number, id: string | null, } | { "type": "set_default_card_back", id: string, } | { "type": "set_background", id: string | null, } | { "type": "get_profile" } | { "type": "change_password", old: string, new: string, } | { "type": "get_my_data" } | { "type": "request_deletion" } | { "type": "set_nick", nick: string, } | { "type": "set_emote_slots", ids: Array<string>, } | { "type": "set_avatar", data: string, } | { "type": "remove_avatar" } | { "type": "emote", id: string, } | { "type": "get_my_reports" } | { "type": "get_tournament_history" } | { "type": "report", category: TicketCategory, text: string, 
 /**
  * Bei „Spieler melden“: Name des Spielers
  */

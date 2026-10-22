@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { connect, installReconnectTriggers } from './services/connection'
+import { startUiPrefsSync } from './services/uiPrefs'
 import { useSessionStore } from './stores/session'
 import { useGameStore } from './stores/game'
 import { useLobbyStore } from './stores/lobby'
@@ -142,6 +143,7 @@ watch(shown, (s) => {
 })
 
 onMounted(() => {
+  startUiPrefsSync()
   connect()
   installReconnectTriggers()
 })

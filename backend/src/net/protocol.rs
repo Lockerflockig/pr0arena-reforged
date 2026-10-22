@@ -122,6 +122,10 @@ pub enum ClientMsg {
     SetPrefs {
         prefs: PlayerPrefs,
     },
+    /// Oberflächen-Einstellungen fürs Konto speichern (gelten auf allen Geräten); keine Antwort
+    SetUiPrefs {
+        prefs: crate::prefs::UiPrefs,
+    },
     /// Kartenrückseiten mit Besitz und Fortschritt → `card_backs`
     GetCardBacks,
     /// Booster-Packs im Shop mit ungeöffneten Packs → `boosters` (nur mit Funktion `boosters`)
@@ -288,6 +292,8 @@ pub enum ServerMsg {
         deck_rules: DeckRules,
         /// Eigene Konto-Einstellungen
         prefs: PlayerPrefs,
+        /// Oberflächen-Einstellungen des Kontos; fehlt = noch nie gespeichert (das Gerät lädt seine hoch)
+        ui_prefs: Option<crate::prefs::UiPrefs>,
         /// Arena-Münzen
         coins: i64,
         /// Gekaufter Hintergrund außerhalb von Spielen; fehlt → Hintergrund aus `assets`

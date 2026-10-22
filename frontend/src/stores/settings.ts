@@ -1,5 +1,5 @@
-// Spieler-Einstellungen (rein optisch/akustisch). Vorerst pro Gerät im Browser gespeichert –
-// pr0data bietet dafür (noch) keinen Endpunkt. Umstellen auf den Server: nur diese Datei.
+// Spieler-Einstellungen (rein optisch/akustisch). Im Browser gespeichert und mit dem Konto auf alle Geräte
+// abgeglichen (services/uiPrefs.ts).
 
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'

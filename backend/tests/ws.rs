@@ -1578,3 +1578,19 @@ async fn admin_ends_a_game_with_a_reason_both_players_see_it() {
         assert_eq!((&n["code"], &n["params"]["reason"]), (&json!("game_ended_reason"), &json!("Multi-Account")));
     }
 }
+
+#[tokio::test]
+async fn ui_prefs_follow_the_account_to_the_next_device() {
+    let (addr, _data) = start(Duration::from_secs(60)).await;
+    let (mut a, session) = Client::login(addr, 1, "Anna").await;
+    assert!(session["ui_prefs"].is_null(), "noch nie gespeichert: das Gerät lädt seine hoch");
+    a.send(json!({ "type": "set_ui_prefs", "prefs": { "lang": "en", "music_volume": 0.25, "music_on": false, "card_zoom_pct": 999 } }))
+        .await;
+    // keine Antwort – kurz warten, dann auf einem „anderen Gerät“ anmelden
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    drop(a);
+    let (_b, session) = Client::login(addr, 1, "Anna").await;
+    let p = &session["ui_prefs"];
+    assert_eq!((&p["lang"], &p["music_volume"], &p["music_on"]), (&json!("en"), &json!(0.25), &json!(false)), "{p}");
+    assert!(p["card_zoom_pct"].is_null(), "Unsinn fällt weg");
+}

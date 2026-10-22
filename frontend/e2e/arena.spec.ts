@@ -774,6 +774,11 @@ test('Emotes: GIF hochladen, Standard-Emote im Spiel zeigen, in den Einstellunge
   await dialog.locator('.row', { hasText: 'Emotes' }).getByRole('button').click()
   await dialog.getByRole('button', { name: 'Übernehmen' }).click()
   await expect(page.getByRole('button', { name: 'Emote zeigen' })).toHaveCount(0)
+  // wieder an – die Einstellung gilt fürs Konto (auch in späteren Tests)
+  await page.getByRole('button', { name: 'Einstellungen' }).click()
+  await dialog.locator('.row', { hasText: 'Emotes' }).getByRole('button').click()
+  await dialog.getByRole('button', { name: 'Übernehmen' }).click()
+  await expect(page.getByRole('button', { name: 'Emote zeigen' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Aufgeben' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Aufgeben' }).click()
 })
@@ -1836,6 +1841,32 @@ test('Einstellungen: Karten-Zoom beim Darüberfahren abschalten und Stärke wäh
   await row.getByLabel('Zoom in Prozent').fill('160')
   await page.getByRole('button', { name: 'Übernehmen' }).click()
   expect(await zoom()).toBe('1.6')
+})
+
+test('Einstellungen gelten fürs Konto: auf einem anderen Gerät gleich da', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  const device = async () => (await browser.newContext({ locale: 'de-DE' })).newPage()
+  const [a, b] = [await device(), await device()]
+  const battleRow = (p: Page) => p.locator('.row', { hasText: 'Rundenergebnis' })
+  try {
+    // Gerät A: Rundenergebnis als Leiste
+    await login(a, 1001)
+    await a.getByRole('button', { name: 'Testspieler1' }).click()
+    await battleRow(a).getByRole('button', { name: 'Leiste' }).click()
+    await a.getByRole('button', { name: 'Übernehmen' }).click()
+    await a.waitForTimeout(1500) // wird kurz nach der Änderung hochgeladen
+
+    // Gerät B (frischer Browser): dieselbe Einstellung
+    await login(b, 1001)
+    await b.getByRole('button', { name: 'Testspieler1' }).click()
+    await expect(battleRow(b).getByRole('button', { name: 'Leiste' })).toHaveClass('chip on')
+    // zurück auf Automatisch (für die anderen Tests)
+    await battleRow(b).getByRole('button', { name: 'Automatisch' }).click()
+    await b.getByRole('button', { name: 'Übernehmen' }).click()
+    await b.waitForTimeout(1500)
+  } finally {
+    await Promise.all([a.context().close(), b.context().close()])
+  }
 })
 
 test('Dev-Panel: Spielerdaten löschen (DSGVO) – nur nach Eintippen des Namens, Spieler wird abgemeldet', async ({ browser, page, request }, info) => {

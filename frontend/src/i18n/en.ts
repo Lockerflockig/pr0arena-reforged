@@ -354,7 +354,7 @@ const en: Messages = {
     musicVolume: 'Music volume',
     nextTrack: '⏭ Next track',
     emotes: 'Emotes',
-    deviceNote: 'Applies to this device.',
+    deviceNote: 'Applies on every device you are logged in on.',
     discard: 'Discard',
     apply: 'Apply',
     saved: 'Saved',

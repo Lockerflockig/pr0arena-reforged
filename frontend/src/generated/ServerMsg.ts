@@ -24,6 +24,7 @@ import type { Seat } from "./Seat";
 import type { SetTotal } from "./SetTotal";
 import type { TournamentRecord } from "./TournamentRecord";
 import type { TournamentView } from "./TournamentView";
+import type { UiPrefs } from "./UiPrefs";
 import type { UiSettings } from "./UiSettings";
 import type { UpgradeStep } from "./UpgradeStep";
 import type { UserError } from "./UserError";
@@ -38,6 +39,10 @@ deck_rules: DeckRules,
  * Eigene Konto-Einstellungen
  */
 prefs: PlayerPrefs, 
+/**
+ * Oberflächen-Einstellungen des Kontos; fehlt = noch nie gespeichert (das Gerät lädt seine hoch)
+ */
+ui_prefs: UiPrefs | null, 
 /**
  * Arena-Münzen
  */

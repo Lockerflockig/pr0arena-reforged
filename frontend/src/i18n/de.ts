@@ -353,7 +353,7 @@ export default {
     musicVolume: 'Lautstärke Musik',
     nextTrack: '⏭ Nächster Titel',
     emotes: 'Emotes',
-    deviceNote: 'Gilt für dieses Gerät.',
+    deviceNote: 'Gilt auf allen Geräten, auf denen du angemeldet bist.',
     discard: 'Verwerfen',
     apply: 'Übernehmen',
     saved: 'Gespeichert',
