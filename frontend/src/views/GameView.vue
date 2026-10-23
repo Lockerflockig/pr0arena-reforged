@@ -356,6 +356,8 @@ const hint = computed(() => {
   return v.phase === 'mulligan' ? t('game.waitingOpponent') : t('game.opponentTurn')
 })
 const yourMove = computed(() => !!main.value && !view.value.outcome)
+/** Am Zug (auch Konter und Starthand): Rand, Hand und Hinweis leuchten – nicht beim Zuschauen */
+const myTurn = computed(() => yourMove.value && !game.isSpectator)
 
 
 /** Spielende (Test-Animationen): Niederlage = „Systemausfall“ auf dem Brett, Sieg = Effekt im Ergebnis-Overlay */
@@ -368,7 +370,7 @@ const endClass = computed(() => {
 </script>
 
 <template>
-  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting || !!game.battleAnim, chaos: isChaos }]">
+  <div class="board" :class="[`panel-${settings.battleDisplay}`, endClass, { waiting: game.waiting || !!game.battleAnim, chaos: isChaos, 'my-turn': myTurn }]">
     <!-- Kopf -->
     <header class="top">
       <PlayerBar
@@ -617,9 +619,61 @@ const endClass = computed(() => {
     background var(--fast);
 }
 .hint.yours {
-  color: var(--accent);
-  border-color: rgba(94, 231, 255, 0.5);
-  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--accent);
+  /* beim Zugbeginn kurz aufploppen, dann ruhig pulsieren */
+  animation:
+    turn-pop 0.45s ease-out,
+    turn-ring 1.8s ease-out 0.45s infinite;
+}
+@keyframes turn-pop {
+  0% {
+    transform: scale(0.85);
+    box-shadow: 0 0 0 0 rgba(94, 231, 255, 0.7);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 14px rgba(94, 231, 255, 0);
+  }
+}
+@keyframes turn-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(94, 231, 255, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px rgba(94, 231, 255, 0);
+  }
+}
+/* Am Zug: Bildschirmrand leuchtet und die eigene Hand bekommt einen Schein */
+.board.my-turn::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  box-shadow:
+    inset 0 0 0 2px rgba(94, 231, 255, 0.45),
+    inset 0 0 70px rgba(94, 231, 255, 0.18);
+  animation: turn-edge 2.4s ease-in-out infinite;
+}
+@keyframes turn-edge {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+/* als Hintergrund der Hand (kein Pseudo-Element: das läge über den Karten oder bräuchte einen Stapelkontext,
+   der die vergrößerte Karte einsperrt) */
+.board.my-turn .hand.mine {
+  background: radial-gradient(ellipse 60% 70% at 50% 75%, rgba(94, 231, 255, 0.16), rgba(94, 231, 255, 0) 100%);
 }
 .info {
   font-size: 0.82rem;

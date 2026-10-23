@@ -321,6 +321,7 @@ pub fn defaults() -> Value {
             "tiers": 5, "attack_weight": 60, "attack_stats": 2,
             "deck_size": 8, "offer_size": 3, "pick_seconds": 20, "tier_pattern": "",
             "show_opponent_picks": false, "allow_repeats": false,
+            "bans": false, "ban_seconds": 15,
         },
         "features": FEATURES.iter().map(|f| (f.to_string(), Value::Bool(!FEATURES_OFF.contains(f)))).collect::<serde_json::Map<_, _>>(),
     })

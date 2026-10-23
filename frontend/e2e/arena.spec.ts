@@ -1299,6 +1299,52 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
   await expect(page.getByText('Draft').first()).toBeVisible()
 })
 
+test('Draft mit Sperrphase: Booster-Serie geheim sperren, danach sichtbar', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'desktop', 'einmal reicht')
+  test.setTimeout(120_000)
+  const token = readFileSync(join(tmpdir(), 'pr0arena-e2e-18080-admin-token'), 'utf8').trim()
+  const admin = { Authorization: `Bearer ${token}`, 'X-Admin': '1' }
+  const before = (await (await request.get('http://localhost:18080/dev/api/settings', { headers: admin })).json()).layers.overrides
+  const put = await request.put('http://localhost:18080/dev/api/settings', {
+    headers: admin,
+    data: { ...before, draft: { ...(before.draft ?? {}), bans: true, ban_seconds: 60 } },
+  })
+  expect(put.status()).toBe(200)
+  try {
+    await login(page, 1002)
+    await page.getByRole('button', { name: 'Draft', exact: true }).click()
+    await page.getByRole('button', { name: 'KI', exact: true }).click()
+    await page.getByRole('button', { name: 'Draft spielen' }).click()
+
+    // Sperrphase: jede Serie als Pack, „Gemischt“ nie; die KI hat schon gesperrt
+    await expect(page.getByText('Sperrphase')).toBeVisible({ timeout: 20_000 })
+    const packs = page.locator('.ban-pack')
+    await expect(packs.filter({ hasText: 'Unbreakable Bonds' })).toBeVisible()
+    expect(await packs.count()).toBeGreaterThanOrEqual(5)
+    // mitgeliefertes Packbild der Serie (im Dev-Panel ist keins gesetzt)
+    await expect(packs.filter({ hasText: 'Classic' }).locator('img')).toHaveAttribute('src', '/boosters/classic.webp')
+    await expect(page.locator('.ban-options')).not.toContainText('Gemischt')
+    await expect(page.locator('.players .chip.done')).toHaveCount(1)
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-ban.png') })
+    await packs.filter({ hasText: 'U1L' }).click()
+    // danach geht es sofort mit Runde 1 weiter; im Kopf steht, wer was gesperrt hat
+    await expect(page.getByText('Runde 1 von 8')).toBeVisible()
+    await expect(page.locator('.bans')).toContainText(/Gesperrt: .*U1L \(/)
+    await expect(page.locator('.offer .pick')).toHaveCount(3)
+    await page.getByRole('button', { name: 'Draft verlassen' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Draft verlassen' }).click()
+    await expect(page.getByRole('button', { name: 'Draft spielen' })).toBeVisible({ timeout: 20_000 })
+  } finally {
+    // nicht im Draft hängen bleiben (sonst landen spätere Tests mit diesem Konto darin)
+    const leave = page.getByRole('button', { name: 'Draft verlassen' })
+    if (await leave.isVisible().catch(() => false)) {
+      await leave.click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Draft verlassen' }).click()
+    }
+    await request.put('http://localhost:18080/dev/api/settings', { headers: admin, data: before })
+  }
+})
+
 /** Neues eigenes Konto anlegen und in der Lobby landen */
 async function register(page: Page, name: string) {
   const form = page.locator('form.form')

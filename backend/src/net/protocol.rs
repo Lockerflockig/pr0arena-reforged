@@ -70,6 +70,11 @@ pub enum ClientMsg {
     DraftPick {
         index: usize,
     },
+    /// Draft-Sperrphase: Booster-Serie (Set) sperren; `None` = keine sperren
+    DraftBan {
+        #[serde(default)]
+        set: Option<String>,
+    },
     /// Draft-Turnier eröffnen (man ist dann erster Spieler) → `tournaments`.
     /// `deck_id`: gewähltes Deck – nötig, wenn das Turnier mit eigenen Decks läuft
     TournamentCreate {

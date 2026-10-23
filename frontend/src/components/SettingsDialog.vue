@@ -156,7 +156,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               type="range"
               min="0"
               max="1"
-              step="0.05"
+              step="0.01"
               :aria-label="t('settings.sfxVolume')"
               :disabled="!draft.sfxOn"
               @change="playSfx('select')"
@@ -183,7 +183,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`
               type="range"
               min="0"
               max="1"
-              step="0.05"
+              step="0.01"
               :aria-label="t('settings.musicVolume')"
               :disabled="!draft.musicOn"
             />

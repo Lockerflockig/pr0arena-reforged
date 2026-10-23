@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Draft-Runde: pro Runde drei gleich starke Karten, eine wählen. Danach startet das Spiel mit diesem Deck.
+// Optional vorher die Sperrphase: jeder sperrt geheim eine Booster-Serie.
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Card, DraftCard } from '../protocol'
 import { send } from '../services/connection'
@@ -8,7 +9,8 @@ import { askConfirm } from '../utils/confirm'
 import { playSfx } from '../utils/audio'
 import GameCard from '../components/GameCard.vue'
 import CardPreview from '../components/CardPreview.vue'
-import { t } from '../i18n'
+import { t, tp } from '../i18n'
+import { packImage, setLabel } from '../sets'
 
 const draft = useDraftStore()
 const d = computed(() => draft.state!)
@@ -24,6 +26,29 @@ function pick(i: number) {
   playSfx('select')
   if (send({ type: 'draft_pick', index: i })) draft.busy = true
 }
+
+function ban(set: string | null) {
+  if (!d.value.banning || d.value.ban_chosen || draft.busy) return
+  playSfx('select')
+  if (send({ type: 'draft_ban', set })) draft.busy = true
+}
+
+/** Nach der Sperrphase: gesperrte Serien und wer sie gesperrt hat */
+const bannedList = computed(() =>
+  d.value.banned
+    .map((set) =>
+      t('draft.bannedBy', {
+        set: setLabel(set),
+        names: d.value.bans
+          .filter((b) => b.set === set)
+          .map((b) => b.name)
+          .join(', '),
+      }),
+    )
+    .join(' · '),
+)
+/** Jemand hat gesperrt, aber nicht alles gilt (es bleiben mindestens zwei Serien) */
+const banSkipped = computed(() => d.value.bans.some((b) => b.set && !d.value.banned.includes(b.set)))
 
 async function leave() {
   if (await askConfirm(t('draft.leaveConfirm'), { ok: t('draft.leave'), danger: true })) send({ type: 'forfeit' })
@@ -48,7 +73,11 @@ const share = computed(() => (d.value.total_ms ? remaining.value / d.value.total
     <header>
       <div>
         <h1>{{ d.title }}</h1>
-        <div class="muted">{{ t('draft.round', { n: d.round, total: d.rounds }) }}</div>
+        <div class="muted">{{ d.banning ? t('draft.banTitle') : t('draft.round', { n: d.round, total: d.rounds }) }}</div>
+        <div v-if="!d.banning && d.ban_options.length" class="bans muted small">
+          {{ d.banned.length ? t('draft.bannedList', { list: bannedList }) : t('draft.noneBanned') }}
+          <span v-if="banSkipped"> – {{ t('draft.banSkipped') }}</span>
+        </div>
       </div>
       <div class="players">
         <span v-for="p in d.players" :key="p.name" class="chip" :class="{ done: p.done || d.finished }">
@@ -58,7 +87,40 @@ const share = computed(() => (d.value.total_ms ? remaining.value / d.value.total
       <button class="ghost" @click="leave">{{ t('draft.leave') }}</button>
     </header>
 
-    <section v-if="!d.finished" class="offer-area">
+    <section v-if="d.banning" class="offer-area">
+      <div class="timer" :class="{ low: share < 0.25 }" role="progressbar" :aria-valuenow="Math.ceil(remaining / 1000)">
+        <span :style="{ width: share * 100 + '%' }" />
+      </div>
+      <h2>
+        {{ !d.ban_chosen ? t('draft.banPick') : waitingFor.length ? t('draft.waiting', { names: waitingFor.join(', ') }) : t('draft.allChosen') }}
+        <span class="muted small">{{ t('draft.secondsLeft', { n: Math.ceil(remaining / 1000) }) }}</span>
+      </h2>
+      <p class="muted small ban-hint">{{ t('draft.banHint') }}</p>
+      <div class="ban-options">
+        <button
+          v-for="o in d.ban_options"
+          :key="o.set"
+          class="ban-pack"
+          :class="{ chosen: d.my_ban === o.set, other: d.ban_chosen && d.my_ban !== o.set }"
+          :disabled="d.ban_chosen || draft.busy"
+          :aria-pressed="d.my_ban === o.set"
+          @click="ban(o.set)"
+        >
+          <span class="art" :class="{ drawn: !packImage(o.image, [o.set]) }">
+            <img v-if="packImage(o.image, [o.set])" :src="packImage(o.image, [o.set])" alt="" />
+            <span v-else class="art-name">{{ setLabel(o.set) }}</span>
+            <span v-if="d.my_ban === o.set" class="stamp">{{ t('draft.banned') }}</span>
+          </span>
+          <span class="name">{{ setLabel(o.set) }}</span>
+          <span class="muted small">{{ tp('draft.banCards', o.cards) }}</span>
+        </button>
+      </div>
+      <button class="ghost" :disabled="d.ban_chosen || draft.busy" @click="ban(null)">
+        {{ d.ban_chosen && !d.my_ban ? t('draft.noBanChosen') : t('draft.noBan') }}
+      </button>
+      <p class="muted small">{{ t('draft.banAuto') }}</p>
+    </section>
+    <section v-else-if="!d.finished" class="offer-area">
       <div class="timer" :class="{ low: share < 0.25 }" role="progressbar" :aria-valuenow="Math.ceil(remaining / 1000)">
         <span :style="{ width: share * 100 + '%' }" />
       </div>
@@ -177,6 +239,93 @@ h2 {
   align-items: center;
   gap: 6px;
 }
+.ban-hint {
+  margin: 0;
+  text-align: center;
+}
+.ban-options {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.ban-pack {
+  width: clamp(110px, 16vw, 160px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: inherit;
+  transition:
+    transform var(--fast),
+    opacity var(--fast),
+    border-color var(--fast);
+}
+.ban-pack:not(:disabled):hover {
+  transform: translateY(-3px);
+  border-color: var(--bad);
+}
+.ban-pack.chosen {
+  border-color: var(--bad);
+}
+.ban-pack.other {
+  opacity: 0.45;
+}
+.ban-pack:disabled {
+  cursor: default;
+}
+/* Packbild wie im Shop; ohne Bild gezeichnet */
+.art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+.art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.art.drawn {
+  background:
+    linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.18) 45%, transparent 60%),
+    linear-gradient(160deg, #1b2a4a, #3a1f5c 55%, #0d1a33);
+  border: 1px solid var(--line-strong);
+}
+.art-name {
+  padding: 10px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+}
+.stamp {
+  position: absolute;
+  inset: auto 0 40% 0;
+  padding: 4px 0;
+  transform: rotate(-12deg);
+  background: var(--bad);
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.ban-pack .name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.bans {
+  margin-top: 2px;
+}
 .finished {
   padding: 18px;
   display: flex;
@@ -205,6 +354,13 @@ h2 {
   .offer {
     gap: 8px;
     flex-wrap: nowrap;
+  }
+  .ban-options {
+    gap: 8px;
+  }
+  .ban-pack {
+    width: calc((100vw - 24px - 2 * 8px) / 3);
+    padding: 4px;
   }
     }
 </style>

@@ -35,6 +35,9 @@ use crate::settings::{SettingsStore, TurnTimerSettings};
 use crate::tickets::TicketStore;
 use crate::user_error::UserError;
 
+/// Für eine neue Draft-Runde: Angebote ohne Sperren, Einstellungen, ggf. die Sperrphase
+type DraftPrep = (Vec<Vec<crate::draft_session::DraftCard>>, crate::draft_session::SessionSettings, Option<crate::draft_session::BanSetup>);
+
 struct UserEntry {
     info: UserInfo,
     conn: Option<Outbox>,
@@ -1658,6 +1661,13 @@ impl Hub {
         Ok(())
     }
 
+    /// Sperrphase: Booster-Serie sperren (`None` = keine)
+    pub fn draft_ban(&self, user_id: i64, set: Option<String>) -> Result<(), UserError> {
+        let d = self.draft_tx(user_id).ok_or_else(|| UserError::new("not_in_draft", "Du bist in keinem Draft"))?;
+        let _ = d.send(crate::draft_session::DraftCmd::Ban { user_id, set });
+        Ok(())
+    }
+
     /// Platz mit Draft-Deck (Mensch oder KI)
     fn drafted_seat(
         &self,
@@ -1689,15 +1699,28 @@ impl Hub {
         Ok((Participant::Human { user_id, name: info.name, avatar: info.avatar, deck_id: 0, deck_name, hide_hand, card_back }, cards))
     }
 
-    /// Bewertete Karten und Einstellungen für eine neue Draft-Runde
-    fn draft_offers(&self) -> Result<(Vec<Vec<crate::draft_session::DraftCard>>, crate::draft_session::SessionSettings), UserError> {
+    /// Angebote und Einstellungen für eine neue Draft-Runde; mit Sperrphase (Dev-Panel) auch deren Serien.
+    /// Die Angebote ohne Sperren prüfen vorab, ob der Pool reicht, und bleiben die Rückfalllösung.
+    fn draft_offers(&self) -> Result<DraftPrep, UserError> {
         let fail = |msg: String| UserError::new("draft_unavailable", format!("Draft gerade nicht möglich: {msg}"));
         let snapshot = self.settings.get();
         let rating = crate::draft::RatingSettings::from_settings(&snapshot.effective["draft"]);
         let session = crate::draft_session::SessionSettings::from_settings(&snapshot.effective["draft"]).map_err(fail)?;
         let rated = crate::draft::rate(&crate::draft::pool(self), rating, &self.draft.overrides());
         let offers = crate::draft_session::make_offers(&rated, &session, &mut rand::thread_rng()).map_err(fail)?;
-        Ok((offers, session))
+        let bans = if session.bans {
+            // Packbild je Serie: ein Pack nur mit diesem Set (aktive zuerst); „Gemischt“ hat keine Sets
+            let mut packs = self.boosters.packs();
+            packs.sort_by_key(|p| !p.active);
+            let mut images = std::collections::BTreeMap::new();
+            for p in packs.iter().filter(|p| p.sets.len() == 1 && !p.image.is_empty()) {
+                images.entry(p.sets[0].clone()).or_insert_with(|| p.image.clone());
+            }
+            crate::draft_session::ban_setup(rated, &images, session.ban_time)
+        } else {
+            None
+        };
+        Ok((offers, session, bans))
     }
 
     /// Draft-Runde starten; liefert das Ergebnis, sobald sie fertig ist. `players`: `None` = KI,
@@ -1711,7 +1734,7 @@ impl Hub {
         leave_ends: bool,
     ) -> Result<crate::draft_session::DraftEnd, UserError> {
         use crate::draft_session::{DraftSeat, Session};
-        let (offers, settings) = self.draft_offers()?;
+        let (offers, settings, bans) = self.draft_offers()?;
         let seats: Vec<DraftSeat> = {
             let st = self.lock();
             players
@@ -1725,6 +1748,10 @@ impl Hub {
         };
         let session = Session::new(id.to_string(), title, seats, offers, settings);
         let session = if leave_ends { session } else { session.keep_running_on_leave() };
+        let session = match bans {
+            Some(bans) => session.with_bans(bans),
+            None => session,
+        };
         let (tx, done) = session.spawn(self.clone());
         {
             let mut st = self.lock();

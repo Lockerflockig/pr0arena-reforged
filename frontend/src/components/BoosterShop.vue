@@ -7,7 +7,7 @@ import { useBoosterStore } from '../stores/boosters'
 import { useCardBackStore } from '../stores/cardbacks'
 import { askConfirm } from '../utils/confirm'
 import { t, tp } from '../i18n'
-import { setLabel as setName } from '../sets'
+import { packImage, setLabel as setName } from '../sets'
 
 const store = useBoosterStore()
 const cardBacks = useCardBackStore()
@@ -37,8 +37,8 @@ function open(p: PackView, n: number) {
   <p v-else-if="!store.packs.length" class="muted">{{ t('common.empty') }}</p>
   <ul v-else class="packs" role="tabpanel">
     <li v-for="p in store.packs" :key="p.id" class="pack">
-      <div class="art" :class="{ drawn: !p.image }">
-        <img v-if="p.image" :src="p.image" alt="" loading="lazy" />
+      <div class="art" :class="{ drawn: !packImage(p.image, p.sets) }">
+        <img v-if="packImage(p.image, p.sets)" :src="packImage(p.image, p.sets)" alt="" loading="lazy" />
         <span v-else class="art-name">{{ p.name }}</span>
         <span v-if="p.owned" class="owned" :title="t('boosters.owned')">×{{ p.owned }}</span>
       </div>

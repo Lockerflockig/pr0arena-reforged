@@ -2280,6 +2280,8 @@ fn schema() -> Value {
             text("draft.tier_pattern", "Stufen-Muster (Runden je Stufe)", "automatisch"),
             bool_("draft.allow_repeats", "Karte darf mehrmals angeboten werden"),
             bool_("draft.show_opponent_picks", "Wahl der Gegner sichtbar"),
+            bool_("draft.bans", "Sperrphase: jeder sperrt geheim eine Booster-Serie (nie „Gemischt“), auch im Turnier"),
+            int("draft.ban_seconds", "Sekunden zum Sperren", 5, 120),
         ]},
         { "title": "Turniere", "hint": "Lobby → „Turnier eröffnen“. Start nur mit 2, 4, 8 oder 16 Spielern (bis zur Höchstzahl). Topf = Grundbetrag + Betrag pro Spieler; Anteile in % für Sieger, Finalist und Halbfinalisten (teilen sich ihren Anteil). Fehlen Plätze, werden die Anteile hochgerechnet.", "fields": [
             bool_("tournament.enabled", "Turniere möglich"),

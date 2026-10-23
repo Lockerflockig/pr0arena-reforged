@@ -737,6 +737,7 @@ async fn dispatch(app: &App, user: &UserInfo, out: &Outbox, msg: ClientMsg) {
         ClientMsg::Action { action } => hub.action(user.id, action),
         ClientMsg::Forfeit => hub.forfeit(user.id),
         ClientMsg::DraftPick { index } => hub.draft_pick(user.id, index),
+        ClientMsg::DraftBan { set } => hub.draft_ban(user.id, set),
         ClientMsg::TournamentCreate { deck_id } => hub.tournament_create(user.id, deck_id).await,
         ClientMsg::TournamentJoin { id, deck_id } => hub.tournament_join(user.id, &id, deck_id).await,
         ClientMsg::TournamentLeave => hub.tournament_leave(user.id),

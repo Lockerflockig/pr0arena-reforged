@@ -2,9 +2,13 @@
 //! und wählen geheim eine. Nach Ablauf der Zeit wählt der Server eine zufällige Karte. KI-Plätze wählen
 //! sofort. Ergebnis: ein Deck je Teilnehmer (PLAN.md Abschnitt 6).
 //!
+//! Optional (Dev-Panel) davor eine **Sperrphase**: jeder sperrt geheim eine Booster-Serie (Set), deren Karten
+//! dann nicht angeboten werden. Die Angebote entstehen erst danach.
+//!
 //! Eine Runde = ein Task, wie ein Spiel. Zustand geht über `Hub::send_to` an die Spieler; nach einem
 //! Reconnect schickt der Hub `Resend`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,6 +65,25 @@ pub struct DraftPlayerInfo {
     pub done: bool,
 }
 
+/// Booster-Serie, die man vor dem Draft sperren kann
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+pub struct DraftBanOption {
+    /// Set-Kennung, z.B. `classic`
+    pub set: String,
+    /// Packbild aus dem Shop (Pack nur mit diesem Set); leer = gezeichnetes Pack
+    pub image: String,
+    /// Karten der Serie im Pool
+    pub cards: usize,
+}
+
+/// Sperre eines Spielers – sichtbar erst nach der Sperrphase
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
+pub struct DraftBan {
+    pub name: String,
+    /// `None` = nichts gesperrt
+    pub set: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
 pub struct DraftPicks {
     pub name: String,
@@ -87,6 +110,18 @@ pub struct DraftState {
     /// Picks der anderen – nur, wenn im Dev-Panel eingeschaltet
     pub opponents: Vec<DraftPicks>,
     pub finished: bool,
+    /// Sperrphase läuft (dann ist `offer` leer und man wählt aus `ban_options`)
+    pub banning: bool,
+    /// Serien zum Sperren; leer = Draft ohne Sperrphase
+    pub ban_options: Vec<DraftBanOption>,
+    /// selbst schon entschieden (gesperrt oder bewusst keine)
+    pub ban_chosen: bool,
+    /// eigene Sperre
+    pub my_ban: Option<String>,
+    /// Sperren aller – erst nach der Sperrphase
+    pub bans: Vec<DraftBan>,
+    /// tatsächlich gesperrte Serien (mehrfach gesperrt zählt einmal; es bleiben immer mindestens zwei)
+    pub banned: Vec<String>,
 }
 
 /// Einstellungen der Draft-Runde (`[draft]`)
@@ -100,6 +135,9 @@ pub struct SessionSettings {
     pub show_opponent_picks: bool,
     /// Karte darf in mehreren Runden angeboten werden
     pub allow_repeats: bool,
+    /// Sperrphase vor dem Draft
+    pub bans: bool,
+    pub ban_time: Duration,
 }
 
 /// Runden je Stufe: symmetrisch, die äußeren Stufen (stärkste und schwächste) am seltensten.
@@ -136,6 +174,8 @@ impl SessionSettings {
             pattern,
             show_opponent_picks: draft["show_opponent_picks"].as_bool().unwrap_or(false),
             allow_repeats: draft["allow_repeats"].as_bool().unwrap_or(false),
+            bans: draft["bans"].as_bool().unwrap_or(false),
+            ban_time: Duration::from_secs(num("ban_seconds", 15, 5, 120) as u64),
         })
     }
 }
@@ -182,6 +222,57 @@ pub fn make_offers(rated: &[RatedCard], s: &SessionSettings, rng: &mut impl Rng)
     Ok(offers)
 }
 
+/// Nach den Sperren müssen so viele Serien übrig bleiben
+const MIN_SETS_LEFT: usize = 2;
+
+/// Sperrphase: Serien zur Wahl und der ganze bewertete Pool (die Angebote entstehen erst nach den Sperren)
+#[derive(Debug, Clone)]
+pub struct BanSetup {
+    pub options: Vec<DraftBanOption>,
+    pub rated: Vec<RatedCard>,
+    pub time: Duration,
+}
+
+/// Sperrphase vorbereiten: jede Serie im Pool (Karten ohne Set sind nie sperrbar), `images` = Packbild je Set.
+/// `None`, wenn es zu wenige Serien gibt, um überhaupt eine zu sperren.
+pub fn ban_setup(rated: Vec<RatedCard>, images: &BTreeMap<String, String>, time: Duration) -> Option<BanSetup> {
+    let mut count: BTreeMap<&str, usize> = BTreeMap::new();
+    for set in rated.iter().filter_map(|c| c.set.as_deref()) {
+        *count.entry(set).or_default() += 1;
+    }
+    if count.len() <= MIN_SETS_LEFT {
+        return None;
+    }
+    let options = count
+        .into_iter()
+        .map(|(set, cards)| DraftBanOption { set: set.to_string(), image: images.get(set).cloned().unwrap_or_default(), cards })
+        .collect();
+    Some(BanSetup { options, rated, time })
+}
+
+/// Welche Sperren gelten: meistgesperrte Serien zuerst (Gleichstand: Zufall). Eine Sperre fällt weg, wenn danach
+/// weniger als zwei Serien oder zu wenige Karten für die Angebote übrig blieben.
+pub fn resolve_bans(votes: &[Option<String>], rated: &[RatedCard], s: &SessionSettings, rounds: usize, rng: &mut impl Rng) -> Vec<String> {
+    let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
+    for set in votes.iter().flatten() {
+        *tally.entry(set.as_str()).or_default() += 1;
+    }
+    let mut order: Vec<(&str, usize)> = tally.into_iter().collect();
+    order.shuffle(rng);
+    order.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let need = if s.allow_repeats { s.offer_size } else { s.offer_size * rounds };
+    let mut banned: Vec<String> = Vec::new();
+    for (set, _) in order {
+        let left: Vec<&RatedCard> =
+            rated.iter().filter(|c| c.set.as_deref().is_none_or(|x| x != set && !banned.iter().any(|b| b == x))).collect();
+        let sets_left = left.iter().filter_map(|c| c.set.as_deref()).collect::<BTreeSet<_>>().len();
+        if sets_left >= MIN_SETS_LEFT && left.len() >= need {
+            banned.push(set.to_string());
+        }
+    }
+    banned
+}
+
 #[derive(Debug, Clone)]
 pub enum DraftSeat {
     Human { user_id: i64, name: String, avatar: String },
@@ -195,6 +286,12 @@ impl DraftSeat {
             DraftSeat::Bot { .. } => None,
         }
     }
+
+    fn name(&self) -> &str {
+        match self {
+            DraftSeat::Human { name, .. } | DraftSeat::Bot { name } => name,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -202,6 +299,11 @@ pub enum DraftCmd {
     Pick {
         user_id: i64,
         index: usize,
+    },
+    /// Sperrphase: Serie sperren (`None` = keine)
+    Ban {
+        user_id: i64,
+        set: Option<String>,
     },
     /// Zustand erneut schicken (Reconnect)
     Resend {
@@ -236,6 +338,12 @@ pub struct Session {
     hub: Option<Arc<Hub>>,
     /// `true`: wer geht, beendet die Runde (1 gegen 1). `false` (Turnier): für ihn wählt ab dann der Server.
     leave_ends: bool,
+    /// Sperrphase (falls eingeschaltet)
+    ban: Option<BanSetup>,
+    banning: bool,
+    /// Sperre je Platz: `None` = noch offen, `Some(None)` = keine
+    ban_choice: Vec<Option<Option<String>>>,
+    banned: Vec<String>,
 }
 
 impl Session {
@@ -253,7 +361,17 @@ impl Session {
             s,
             hub: None,
             leave_ends: true,
+            ban: None,
+            banning: false,
+            ban_choice: Vec::new(),
+            banned: Vec::new(),
         }
+    }
+
+    /// Mit Sperrphase vor dem Draft; `offers` bleiben die Rückfalllösung, falls die Sperren nicht aufgehen
+    pub fn with_bans(mut self, ban: BanSetup) -> Self {
+        self.ban = Some(ban);
+        self
     }
 
     /// Turnier: Verlassen beendet die Runde nicht
@@ -276,6 +394,9 @@ impl Session {
 
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<DraftCmd>) -> DraftEnd {
         tracing::info!("Draft {} ({}) gestartet: {} Plätze, {} Runden", self.id, self.title, self.seats.len(), self.offers.len());
+        if let Some(end) = self.run_bans(&mut rx).await {
+            return end;
+        }
         self.start_round();
         if self.settle() {
             return DraftEnd::Done(self.picks);
@@ -288,17 +409,11 @@ impl Session {
                             return DraftEnd::Done(self.picks);
                         }
                     }
+                    Some(DraftCmd::Ban { .. }) => {}
                     Some(DraftCmd::Resend { user_id }) => self.send_to(user_id),
                     Some(DraftCmd::Leave { user_id }) if self.leave_ends => return DraftEnd::Left(user_id),
                     Some(DraftCmd::Leave { user_id }) => {
-                        if let Some(i) = self.seats.iter().position(|s| s.user_id() == Some(user_id)) {
-                            let name = match &self.seats[i] {
-                                DraftSeat::Human { name, .. } | DraftSeat::Bot { name } => name.clone(),
-                            };
-                            self.seats[i] = DraftSeat::Bot { name };
-                            if let Some(hub) = &self.hub {
-                                hub.draft_left(user_id, &self.id);
-                            }
+                        if let Some(i) = self.seat_left(user_id) {
                             if self.chosen[i].is_none() {
                                 self.chosen[i] = Some(self.random_index());
                             }
@@ -322,6 +437,89 @@ impl Session {
                     }
                 }
             }
+        }
+    }
+
+    /// Turnier: Platz übernimmt der Server (wählt ab dann zufällig); Index des Platzes
+    fn seat_left(&mut self, user_id: i64) -> Option<usize> {
+        let i = self.seats.iter().position(|s| s.user_id() == Some(user_id))?;
+        self.seats[i] = DraftSeat::Bot { name: self.seats[i].name().to_string() };
+        if let Some(hub) = &self.hub {
+            hub.draft_left(user_id, &self.id);
+        }
+        Some(i)
+    }
+
+    /// Sperrphase (falls eingeschaltet): alle sperren geheim, KI sofort zufällig, wer bis zum Ende nichts wählt,
+    /// sperrt nichts. Danach entstehen die Angebote aus dem Rest. `Some` = Draft vorbei (verlassen, abgebrochen).
+    async fn run_bans(&mut self, rx: &mut mpsc::UnboundedReceiver<DraftCmd>) -> Option<DraftEnd> {
+        let Some(ban) = &self.ban else { return None };
+        self.banning = true;
+        self.deadline = Instant::now() + ban.time;
+        let options: Vec<String> = ban.options.iter().map(|o| o.set.clone()).collect();
+        self.ban_choice = self
+            .seats
+            .iter()
+            .map(|s| match s {
+                DraftSeat::Bot { .. } => Some(options.choose(&mut rand::thread_rng()).cloned()),
+                DraftSeat::Human { .. } => None,
+            })
+            .collect();
+        self.broadcast();
+        while self.ban_choice.iter().any(Option::is_none) {
+            tokio::select! {
+                cmd = rx.recv() => match cmd {
+                    Some(DraftCmd::Ban { user_id, set }) => self.choose_ban(user_id, set),
+                    Some(DraftCmd::Pick { .. }) => {}
+                    Some(DraftCmd::Resend { user_id }) => self.send_to(user_id),
+                    Some(DraftCmd::Leave { user_id }) if self.leave_ends => return Some(DraftEnd::Left(user_id)),
+                    Some(DraftCmd::Leave { user_id }) => {
+                        if let Some(i) = self.seat_left(user_id) {
+                            self.ban_choice[i].get_or_insert(None);
+                            self.broadcast();
+                        }
+                    }
+                    Some(DraftCmd::Abort) | None => return Some(DraftEnd::Aborted),
+                },
+                _ = tokio::time::sleep_until(self.deadline) => break,
+            }
+        }
+        self.finish_bans();
+        None
+    }
+
+    /// Gültige Sperre speichern (nur einmal, nur Serien zur Wahl)
+    fn choose_ban(&mut self, user_id: i64, set: Option<String>) {
+        let Some(i) = self.seats.iter().position(|s| s.user_id() == Some(user_id)) else { return };
+        let valid = set.as_ref().is_none_or(|set| self.ban.as_ref().is_some_and(|b| b.options.iter().any(|o| &o.set == set)));
+        if self.ban_choice[i].is_some() || !valid {
+            return;
+        }
+        self.ban_choice[i] = Some(set);
+        self.broadcast();
+    }
+
+    /// Sperren auswerten und die Angebote ohne die gesperrten Serien neu ziehen
+    fn finish_bans(&mut self) {
+        self.banning = false;
+        for c in &mut self.ban_choice {
+            c.get_or_insert(None);
+        }
+        let Some(ban) = &self.ban else { return };
+        let votes: Vec<Option<String>> = self.ban_choice.iter().map(|c| c.clone().flatten()).collect();
+        let mut rng = rand::thread_rng();
+        let banned = resolve_bans(&votes, &ban.rated, &self.s, self.offers.len(), &mut rng);
+        if banned.is_empty() {
+            return;
+        }
+        let pool: Vec<RatedCard> = ban.rated.iter().filter(|c| c.set.as_ref().is_none_or(|s| !banned.contains(s))).cloned().collect();
+        match make_offers(&pool, &self.s, &mut rng) {
+            Ok(offers) => {
+                tracing::info!("Draft {}: gesperrt {}", self.id, banned.join(", "));
+                self.offers = offers;
+                self.banned = banned;
+            }
+            Err(e) => tracing::warn!("Draft {}: Sperren nicht möglich ({e}) – ohne Sperren weiter", self.id),
         }
     }
 
@@ -388,25 +586,33 @@ impl Session {
 
     fn state(&self, i: usize, finished: bool) -> DraftState {
         let now = Instant::now();
+        let picking = !finished && !self.banning;
         DraftState {
             id: self.id.clone(),
             title: self.title.clone(),
             round: self.round + 1,
             rounds: self.offers.len(),
-            offer: if finished { Vec::new() } else { self.offers[self.round].clone() },
-            chosen: if finished { None } else { self.chosen[i] },
+            offer: if picking { self.offers[self.round].clone() } else { Vec::new() },
+            chosen: if picking { self.chosen[i] } else { None },
             remaining_ms: self.deadline.saturating_duration_since(now).as_millis() as u64,
-            total_ms: self.s.pick_time.as_millis() as u64,
+            total_ms: match (&self.ban, self.banning) {
+                (Some(ban), true) => ban.time,
+                _ => self.s.pick_time,
+            }
+            .as_millis() as u64,
             picks: self.picks[i].clone(),
             players: self
                 .seats
                 .iter()
-                .zip(&self.chosen)
-                .map(|(s, c)| match s {
-                    DraftSeat::Human { name, avatar, .. } => {
-                        DraftPlayerInfo { name: name.clone(), avatar: avatar.clone(), bot: false, done: c.is_some() }
+                .enumerate()
+                .map(|(j, s)| {
+                    let done = if self.banning { self.ban_choice[j].is_some() } else { self.chosen[j].is_some() };
+                    match s {
+                        DraftSeat::Human { name, avatar, .. } => {
+                            DraftPlayerInfo { name: name.clone(), avatar: avatar.clone(), bot: false, done }
+                        }
+                        DraftSeat::Bot { name } => DraftPlayerInfo { name: name.clone(), avatar: String::new(), bot: true, done },
                     }
-                    DraftSeat::Bot { name } => DraftPlayerInfo { name: name.clone(), avatar: String::new(), bot: true, done: c.is_some() },
                 })
                 .collect(),
             opponents: if self.s.show_opponent_picks {
@@ -414,18 +620,26 @@ impl Session {
                     .iter()
                     .enumerate()
                     .filter(|(j, _)| *j != i)
-                    .map(|(j, s)| DraftPicks {
-                        name: match s {
-                            DraftSeat::Human { name, .. } => name.clone(),
-                            DraftSeat::Bot { name } => name.clone(),
-                        },
-                        picks: self.picks[j].clone(),
-                    })
+                    .map(|(j, s)| DraftPicks { name: s.name().to_string(), picks: self.picks[j].clone() })
                     .collect()
             } else {
                 Vec::new()
             },
             finished,
+            banning: self.banning,
+            ban_options: self.ban.as_ref().map(|b| b.options.clone()).unwrap_or_default(),
+            ban_chosen: self.ban_choice.get(i).is_some_and(Option::is_some),
+            my_ban: self.ban_choice.get(i).cloned().flatten().flatten(),
+            bans: if self.banning {
+                Vec::new()
+            } else {
+                self.seats
+                    .iter()
+                    .zip(&self.ban_choice)
+                    .map(|(s, c)| DraftBan { name: s.name().to_string(), set: c.clone().flatten() })
+                    .collect()
+            },
+            banned: self.banned.clone(),
         }
     }
 
@@ -483,7 +697,133 @@ mod tests {
             pattern: auto_pattern(8, 5),
             show_opponent_picks: false,
             allow_repeats: false,
+            bans: false,
+            ban_time: Duration::from_secs(15),
         }
+    }
+
+    /// 66 Karten: je 18 in drei Serien (a, b, c), 12 ohne Serie
+    fn rated_sets() -> Vec<RatedCard> {
+        let mut pool = rated(66, 5);
+        for (i, c) in pool.iter_mut().enumerate() {
+            c.set = ["a", "b", "c"].get(i % 11 / 3).filter(|_| i % 11 < 9).map(|s| s.to_string());
+        }
+        pool
+    }
+
+    #[test]
+    fn ban_options_are_the_sets_in_the_pool() {
+        let images = BTreeMap::from([("b".to_string(), "b.png".to_string())]);
+        let setup = ban_setup(rated_sets(), &images, Duration::from_secs(9)).expect("drei Serien");
+        let sets: Vec<(&str, &str)> = setup.options.iter().map(|o| (o.set.as_str(), o.image.as_str())).collect();
+        assert_eq!(sets, [("a", ""), ("b", "b.png"), ("c", "")], "Karten ohne Serie sind keine Wahl");
+        assert!(setup.options.iter().all(|o| o.cards > 0));
+        // zwei Serien: eine sperren ließe nur eine übrig → keine Sperrphase
+        let two: Vec<RatedCard> = rated_sets().into_iter().filter(|c| c.set.as_deref() != Some("c")).collect();
+        assert!(ban_setup(two, &images, Duration::from_secs(9)).is_none());
+    }
+
+    #[test]
+    fn bans_keep_two_sets_and_count_once() {
+        let pool = rated_sets();
+        let mut s = settings();
+        s.allow_repeats = true;
+        let mut rng = StdRng::seed_from_u64(7);
+        let v = |x: &[Option<&str>]| x.iter().map(|o| o.map(str::to_string)).collect::<Vec<_>>();
+        assert_eq!(resolve_bans(&v(&[Some("a"), Some("a")]), &pool, &s, 8, &mut rng), ["a"], "doppelt gesperrt zählt einmal");
+        assert_eq!(resolve_bans(&v(&[None, None]), &pool, &s, 8, &mut rng), Vec::<String>::new());
+        // drei verschiedene: nur zwei können gelten, die meistgesperrte zuerst
+        let banned = resolve_bans(&v(&[Some("c"), Some("c"), Some("a"), Some("b")]), &pool, &s, 8, &mut rng);
+        assert_eq!(banned.len(), 1, "es bleiben immer zwei Serien");
+        assert_eq!(banned, ["c"]);
+        // ohne Wiederholungen braucht es genug Karten: 9 Runden × 6 = 54, ohne eine Serie bleiben 48
+        s.allow_repeats = false;
+        s.offer_size = 6;
+        assert!(resolve_bans(&v(&[Some("a")]), &pool, &s, 9, &mut rng).is_empty());
+        assert_eq!(resolve_bans(&v(&[Some("a")]), &pool, &s, 8, &mut rng), ["a"], "48 reichen für 8 Runden");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn ban_phase_removes_set_from_offers() {
+        let pool = rated_sets();
+        let s = settings();
+        let offers = make_offers(&pool, &s, &mut StdRng::seed_from_u64(8)).unwrap();
+        let setup = ban_setup(pool.clone(), &BTreeMap::new(), Duration::from_secs(10)).unwrap();
+        let session = Session::new(
+            "t".into(),
+            "Test".into(),
+            vec![
+                DraftSeat::Human { user_id: 1, name: "A".into(), avatar: String::new() },
+                DraftSeat::Human { user_id: 2, name: "B".into(), avatar: String::new() },
+            ],
+            offers,
+            s,
+        )
+        .with_bans(setup);
+        let (tx, rx) = mpsc::unbounded_channel();
+        let task = tokio::spawn(session.run(rx));
+        tx.send(DraftCmd::Pick { user_id: 1, index: 0 }).unwrap(); // in der Sperrphase ignoriert
+        tx.send(DraftCmd::Ban { user_id: 1, set: Some("x".into()) }).unwrap(); // keine Wahl, ignoriert
+        tx.send(DraftCmd::Ban { user_id: 1, set: Some("b".into()) }).unwrap();
+        tx.send(DraftCmd::Ban { user_id: 1, set: Some("a".into()) }).unwrap(); // schon entschieden
+        // B entscheidet nicht → nach 10 s keine Sperre; dann wählt niemand → Zufall je Runde
+        tokio::time::sleep(Duration::from_secs(10 + 8 * 21)).await;
+        let DraftEnd::Done(decks) = task.await.unwrap() else { panic!("Draft muss fertig werden") };
+        for deck in &decks {
+            assert_eq!(deck.len(), 8);
+            assert!(deck.iter().all(|c| c.set.as_deref() != Some("b")), "gesperrte Serie kommt nicht vor");
+        }
+    }
+
+    #[test]
+    fn bans_are_secret_until_the_phase_ends() {
+        let pool = rated_sets();
+        let offers = make_offers(&pool, &settings(), &mut StdRng::seed_from_u64(10)).unwrap();
+        let mut session = Session::new(
+            "t".into(),
+            "Test".into(),
+            vec![
+                DraftSeat::Human { user_id: 1, name: "A".into(), avatar: String::new() },
+                DraftSeat::Human { user_id: 2, name: "B".into(), avatar: String::new() },
+            ],
+            offers,
+            settings(),
+        )
+        .with_bans(ban_setup(pool, &BTreeMap::new(), Duration::from_secs(15)).unwrap());
+        session.banning = true;
+        session.ban_choice = vec![None, None];
+        session.choose_ban(1, Some("a".into()));
+        let mine = session.state(0, false);
+        assert!(mine.banning && mine.ban_chosen && mine.offer.is_empty());
+        assert_eq!((mine.my_ban.as_deref(), mine.ban_options.len(), mine.total_ms), (Some("a"), 3, 15_000));
+        assert!(mine.bans.is_empty(), "geheim, solange die Phase läuft");
+        let other = session.state(1, false);
+        assert!(!other.ban_chosen && other.my_ban.is_none());
+        assert_eq!(other.players.iter().map(|p| p.done).collect::<Vec<_>>(), [true, false]);
+        session.finish_bans();
+        let after = session.state(1, false);
+        assert!(!after.banning && after.offer.len() == 3 && after.ban_chosen);
+        assert_eq!(after.banned, ["a"]);
+        assert_eq!(after.bans, [DraftBan { name: "A".into(), set: Some("a".into()) }, DraftBan { name: "B".into(), set: None }]);
+        assert!(session.offers.iter().flatten().all(|c| c.set.as_deref() != Some("a")), "Angebote neu ohne die Serie");
+    }
+
+    #[tokio::test]
+    async fn bots_ban_immediately() {
+        let pool = rated_sets();
+        let offers = make_offers(&pool, &settings(), &mut StdRng::seed_from_u64(9)).unwrap();
+        let setup = ban_setup(pool, &BTreeMap::new(), Duration::from_secs(60)).unwrap();
+        let session = Session::new(
+            "t".into(),
+            "Test".into(),
+            vec![DraftSeat::Bot { name: "A".into() }, DraftSeat::Bot { name: "B".into() }],
+            offers,
+            settings(),
+        )
+        .with_bans(setup);
+        let (_tx, rx) = mpsc::unbounded_channel();
+        let end = tokio::time::timeout(Duration::from_secs(1), session.run(rx)).await.expect("ohne Wartezeit");
+        assert!(matches!(end, DraftEnd::Done(_)));
     }
 
     #[test]
