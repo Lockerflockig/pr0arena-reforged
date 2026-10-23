@@ -6,8 +6,8 @@ import { t } from './i18n'
 const SETS: { id: string; label: string; pack?: string }[] = [
   { id: 'classic', label: 'Classic', pack: '/boosters/classic.webp' },
   { id: 'allstars', label: 'Allstars', pack: '/boosters/allstars.webp' },
-  { id: 'u1l', label: 'U1L', pack: '/boosters/u1l.webp' },
-  { id: 'u6heroes', label: 'U6 Heroes', pack: '/boosters/u6heroes.webp' },
+  { id: 'u1l', label: 'Uni1 Legends', pack: '/boosters/u1l.webp' },
+  { id: 'u6heroes', label: 'Heroes of Uni 6', pack: '/boosters/u6heroes.webp' },
   { id: 'unbreakable_bonds', label: 'Unbreakable Bonds', pack: '/boosters/unbreakable_bonds.webp' },
 ]
 

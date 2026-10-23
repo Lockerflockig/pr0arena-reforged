@@ -92,7 +92,7 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Anmelden mit falschem Passwort, 5× hintereinander → danach „Zu viele Versuche“ (10 Minuten, nur für dieses Gerät/diese IP).
 - [ ] Nach einem Fehler beim Anmelden bleibt der Name im Feld stehen.
 - [ ] Abmelden → Login-Seite zeigt „Anmelden“ (nicht „Konto erstellen“), kein eigener Hintergrund.
-- [ ] Neues Konto hat alle Karten in allen Versionen (Deck-Editor: Classic 29, Allstars 16, U1L 33, U6 Heroes 36, Unbreakable Bonds 19).
+- [ ] Neues Konto hat alle Karten in allen Versionen (Deck-Editor: Classic 29, Allstars 16, Uni1 Legends 33, Heroes of Uni 6 36, Unbreakable Bonds 19).
 
 ### Draft (1 gegen 1)
 - [ ] Lobby → „Draft“: kein Deck-Feld, Hinweis „Kein Deck nötig“; gegen KI und gegen einen zweiten Spieler (zwei Browser) starten.
@@ -168,5 +168,5 @@ Hilfreich im Dev-Panel: Spieler-Konten im Test-Admin, Münzen buchen (Kartenrüc
 - [ ] Neues Recht „Laufende Spiele & Spielerliste“ für Admin-Konten.
 
 ### Karten-Overlay
-- [ ] Artworks (z.B. Aalmann/Allstars, Classic-Fullarts, U1L-Artworks) zeigen die aktuellen Werte über den aufgedruckten.
+- [ ] Artworks (z.B. Aalmann/Allstars, Classic-Fullarts, Uni1-Legends-Artworks) zeigen die aktuellen Werte über den aufgedruckten.
 - [ ] Deck-Editor: Version wählen (Dropdown) geht auch direkt nach dem Hover-Zoom.

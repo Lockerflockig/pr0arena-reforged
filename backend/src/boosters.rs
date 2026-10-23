@@ -268,11 +268,25 @@ pub fn builtin_packs() -> Vec<PackDef> {
     vec![
         pack("mixed", "Gemischtes Pack", &[], 0),
         pack("classic", "Classic-Pack", &["classic"], 1),
-        pack("u1l", "U1L-Pack", &["u1l"], 2),
-        pack("u6heroes", "U6-Heroes-Pack", &["u6heroes"], 3),
+        pack("u1l", "Uni1-Legends-Pack", &["u1l"], 2),
+        pack("u6heroes", "Heroes-of-Uni-6-Pack", &["u6heroes"], 3),
         pack("allstars", "Allstars-Pack", &["allstars"], 4),
         pack("unbreakable_bonds", "Unbreakable-Bonds-Pack", &["unbreakable_bonds"], 5),
     ]
+}
+
+/// Frühere Standardnamen eingebauter Packs → heutige (wie auf den Packbildern). Im Dev-Panel umbenannte bleiben.
+const RENAMED_PACKS: [(&str, &str, &str); 2] =
+    [("u1l", "U1L-Pack", "Uni1-Legends-Pack"), ("u6heroes", "U6-Heroes-Pack", "Heroes-of-Uni-6-Pack")];
+
+fn rename_old_pack_names(db: &Connection) -> rusqlite::Result<()> {
+    for (id, old, new) in RENAMED_PACKS {
+        db.execute(
+            "UPDATE packs SET payload = json_set(payload, '$.name', ?3) WHERE id = ?1 AND json_extract(payload, '$.name') = ?2",
+            params![id, old, new],
+        )?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -460,6 +474,7 @@ impl BoosterStore {
             }
             db.execute("INSERT INTO meta (key, value) VALUES ('seeded', '1')", [])?;
         }
+        rename_old_pack_names(&db)?;
         Ok(Self { db: Mutex::new(db) })
     }
 
@@ -852,6 +867,23 @@ mod tests {
         p.push(OwnedCard { id: 99_99, ..p[0].clone() });
         let totals = set_totals(&p);
         assert_eq!(totals, [SetTotal { set: "classic".into(), total: 25 }, SetTotal { set: "u1l".into(), total: 25 }]);
+    }
+
+    #[test]
+    fn old_default_pack_names_are_renamed_custom_ones_kept() {
+        let s = BoosterStore::open(None).unwrap();
+        {
+            let db = s.lock();
+            for (id, name) in [("u1l", "U1L-Pack"), ("u6heroes", "Mein Heldenpack")] {
+                let mut def = builtin_packs().into_iter().find(|p| p.id == id).unwrap();
+                def.name = name.into();
+                db.execute("UPDATE packs SET payload = ?2 WHERE id = ?1", params![id, serde_json::to_string(&def).unwrap()]).unwrap();
+            }
+            rename_old_pack_names(&db).unwrap();
+        }
+        assert_eq!(s.pack("u1l").unwrap().name, "Uni1-Legends-Pack");
+        assert_eq!(s.pack("u6heroes").unwrap().name, "Mein Heldenpack", "selbst vergeben bleibt");
+        assert_eq!(s.pack("u1l").unwrap().sets, ["u1l"], "sonst unverändert");
     }
 
     #[test]

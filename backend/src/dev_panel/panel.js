@@ -2643,7 +2643,7 @@ start()
 
 // ==================== Kartenwerte ====================
 let cardsData = null
-const SET_NAMES = { classic: 'Classic', allstars: 'Allstars', u1l: 'U1L', u6heroes: 'U6 Heroes', unbreakable_bonds: 'Unbreakable Bonds' }
+const SET_NAMES = { classic: 'Classic', allstars: 'Allstars', u1l: 'Uni1 Legends', u6heroes: 'Heroes of Uni 6', unbreakable_bonds: 'Unbreakable Bonds' }
 const setName = (s) => SET_NAMES[s] || s || '–'
 
 function renderCards() {

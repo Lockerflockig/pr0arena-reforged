@@ -8,6 +8,6 @@ Zuordnung: `src/sets.ts`.
 |---|---|
 | `classic.webp` | Classic |
 | `allstars.webp` | Allstars |
-| `u1l.webp` | Uni1 Legends (U1L) |
-| `u6heroes.webp` | Heroes of Uni 6 (U6 Heroes) |
+| `u1l.webp` | Uni1 Legends |
+| `u6heroes.webp` | Heroes of Uni 6 |
 | `unbreakable_bonds.webp` | Unbreakable Bonds |

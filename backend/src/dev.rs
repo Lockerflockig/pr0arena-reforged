@@ -2248,8 +2248,8 @@ fn schema() -> Value {
         { "title": "Kartensets", "hint": "aus = Karten können nicht ins Deck; Decks mit solchen Karten können nicht spielen (Hinweis in der Lobby). Die KI lässt sie weg.", "fields": [
             bool_("sets.classic", "Classic"),
             bool_("sets.allstars", "Allstars"),
-            bool_("sets.u1l", "U1L"),
-            bool_("sets.u6heroes", "U6 Heroes"),
+            bool_("sets.u1l", "Uni1 Legends"),
+            bool_("sets.u6heroes", "Heroes of Uni 6"),
             bool_("sets.unbreakable_bonds", "Unbreakable Bonds"),
         ]},
         { "title": "Übergänge & Animationen", "hint": "Warp zwischen Lobby, Spiel und Turnierkarte (Funktion „Übergänge Lobby ↔ Spiel“ muss an sein). Sounds: Assets → Soundeffekte „Warp rein“/„Warp raus“. Kampf: dezent = Karte kommt dazu, der höhere Wert pulsiert; Duell = zusätzlich Zusammenstoß, die unterlegene Karte zerbricht. Kampf-Sound: Assets → Soundeffekte „Runde aufgelöst“; entscheidet der Kampf das Spiel, spielt stattdessen Sieg/Niederlage. Spieler können Effekte in ihren Einstellungen abschalten. Gilt sofort.", "fields": [

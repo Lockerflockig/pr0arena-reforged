@@ -647,7 +647,7 @@ test('Eigenes Konto: anlegen, alle Karten, gegen die KI spielen, Passwort im Dev
   // Alle Karten aus dem Karten-Repo: Deck bauen und gegen die KI spielen
   await page.getByRole('button', { name: 'Jetzt erstellen →' }).click()
   await expect(page.getByRole('heading', { name: /^Classic · 29/ })).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByRole('heading', { name: /^U6 Heroes · 36/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Heroes of Uni 6 · 36/ })).toBeVisible()
   await page.getByPlaceholder('Name des Decks').fill('Mein Deck')
   const tiles = page.locator('.tile button.pick:not([disabled])')
   for (let i = 0; i < 8; i++) await tiles.nth(i).click()
@@ -1326,10 +1326,10 @@ test('Draft mit Sperrphase: Booster-Serie geheim sperren, danach sichtbar', asyn
     await expect(page.locator('.ban-options')).not.toContainText('Gemischt')
     await expect(page.locator('.players .chip.done')).toHaveCount(1)
     if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-ban.png') })
-    await packs.filter({ hasText: 'U1L' }).click()
+    await packs.filter({ hasText: 'Uni1 Legends' }).click()
     // danach geht es sofort mit Runde 1 weiter; im Kopf steht, wer was gesperrt hat
     await expect(page.getByText('Runde 1 von 8')).toBeVisible()
-    await expect(page.locator('.bans')).toContainText(/Gesperrt: .*U1L \(/)
+    await expect(page.locator('.bans')).toContainText(/Gesperrt: .*Uni1 Legends \(/)
     await expect(page.locator('.offer .pick')).toHaveCount(3)
     await page.getByRole('button', { name: 'Draft verlassen' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Draft verlassen' }).click()
