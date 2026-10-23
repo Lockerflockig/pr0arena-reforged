@@ -4,4 +4,12 @@ import type { Stat } from "./Stat";
 /**
  * Karte im Angebot (mit Bewertung und Stufe)
  */
-export type DraftCard = { id: number, name: string, set: string | null, image: string, stats: Array<Stat>, rating: number, tier: number, };
+export type DraftCard = { id: number, name: string, set: string | null, image: string, stats: Array<Stat>, rating: number, tier: number, 
+/**
+ * Version (Seltenheit), z.B. `common_holo`; `None` = Bild der Basiskarte
+ */
+version: string | null, 
+/**
+ * Rang der Seltenheit (0 = gewöhnlich), wie beim Öffnen von Packs
+ */
+rarity: number, };

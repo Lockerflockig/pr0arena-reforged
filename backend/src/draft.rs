@@ -5,11 +5,15 @@
 //! Verteidigung = Mittel aller (man muss überall halten). Seltene Höchstwerte zählen so von selbst mehr.
 //! Der Pool wird nach Bewertung in gleich große Stufen geteilt (1 = stärkste). Bewertungen lassen sich
 //! je Karte im Dev-Panel überschreiben (`DATA_DIR/draft_ratings.json`).
+//!
+//! Optik: Angebotene Karten kommen in zufälliger Seltenheit (Version mit Bild), mit den Chancen der Booster-Packs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::RwLock;
 
+use rand::Rng;
+use rand::seq::SliceRandom;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -69,6 +73,9 @@ pub struct RatedCard {
     pub overridden: bool,
     /// 1 = stärkste Stufe
     pub tier: usize,
+    /// Version (Seltenheit), deren Bild gilt; `None` = Bild der Basiskarte
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// Bewertet den Pool und teilt ihn in Stufen; Ergebnis nach Bewertung absteigend (bei Gleichstand nach Name)
@@ -119,6 +126,7 @@ pub fn rate(pool: &[PoolCard], s: RatingSettings, overrides: &BTreeMap<i64, u32>
                 rating: own.unwrap_or(auto),
                 overridden: own.is_some(),
                 tier: 0,
+                version: None,
             }
         })
         .collect();
@@ -163,6 +171,37 @@ pub fn pool(hub: &Hub) -> Vec<PoolCard> {
             c
         })
         .collect()
+}
+
+/// Versionen mit Bild je Basiskarte (Karten-Repo); ohne Repo leer
+pub fn versions(hub: &Hub) -> HashMap<i64, Vec<(&'static str, String)>> {
+    let mut map: HashMap<i64, Vec<(&'static str, String)>> = HashMap::new();
+    if let Some(repo) = hub.card_repo.get() {
+        for c in repo.with_images() {
+            if let Some(v) = crate::boosters::version_of(&c) {
+                map.entry(c.base_card_id).or_default().push((v, c.image_url));
+            }
+        }
+    }
+    map
+}
+
+/// Jede Karte bekommt eine zufällige Seltenheit (`weights` = Chancen der Booster-Packs). Nur Bild und Anzeige –
+/// Werte und Bewertung bleiben. Ohne passende Version (oder ohne Gewicht) bleibt das Bild der Basiskarte.
+pub fn dress(
+    rated: &mut [RatedCard],
+    versions: &HashMap<i64, Vec<(&'static str, String)>>,
+    weights: &BTreeMap<String, u32>,
+    rng: &mut impl Rng,
+) {
+    for c in rated {
+        let Some(options) = versions.get(&c.id) else { continue };
+        let weight = |(v, _): &(&'static str, String)| weights.get(*v).copied().unwrap_or(0);
+        if let Ok((version, image)) = options.choose_weighted(rng, weight) {
+            c.version = Some(version.to_string());
+            c.image = image.clone();
+        }
+    }
 }
 
 /// Eigene Bewertungen aus dem Dev-Panel
@@ -220,6 +259,26 @@ mod tests {
             image_url: String::new(),
             stats: names.iter().zip(values).map(|(n, v)| (n.to_string(), v)).collect(),
         }
+    }
+
+    #[test]
+    fn dress_picks_a_version_by_weight_and_keeps_stats() {
+        use rand::SeedableRng;
+        let mut rated = rate(&[card(1, [50; 6]), card(2, [60; 6])], RatingSettings::default(), &BTreeMap::new());
+        let before: Vec<(u32, BTreeMap<String, u32>)> = rated.iter().map(|c| (c.rating, c.stats.clone())).collect();
+        let versions = HashMap::from([(1, vec![("common", "c.png".to_string()), ("common_holo", "h.gif".to_string())])]);
+        let weights = BTreeMap::from([("common".to_string(), 0), ("common_holo".to_string(), 5)]);
+        dress(&mut rated, &versions, &weights, &mut rand::rngs::StdRng::seed_from_u64(1));
+        let one = rated.iter().find(|c| c.id == 1).unwrap();
+        assert_eq!((one.version.as_deref(), one.image.as_str()), (Some("common_holo"), "h.gif"), "nur mit Gewicht");
+        let two = rated.iter().find(|c| c.id == 2).unwrap();
+        assert_eq!(two.version, None, "ohne Versionen bleibt die Basiskarte");
+        let after: Vec<(u32, BTreeMap<String, u32>)> = rated.iter().map(|c| (c.rating, c.stats.clone())).collect();
+        assert_eq!(before, after, "nur Optik");
+        // keine Version mit Gewicht → unverändert
+        let mut plain = rate(&[card(1, [50; 6])], RatingSettings::default(), &BTreeMap::new());
+        dress(&mut plain, &versions, &BTreeMap::new(), &mut rand::rngs::StdRng::seed_from_u64(2));
+        assert_eq!(plain[0].version, None);
     }
 
     #[test]

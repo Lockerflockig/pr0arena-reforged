@@ -34,6 +34,10 @@ pub struct DraftCard {
     pub stats: Vec<Stat>,
     pub rating: u32,
     pub tier: usize,
+    /// Version (Seltenheit), z.B. `common_holo`; `None` = Bild der Basiskarte
+    pub version: Option<String>,
+    /// Rang der Seltenheit (0 = gewöhnlich), wie beim Öffnen von Packs
+    pub rarity: u32,
 }
 
 impl DraftCard {
@@ -42,7 +46,17 @@ impl DraftCard {
         const ORDER: [&str; 6] = ["REP", "DIP", "AGG", "END", "TAC", "ACT"];
         let mut stats: Vec<Stat> = c.stats.iter().map(|(name, value)| Stat { name: name.clone(), value: *value }).collect();
         stats.sort_by_key(|s| ORDER.iter().position(|o| *o == s.name).unwrap_or(ORDER.len()));
-        Self { id: c.id, name: c.name.clone(), set: c.set.clone(), image: c.image.clone(), stats, rating: c.rating, tier: c.tier }
+        Self {
+            id: c.id,
+            name: c.name.clone(),
+            set: c.set.clone(),
+            image: c.image.clone(),
+            stats,
+            rating: c.rating,
+            tier: c.tier,
+            version: c.version.clone(),
+            rarity: c.version.as_deref().and_then(crate::boosters::rank).unwrap_or(0) as u32,
+        }
     }
 
     pub fn template(&self) -> CardTemplate {
@@ -138,6 +152,8 @@ pub struct SessionSettings {
     /// Sperrphase vor dem Draft
     pub bans: bool,
     pub ban_time: Duration,
+    /// Karten in zufälliger Seltenheit (nur Optik)
+    pub rarities: bool,
 }
 
 /// Runden je Stufe: symmetrisch, die äußeren Stufen (stärkste und schwächste) am seltensten.
@@ -176,6 +192,7 @@ impl SessionSettings {
             allow_repeats: draft["allow_repeats"].as_bool().unwrap_or(false),
             bans: draft["bans"].as_bool().unwrap_or(false),
             ban_time: Duration::from_secs(num("ban_seconds", 15, 5, 120) as u64),
+            rarities: draft["rarities"].as_bool().unwrap_or(true),
         })
     }
 }
@@ -685,6 +702,7 @@ mod tests {
                 rating: (100 - i) as u32,
                 overridden: false,
                 tier: i * tiers / n + 1,
+                version: None,
             })
             .collect()
     }
@@ -699,6 +717,7 @@ mod tests {
             allow_repeats: false,
             bans: false,
             ban_time: Duration::from_secs(15),
+            rarities: false,
         }
     }
 

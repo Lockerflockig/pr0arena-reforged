@@ -1260,6 +1260,8 @@ test('Draft gegen die KI: 8 Karten wählen, Serie bis zum Ende spielen', async (
     const offer = page.locator('.offer .pick')
     await expect(offer).toHaveCount(3)
     await expect(page.locator('.offer')).not.toContainText(/Stufe|Bewertung/)
+    // jede Karte in einer Seltenheit (nur Optik), Name darunter
+    await expect(offer.locator('.rarity')).toHaveCount(3)
     if (round === 1 && process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'draft-pick.png') })
     await offer.nth(round % 3).locator('.card').click()
     // nach der letzten Wahl startet sofort das Spiel

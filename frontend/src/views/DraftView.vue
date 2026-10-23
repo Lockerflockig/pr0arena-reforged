@@ -11,6 +11,7 @@ import GameCard from '../components/GameCard.vue'
 import CardPreview from '../components/CardPreview.vue'
 import { t, tp } from '../i18n'
 import { packImage, setLabel } from '../sets'
+import { rarityName, rarityTier } from '../utils/rarity'
 
 const draft = useDraftStore()
 const d = computed(() => draft.state!)
@@ -129,7 +130,12 @@ const share = computed(() => (d.value.total_ms ? remaining.value / d.value.total
         <span class="muted small">{{ t('draft.secondsLeft', { n: Math.ceil(remaining / 1000) }) }}</span>
       </h2>
       <div class="offer">
-        <div v-for="(c, i) in d.offer" :key="c.id + '-' + i" class="pick" :class="{ chosen: chosen === i, other: chosen !== null && chosen !== i }">
+        <div
+          v-for="(c, i) in d.offer"
+          :key="c.id + '-' + i"
+          class="pick"
+          :class="[`rarity-${rarityTier(c.rarity)}`, { chosen: chosen === i, other: chosen !== null && chosen !== i }]"
+        >
           <GameCard
             :card="asCard(c, i)"
             zoom="center"
@@ -139,6 +145,7 @@ const share = computed(() => (d.value.total_ms ? remaining.value / d.value.total
             @click="pick(i)"
             @enter="pick(i)"
           />
+          <span v-if="c.version" class="rarity" :class="`tier-${rarityTier(c.rarity)}`">{{ rarityName(c.version) }}</span>
         </div>
       </div>
       <p class="muted small">{{ t('draft.autoPick') }}</p>
@@ -325,6 +332,35 @@ h2 {
 }
 .bans {
   margin-top: 2px;
+}
+/* Seltenheit (nur Optik): Leuchten und Name in den Farben der Booster-Packs */
+.pick.rarity-1 :deep(.card:not(.selected)) {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    0 0 12px rgba(94, 231, 255, 0.45);
+}
+.pick.rarity-2 :deep(.card:not(.selected)) {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    0 0 16px rgba(255, 120, 200, 0.55);
+}
+.pick.rarity-3 :deep(.card:not(.selected)) {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    0 0 22px rgba(255, 209, 102, 0.8);
+}
+.rarity {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.rarity.tier-1 {
+  color: var(--accent);
+}
+.rarity.tier-2 {
+  color: #ff8ad8;
+}
+.rarity.tier-3 {
+  color: #ffd166;
 }
 .finished {
   padding: 18px;

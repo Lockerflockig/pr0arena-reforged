@@ -1706,7 +1706,11 @@ impl Hub {
         let snapshot = self.settings.get();
         let rating = crate::draft::RatingSettings::from_settings(&snapshot.effective["draft"]);
         let session = crate::draft_session::SessionSettings::from_settings(&snapshot.effective["draft"]).map_err(fail)?;
-        let rated = crate::draft::rate(&crate::draft::pool(self), rating, &self.draft.overrides());
+        let mut rated = crate::draft::rate(&crate::draft::pool(self), rating, &self.draft.overrides());
+        if session.rarities {
+            let weights = self.boosters.odds().weights;
+            crate::draft::dress(&mut rated, &crate::draft::versions(self), &weights, &mut rand::thread_rng());
+        }
         let offers = crate::draft_session::make_offers(&rated, &session, &mut rand::thread_rng()).map_err(fail)?;
         let bans = if session.bans {
             // Packbild je Serie: ein Pack nur mit diesem Set (aktive zuerst); „Gemischt“ hat keine Sets

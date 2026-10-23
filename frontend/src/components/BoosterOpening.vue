@@ -12,7 +12,8 @@ import StatOverlay from './StatOverlay.vue'
 import { vFocusTrap } from '../utils/focusTrap'
 import { vZoomFit } from '../utils/zoomFit'
 import { useBackButton } from '../utils/backButton'
-import { t, tp, tMaybe } from '../i18n'
+import { t, tp } from '../i18n'
+import { rarityName, rarityTier } from '../utils/rarity'
 
 const store = useBoosterStore()
 const cardBacks = useCardBackStore()
@@ -24,10 +25,7 @@ const pack = computed(() => store.packs?.find((p) => p.id === result.value?.pack
 const title = computed(() => (upgrades.value ? t('collection.upgradedTitle') : (pack.value?.name ?? t('boosters.openedTitle'))))
 const backImage = computed(() => cardBacks.backFor(null)?.image ?? DEFAULT_CARD_BACK)
 
-/** Name der Seltenheit (Version) */
-const rarityName = (version: string) => tMaybe(`boosters.rarity.${version}`, version)
-/** Stufe für Effekte: 0 gewöhnlich, 1 selten, 2 Rainbow, 3 Artwork/Gold und besser */
-const tier = (c: PulledCard) => (c.rarity >= 6 ? 3 : c.rarity >= 4 ? 2 : c.rarity >= 2 ? 1 : 0)
+const tier = (c: PulledCard) => rarityTier(c.rarity)
 
 // ---- ein Pack: aufdecken ----
 const revealed = ref<Set<number>>(new Set())
