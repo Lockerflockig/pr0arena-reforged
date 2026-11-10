@@ -118,8 +118,8 @@ async fn main() {
         });
     }
 
-    // pr0data stellt die JWTs aus: iss = aud = API-Basis-URL
-    let jwt = JwtValidator::new(secrets.jwt_secret.expose(), cfg.api_base_url.clone(), cfg.api_base_url.clone());
+    // pr0data stellt die JWTs aus: iss = aud = API-Basis-URL (bzw. API_ISSUER)
+    let jwt = JwtValidator::new(secrets.jwt_secret.expose(), cfg.api_issuer.clone(), cfg.api_issuer.clone());
     let sessions = SessionSigner::new(&secrets.jwt_secret);
     if secrets.export_api_key.is_none() {
         tracing::info!("EXPORT_API_KEY_FILE nicht gesetzt – /api/export für pr0data ist aus");

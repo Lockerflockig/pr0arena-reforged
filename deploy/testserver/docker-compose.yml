@@ -1,6 +1,6 @@
 # Testserver: kompletter Stack mit echter Domain und HTTPS – zum Testen vor dem Produktivbetrieb.
 #
-#   Caddy (HTTPS, Let's Encrypt)
+#   Reverse-Proxy im Netz (HTTPS, Zertifikate) → Caddy (nur HTTP, Port 80)
 #     ├─ https://$ARENA_DOMAIN → frontend (nginx) → /ws → backend
 #     └─ https://$API_DOMAIN   → devapi (Dummy-pr0data; auch für Gegentests mit anderem Backend)
 #
@@ -20,10 +20,9 @@ services:
     logging: *logging
     image: caddy:2-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     restart: unless-stopped
+    # nur HTTP – TLS macht der Reverse-Proxy davor
     ports:
       - "80:80"
-      - "443:443"
-      - "443:443/udp"
     environment:
       ARENA_DOMAIN: ${ARENA_DOMAIN:?ARENA_DOMAIN in .env setzen}
       API_DOMAIN: ${API_DOMAIN:?API_DOMAIN in .env setzen}
@@ -31,11 +30,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    # Das Backend ruft die devapi über ihre öffentliche URL auf. Hinter NAT (z.B. VM auf Proxmox)
-    # kommt die eigene öffentliche IP von innen nicht an → Domains im Stack direkt auf Caddy zeigen lassen.
-    networks:
-      default:
-        aliases: ["${API_DOMAIN}", "${ARENA_DOMAIN}"]
     depends_on: [frontend, devapi]
 
   devapi:
@@ -46,7 +40,7 @@ services:
     user: "0:0"
     environment:
       PUBLIC_URL: https://${API_DOMAIN}
-      # Backend (hier und extern) spricht die devapi über die öffentliche URL an → iss/aud passen überall
+      # iss/aud = öffentliche URL → passt für dieses Backend (API_ISSUER) und externe Gegentests
       ISSUER: https://${API_DOMAIN}
       FRONTEND_URL: https://${ARENA_DOMAIN}
       DB_PATH: /data/devapi.db
@@ -68,7 +62,10 @@ services:
     build: ../../backend
     restart: unless-stopped
     environment:
-      API_BASE_URL: https://${API_DOMAIN}
+      # devapi direkt im Stack (Caddy hat kein TLS mehr, der Weg über die öffentliche IP klappt hinter NAT nicht);
+      # die JWTs tragen trotzdem die öffentliche URL
+      API_BASE_URL: http://devapi:8090
+      API_ISSUER: https://${API_DOMAIN}
       ALLOWED_ORIGIN: https://${ARENA_DOMAIN}
       RUST_LOG: ${RUST_LOG:-info}
       # Dev-Panel: https://$ARENA_DOMAIN/dev (Passwort = secrets/admin_token)

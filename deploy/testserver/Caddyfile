@@ -1,16 +1,19 @@
-# Caddy holt die Zertifikate automatisch (Let's Encrypt). Beide Domains müssen per DNS
-# auf diesen Server zeigen, Ports 80 und 443 müssen offen sein.
-# Optional: Kontakt-E-Mail für Let's Encrypt – dann diesen Block einkommentieren:
-# {
-# 	email admin@example.org
-# }
+# Caddy nimmt nur HTTP (Port 80) an. HTTPS und Zertifikate macht ein Reverse-Proxy im selben Netz davor;
+# er leitet beide Domains per HTTP auf Port 80 dieses Servers weiter (Host-Header unverändert, WebSockets an).
+{
+	servers {
+		# Der Reverse-Proxy steht im privaten Netz: seine X-Forwarded-For/-Proto übernehmen,
+		# sonst sähen nginx (Limits je IP) und Backend nur die IP des Proxys
+		trusted_proxies static private_ranges
+	}
+}
 
-{$ARENA_DOMAIN} {
+http://{$ARENA_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy frontend:8080
 }
 
-{$API_DOMAIN} {
+http://{$API_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy devapi:8090
 }

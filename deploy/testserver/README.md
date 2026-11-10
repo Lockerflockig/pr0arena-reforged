@@ -5,15 +5,21 @@ Kompletter Stack auf einem echten Server mit Domain und HTTPS: Arena (Frontend +
 Die devapi ist zusätzlich öffentlich erreichbar. So lässt sich auch ein anderes Backend gegen sie testen („Gegentest“), z.B. ein lokal laufendes.
 
 ```
-Internet ── Caddy (HTTPS, automatische Zertifikate)
+Internet ── Reverse-Proxy im Netz (HTTPS, Zertifikate) ── HTTP ── Caddy (Port 80)
               ├─ https://ARENA_DOMAIN → Frontend (nginx) → /ws → Backend
               └─ https://API_DOMAIN   → devapi (Login-Seite, /api/*, Bilder)
+
+Backend → devapi läuft direkt im Stack (http://devapi:8090); die JWTs tragen trotzdem die öffentliche URL (`API_ISSUER`).
 ```
 
 ## Voraussetzungen
 - Linux-Server mit Docker und Docker Compose
 - Zwei (Sub-)Domains, deren DNS auf den Server zeigt, z.B. `arena-test.example.org` und `api-test.example.org`
-- Ports 80 und 443 offen
+- Ein Reverse-Proxy im selben Netz, der die Zertifikate verwaltet und beide Domains per **HTTP auf Port 80** dieses Servers weiterleitet:
+  - Host-Header unverändert lassen (Caddy unterscheidet die Domains daran)
+  - WebSockets erlauben (`/ws` der Arena)
+  - `X-Forwarded-For` setzen (echte Spieler-IP für Limits und Integrität; Caddy übernimmt ihn von Proxys im privaten Netz)
+- Port 80 muss nur vom Reverse-Proxy aus erreichbar sein
 - Das Repository auf dem Server (`git clone …`)
 
 ## Einrichten
@@ -22,7 +28,7 @@ cd deploy/testserver
 ./setup.sh                 # Secrets erzeugen, .env anlegen, Login-Passwort anzeigen
 nano .env                  # ARENA_DOMAIN und API_DOMAIN eintragen
 docker compose up -d --build
-docker compose logs -f     # beim ersten Start holt Caddy die Zertifikate
+docker compose logs -f
 ```
 
 ## Benutzen
@@ -103,7 +109,7 @@ Alle 5 Minuten per cron (`crontab -e` als der Benutzer, dem das Repository gehö
 ```
 */5 * * * * sh $HOME/pr0arena/deploy/testserver/autodeploy.sh >> $HOME/autodeploy.log 2>&1
 ```
-Log ansehen: `tail -f ~/autodeploy.log`. Anderer Branch: `DEPLOY_BRANCH=main sh …/autodeploy.sh`.
+Ändert ein neuer Stand das `Caddyfile`, startet das Skript Caddy zusätzlich neu (eingehängte Dateien erkennt Compose nicht). Von Hand: `docker compose restart caddy`. Log ansehen: `tail -f ~/autodeploy.log`. Anderer Branch: `DEPLOY_BRANCH=main sh …/autodeploy.sh`.
 
 ## Hinweise
 - Die devapi ist **kein** Ersatz für pr0data in Produktion. Für Produktion: `deploy/stack.yml` (Swarm) und `deploy/README.md`.

@@ -44,6 +44,9 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub api_base_url: String,
+    /// `iss`/`aud` der Login-JWTs (`API_ISSUER`, Standard: `API_BASE_URL`). Eigener Wert, wenn der Server
+    /// pr0data bzw. die devapi intern unter einer anderen Adresse erreicht als der öffentlichen.
+    pub api_issuer: String,
     /// Erlaubte Browser-Origin für die WebSocket-Verbindung (leer = alle, nur für Entwicklung)
     pub allowed_origin: Option<String>,
     pub ping_interval: Duration,
@@ -103,6 +106,7 @@ impl Config {
             host: var("HOST").unwrap_or_else(|| "0.0.0.0".into()),
             port: parse("PORT", 8080)?,
             api_base_url: var("API_BASE_URL").unwrap_or_else(|| "https://tcg.pr0data.com".into()),
+            api_issuer: var("API_ISSUER").or_else(|| var("API_BASE_URL")).unwrap_or_else(|| "https://tcg.pr0data.com".into()),
             allowed_origin: var("ALLOWED_ORIGIN"),
             ping_interval: secs("PING_INTERVAL_SECS", 20)?,
             pong_timeout: secs("PONG_TIMEOUT_SECS", 45)?,

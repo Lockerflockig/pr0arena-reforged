@@ -5,6 +5,24 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Testserver: Caddy nur HTTP, TLS beim Reverse-Proxy davor
+
+- **Caddy nimmt nur noch HTTP an** (Port 80, keine eigenen Zertifikate mehr). HTTPS und Zertifikate verwaltet ein Reverse-Proxy im selben Netz. Er leitet beide Domains per HTTP an Caddy weiter (Host-Header unverändert, WebSockets an). Die öffentlichen Adressen bleiben `https://…`.
+- Caddy übernimmt `X-Forwarded-For`/`-Proto` von Proxys im privaten Netz (`trusted_proxies private_ranges`). Sonst sähen die nginx-Limits und die Integritätsprüfung nur die IP des Proxys.
+- **Backend → devapi direkt im Stack** (`API_BASE_URL=http://devapi:8090`) statt über die öffentliche URL. Die Netzwerk-Aliase auf Caddy entfallen, denn ohne TLS in Caddy liefe `https://API_DOMAIN` ins Leere.
+- **Backend: neues optionales `API_ISSUER`** – `iss`/`aud` der Login-JWTs, Standard wie bisher `API_BASE_URL`. Auf dem Testserver `https://API_DOMAIN`, damit Gegentests mit externem Backend unverändert funktionieren.
+- **Auto-Deploy startet Caddy neu**, wenn sich das `Caddyfile` ändert (eingehängte Datei, Compose erkennt das nicht).
+
+| Datei | Änderung |
+|---|---|
+| `deploy/testserver/Caddyfile` | `http://`-Adressen, `trusted_proxies`. |
+| `deploy/testserver/docker-compose.yml` | Nur Port 80, keine Aliase, Backend: `API_BASE_URL=http://devapi:8090`, `API_ISSUER`. |
+| `deploy/testserver/autodeploy.sh` | `docker compose restart caddy` bei geändertem `Caddyfile`. |
+| `backend/src/config.rs`, `main.rs`, `.env.example` | `API_ISSUER`. |
+| `deploy/testserver/README.md` | Aufbau mit Reverse-Proxy, Voraussetzungen. |
+
+---
+
 ## Review-Fixes: Abstürze beim Spielstart, Admin-Login, Bestenliste, Rechte
 
 - **pr0data-Antwort kürzen nach Zeichen** statt Bytes (`api/client.rs`) – ein Umlaut an Stelle 500 ließ den Task abstürzen.

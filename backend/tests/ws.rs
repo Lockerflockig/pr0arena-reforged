@@ -93,6 +93,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         host: "127.0.0.1".into(),
         port: 0,
         api_base_url: ISSUER.into(),
+        api_issuer: ISSUER.into(),
         allowed_origin: None,
         ping_interval: Duration::from_secs(20),
         pong_timeout: Duration::from_secs(45),
