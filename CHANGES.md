@@ -5,10 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Nicht angemeldet → direkt zu pr0data
+
+- Bei `OWN_LOGIN=0` leitet die Arena nicht angemeldete Besucher (auch nach Abmelden oder abgelaufener Sitzung) sofort zu `LOGIN_URL` weiter (Standard `https://tcg.pr0data.com`).
+- Keine Umleitung nach einem fehlgeschlagenen Login (Meldung bleibt stehen, keine Schleife) und wenn ein anderer Tab übernommen hat. Mit eigenen Konten wie bisher.
+- Tests: Login-Seite in allen Fällen.
+
+---
+
 ## Datenschutzerklärung nur mit eigenen Konten
 
 - Bei `OWN_LOGIN=0` übernimmt pr0data den Datenschutztext: Knöpfe auf Login- und Profilseite fehlen, nginx liefert für `/datenschutz.html` 404. Mit `OWN_LOGIN=1` wie bisher.
-- Test: Login-Seite mit und ohne eigene Konten.
+- Test: Login-Seite mit und ohne eigene Konten (`loginView.spec.ts`).
 
 ---
 
