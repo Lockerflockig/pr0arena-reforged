@@ -174,6 +174,7 @@ async fn main() {
         .route("/api/getuserdecks", get(get_user_decks))
         .route("/api/getdeckcards", get(get_deck_cards))
         .route("/api/getrandomdeck", get(get_random_deck))
+        .route("/api/getcards", get(get_cards))
         .route("/api/getusercards", get(get_user_cards))
         .route("/api/getmatchresults", get(get_match_results))
         .route("/api/savematchresult", post(save_match_result))
@@ -593,9 +594,9 @@ async fn get_random_deck(State(s): State<Shared>, headers: HeaderMap, Query(q): 
     Ok(ok("getrandomdeck", deck))
 }
 
-async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Query<UserIdQuery>) -> ApiResult {
+/// Kartenkatalog: jede Karte in jeder Variante mit Werten. Die Arena lädt ihn einmal beim Start.
+async fn get_cards(State(s): State<Shared>, headers: HeaderMap) -> ApiResult {
     require_server_key(&s, &headers)?;
-    let user_id = q.user_id.ok_or_else(|| fail(StatusCode::BAD_REQUEST, "user_id fehlt"))?;
     let db = s.db.lock().unwrap();
     // Werte je Basiskarte einmal laden (wie in getdeckcards: Wert als String)
     let mut values: HashMap<i64, Vec<Value>> = HashMap::new();
@@ -610,17 +611,15 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
         .map_err(db_err)?;
     let mut stmt = db
         .prepare(
-            "SELECT uc.id, bc.name, bc.id, cv.variant, cv.image_path, bc.card_set FROM user_cards uc
-               JOIN card_variants cv ON cv.id = uc.variant_id
-               JOIN base_cards bc ON bc.id = cv.base_card_id WHERE uc.user_id = ?1 ORDER BY uc.id",
+            "SELECT cv.id, bc.name, bc.id, cv.variant, cv.image_path, bc.card_set FROM card_variants cv
+               JOIN base_cards bc ON bc.id = cv.base_card_id ORDER BY cv.id",
         )
         .map_err(db_err)?;
-    // Format wie bei pr0data: `CardData { cards: [Card] }` mit card_name, image_url, combat_values.
     // Set und Edition leitet die Arena aus dem Bildpfad ab – nur Platzhalterbilder haben keinen Pfad,
     // dann kommen `card_set` und `internal_name` zusätzlich mit.
     let placeholders = s.cfg.images_dir.is_none();
     let cards: Vec<Value> = stmt
-        .query_map([user_id], |r| {
+        .query_map([], |r| {
             let base_id: i64 = r.get(2)?;
             let mut card = json!({ "id": r.get::<_, i64>(0)?, "card_name": r.get::<_, String>(1)?, "base_card_id": base_id,
                                    "image_url": image_url(&s.cfg, base_id, &r.get::<_, String>(4)?),
@@ -634,7 +633,19 @@ async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Q
         .map_err(db_err)?
         .collect::<Result<_, _>>()
         .map_err(db_err)?;
-    Ok(ok("getusercards", json!({ "cards": cards })))
+    Ok(ok("getcards", cards))
+}
+
+/// Sammlung eines Users: nur die Karten-IDs aus `getcards`
+async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Query<UserIdQuery>) -> ApiResult {
+    require_server_key(&s, &headers)?;
+    let user_id = q.user_id.ok_or_else(|| fail(StatusCode::BAD_REQUEST, "user_id fehlt"))?;
+    let db = s.db.lock().unwrap();
+    let ids: Vec<i64> = db
+        .prepare("SELECT DISTINCT variant_id FROM user_cards WHERE user_id = ?1 ORDER BY variant_id")
+        .and_then(|mut st| st.query_map([user_id], |r| r.get(0))?.collect())
+        .map_err(db_err)?;
+    Ok(ok("getusercards", ids))
 }
 
 async fn get_match_results(State(s): State<Shared>, headers: HeaderMap) -> ApiResult {

@@ -877,6 +877,11 @@ test('Karten-Repo: neues Bild als neue Karte und als Version einordnen, Zuordnun
   expect(removed.status()).toBe(200)
   await page.getByRole('button', { name: 'Karten neu laden' }).click()
   await expect(page.locator('#repoCount')).toHaveText('1 nicht eingeordnet')
+
+  // Katalog neu von pr0data (devapi) holen
+  await page.getByRole('button', { name: 'Karten von pr0data laden' }).click()
+  await expect(page.getByText(/^\d+ Karten von pr0data geladen$/)).toBeVisible()
+  await expect(page.locator('#cardList tbody tr').first()).toBeVisible()
 })
 
 /** PNG mit zufälligen Pixeln (lässt sich kaum komprimieren) */

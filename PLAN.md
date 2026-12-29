@@ -332,19 +332,20 @@ Von pr0data braucht die Arena **im Betrieb nur noch**:
 | Was | Wie | Wofür |
 |---|---|---|
 | Login | JWT (`user_id`, `username`, `avatar`) beim Aufruf mit `?userToken=` | Anmeldung, Name, Profilbild |
-| Sammlung | `GET /api/getusercards?user_id=` – `data` = `CardData { cards: [Card] }` (oder direkt die Liste), `Card` wie bisher: `id`, `card_name`, `base_card_id`, `image_url`, `combat_values` (Name → Wert, generisch). Set und Edition leitet die Arena aus dem Bildpfad ab (`card_set`/`internal_name` werden genutzt, falls vorhanden) | Deck-Editor, Spielen (Decks sind Listen von Exemplar-IDs → IDs müssen stabil bleiben) |
+| Kartenkatalog | `GET /api/getcards` – alle Karten, eine je Variante: `id`, `card_name`, `base_card_id`, `image_url`, `combat_values` (Name → Wert); `card_set`/`internal_name` optional, sonst aus dem Bildpfad | einmal beim Start und per Knopf im Dev-Panel |
+| Sammlung | `GET /api/getusercards?user_id=` – nur Karten-IDs aus `getcards`, z.B. `[5001, 5002]` (IDs müssen stabil bleiben, Decks verweisen darauf) | Deck-Editor, Spielen |
 
 Sonst nichts (entschieden 2026-10-15): keine Einstellungen, keine alte Historie, keine alten Decks von pr0data.
 Die Sammlung wird mit dem gemeinsamen Schlüssel (`X-ARENA-KEY`) und der User-ID abgefragt.
 
 Nicht mehr benutzt: `getsettings`, `getmatchresults`, `getuserdecks`, `getdeckcards`, `getrandomdeck`, `saveuserdeck`, `deletedeck`, `savematchresult`.
-Umgekehrt kann pr0data die Ergebnisse bei uns abholen (`/api/export/matchresults`).
+Umgekehrt kann pr0data die Ergebnisse bei uns abholen (`/api/export/matchresults`, frei zugänglich ohne Schlüssel; entschieden 2026-12-29).
 Offen mit pr0data: Signed-Karten in der Sammlung kennzeichnen; Karten/Sets/Bilder kommen künftig aus einem GitHub-Repo.
 
 ### 4.2 Vor dem Testserver / Livegang
 | # | Punkt | Woher |
 |---|---|---|
-| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (siehe 4.1a: JWT `iss`/`aud`, `getusercards` mit Werten) – z.B. zweites Backend mit echten Keys. **Wartet auf einen pr0data-Key.** | AUDIT U1–U8 |
+| L1 | **pr0data-Schnittstelle gegen das echte pr0data prüfen** (siehe 4.1a: JWT `iss`/`aud`, `getcards` mit Werten, `getusercards` mit IDs) – z.B. zweites Backend mit echten Keys. **Wartet auf einen pr0data-Key.** | AUDIT U1–U8 |
 | ~~L2~~ | ~~Deckname der KI aus `getrandomdeck`~~ – entfällt: Decks liegen auf dem Arena-Server (2026-10-15) | |
 | L3 | Seltenheit: Das Frontend zeigt keine Seltenheit mehr. Falls pr0data die Variante liefert (`internal_name`), ggf. dezent anzeigen | L1 |
 | L5 | *(testet der User später)* Testserver: Kartenbilder hochladen, `CARD_IMAGES_DIR` setzen; alte devapi-DB wird automatisch neu befüllt. Sets/Werte über `backend/settings.toml` (eingehängt, `restart backend`) | neu |

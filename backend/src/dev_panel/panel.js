@@ -2193,7 +2193,7 @@ function renderCards() {
             el('thead', {}, el('tr', {}, el('th'), el('th', { textContent: 'Name' }), el('th', { textContent: 'Set' }), ...units.map((u) => el('th', { textContent: u })), el('th'))),
             el('tbody', {}, ...rows),
           )
-        : el('div', { className: 'empty', textContent: cardsData.cards.length ? 'keine Treffer' : 'noch keine Karten bekannt – einmal den Deck-Editor öffnen' }),
+        : el('div', { className: 'empty', textContent: cardsData.cards.length ? 'keine Treffer' : 'noch keine Karten bekannt – „Karten von pr0data laden“' }),
     ),
   )
 }
@@ -2342,6 +2342,19 @@ async function loadCards() {
 document.getElementById('cardSearch').addEventListener('input', () => cardsData && renderCards())
 document.getElementById('cardSet').addEventListener('change', () => cardsData && renderCards())
 document.getElementById('cardOwnOnly').addEventListener('change', () => cardsData && renderCards())
+document.getElementById('cardsRefresh').addEventListener('click', async (ev) => {
+  const btn = ev.currentTarget
+  btn.disabled = true
+  try {
+    const r = await api('/cards/refresh', { method: 'POST' })
+    await loadCards()
+    notify(r.loaded + ' Karten von pr0data geladen')
+  } catch (e) {
+    notify('Nicht geladen: ' + e.message, true)
+  } finally {
+    btn.disabled = false
+  }
+})
 document.getElementById('cardsReset').addEventListener('click', async () => {
   if (!(await ask('Alle eigenen Kartenwerte entfernen? Dann gelten wieder die von pr0data.', 'Zurücksetzen', true))) return
   try {

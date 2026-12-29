@@ -92,6 +92,8 @@ if (!cardsDir) {
   for (const name of ['e2e-neu.webp', 'e2e-version.webp']) copyFileSync(join(root, 'frontend', 'public', 'cardbacks', 'jupiter.webp'), join(cardsDir, 'promo', name))
 }
 
+// Das Backend holt den Kartenkatalog beim Start von der devapi
+await waitFor(`http://localhost:${PORTS.devapi}/health`, 'devapi')
 start('backend', 'cargo', cargo('backend'), {
   cwd: join(root, 'backend'),
   env: {
@@ -106,13 +108,13 @@ start('backend', 'cargo', cargo('backend'), {
     DATA_DIR: data,
     ASSETS_DIR: join(data, 'assets'),
     CARDS_DIR: cardsDir,
+    OWN_LOGIN: '1',
     BOT_DELAY_MS: '200',
     DEV_PANEL: '1',
     RUST_LOG: 'warn',
   },
 })
 
-await waitFor(`http://localhost:${PORTS.devapi}/health`, 'devapi')
 await waitFor(`http://localhost:${PORTS.backend}/health`, 'Backend')
 
 // Decks liegen auf dem Arena-Server (nicht bei pr0data/devapi): Testspieler 1 und 2 bekommen ein

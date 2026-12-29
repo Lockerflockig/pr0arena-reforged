@@ -10,7 +10,8 @@ const name = ref('')
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useSessionStore } from '../stores/session'
-import { loginUrl, ownLogin } from '../runtimeConfig'
+import { loginUrl, ownLogin, redirectToLogin, showPrivacy } from '../runtimeConfig'
+import { leaveTo } from '../utils/navigate'
 import { loginWithPassword } from '../services/connection'
 import { useProfileStore } from '../stores/profile'
 import { LOCALES, locale, setLocale, t } from '../i18n'
@@ -20,6 +21,8 @@ const profile = useProfileStore()
 // Neu geöffnet (z.B. nach dem Abmelden): „Anmelden“ – nur nach einem Fehler beim Erstellen bleibt der Reiter
 onMounted(() => {
   if (!session.loginError) mode.value = 'login'
+  // Nicht bei Fehlern (Meldung lesbar lassen, keine Schleife mit pr0data) und nicht, wenn ein anderer Tab übernommen hat
+  if (redirectToLogin && session.status === 'login_required' && !session.loginError) leaveTo(loginUrl)
 })
 const replaced = computed(() => session.status === 'replaced')
 const reload = () => window.location.reload()
@@ -99,7 +102,7 @@ function submit() {
           {{ l.label }}
         </button>
       </div>
-      <button class="ghost muted small" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
+      <button v-if="showPrivacy" class="ghost muted small" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
     </div>
   </main>
 </template>

@@ -1,6 +1,6 @@
 //! Kartenwerte aus dem Dev-Panel: eigene Werte je Basiskarte über den Werten von pr0data.
 //! Angewendet beim Spielstart (Decks) und im Deck-Editor (Sammlung). Die Kartenliste fürs Panel
-//! lernt der Server aus geladenen Sammlungen und Decks (pr0data hat keine Liste aller Karten).
+//! kommt aus dem Katalog von pr0data (`sync`); Karten eigener Konten lernt der Server aus Sammlungen und Decks.
 //!
 //! Gespeichert in `DATA_DIR/card_overrides.json` und `DATA_DIR/card_catalog.json`.
 
@@ -93,6 +93,29 @@ impl CardBalance {
         }
         self.catalog.write().expect("cards lock").insert(id, info);
         true
+    }
+
+    /// Neu geladener Katalog von pr0data: je Basiskarte das Bild der ersten Variante. Eigene Werte bleiben.
+    /// `replace` = Karten, die pr0data nicht mehr kennt, verschwinden (nicht bei eigenen Konten, die haben eigene Karten).
+    pub fn sync(&self, cards: &[OwnedCard], replace: bool) {
+        let mut fresh = BTreeMap::new();
+        for c in cards.iter().filter(|c| !c.stats.is_empty()) {
+            fresh.entry(c.base_card_id).or_insert_with(|| CardInfo {
+                name: c.name.clone(),
+                image_url: c.image_url.clone(),
+                set: c.set.clone(),
+                base: base_of(&c.stats),
+            });
+        }
+        {
+            let mut catalog = self.catalog.write().expect("cards lock");
+            if replace {
+                *catalog = fresh;
+            } else {
+                catalog.extend(fresh);
+            }
+        }
+        self.save_catalog();
     }
 
     fn save_catalog(&self) {

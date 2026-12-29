@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Profil: Statistik, Konto (Passwort, Abmelden, Datenschutz), alle Einstellungen, eigene Daten.
+import { showPrivacy } from '../runtimeConfig'
 import { computed, onMounted, ref } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { useLobbyStore } from '../stores/lobby'
@@ -189,7 +190,7 @@ async function requestDeletion() {
         <button class="primary" :disabled="!canChange">{{ t('profile.changePassword') }}</button>
       </form>
       <div class="row">
-        <button class="ghost" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
+        <button v-if="showPrivacy" class="ghost" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
         <button class="ghost" @click="logout">{{ t('lobby.logout') }}</button>
       </div>
     </section>

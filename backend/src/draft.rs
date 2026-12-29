@@ -131,12 +131,14 @@ pub fn rate(pool: &[PoolCard], s: RatingSettings, overrides: &BTreeMap<i64, u32>
     rated
 }
 
-/// Aktiver Pool: alle Karten des Katalogs (Karten-Repo, sonst die gelernten Karten) mit eigenen Werten,
+/// Aktiver Pool: alle Karten des Katalogs (mit eigenen Konten oder solange von pr0data nichts da ist das
+/// Karten-Repo, sonst der Katalog von pr0data) mit eigenen Werten,
 /// ohne ausgeschaltete Sets und ohne Karten ganz ohne Werte
 pub fn pool(hub: &Hub) -> Vec<PoolCard> {
     let settings = hub.settings.get();
+    let known = hub.cards.pool();
     let cards: Vec<PoolCard> = match hub.card_repo.get() {
-        Some(repo) => {
+        Some(repo) if hub.cfg.own_accounts() || known.is_empty() => {
             // eine Karte je Basis-ID, Bild der ersten Version (Reihenfolge wie im Katalog)
             let mut seen = std::collections::BTreeSet::new();
             repo.all()
@@ -151,7 +153,7 @@ pub fn pool(hub: &Hub) -> Vec<PoolCard> {
                 })
                 .collect()
         }
-        None => hub.cards.pool(),
+        _ => known,
     };
     cards
         .into_iter()

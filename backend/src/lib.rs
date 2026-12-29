@@ -58,8 +58,6 @@ pub struct App {
     pub jwt: JwtValidator,
     pub sessions: SessionSigner,
     pub admin_token: Secret,
-    /// pr0data holt damit Ergebnisse ab; `None` → Export aus
-    pub export_api_key: Option<Secret>,
 }
 
 pub fn router(app: Arc<App>) -> Router {
@@ -122,20 +120,9 @@ struct ExportQuery {
     limit: Option<usize>,
 }
 
-/// Ergebnisse für pr0data: aufsteigend nach `id` ab `after_id`, `Authorization: Bearer <EXPORT_API_KEY>`.
+/// Ergebnisse aller Spiele, frei zugänglich: aufsteigend nach `id` ab `after_id`.
 /// pr0data merkt sich `next_after_id` und holt beim nächsten Mal nur Neues.
-async fn export_matchresults(
-    State(app): State<Arc<App>>,
-    headers: HeaderMap,
-    axum::extract::Query(q): axum::extract::Query<ExportQuery>,
-) -> Response {
-    let Some(key) = &app.export_api_key else {
-        return (StatusCode::NOT_FOUND, "Export nicht eingerichtet").into_response();
-    };
-    let given = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
-    if !given.is_some_and(|g| constant_time_eq(g.as_bytes(), key.expose().as_bytes())) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
+async fn export_matchresults(State(app): State<Arc<App>>, axum::extract::Query(q): axum::extract::Query<ExportQuery>) -> Response {
     let limit = q.limit.unwrap_or(500).clamp(1, 1000);
     match app.hub.results.after(q.after_id, limit) {
         Ok(results) => {

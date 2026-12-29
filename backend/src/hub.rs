@@ -502,6 +502,16 @@ impl Hub {
         Ok(cards)
     }
 
+    /// Kartenkatalog von pr0data neu laden (Start, Knopf im Dev-Panel); gibt die Anzahl Karten zurück.
+    /// Laufende Spiele behalten ihre Karten.
+    pub async fn refresh_cards(&self) -> Result<usize, crate::api::ApiError> {
+        let cards = self.data.refresh_catalog().await?;
+        self.cards.sync(&cards, !self.cfg.own_accounts());
+        self.collections.lock().expect("Mutex vergiftet").clear();
+        tracing::info!("Kartenkatalog von pr0data geladen: {} Karten", cards.len());
+        Ok(cards.len())
+    }
+
     /// Frisch geladene Sammlung merken (z.B. aus dem Deck-Editor); alte Einträge fallen dabei raus
     pub fn remember_collection(&self, user_id: i64, cards: Collection) {
         let mut map = self.collections.lock().expect("Mutex vergiftet");

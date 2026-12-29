@@ -23,12 +23,12 @@ services:
       RUST_LOG: info
       # Spielergebnisse (results.sqlite), Änderungsprotokoll, Admin-Konten – im Volume, überlebt Neustarts
       DATA_DIR: /data
-      # pr0data holt Ergebnisse über /api/export/matchresults (Bearer-Schlüssel)
-      EXPORT_API_KEY_FILE: /run/secrets/export_api_key
       # Dev-Panel unter /dev (Zugang mit dem Admin-Token). In Produktion nur bewusst einschalten,
       # dann auch OVERRIDES_FILE=/data/overrides.json und ASSETS_DIR=/data/assets setzen.
       DEV_PANEL: "0"
-      # Eigene Konten: Karten-Repo (cards.json + Bilder) einhängen und CARDS_DIR setzen, z.B. /cards
+      # Eigene Konten (Name + Passwort): 0 = aus, nur pr0data-Login. 1 braucht zusätzlich CARDS_DIR
+      OWN_LOGIN: ${OWN_LOGIN:-0}
+      # Kartenkatalog (Draft, Dev-Panel, Sammlung eigener Konten): Karten-Repo einhängen und CARDS_DIR setzen, z.B. /cards
       # CARDS_DIR: /cards
     secrets:
       - source: pr0arena_pr0data_api_key
@@ -37,8 +37,6 @@ services:
         target: jwt_secret
       - source: pr0arena_admin_token
         target: admin_token
-      - source: pr0arena_export_api_key
-        target: export_api_key
     volumes:
       - backend_data:/data
     configs:
@@ -59,7 +57,7 @@ services:
     environment:
       BACKEND_URL: http://backend:8080
       LOGIN_URL: ${LOGIN_URL:-https://tcg.pr0data.com}
-      # Eigene Konten (Name + Passwort) nur zusammen mit CARDS_DIR am Backend
+      # Formular für eigene Konten – gleicher Schalter wie am Backend
       OWN_LOGIN: ${OWN_LOGIN:-0}
     # Davor gehört ein Reverse-Proxy mit TLS (wss://). /admin ist von außen nicht erreichbar.
     ports:
@@ -80,8 +78,6 @@ secrets:
   pr0arena_jwt_secret:
     external: true
   pr0arena_admin_token:
-    external: true
-  pr0arena_export_api_key:
     external: true
 
 volumes:

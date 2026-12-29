@@ -37,6 +37,8 @@ struct FakeData {
     gone: Mutex<Vec<i64>>,
     /// Sammlung dieses Users laden stürzt ab (Programmfehler beim Spielstart nachstellen)
     panic_for: Mutex<Option<i64>>,
+    /// Kartenkatalog bei `refresh_catalog` (leer = pr0data liefert nichts)
+    catalog: Mutex<Vec<OwnedCard>>,
 }
 
 /// Sammlung von User u:
@@ -80,6 +82,11 @@ impl DataSource for FakeData {
         let gone = self.gone.lock().unwrap().clone();
         Ok(collection(user_id).into_iter().filter(|c| !gone.contains(&c.id)).collect())
     }
+
+    async fn refresh_catalog(&self) -> Result<Vec<OwnedCard>, ApiError> {
+        let catalog = self.catalog.lock().unwrap().clone();
+        if catalog.is_empty() { Err(ApiError::NoData) } else { Ok(catalog) }
+    }
 }
 
 // ==================== Server + Client ====================
@@ -106,6 +113,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         data_dir: None,
         testadmin_url: None,
         cards_dir: None,
+        own_login: false,
     }
 }
 
@@ -138,7 +146,6 @@ async fn start_with_overrides(cfg: Config, overrides: Value) -> (SocketAddr, Arc
         jwt: JwtValidator::new(JWT_SECRET, ISSUER.into(), ISSUER.into()),
         sessions: SessionSigner::new(&Secret::new(JWT_SECRET)),
         admin_token: Secret::new("admin"),
-        export_api_key: Some(Secret::new("export-key")),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -654,7 +661,7 @@ async fn turn_timer_can_be_disabled_via_settings() {
 }
 
 #[tokio::test]
-async fn results_are_stored_locally_and_exported_with_key() {
+async fn results_are_stored_locally_and_exported_without_key() {
     let (addr, data) = start(Duration::from_secs(60)).await;
     let (mut a, _) = Client::login(addr, 1, "Anna").await;
     a.send(json!({ "type": "queue_join", "mode": "classic", "deck_id": 10, "vs_bot": true })).await;
@@ -663,23 +670,14 @@ async fn results_are_stored_locally_and_exported_with_key() {
     a.expect("game_closed").await;
     assert_eq!(wait_for_result(&data).await.human_id, Some(1));
 
-    let http = |path: &str, key: Option<&str>| {
-        let url = format!("http://{addr}{path}");
-        let key = key.map(String::from);
-        async move {
-            let mut req = reqwest::Client::new().get(url);
-            if let Some(k) = key {
-                req = req.bearer_auth(k);
-            }
-            req.send().await.unwrap()
-        }
+    let export = |after: i64| {
+        let url = format!("http://{addr}/api/export/matchresults?after_id={after}");
+        async move { reqwest::get(url).await.unwrap().json::<Value>().await.unwrap() }
     };
-    assert_eq!(http("/api/export/matchresults", None).await.status(), 401);
-    assert_eq!(http("/api/export/matchresults", Some("falsch")).await.status(), 401);
-    let body: Value = http("/api/export/matchresults?after_id=0", Some("export-key")).await.json().await.unwrap();
+    let body = export(0).await;
     assert_eq!(body["data"]["results"].as_array().unwrap().len(), 1, "{body}");
     assert_eq!(body["data"]["next_after_id"], 1);
-    let rest: Value = http("/api/export/matchresults?after_id=1", Some("export-key")).await.json().await.unwrap();
+    let rest = export(1).await;
     assert!(rest["data"]["results"].as_array().unwrap().is_empty());
 }
 
@@ -1177,4 +1175,101 @@ async fn game_against_a_flagged_account_rewards_only_the_unflagged_player() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(hub.cardbacks.coins(2), 0, "das markierte Konto bekommt nichts");
     assert!(hub.cardbacks.stats(2).is_empty());
+}
+
+/// Eigene Konten (`OWN_LOGIN`): aus = kein Login, kein Anlegen, keine alten Sitzungen – auch mit Karten-Repo.
+#[tokio::test]
+async fn own_accounts_can_be_switched_off() {
+    let cfg = |own_login| {
+        let mut c = config(Duration::from_secs(5));
+        c.cards_dir = Some("/gibt-es-nicht".into());
+        c.own_login = own_login;
+        c
+    };
+    let register = json!({ "type": "register", "name": "Carla", "password": "geheim-genug-123" });
+
+    let (on, _) = start_with(cfg(true)).await;
+    let session = Client::connect(on, register.clone()).await.expect("session").await["session"].clone();
+    let resume = json!({ "type": "resume", "session": session });
+    Client::connect(on, resume.clone()).await.expect("session").await;
+
+    let (off, data) = start_with(cfg(false)).await;
+    // Konto gibt es auch hier (gleiche ID und Version) – nur der Schalter darf den Unterschied machen
+    data.hub.get().unwrap().player_accounts.register("Carla", "geheim-genug-123", None).unwrap();
+    let login = json!({ "type": "login", "name": "Carla", "password": "geheim-genug-123" });
+    for first in [register, login, resume] {
+        let answer = Client::connect(off, first.clone()).await.expect_any().await;
+        assert_eq!((&answer["type"], &answer["code"]), (&json!("error"), &json!("own_accounts_off")), "{first}");
+    }
+    // pr0data-Login und dessen Sitzung gehen weiter
+    let (_c, session) = Client::login(off, 1, "Anna").await;
+    Client::connect(off, json!({ "type": "resume", "session": session["session"] })).await.expect("session").await;
+}
+
+#[tokio::test]
+async fn dev_panel_reloads_cards_from_pr0data() {
+    let mut cfg = config(Duration::from_secs(5));
+    cfg.dev_panel = true;
+    let (addr, data) = start_with(cfg).await;
+    let post = |key: bool| {
+        let mut req = reqwest::Client::new().post(format!("http://{addr}/dev/api/cards/refresh")).header("x-admin", "1");
+        if key {
+            req = req.bearer_auth("admin");
+        }
+        async move { req.send().await.unwrap() }
+    };
+    assert_eq!(post(false).await.status(), 401);
+    let playable = |user| collection(user).into_iter().filter(|c| !c.stats.is_empty()).collect::<Vec<_>>();
+    *data.catalog.lock().unwrap() = playable(1);
+    let body: Value = post(true).await.json().await.unwrap();
+    assert_eq!((&body["loaded"], body["cards"].as_array().unwrap().len()), (&json!(12), 12), "{body}");
+    // pr0data liefert nichts → Fehler, bisherige Karten bleiben
+    data.catalog.lock().unwrap().clear();
+    assert_eq!(post(true).await.status(), 502);
+    let hub = data.hub.get().unwrap();
+    assert_eq!(hub.cards.pool().len(), 12);
+    // neuer Katalog ersetzt den alten vollständig (Draft-Pool)
+    *data.catalog.lock().unwrap() = playable(2).into_iter().take(3).collect();
+    assert_eq!(post(true).await.status(), 200);
+    assert_eq!(pr0_arena::draft::pool(hub).len(), 3);
+}
+
+/// Echter pr0data-Client gegen einen nachgebauten Server: Katalog beim Start, Sammlung nur als IDs
+#[tokio::test]
+async fn collection_ids_are_resolved_with_the_catalog() {
+    use axum::routing::get;
+    use pr0_arena::api::Pr0DataClient;
+    use pr0_arena::data::Pr0Data;
+
+    let cards = Arc::new(Mutex::new(json!([
+        { "id": 7, "card_name": "Aalmann", "base_card_id": 3, "image_url": "https://x/c/common/a.png",
+          "combat_values": [{ "unit": "REP", "value": "98" }] },
+        { "id": 8, "name": "Aalmann", "base_card_id": 3, "thumbnail_url": "https://x/c/rainbow/a.png", "combat_values": [] }
+    ])));
+    let served = cards.clone();
+    let app = axum::Router::new()
+        .route("/api/getcards", get(move || async move { axum::Json(json!({ "ok": true, "data": *served.lock().unwrap() })) }))
+        .route("/api/getusercards", get(|| async { axum::Json(json!({ "ok": true, "data": [8, 7, 7, 999] })) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let cache = std::env::temp_dir().join(format!("pr0arena-katalog-{}.json", std::process::id()));
+    let open = || Pr0Data::new(Pr0DataClient::new(url.clone(), Secret::new("k")), Some(cache.clone()));
+    let source = open();
+    assert!(source.user_cards(1).await.is_err(), "ohne Katalog Fehler statt leerer Sammlung");
+    assert_eq!(source.refresh_catalog().await.unwrap().len(), 2);
+    let check = |owned: Vec<OwnedCard>| {
+        assert_eq!(owned.iter().map(|c| c.id).collect::<Vec<_>>(), [8, 7], "doppelte und unbekannte IDs fallen weg");
+        assert_eq!((owned[1].name.as_str(), owned[1].stats[0].value), ("Aalmann", 98));
+        assert_eq!(owned[0].variant.as_deref(), Some("Rainbow Rare"));
+    };
+    check(source.user_cards(1).await.unwrap());
+
+    // leere Antwort überschreibt nichts; nach einem Neustart gilt die Kopie
+    *cards.lock().unwrap() = json!([]);
+    assert!(source.refresh_catalog().await.is_err());
+    check(source.user_cards(1).await.unwrap());
+    check(open().user_cards(1).await.unwrap());
+    let _ = std::fs::remove_file(cache);
 }
