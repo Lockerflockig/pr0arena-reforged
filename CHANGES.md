@@ -5,6 +5,12 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Matchdaten-Export ohne Namen und Avatare
+
+- `/api/export/matchresults` liefert für Gewinner und Verlierer nur noch IDs, keine Namen und Avatare (intern bleiben sie für Historie und Bestenliste gespeichert). Datenschutzseite angepasst.
+
+---
+
 ## Nicht angemeldet → direkt zu pr0data
 
 - Bei `OWN_LOGIN=0` leitet die Arena nicht angemeldete Besucher (auch nach Abmelden oder abgelaufener Sitzung) sofort zu `LOGIN_URL` weiter (Standard `https://tcg.pr0data.com`).

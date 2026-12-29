@@ -125,7 +125,11 @@ struct ExportQuery {
 async fn export_matchresults(State(app): State<Arc<App>>, axum::extract::Query(q): axum::extract::Query<ExportQuery>) -> Response {
     let limit = q.limit.unwrap_or(500).clamp(1, 1000);
     match app.hub.results.after(q.after_id, limit) {
-        Ok(results) => {
+        Ok(mut results) => {
+            // öffentlich: nur IDs – Namen und Avatare kennt pr0data selbst
+            for r in &mut results {
+                (r.winner_username, r.winner_avatar, r.loser_username, r.loser_avatar) = (None, None, None, None);
+            }
             let next = results.last().and_then(|r| r.id).unwrap_or(q.after_id);
             let more = results.len() == limit;
             Json(serde_json::json!({ "ok": true, "data": { "results": results, "next_after_id": next, "more": more }, "error": null }))

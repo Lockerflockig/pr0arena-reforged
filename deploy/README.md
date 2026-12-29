@@ -84,7 +84,7 @@ Ergebnisse speichert das Backend selbst in `DATA_DIR/results.sqlite` (Volume `ba
 GET https://<arena>/api/export/matchresults?after_id=<letzte id>&limit=500
 → { ok, data: { results: [...], next_after_id, more } }
 ```
-- Frei zugänglich, ohne Schlüssel (Ergebnisse enthalten Spieler-IDs, Namen und Profilbild-Adressen). nginx erlaubt je IP 60 Abrufe pro Minute, kurze Spitzen bis 60 zusätzlich.
+- Frei zugänglich, ohne Schlüssel (Ergebnisse enthalten Spieler-IDs, aber keine Namen und Avatare). nginx erlaubt je IP 60 Abrufe pro Minute, kurze Spitzen bis 60 zusätzlich.
 - Das frühere Secret `pr0arena_export_api_key` wird nicht mehr gebraucht: `docker secret rm pr0arena_export_api_key`.
 - Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Dunkler Materie und Kartenrückseiten, `decks.sqlite` mit den Decks der Spieler).
 

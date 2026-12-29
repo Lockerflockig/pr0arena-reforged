@@ -677,6 +677,9 @@ async fn results_are_stored_locally_and_exported_without_key() {
     let body = export(0).await;
     assert_eq!(body["data"]["results"].as_array().unwrap().len(), 1, "{body}");
     assert_eq!(body["data"]["next_after_id"], 1);
+    let first = body["data"]["results"][0].as_object().unwrap();
+    assert!(first.contains_key("winner_id") && first.contains_key("loser_id"));
+    assert!(!first.keys().any(|k| k.ends_with("_username") || k.ends_with("_avatar")), "keine Namen/Avatare: {body}");
     let rest = export(1).await;
     assert!(rest["data"]["results"].as_array().unwrap().is_empty());
 }
