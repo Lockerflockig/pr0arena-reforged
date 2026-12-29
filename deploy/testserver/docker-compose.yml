@@ -82,6 +82,8 @@ services:
       TESTADMIN_URL: https://${API_DOMAIN}/admin
       # Eigene Konten (Name + Passwort): Karten-Repo mit cards.json und Bildern, alle Karten für alle
       CARDS_DIR: /cards
+      # 0 = keine eigenen Konten (nur pr0data-Login); am Frontend gleich setzen
+      OWN_LOGIN: "1"
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
       # Spieleinstellungen (Modi, Adventure-Werte, Kartensets) ohne neues Image ändern:

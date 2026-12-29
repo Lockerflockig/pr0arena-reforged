@@ -144,10 +144,14 @@ fn hash_error(e: crate::hashing::HashError) -> UserError {
     }
 }
 
+fn own_accounts_off() -> UserError {
+    UserError::new("own_accounts_off", "Eigene Konten sind auf diesem Server aus")
+}
+
 /// Eigenes Konto: anmelden oder anlegen (Argon2 → nicht auf dem Async-Thread, begrenzt über `hashing`)
 async fn own_login(app: &App, name: String, password: String, register: bool, ip: Option<String>) -> Result<(UserInfo, String), UserError> {
-    if app.hub.cfg.cards_dir.is_none() {
-        return Err(UserError::new("own_accounts_off", "Eigene Konten sind auf diesem Server aus"));
+    if !app.hub.cfg.own_accounts() {
+        return Err(own_accounts_off());
     }
     let hub = app.hub.clone();
     let result = crate::hashing::run(move || {
@@ -189,15 +193,20 @@ async fn authenticate(app: &App, msg: ClientMsg, ip: Option<String>) -> Result<(
         ClientMsg::Login { name, password, .. } => own_login(app, name, password, false, ip).await,
         ClientMsg::Register { name, password, .. } => own_login(app, name, password, true, ip).await,
         // Gültige Sitzung → neues Token mit verlängerter Laufzeit. Eigene Konten: Passwort seitdem nicht zurückgesetzt
-        ClientMsg::Resume { session, .. } => app
-            .sessions
-            .verify_versioned(&session)
-            .filter(|(user, v)| !crate::player_accounts::is_own(user.id) || app.hub.player_accounts.version(user.id) == Some(*v))
-            .map(|(user, v)| {
-                let renewed = app.sessions.issue_versioned(&user, app.hub.cfg.session_ttl, v);
-                (user, renewed)
-            })
-            .ok_or_else(|| UserError::new("session_expired", "Sitzung abgelaufen – bitte neu anmelden")),
+        ClientMsg::Resume { session, .. } => {
+            app.sessions
+                .verify_versioned(&session)
+                .filter(|(user, v)| !crate::player_accounts::is_own(user.id) || app.hub.player_accounts.version(user.id) == Some(*v))
+                .map(|(user, v)| {
+                    let renewed = app.sessions.issue_versioned(&user, app.hub.cfg.session_ttl, v);
+                    (user, renewed)
+                })
+                .ok_or_else(|| UserError::new("session_expired", "Sitzung abgelaufen – bitte neu anmelden"))
+                // Schalter aus → auch alte Sitzungen eigener Konten gelten nicht mehr
+                .and_then(|x| {
+                    if crate::player_accounts::is_own(x.0.id) && !app.hub.cfg.own_accounts() { Err(own_accounts_off()) } else { Ok(x) }
+                })
+        }
         _ => Err(UserError::new("login_first", "Zuerst anmelden")),
     }
 }

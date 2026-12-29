@@ -5,6 +5,15 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Schalter für eigene Konten (`OWN_LOGIN`) gilt auch im Backend
+
+- **`OWN_LOGIN=0`** (Standard): Backend lehnt Anmelden, Konto anlegen und bestehende Sitzungen eigener Konten ab (`own_accounts_off`) – nur noch pr0data-Login. Vorher blendete der Schalter nur das Formular aus.
+- **Unabhängig vom Kartenkatalog:** `CARDS_DIR` kann gesetzt bleiben (Draft, Dev-Panel), ohne dass sich jemand ein Konto anlegen kann.
+- **Achtung bei eigenen Deployments:** wer eigene Konten nutzt, muss `OWN_LOGIN=1` jetzt auch am Backend setzen. Testserver, lokale Entwicklung und E2E sind angepasst (dort weiter an). Frontend-Image: Standard jetzt ebenfalls aus.
+- Tests: Integrationstest (an/aus, Login, Registrierung, alte Sitzung; pr0data-Login geht weiter).
+
+---
+
 ## Review-Fixes: Abstürze beim Spielstart, Admin-Login, Bestenliste, Rechte
 
 - **pr0data-Antwort kürzen nach Zeichen** statt Bytes (`api/client.rs`) – ein Umlaut an Stelle 500 ließ den Task abstürzen.

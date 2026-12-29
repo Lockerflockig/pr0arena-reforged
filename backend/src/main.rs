@@ -56,28 +56,34 @@ async fn main() {
 
     let pr0data: Arc<dyn DataSource> =
         Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
-    // Karten-Repo für eigene Konten (Name + Passwort); ohne CARDS_DIR nur pr0data-Login
-    // Ohne lesbares cards.json läuft der Server trotzdem – nur eben ohne eigene Konten
+    // Kartenkatalog; ohne lesbares cards.json läuft der Server trotzdem – nur eben ohne Katalog und eigene Konten
     let own = match cfg.cards_dir.as_deref() {
         Some(dir) => {
             match CardRepo::open(std::path::Path::new(dir), cfg.data_dir.as_deref().filter(|d| !d.is_empty()).map(std::path::Path::new)) {
                 Ok(repo) => {
-                    tracing::info!("Karten-Repo {dir}: {} Karten-Versionen – eigene Konten an", repo.len());
+                    tracing::info!("Karten-Repo {dir}: {} Karten-Versionen", repo.len());
                     Some(Arc::new(repo))
                 }
                 Err(e) => {
-                    tracing::error!("{e} – eigene Konten aus");
+                    tracing::error!("{e} – kein Kartenkatalog");
                     None
                 }
             }
         }
         None => {
-            tracing::info!("CARDS_DIR nicht gesetzt – eigene Konten aus, nur pr0data-Login");
+            tracing::info!("CARDS_DIR nicht gesetzt – kein Kartenkatalog");
             None
         }
     };
     if own.is_none() {
         cfg.cards_dir = None;
+    }
+    if cfg.own_accounts() {
+        tracing::info!("Eigene Konten (Name + Passwort) an");
+    } else if cfg.own_login {
+        tracing::warn!("OWN_LOGIN=1, aber kein Kartenkatalog (CARDS_DIR) – eigene Konten aus, nur pr0data-Login");
+    } else {
+        tracing::info!("Eigene Konten aus – nur pr0data-Login");
     }
     let data: Arc<dyn DataSource> = Arc::new(Combined { pr0data, own: own.clone() });
 

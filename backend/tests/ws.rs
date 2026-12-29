@@ -106,6 +106,7 @@ fn config_with(disconnect_grace: Duration, expensive_cooldown: Duration) -> Conf
         data_dir: None,
         testadmin_url: None,
         cards_dir: None,
+        own_login: false,
     }
 }
 
@@ -1177,4 +1178,33 @@ async fn game_against_a_flagged_account_rewards_only_the_unflagged_player() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(hub.cardbacks.coins(2), 0, "das markierte Konto bekommt nichts");
     assert!(hub.cardbacks.stats(2).is_empty());
+}
+
+/// Eigene Konten (`OWN_LOGIN`): aus = kein Login, kein Anlegen, keine alten Sitzungen – auch mit Karten-Repo.
+#[tokio::test]
+async fn own_accounts_can_be_switched_off() {
+    let cfg = |own_login| {
+        let mut c = config(Duration::from_secs(5));
+        c.cards_dir = Some("/gibt-es-nicht".into());
+        c.own_login = own_login;
+        c
+    };
+    let register = json!({ "type": "register", "name": "Carla", "password": "geheim-genug-123" });
+
+    let (on, _) = start_with(cfg(true)).await;
+    let session = Client::connect(on, register.clone()).await.expect("session").await["session"].clone();
+    let resume = json!({ "type": "resume", "session": session });
+    Client::connect(on, resume.clone()).await.expect("session").await;
+
+    let (off, data) = start_with(cfg(false)).await;
+    // Konto gibt es auch hier (gleiche ID und Version) – nur der Schalter darf den Unterschied machen
+    data.hub.get().unwrap().player_accounts.register("Carla", "geheim-genug-123", None).unwrap();
+    let login = json!({ "type": "login", "name": "Carla", "password": "geheim-genug-123" });
+    for first in [register, login, resume] {
+        let answer = Client::connect(off, first.clone()).await.expect_any().await;
+        assert_eq!((&answer["type"], &answer["code"]), (&json!("error"), &json!("own_accounts_off")), "{first}");
+    }
+    // pr0data-Login und dessen Sitzung gehen weiter
+    let (_c, session) = Client::login(off, 1, "Anna").await;
+    Client::connect(off, json!({ "type": "resume", "session": session["session"] })).await.expect("session").await;
 }

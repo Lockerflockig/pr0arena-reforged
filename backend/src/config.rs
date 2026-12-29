@@ -66,8 +66,10 @@ pub struct Config {
     pub data_dir: Option<String>,
     /// Öffentliche Adresse des Test-Admins der devapi (`TESTADMIN_URL`, z.B. https://dev.example.org/admin)
     pub testadmin_url: Option<String>,
-    /// Karten-Repo (`cards.json` + Bilder) für eigene Konten (`CARDS_DIR`); ohne = nur pr0data-Login
+    /// Karten-Repo (`cards.json` + Bilder) mit allen Karten (`CARDS_DIR`): Katalog für Draft und Dev-Panel, Sammlung eigener Konten
     pub cards_dir: Option<String>,
+    /// Eigene Konten mit Name + Passwort erlauben (`OWN_LOGIN=1`, braucht `CARDS_DIR`); aus = nur pr0data-Login
+    pub own_login: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -116,7 +118,13 @@ impl Config {
             data_dir: var("DATA_DIR"),
             testadmin_url: var("TESTADMIN_URL"),
             cards_dir: var("CARDS_DIR"),
+            own_login: parse::<u8>("OWN_LOGIN", 0)? == 1,
         })
+    }
+
+    /// Dürfen sich eigene Konten anmelden? Ohne Karten-Repo hätten sie keine Karten.
+    pub fn own_accounts(&self) -> bool {
+        self.own_login && self.cards_dir.is_some()
     }
 
     pub fn address(&self) -> String {

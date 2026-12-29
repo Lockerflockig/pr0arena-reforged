@@ -41,6 +41,7 @@ services:
       ASSETS_DIR: /data/assets
       DATA_DIR: /data
       CARDS_DIR: /cards
+      OWN_LOGIN: "1"
       TESTADMIN_URL: http://localhost:8090/admin
     secrets: [pr0data_api_key, jwt_secret, admin_token]
     volumes:
@@ -55,6 +56,7 @@ services:
     environment:
       BACKEND_URL: http://backend:8080
       LOGIN_URL: http://localhost:8090
+      OWN_LOGIN: "1"
     ports: ["8081:8080"]
     depends_on: [backend]
 

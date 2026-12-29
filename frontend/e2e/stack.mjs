@@ -106,6 +106,7 @@ start('backend', 'cargo', cargo('backend'), {
     DATA_DIR: data,
     ASSETS_DIR: join(data, 'assets'),
     CARDS_DIR: cardsDir,
+    OWN_LOGIN: '1',
     BOT_DELAY_MS: '200',
     DEV_PANEL: '1',
     RUST_LOG: 'warn',
