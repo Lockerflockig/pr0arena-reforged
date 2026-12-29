@@ -5,6 +5,13 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Datenschutzerklärung nur mit eigenen Konten
+
+- Bei `OWN_LOGIN=0` übernimmt pr0data den Datenschutztext: Knöpfe auf Login- und Profilseite fehlen, nginx liefert für `/datenschutz.html` 404. Mit `OWN_LOGIN=1` wie bisher.
+- Test: Login-Seite mit und ohne eigene Konten.
+
+---
+
 ## Kartenkatalog von pr0data beim Start, Sammlung nur noch als IDs, Matchdaten frei abrufbar
 
 - **Katalog:** Das Backend holt beim Start einmal alle Karten (`getcards`) und merkt sie sich (`DATA_DIR/pr0data_cards.json`); schlägt es fehl, gilt die Kopie und es wird weiter versucht. Eine leere Liste wird nicht übernommen.

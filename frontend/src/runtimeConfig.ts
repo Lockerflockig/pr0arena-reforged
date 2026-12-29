@@ -12,3 +12,5 @@ const cfg: ArenaConfig = (window as unknown as { arenaConfig?: ArenaConfig }).ar
 
 export const loginUrl = cfg.loginUrl ?? 'https://tcg.pr0data.com'
 export const ownLogin = cfg.ownLogin === true || cfg.ownLogin === '1'
+/** Eigene Datenschutzerklärung nur mit eigenen Konten – sonst übernimmt pr0data das */
+export const showPrivacy = ownLogin

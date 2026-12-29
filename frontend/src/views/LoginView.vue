@@ -10,7 +10,7 @@ const name = ref('')
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useSessionStore } from '../stores/session'
-import { loginUrl, ownLogin } from '../runtimeConfig'
+import { loginUrl, ownLogin, showPrivacy } from '../runtimeConfig'
 import { loginWithPassword } from '../services/connection'
 import { useProfileStore } from '../stores/profile'
 import { LOCALES, locale, setLocale, t } from '../i18n'
@@ -99,7 +99,7 @@ function submit() {
           {{ l.label }}
         </button>
       </div>
-      <button class="ghost muted small" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
+      <button v-if="showPrivacy" class="ghost muted small" @click="profile.privacyOpen = true">{{ t('common.privacy') }}</button>
     </div>
   </main>
 </template>

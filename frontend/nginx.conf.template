@@ -51,6 +51,15 @@ server {
         return 200 "window.arenaConfig = { loginUrl: '${LOGIN_URL}', ownLogin: '${OWN_LOGIN}' }\n";
     }
 
+    # Eigene Datenschutzerklärung nur mit eigenen Konten – sonst übernimmt pr0data das
+    location = /datenschutz.html {
+        set $own_login '${OWN_LOGIN}';
+        if ($own_login != '1') {
+            return 404;
+        }
+        expires -1;
+    }
+
     location = /healthz {
         access_log off;
         return 200 "OK";
