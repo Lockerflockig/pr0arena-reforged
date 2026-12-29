@@ -23,8 +23,6 @@ services:
       RUST_LOG: info
       # Spielergebnisse (results.sqlite), Änderungsprotokoll, Admin-Konten – im Volume, überlebt Neustarts
       DATA_DIR: /data
-      # pr0data holt Ergebnisse über /api/export/matchresults (Bearer-Schlüssel)
-      EXPORT_API_KEY_FILE: /run/secrets/export_api_key
       # Dev-Panel unter /dev (Zugang mit dem Admin-Token). In Produktion nur bewusst einschalten,
       # dann auch OVERRIDES_FILE=/data/overrides.json und ASSETS_DIR=/data/assets setzen.
       DEV_PANEL: "0"
@@ -39,8 +37,6 @@ services:
         target: jwt_secret
       - source: pr0arena_admin_token
         target: admin_token
-      - source: pr0arena_export_api_key
-        target: export_api_key
     volumes:
       - backend_data:/data
     configs:
@@ -82,8 +78,6 @@ secrets:
   pr0arena_jwt_secret:
     external: true
   pr0arena_admin_token:
-    external: true
-  pr0arena_export_api_key:
     external: true
 
 volumes:

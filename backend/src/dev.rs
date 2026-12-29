@@ -47,6 +47,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/dev/api/assets/manifest", put(save_manifest))
         .route("/dev/api/cards", get(cards_list))
         .route("/dev/api/cards/reset", post(cards_reset))
+        .route("/dev/api/cards/refresh", post(cards_refresh))
         .route("/dev/api/cardrepo", get(cardrepo_overview))
         .route("/dev/api/cardrepo/reload", post(cardrepo_reload))
         .route("/dev/api/cardrepo/assign", post(cardrepo_assign))
@@ -911,6 +912,23 @@ async fn cardrepo_remove_version(State(app): State<Arc<App>>, headers: HeaderMap
         }
         Ok(Err(e)) => error(StatusCode::BAD_REQUEST, e),
         Err(_) => error(StatusCode::INTERNAL_SERVER_ERROR, "abgebrochen"),
+    }
+}
+
+/// Kartenkatalog von pr0data neu laden (sonst nur beim Start)
+async fn cards_refresh(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let me = match guard(&app, &headers, Need::Right("settings")) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match app.hub.refresh_cards().await {
+        Ok(n) => {
+            app.hub.changelog.record(&me.username, "cards", vec![format!("Karten von pr0data geladen ({n})")], json!({}));
+            let mut view = app.hub.cards.view();
+            view["loaded"] = json!(n);
+            Json(view).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_GATEWAY, format!("{e} – es gelten weiter die bisherigen Karten")),
     }
 }
 

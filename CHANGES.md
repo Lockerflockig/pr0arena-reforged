@@ -5,6 +5,18 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Kartenkatalog von pr0data beim Start, Sammlung nur noch als IDs, Matchdaten frei abrufbar
+
+- **Katalog:** Das Backend holt beim Start einmal alle Karten (`getcards`) und merkt sie sich (`DATA_DIR/pr0data_cards.json`); schlägt es fehl, gilt die Kopie und es wird weiter versucht. Eine leere Liste wird nicht übernommen.
+- **Dev-Panel → Karten:** Knopf „Karten von pr0data laden“. Kartenliste, KI-Zufallsdeck und Draft-Pool kennen damit sofort alle Karten.
+- **Sammlung:** `getusercards` liefert nur noch Karten-IDs; Name, Bild und Werte kommen aus dem Katalog. Unbekannte IDs werden übersprungen und geloggt. **Das frühere Format mit ganzen Karten wird nicht mehr gelesen.**
+- **Draft-Pool:** Ohne eigene Konten gilt der pr0data-Katalog, das Karten-Repo nur, solange von pr0data nichts da ist.
+- **Matchdaten** (`/api/export/matchresults`) ohne Schlüssel; `EXPORT_API_KEY` und das Secret entfallen, nginx begrenzt die Abrufe je IP. Datenschutzseite ergänzt.
+- **devapi:** `getcards` neu, `getusercards` nur IDs (Varianten-IDs statt Exemplare). Lokale Arena-Decks von devapi-Testspielern zeigen danach auf andere Karten → neu anlegen.
+- Tests: Integrationstests (Katalog + IDs, Kopie nach Neustart, leere Antwort, Knopf im Dev-Panel, Export ohne Schlüssel).
+
+---
+
 ## Schalter für eigene Konten (`OWN_LOGIN`) gilt auch im Backend
 
 - **`OWN_LOGIN=0`** (Standard): Backend lehnt Anmelden, Konto anlegen und bestehende Sitzungen eigener Konten ab (`own_accounts_off`) – nur noch pr0data-Login. Vorher blendete der Schalter nur das Formular aus.

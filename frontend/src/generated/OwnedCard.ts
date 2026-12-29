@@ -6,7 +6,7 @@ import type { Stat } from "./Stat";
  */
 export type OwnedCard = { 
 /**
- * ID des Exemplars (kommt ins Deck)
+ * ID der Karte in ihrer Variante (kommt ins Deck)
  */
 id: number, base_card_id: number, name: string, 
 /**

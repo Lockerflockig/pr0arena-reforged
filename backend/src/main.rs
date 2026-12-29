@@ -54,8 +54,10 @@ async fn main() {
     }
     let settings = Arc::new(settings);
 
-    let pr0data: Arc<dyn DataSource> =
-        Arc::new(Pr0Data::new(Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone())));
+    let pr0data: Arc<dyn DataSource> = Arc::new(Pr0Data::new(
+        Pr0DataClient::new(cfg.api_base_url.clone(), secrets.pr0data_api_key.clone()),
+        cfg.data_dir.as_deref().filter(|d| !d.is_empty()).map(|d| std::path::Path::new(d).join("pr0data_cards.json")),
+    ));
     // Kartenkatalog; ohne lesbares cards.json läuft der Server trotzdem – nur eben ohne Katalog und eigene Konten
     let own = match cfg.cards_dir.as_deref() {
         Some(dir) => {
@@ -107,6 +109,22 @@ async fn main() {
             }
         });
     }
+    // Kartenkatalog einmal beim Start holen; klappt es nicht, im Hintergrund weiter versuchen (bis dahin gilt die Kopie)
+    if let Err(e) = hub.refresh_cards().await {
+        tracing::warn!("Kartenkatalog von pr0data nicht ladbar: {e} – neuer Versuch folgt");
+        let hub = hub.clone();
+        tokio::spawn(async move {
+            let mut wait = Duration::from_secs(5);
+            loop {
+                tokio::time::sleep(wait).await;
+                match hub.refresh_cards().await {
+                    Ok(_) => break,
+                    Err(e) => tracing::warn!("Kartenkatalog von pr0data nicht ladbar: {e}"),
+                }
+                wait = (wait * 2).min(Duration::from_secs(15 * 60));
+            }
+        });
+    }
     // Abgelaufene Sessions aufräumen
     {
         let hub = hub.clone();
@@ -122,10 +140,7 @@ async fn main() {
     // pr0data stellt die JWTs aus: iss = aud = API-Basis-URL
     let jwt = JwtValidator::new(secrets.jwt_secret.expose(), cfg.api_base_url.clone(), cfg.api_base_url.clone());
     let sessions = SessionSigner::new(&secrets.jwt_secret);
-    if secrets.export_api_key.is_none() {
-        tracing::info!("EXPORT_API_KEY_FILE nicht gesetzt – /api/export für pr0data ist aus");
-    }
-    let app = Arc::new(App { hub: hub.clone(), jwt, sessions, admin_token: secrets.admin_token, export_api_key: secrets.export_api_key });
+    let app = Arc::new(App { hub: hub.clone(), jwt, sessions, admin_token: secrets.admin_token });
 
     let listener =
         tokio::net::TcpListener::bind(cfg.address()).await.unwrap_or_else(|e| fail(format!("{} nicht verfügbar: {e}", cfg.address())));

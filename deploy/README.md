@@ -44,7 +44,6 @@ docker swarm init --autolock          # Unlock-Key sicher aufbewahren!
 | `pr0arena_pr0data_api_key` | Server-Key für pr0data (`X-ARENA-KEY`) |
 | `pr0arena_jwt_secret` | Secret, mit dem pr0data die Login-JWTs signiert |
 | `pr0arena_admin_token` | Token für `/admin/*` (leer lassen = zufällig) |
-| `pr0arena_export_api_key` | Schlüssel, mit dem pr0data die Spielergebnisse abholt (leer lassen = zufällig) |
 
 ### Bauen und deployen
 ```bash
@@ -83,10 +82,10 @@ Alle Basis-Images sind per Digest festgenagelt (reproduzierbare Builds). Dependa
 Ergebnisse speichert das Backend selbst in `DATA_DIR/results.sqlite` (Volume `backend_data`). Daraus kommen Historie, Bestenliste und die KI-Deckwahl. pr0data bekommt keine Ergebnisse mehr gemeldet, sondern holt sie ab:
 ```
 GET https://<arena>/api/export/matchresults?after_id=<letzte id>&limit=500
-Authorization: Bearer <pr0arena_export_api_key>
 → { ok, data: { results: [...], next_after_id, more } }
 ```
-- Ohne `EXPORT_API_KEY_FILE` ist der Export aus (404).
+- Frei zugänglich, ohne Schlüssel (Ergebnisse enthalten Spieler-IDs, Namen und Profilbild-Adressen). nginx erlaubt je IP 60 Abrufe pro Minute, kurze Spitzen bis 60 zusätzlich.
+- Das frühere Secret `pr0arena_export_api_key` wird nicht mehr gebraucht: `docker secret rm pr0arena_export_api_key`.
 - Sichern: das Volume `backend_data` regelmäßig kopieren (`results.sqlite`, `players.sqlite` mit den Konto-Einstellungen der Spieler, `tickets.sqlite` mit den Meldungen, `integrity.sqlite`, `cardbacks.sqlite` mit Dunkler Materie und Kartenrückseiten, `decks.sqlite` mit den Decks der Spieler).
 
 ### Integrität (Mehrfach-Accounts)
@@ -99,7 +98,10 @@ Spieler verdienen Dunkle Materie (die Währung) pro Spiel und Sieg und schalten 
 Spieler melden Probleme über „⚑ Problem melden“ in Lobby und Spiel (Fehler, Spieler melden, Sonstiges). Die Meldungen landen im Dev-Panel unter „Tickets“; dafür gibt es das Recht „Tickets“ (Konten-Reiter). Höchstens 5 Meldungen pro Spieler und Stunde.
 
 ### Spieleinstellungen
-Sie kommen aus `backend/settings.toml` (im Stack als Docker-Config eingebunden) und dem Dev-Panel, das Feld für Feld überschreibt (`OVERRIDES_FILE`). Von pr0data kommt nur noch die Kartensammlung der Spieler.
+Sie kommen aus `backend/settings.toml` (im Stack als Docker-Config eingebunden) und dem Dev-Panel, das Feld für Feld überschreibt (`OVERRIDES_FILE`). Von pr0data kommen nur noch der Kartenkatalog und die Sammlungen der Spieler.
+
+### Karten von pr0data
+Das Backend holt beim Start einmal alle Karten (`GET /api/getcards`: ID je Variante, Name, Bild, Werte). Die Sammlung eines Spielers (`GET /api/getusercards?user_id=`) ist nur noch eine Liste dieser IDs. Neue oder geänderte Karten: Dev-Panel → „Karten“ → **„Karten von pr0data laden“** (Recht „Einstellungen & Balancing“); laufende Spiele behalten ihre Karten. Klappt das Laden beim Start nicht, gilt die letzte Kopie (`DATA_DIR/pr0data_cards.json`) und das Backend versucht es weiter (nach 5 s, dann seltener, höchstens alle 15 min). Eine leere Kartenliste wird nie übernommen. Karten-IDs müssen bei pr0data stabil bleiben, Decks verweisen darauf.
 
 ### Eigene Konten (ohne pr0data)
 Spieler können sich mit Name + Passwort anmelden und ein Konto erstellen (Passwort nur als Argon2-Hash, `DATA_DIR/player_accounts.sqlite`, IDs ab 1 000 000). Ein- und ausschalten mit `OWN_LOGIN` (Standard: aus) – **am Backend und am Frontend gleich setzen**. Mit `OWN_LOGIN=0` lehnt das Backend Anmelden, Anlegen und bestehende Sitzungen eigener Konten ab; die Konten bleiben gespeichert, das Karten-Repo (`CARDS_DIR`) bleibt nutzbar. Eigene Konten brauchen im Backend das Karten-Repo (`cards.json` + Bilder) unter `CARDS_DIR` (z.B. derselbe Ordner wie `CARD_IMAGES_DIR`, eingehängt als `/cards`). Solange es keinen Besitz gibt, hat jedes Konto alle Karten in allen Versionen. Passwort vergessen: Dev-Panel → „Spieler“ → „Passwort“ erzeugt ein neues Einmal-Passwort (Recht „Laufende Spiele & Spielerliste“), alte Sitzungen werden abgemeldet. „Mit pr0data anmelden“ bleibt, solange `LOGIN_URL` gesetzt ist (leer = Knopf aus).

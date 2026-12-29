@@ -20,6 +20,8 @@ limit_conn_zone $binary_remote_addr zone=ws_conn:10m;
 limit_req_zone $binary_remote_addr zone=ws_new:10m rate=${WS_CONN_RATE};
 # Admin-Login (Dev-Panel): Passwortprüfung ist teuer – wenige Versuche pro Minute je IP
 limit_req_zone $binary_remote_addr zone=dev_login:10m rate=10r/m;
+# Spielergebnisse sind frei abrufbar (/api/export/) – Abrufe je IP begrenzen
+limit_req_zone $binary_remote_addr zone=export:10m rate=60r/m;
 limit_conn_status 429;
 limit_req_status 429;
 
@@ -90,10 +92,9 @@ server {
         proxy_request_buffering off;
     }
 
-    # Live-Assets aus dem Dev-Panel (Musik, Sounds, Hintergrund); Cache-Header setzt das Backend.
-    # ^~: sonst würde die Regel für .mp3 weiter unten greifen
-    # Export der Spielergebnisse für pr0data (Schlüssel prüft das Backend)
+    # Spielergebnisse zum Abholen (pr0data), frei zugänglich
     location ^~ /api/export/ {
+        limit_req zone=export burst=60 nodelay;
         proxy_pass ${BACKEND_URL};
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -109,6 +110,8 @@ server {
         proxy_pass ${BACKEND_URL};
     }
 
+    # Live-Assets aus dem Dev-Panel (Musik, Sounds, Hintergrund); Cache-Header setzt das Backend.
+    # ^~: sonst würde die Regel für .mp3 weiter unten greifen
     location ^~ /live/ {
         proxy_pass ${BACKEND_URL};
         proxy_set_header Host $host;

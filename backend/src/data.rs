@@ -1,14 +1,21 @@
 //! Zugriff auf pr0data. In Produktion pr0data, in Tests ein Fake – der Rest des Servers kennt nur dieses Trait.
 //!
-//! Von pr0data braucht die Arena nur die **Sammlung** eines Spielers (`/api/getusercards`, mit
-//! gemeinsamem Schlüssel `X-ARENA-KEY` + User-ID). Name, ID und Profilbild kommen im Login-Token.
+//! Von pr0data braucht die Arena (gemeinsamer Schlüssel `X-ARENA-KEY`):
+//! - den **Kartenkatalog** (`/api/getcards`): einmal beim Start und per Knopf im Dev-Panel
+//! - die **Sammlung** eines Spielers (`/api/getusercards?user_id=`): nur Karten-IDs aus dem Katalog
+//!
+//! Name, ID und Profilbild kommen im Login-Token.
 //! Decks, Ergebnisse, Einstellungen, Kartenrückseiten usw. liegen in eigenen Datenbanken.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::RwLock;
 
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::types::{ApiCombatValue, UserCards};
+use crate::api::types::{ApiCard, ApiCombatValue, CardList};
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
@@ -21,7 +28,7 @@ pub struct DeckInfo {
 /// Karte in der Sammlung eines Users (Deck-Editor).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct OwnedCard {
-    /// ID des Exemplars (kommt ins Deck)
+    /// ID der Karte in ihrer Variante (kommt ins Deck)
     pub id: i64,
     pub base_card_id: i64,
     pub name: String,
@@ -60,8 +67,11 @@ pub struct BotDeck {
 
 #[async_trait]
 pub trait DataSource: Send + Sync {
-    /// Sammlung eines Spielers: alle Kartenexemplare mit Werten (`/api/getusercards`)
+    /// Sammlung eines Spielers mit Werten
     async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError>;
+
+    /// Kartenkatalog neu laden; gibt alle Karten zurück. Bei Fehlern bleibt der bisherige Katalog.
+    async fn refresh_catalog(&self) -> Result<Vec<OwnedCard>, ApiError>;
 }
 
 /// pr0data für pr0data-Konten, das Karten-Repo für eigene Konten (IDs ab `player_accounts::FIRST_ID`)
@@ -79,38 +89,94 @@ impl DataSource for Combined {
         // eigene Konten: bis es Besitz gibt, alle Karten in allen Versionen
         self.own.as_ref().map(|repo| repo.all()).ok_or(ApiError::NoData)
     }
+
+    async fn refresh_catalog(&self) -> Result<Vec<OwnedCard>, ApiError> {
+        self.pr0data.refresh_catalog().await
+    }
 }
 
 pub struct Pr0Data {
     client: Pr0DataClient,
+    /// Alle Karten nach ID
+    catalog: RwLock<HashMap<i64, OwnedCard>>,
+    /// Kopie des Katalogs: Neustart klappt auch, wenn pr0data gerade nicht erreichbar ist
+    cache: Option<PathBuf>,
 }
 
 impl Pr0Data {
-    pub fn new(client: Pr0DataClient) -> Self {
-        Self { client }
+    /// `cache` = Datei für die Kopie des Katalogs (`DATA_DIR/pr0data_cards.json`); fehlt sie, ist der Katalog bis
+    /// zum ersten `refresh_catalog` leer
+    pub fn new(client: Pr0DataClient, cache: Option<PathBuf>) -> Self {
+        let cards: Vec<ApiCard> = cache
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str(&t).map_err(|e| tracing::error!("Kopie des Kartenkatalogs ungültig ({e}) – ignoriert")).ok())
+            .unwrap_or_default();
+        let catalog = cards.into_iter().map(|c| (c.id, owned_card(c))).collect();
+        Self { client, catalog: RwLock::new(catalog), cache }
+    }
+
+    fn save_cache(&self, cards: &[ApiCard]) {
+        let Some(path) = &self.cache else { return };
+        let tmp = path.with_extension("tmp");
+        let result =
+            std::fs::write(&tmp, serde_json::to_string(cards).expect("JSON serialisierbar")).and_then(|_| std::fs::rename(&tmp, path));
+        if let Err(e) = result {
+            tracing::error!("{} nicht schreibbar ({e})", path.display());
+        }
+    }
+}
+
+fn owned_card(c: ApiCard) -> OwnedCard {
+    let (set, edition) = from_image_path(&c.thumbnail_url);
+    OwnedCard {
+        id: c.id,
+        base_card_id: c.base_card_id,
+        name: c.name,
+        variant: c.internal_name.or(edition),
+        image_url: c.thumbnail_url,
+        set: c.card_set.or(set),
+        stats: parse_stats(c.id, c.combat_values),
     }
 }
 
 #[async_trait]
 impl DataSource for Pr0Data {
     async fn user_cards(&self, user_id: i64) -> Result<Vec<OwnedCard>, ApiError> {
-        let cards: UserCards = self.client.get(&format!("getusercards?user_id={user_id}")).await?;
-        Ok(cards
-            .into_vec()
-            .into_iter()
-            .map(|c| {
-                let (set, edition) = from_image_path(&c.thumbnail_url);
-                OwnedCard {
-                    id: c.id,
-                    base_card_id: c.base_card_id,
-                    name: c.name,
-                    variant: c.internal_name.or(edition),
-                    image_url: c.thumbnail_url,
-                    set: c.card_set.or(set),
-                    stats: parse_stats(c.id, c.combat_values),
-                }
-            })
-            .collect())
+        // ohne Katalog sähe jede Sammlung leer aus – lieber eine Fehlermeldung
+        if self.catalog.read().expect("Katalog-Lock").is_empty() {
+            return Err(ApiError::Api("Kartenkatalog noch nicht geladen".into()));
+        }
+        let ids: CardList<i64> = self.client.get(&format!("getusercards?user_id={user_id}")).await?;
+        let catalog = self.catalog.read().expect("Katalog-Lock");
+        // mehrfach besessene Karten zählen einmal
+        let mut seen = HashSet::new();
+        let ids: Vec<i64> = ids.into_vec().into_iter().filter(|id| seen.insert(*id)).collect();
+        let cards: Vec<OwnedCard> = ids.iter().filter_map(|id| catalog.get(id).cloned()).collect();
+        if cards.len() < ids.len() {
+            let unknown: Vec<&i64> = ids.iter().filter(|id| !catalog.contains_key(id)).take(5).collect();
+            tracing::warn!(
+                "Sammlung von {user_id}: {} Karte(n) nicht im Katalog, z.B. {unknown:?} – im Dev-Panel „Karten von pr0data laden“",
+                ids.len() - cards.len()
+            );
+        }
+        Ok(cards)
+    }
+
+    async fn refresh_catalog(&self) -> Result<Vec<OwnedCard>, ApiError> {
+        let cards = self.client.get::<CardList<ApiCard>>("getcards").await?.into_vec();
+        // eine leere Liste ist ein Fehler bei pr0data – sonst hätte auf einen Schlag niemand mehr Karten
+        if cards.is_empty() {
+            return Err(ApiError::Api("getcards liefert keine Karten".into()));
+        }
+        self.save_cache(&cards);
+        let owned: Vec<OwnedCard> = cards.into_iter().map(owned_card).collect();
+        let without = owned.iter().filter(|c| c.stats.is_empty()).count();
+        if without > 0 {
+            tracing::warn!("Kartenkatalog: {without} von {} Karten ohne Kampfwerte", owned.len());
+        }
+        *self.catalog.write().expect("Katalog-Lock") = owned.iter().map(|c| (c.id, c.clone())).collect();
+        Ok(owned)
     }
 }
 
@@ -214,8 +280,9 @@ mod tests {
         // wie `Card` bei pr0data: card_name, image_url, combat_values als Strings, in `CardData { cards }` oder als Liste
         let json = r#"{"cards":[{"id":7,"card_name":"Aalmann","base_card_id":3,"image_url":"https://x/cards/allstars/723.PNG",
             "combat_values":[{"unit":"REP","value":"98"},{"unit":"DIP","value":"83"}]}]}"#;
-        let cards = serde_json::from_str::<UserCards>(json).unwrap().into_vec();
-        let list = serde_json::from_str::<UserCards>(&format!("[{}]", serde_json::to_string(&cards[0]).unwrap())).unwrap().into_vec();
+        let cards = serde_json::from_str::<CardList<ApiCard>>(json).unwrap().into_vec();
+        let list =
+            serde_json::from_str::<CardList<ApiCard>>(&format!("[{}]", serde_json::to_string(&cards[0]).unwrap())).unwrap().into_vec();
         for c in [&cards[0], &list[0]] {
             assert_eq!((c.id, c.name.as_str(), c.base_card_id), (7, "Aalmann", 3));
             assert_eq!(c.thumbnail_url, "https://x/cards/allstars/723.PNG");

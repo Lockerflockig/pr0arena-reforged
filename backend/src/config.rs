@@ -35,8 +35,6 @@ pub struct Secrets {
     pub jwt_secret: Secret,
     /// Token für `/admin/*`
     pub admin_token: Secret,
-    /// Schlüssel, mit dem pr0data Ergebnisse abholt (`/api/export/*`); fehlt → Export aus
-    pub export_api_key: Option<Secret>,
 }
 
 #[derive(Debug, Clone)]
@@ -138,10 +136,6 @@ impl Secrets {
             pr0data_api_key: read_secret("PR0DATA_API_KEY")?,
             jwt_secret: read_secret("JWT_SECRET")?,
             admin_token: read_secret("ADMIN_TOKEN")?,
-            export_api_key: match read_secret("EXPORT_API_KEY") {
-                Err(ConfigError::MissingSecret(_)) => None,
-                other => Some(other?),
-            },
         })
     }
 }
@@ -167,7 +161,7 @@ mod tests {
     fn secret_is_never_printed() {
         let s = Secret::new("super-geheim");
         assert!(!format!("{s:?}").contains("geheim"));
-        let all = Secrets { pr0data_api_key: s.clone(), jwt_secret: s.clone(), admin_token: s.clone(), export_api_key: Some(s) };
+        let all = Secrets { pr0data_api_key: s.clone(), jwt_secret: s.clone(), admin_token: s };
         assert!(!format!("{all:?}").contains("geheim"));
     }
 }
