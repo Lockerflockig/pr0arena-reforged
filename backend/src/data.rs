@@ -2,12 +2,13 @@
 //!
 //! Von pr0data braucht die Arena (gemeinsamer Schlüssel `X-ARENA-KEY`):
 //! - den **Kartenkatalog** (`/api/getcards`): einmal beim Start und per Knopf im Dev-Panel
-//! - die **Sammlung** eines Spielers (`/api/getusercards?user_id=`): nur Karten-IDs aus dem Katalog
+//! - die **Sammlung** eines Spielers (`/api/getusercards?user_id=`): Karten-IDs aus dem Katalog,
+//!   dazu bei Bedarf ein eigenes Bild (signierte Karten)
 //!
 //! Name, ID und Profilbild kommen im Login-Token.
 //! Decks, Ergebnisse, Einstellungen, Kartenrückseiten usw. liegen in eigenen Datenbanken.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::RwLock;
 
@@ -15,7 +16,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::api::types::{ApiCard, ApiCombatValue, CardList};
+use crate::api::types::{ApiCard, ApiCombatValue, CardList, OwnedRef};
 use crate::api::{ApiError, Pr0DataClient};
 use crate::engine::{CardTemplate, Stat};
 
@@ -147,12 +148,30 @@ impl DataSource for Pr0Data {
         if self.catalog.read().expect("Katalog-Lock").is_empty() {
             return Err(ApiError::Api("Kartenkatalog noch nicht geladen".into()));
         }
-        let ids: CardList<i64> = self.client.get(&format!("getusercards?user_id={user_id}")).await?;
+        let refs: CardList<OwnedRef> = self.client.get(&format!("getusercards?user_id={user_id}")).await?;
         let catalog = self.catalog.read().expect("Katalog-Lock");
-        // mehrfach besessene Karten zählen einmal
-        let mut seen = HashSet::new();
-        let ids: Vec<i64> = ids.into_vec().into_iter().filter(|id| seen.insert(*id)).collect();
-        let cards: Vec<OwnedCard> = ids.iter().filter_map(|id| catalog.get(id).cloned()).collect();
+        // mehrfach besessene Karten zählen einmal; das eigene Bild (signiert) geht vor
+        let mut ids: Vec<i64> = Vec::new();
+        let mut images: HashMap<i64, Option<String>> = HashMap::new();
+        for (id, image) in refs.into_vec().into_iter().map(OwnedRef::into_parts) {
+            let known = images.entry(id).or_insert_with(|| {
+                ids.push(id);
+                None
+            });
+            if known.is_none() {
+                *known = image;
+            }
+        }
+        let cards: Vec<OwnedCard> = ids
+            .iter()
+            .filter_map(|id| {
+                let mut card = catalog.get(id)?.clone();
+                if let Some(Some(url)) = images.remove(id) {
+                    card.image_url = url;
+                }
+                Some(card)
+            })
+            .collect();
         if cards.len() < ids.len() {
             let unknown: Vec<&i64> = ids.iter().filter(|id| !catalog.contains_key(id)).take(5).collect();
             tracing::warn!(

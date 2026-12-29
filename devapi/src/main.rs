@@ -636,16 +636,16 @@ async fn get_cards(State(s): State<Shared>, headers: HeaderMap) -> ApiResult {
     Ok(ok("getcards", cards))
 }
 
-/// Sammlung eines Users: nur die Karten-IDs aus `getcards`
+/// Sammlung eines Users: Karten-IDs aus `getcards` (bei signierten Karten käme `image_url` dazu, die gibt es hier nicht)
 async fn get_user_cards(State(s): State<Shared>, headers: HeaderMap, Query(q): Query<UserIdQuery>) -> ApiResult {
     require_server_key(&s, &headers)?;
     let user_id = q.user_id.ok_or_else(|| fail(StatusCode::BAD_REQUEST, "user_id fehlt"))?;
     let db = s.db.lock().unwrap();
-    let ids: Vec<i64> = db
+    let cards: Vec<Value> = db
         .prepare("SELECT DISTINCT variant_id FROM user_cards WHERE user_id = ?1 ORDER BY variant_id")
-        .and_then(|mut st| st.query_map([user_id], |r| r.get(0))?.collect())
+        .and_then(|mut st| st.query_map([user_id], |r| Ok(json!({ "id": r.get::<_, i64>(0)? })))?.collect())
         .map_err(db_err)?;
-    Ok(ok("getusercards", ids))
+    Ok(ok("getusercards", cards))
 }
 
 async fn get_match_results(State(s): State<Shared>, headers: HeaderMap) -> ApiResult {

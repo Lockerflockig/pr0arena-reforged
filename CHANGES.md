@@ -5,6 +5,14 @@ Basis ist der Commit `5da9d64` (Ist-Stand vor dem Umbau). Details: `git log` / `
 
 ---
 
+## Signierte Karten (eigenes Bild je Spieler), Spieler-IDs im Export
+
+- **`getusercards`:** Einträge `{ "id", "image_url"? }` (reine Zahlen gehen auch). `image_url` ersetzt das Katalogbild im Deck-Editor und im Spiel; Werte, Name und Set bleiben. Besitzt jemand Original und signierte Karte, gilt das signierte Bild. Decks speichern weiter nur IDs.
+- Das Bild aus einem einzelnen Deck wird nicht mehr als allgemeines Kartenbild (Dev-Panel, KI-Zufallsdeck, Draft) gemerkt.
+- **Export:** `player1_id`/`player2_id` sagen, wer in `raw_data` wer ist; bei der KI der Besitzer des Decks. Ältere Spiele haben die Felder nicht.
+
+---
+
 ## Matchdaten-Export ohne Namen und Avatare
 
 - `/api/export/matchresults` liefert für Gewinner und Verlierer nur noch IDs, keine Namen und Avatare (intern bleiben sie für Historie und Bestenliste gespeichert). Datenschutzseite angepasst.

@@ -462,6 +462,8 @@ async fn history_shows_only_own_games_not_bot_games_with_own_deck() {
         gamemode: "classic".into(),
         pvp_flag: pvp,
         human_id: human,
+        player1_id: None,
+        player2_id: None,
         data: None,
     };
     {
@@ -678,7 +680,7 @@ async fn results_are_stored_locally_and_exported_without_key() {
     assert_eq!(body["data"]["results"].as_array().unwrap().len(), 1, "{body}");
     assert_eq!(body["data"]["next_after_id"], 1);
     let first = body["data"]["results"][0].as_object().unwrap();
-    assert!(first.contains_key("winner_id") && first.contains_key("loser_id"));
+    assert!(["winner_id", "loser_id", "player1_id", "player2_id", "winner_deck_id"].iter().all(|k| first.contains_key(*k)));
     assert!(!first.keys().any(|k| k.ends_with("_username") || k.ends_with("_avatar")), "keine Namen/Avatare: {body}");
     let rest = export(1).await;
     assert!(rest["data"]["results"].as_array().unwrap().is_empty());
@@ -858,6 +860,8 @@ async fn flagged_accounts_see_no_hands_and_are_not_ranked() {
         gamemode: "classic".into(),
         pvp_flag: 1,
         human_id: None,
+        player1_id: None,
+        player2_id: None,
         data: None,
     };
     // 1 schlägt das markierte Konto 5 dreimal, außerdem ein normales Spiel 2 gegen 3
@@ -1252,7 +1256,12 @@ async fn collection_ids_are_resolved_with_the_catalog() {
     let served = cards.clone();
     let app = axum::Router::new()
         .route("/api/getcards", get(move || async move { axum::Json(json!({ "ok": true, "data": *served.lock().unwrap() })) }))
-        .route("/api/getusercards", get(|| async { axum::Json(json!({ "ok": true, "data": [8, 7, 7, 999] })) }));
+        .route(
+            "/api/getusercards",
+            get(|| async {
+                axum::Json(json!({ "ok": true, "data": [8, { "id": 7 }, { "id": 7, "image_url": "https://x/signed/a-anna.png" }, 7, 999] }))
+            }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -1266,6 +1275,8 @@ async fn collection_ids_are_resolved_with_the_catalog() {
         assert_eq!(owned.iter().map(|c| c.id).collect::<Vec<_>>(), [8, 7], "doppelte und unbekannte IDs fallen weg");
         assert_eq!((owned[1].name.as_str(), owned[1].stats[0].value), ("Aalmann", 98));
         assert_eq!(owned[0].variant.as_deref(), Some("Rainbow Rare"));
+        assert_eq!(owned[0].image_url, "https://x/c/rainbow/a.png", "Bild aus dem Katalog");
+        assert_eq!(owned[1].image_url, "https://x/signed/a-anna.png", "eigenes Bild (signiert) geht vor");
     };
     check(source.user_cards(1).await.unwrap());
 

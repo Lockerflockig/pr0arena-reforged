@@ -49,6 +49,8 @@ pub fn build(mode: &str, players: &[Participant; 2], outcome: &Outcome, scores: 
         },
         pvp_flag: if human_id.is_some() { 0 } else { 1 },
         human_id,
+        player1_id: Some(players[0].user_id()),
+        player2_id: Some(players[1].user_id()),
         data: Some(
             log.iter()
                 .map(|r| RoundLog {
@@ -85,6 +87,7 @@ mod tests {
         let r = build("classic", &[human(1), human(2)], &Outcome::win(Seat::Two, EndReason::ScoreReached), [2, 5], &[]).unwrap();
         assert_eq!((r.winner_id, r.loser_id, r.winner_points, r.loser_points), (2, 1, 5, 2));
         assert_eq!((r.winner_deck_id, r.pvp_flag, r.human_id), (20, 1, None));
+        assert_eq!((r.player1_id, r.player2_id), (Some(1), Some(2)), "Sitzreihenfolge, nicht Gewinner zuerst");
     }
 
     #[test]
@@ -99,6 +102,7 @@ mod tests {
         };
         let r = build("classic", &[human(1), bot], &Outcome::win(Seat::One, EndReason::Forfeit), [1, 0], &[]).unwrap();
         assert_eq!((r.pvp_flag, r.human_id, r.loser_id), (0, Some(1), 9));
+        assert_eq!((r.player1_id, r.player2_id), (Some(1), Some(9)), "KI = Besitzer des Decks");
         assert_eq!(r.gamemode, "ai", "Classic gegen KI wie bisher");
         let bot = Participant::Bot {
             owner_id: 9,

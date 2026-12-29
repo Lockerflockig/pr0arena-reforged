@@ -118,6 +118,12 @@ impl CardBalance {
         self.save_catalog();
     }
 
+    /// Mehrere Varianten je Basiskarte: das zuerst gesehene Bild bleibt. Sonst bekämen alle das Bild aus dem zuletzt
+    /// gespielten Deck – auch das signierte eines einzelnen Spielers.
+    fn known_image(&self, id: i64) -> Option<String> {
+        self.catalog.read().expect("cards lock").get(&id).map(|i| i.image_url.clone()).filter(|u| !u.is_empty())
+    }
+
     fn save_catalog(&self) {
         let catalog = self.catalog.read().expect("cards lock");
         self.save("card_catalog.json", &*catalog);
@@ -139,8 +145,8 @@ impl CardBalance {
         let mut changed = false;
         for c in cards.iter_mut() {
             let id = i64::from(c.base_card_id);
-            changed |= self
-                .learn(id, CardInfo { name: c.name.clone(), image_url: c.image_url.clone(), set: c.set.clone(), base: base_of(&c.stats) });
+            let image_url = self.known_image(id).unwrap_or_else(|| c.image_url.clone());
+            changed |= self.learn(id, CardInfo { name: c.name.clone(), image_url, set: c.set.clone(), base: base_of(&c.stats) });
             self.apply(id, &mut c.stats);
         }
         if changed {
@@ -152,9 +158,7 @@ impl CardBalance {
     pub fn apply_owned(&self, cards: &mut [OwnedCard]) {
         let mut changed = false;
         for c in cards.iter_mut().filter(|c| !c.stats.is_empty()) {
-            // mehrere Varianten je Basiskarte: das zuerst gesehene Bild bleibt
-            let known_image = self.catalog.read().expect("cards lock").get(&c.base_card_id).map(|i| i.image_url.clone());
-            let image_url = known_image.unwrap_or_else(|| c.image_url.clone());
+            let image_url = self.known_image(c.base_card_id).unwrap_or_else(|| c.image_url.clone());
             changed |=
                 self.learn(c.base_card_id, CardInfo { name: c.name.clone(), image_url, set: c.set.clone(), base: base_of(&c.stats) });
             self.apply(c.base_card_id, &mut c.stats);
@@ -318,6 +322,20 @@ mod tests {
             stats: vec![Stat { name: "REP".into(), value }, Stat { name: "AGG".into(), value }],
             set: Some("classic".into()),
         }
+    }
+
+    #[test]
+    fn image_of_a_single_deck_does_not_become_the_card_image() {
+        let b = CardBalance::open(None);
+        let mut normal = template(1, 80);
+        normal.image_url = "normal.png".into();
+        let mut signed = template(1, 80);
+        signed.image_url = "signiert.png".into();
+        b.apply_templates(&mut [normal]);
+        let mut deck = [signed];
+        b.apply_templates(&mut deck);
+        assert_eq!(deck[0].image_url, "signiert.png", "im Spiel das eigene Bild");
+        assert_eq!(b.random_templates(1)[0].image_url, "normal.png", "Katalog unverändert");
     }
 
     #[test]

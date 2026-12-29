@@ -12,4 +12,9 @@ pvp_flag: number,
 /**
  * Bei KI-Spielen: ID des menschlichen Spielers
  */
-human_id?: number, raw_data?: Array<RoundLog>, };
+human_id?: number, 
+/**
+ * Wer in den Runden `player1` ist; bei der KI der Besitzer des Decks (wie `winner_id`/`loser_id`).
+ * Fehlt bei älteren Spielen.
+ */
+player1_id?: number, player2_id?: number, raw_data?: Array<RoundLog>, };

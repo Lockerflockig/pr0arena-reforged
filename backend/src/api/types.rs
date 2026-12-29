@@ -71,6 +71,14 @@ pub struct GameResult {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional)]
     pub human_id: Option<i64>,
+    /// Wer in den Runden `player1` ist; bei der KI der Besitzer des Decks (wie `winner_id`/`loser_id`).
+    /// Fehlt bei älteren Spielen.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub player1_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub player2_id: Option<i64>,
     #[serde(rename(serialize = "raw_data"), alias = "raw_data", skip_serializing_if = "Option::is_none", default)]
     #[ts(rename = "raw_data", optional)]
     pub data: Option<Vec<RoundLog>>,
@@ -97,7 +105,29 @@ pub struct ApiCard {
     pub combat_values: Vec<ApiCombatValue>,
 }
 
-/// `data` von `getcards` (Karten) und `getusercards` (Karten-IDs): direkt die Liste oder `{ cards: [...] }`
+/// Karte in `getusercards`: `{ "id": 5001 }` oder nur `5001`. Mit `image_url`, wenn der Spieler ein eigenes Bild
+/// dieser Karte hat (signierte Karten haben dieselbe ID wie das Original).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum OwnedRef {
+    Id(i64),
+    Card {
+        id: i64,
+        #[serde(default)]
+        image_url: Option<String>,
+    },
+}
+
+impl OwnedRef {
+    pub fn into_parts(self) -> (i64, Option<String>) {
+        match self {
+            OwnedRef::Id(id) => (id, None),
+            OwnedRef::Card { id, image_url } => (id, image_url.filter(|u| !u.trim().is_empty())),
+        }
+    }
+}
+
+/// `data` von `getcards` (Karten) und `getusercards` (Karten des Spielers): direkt die Liste oder `{ cards: [...] }`
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum CardList<T> {

@@ -199,6 +199,8 @@ mod tests {
             gamemode: "classic".into(),
             pvp_flag: pvp,
             human_id: human,
+            player1_id: None,
+            player2_id: None,
             data: None,
         }
     }

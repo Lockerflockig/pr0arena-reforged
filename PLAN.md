@@ -333,7 +333,7 @@ Von pr0data braucht die Arena **im Betrieb nur noch**:
 |---|---|---|
 | Login | JWT (`user_id`, `username`, `avatar`) beim Aufruf mit `?userToken=` | Anmeldung, Name, Profilbild |
 | Kartenkatalog | `GET /api/getcards` – alle Karten, eine je Variante: `id`, `card_name`, `base_card_id`, `image_url`, `combat_values` (Name → Wert); `card_set`/`internal_name` optional, sonst aus dem Bildpfad | einmal beim Start und per Knopf im Dev-Panel |
-| Sammlung | `GET /api/getusercards?user_id=` – nur Karten-IDs aus `getcards`, z.B. `[5001, 5002]` (IDs müssen stabil bleiben, Decks verweisen darauf) | Deck-Editor, Spielen |
+| Sammlung | `GET /api/getusercards?user_id=` – Karten-IDs aus `getcards`, z.B. `[{ "id": 5001 }, { "id": 5002, "image_url": "…" }]`; `image_url` nur bei eigenem Bild (signierte Karten: gleiche ID, anderes Bild) (IDs müssen stabil bleiben, Decks verweisen darauf) | Deck-Editor, Spielen |
 
 Sonst nichts (entschieden 2026-10-15): keine Einstellungen, keine alte Historie, keine alten Decks von pr0data.
 Die Sammlung wird mit dem gemeinsamen Schlüssel (`X-ARENA-KEY`) und der User-ID abgefragt.
